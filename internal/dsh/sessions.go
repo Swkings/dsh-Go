@@ -181,11 +181,21 @@ func (c *Client) PromptWithImages(ctx context.Context, id, text, requestID strin
 }
 
 func (c *Client) PromptWithAttachments(ctx context.Context, id, text, requestID string, images []Image, receipts []string) error {
+	send, err := c.PreparePrompt(id, text, requestID, images, receipts)
+	if err != nil {
+		return err
+	}
+	return send(ctx, "queue")
+}
+
+// PreparePrompt validates the content and pins its route before an optional
+// interrupt. Whether to queue or steer depends on the outcome of that stop.
+func (c *Client) PreparePrompt(id, text, requestID string, images []Image, receipts []string) (func(context.Context, string) error, error) {
 	if strings.TrimSpace(text) == "" && len(images) == 0 && len(receipts) == 0 {
-		return errors.New("dsh/empty-prompt")
+		return nil, errors.New("dsh/empty-prompt")
 	}
 	if requestID == "" {
-		return errors.New("dsh/missing-request-id")
+		return nil, errors.New("dsh/missing-request-id")
 	}
 	content := make([]object, 0, 1+len(images)+len(receipts))
 	if text != "" {
@@ -200,30 +210,36 @@ func (c *Client) PromptWithAttachments(ctx context.Context, id, text, requestID 
 	}
 	for _, receipt := range receipts {
 		if strings.TrimSpace(receipt) == "" {
-			return errFileInvalid
+			return nil, errFileInvalid
 		}
 		content = append(content, object{"type": "file", "receiptId": receipt})
 	}
-	// The inbox deduplicates requestId, not the fresh rpcId on the envelope.
-	request := object{"requestId": requestID, "content": content, "mode": "queue"}
-	method := "session/prompt"
-	if child := c.route(id); child.parent != "" {
+	child := c.route(id)
+	if child.parent != "" {
 		if len(receipts) != 0 {
-			return errFileUnsupported
+			return nil, errFileUnsupported
 		}
 		if child.mode == "one-shot" {
-			return errors.New("subagent/not-resumable")
+			return nil, errors.New("subagent/not-resumable")
 		}
-		method = "subagents/prompt"
-		request["parentSessionId"] = child.parent
-		request["childSessionId"] = id
-		request["mode"] = "continuable"
-		request["delivery"] = "queue"
-	} else {
-		request["sessionId"] = id
 	}
-	_, err := c.Call(ctx, method, object{"request": request})
-	return err
+	return func(ctx context.Context, delivery string) error {
+		// The inbox deduplicates requestId, not the fresh rpcId on the envelope.
+		request := object{"requestId": requestID, "content": content}
+		method := "session/prompt"
+		if child.parent != "" {
+			method = "subagents/prompt"
+			request["parentSessionId"] = child.parent
+			request["childSessionId"] = id
+			request["mode"] = "continuable"
+			request["delivery"] = delivery
+		} else {
+			request["sessionId"] = id
+			request["mode"] = delivery
+		}
+		_, err := c.Call(ctx, method, object{"request": request})
+		return err
+	}, nil
 }
 
 func (c *Client) Cancel(ctx context.Context, id string) error {
