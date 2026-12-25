@@ -18,6 +18,7 @@ import { maskSecrets } from "../privacy"
 import { proposeLine, writeNarration } from "./tavernActions"
 import { editPrompts, editPersonaLibrary } from "./tavernPrompts"
 import { searchTavern } from "./tavernSearch"
+import { showRecent } from "./tavernRecent"
 import { showUsage } from "./tavernUsage"
 import { showTree } from "./tavernTree"
 import { confirmShelfDeletion } from "./tavernDelete"
@@ -256,9 +257,35 @@ export const tavern: Tool = {
       action(tr("新建群聊"), () => groupEditor(true)),
       importChat,
     )
+    const recent = action(
+      tr("最近对话"),
+      () => {
+        if (disposed || cancel || library.disabled) return
+        const view = dialog(tr("最近对话"))
+        const current = loadID
+        showRecent(
+          view,
+          !!message.value,
+          item => item.cardId === character?.card.id && item.chatId === chat?.id,
+          async ({ cardId, chatId }) => {
+            const loaded = await service.TavernChat(cardId, chatId)
+            if (!view.open || disposed || current !== loadID) return
+            if (
+              loaded.id !== chatId ||
+              !characters.some(c => c.card.id === cardId && c.chats?.some(s => s.id === chatId))
+            )
+              throw new Error("tavern/chat-not-found")
+            cards.value = cardId
+            await selectCharacter(loaded)
+          },
+        )
+      },
+      "tavern-recent-open",
+    )
     library.append(
       row(
         cards,
+        recent,
         action(tr("新建角色"), () => editCard(dialog(tr("新建角色卡")), card => void loadShelf(card.id))),
         action(tr("导入角色卡"), async () => {
           const card = await service.TavernImportCard()

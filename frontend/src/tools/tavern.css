@@ -54,3 +54,6 @@
 .tavern-search-detail > .tool-row { justify-content: space-between }
 .tavern-search-whole { white-space: pre-wrap; user-select: text }
 .tavern-bubble.tavern-jump { box-shadow: inset 0 0 0 2px var(--accent) }
+
+.tavern-recent input { flex: 1; min-width: 0 }
+.tavern-recent [aria-current] { background: var(--soft); color: var(--accent) }
