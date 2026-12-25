@@ -228,11 +228,6 @@ func (s *Service) ServiceShutdown() error {
 	s.Disconnect()
 	s.localMu.Lock()
 	defer s.localMu.Unlock()
-	if s.channel != nil {
-		s.channel.Close()
-	}
-	if s.local != nil {
-		s.local.Close()
-	}
+	s.closeComputerLocked()
 	return nil
 }

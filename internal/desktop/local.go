@@ -17,15 +17,22 @@ func (s *Service) computerLocked(ctx context.Context) (*host.Client, error) {
 		if s.local.Current() {
 			return s.local, nil
 		}
-		if s.channel != nil {
-			s.channel.Close()
-			s.channel = nil
-		}
-		s.local.Close()
+		s.closeComputerLocked()
 	}
 	var err error
 	s.local, err = host.Ensure(ctx)
 	return s.local, err
+}
+
+func (s *Service) closeComputerLocked() {
+	if s.channel != nil {
+		s.channel.Close()
+		s.channel = nil
+	}
+	if s.local != nil {
+		s.local.Close()
+		s.local = nil
+	}
 }
 
 func (s *Service) Engine(ctx context.Context, action string) (host.DSHStatus, error) {
@@ -60,6 +67,15 @@ func (s *Service) agentChannel(ctx context.Context) (*host.Channel, error) {
 func (s *Service) Agent(ctx context.Context, op string, args map[string]any) (map[string]any, error) {
 	if op == "paired-info" || op == "paired" {
 		return s.pairedAgent(ctx, op, args)
+	}
+	if op == "host-service" || op == "host-autostart" || op == "host-stop" {
+		s.localMu.Lock()
+		defer s.localMu.Unlock()
+		out, err := host.ManageLocal(ctx, op, args)
+		if err == nil && op == "host-stop" {
+			s.closeComputerLocked()
+		}
+		return out, err
 	}
 	if op == "host-status" || op == "host-update" || op == "host-repair" {
 		s.localMu.Lock()

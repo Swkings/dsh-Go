@@ -110,3 +110,90 @@ func TestLostLocalMutation(t *testing.T) {
 		t.Fatal("host not refreshed or pairing replayed", err)
 	}
 }
+
+// Exercise the shipped installer and supervisor. Only the system login manager
+// is replaced, so this cannot change the user's real systemd service.
+func TestLocalHostService(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts the independent host")
+	}
+	node, err := exec.LookPath(cmp.Or(os.Getenv("DSH_BUNDLED_NODE"), "node"))
+	if err != nil || exec.Command(node, "-e", "process.exit(Number(process.versions.node.split('.')[0]) >= 22 ? 0 : 1)").Run() != nil {
+		t.Skip("Node.js 22+ unavailable")
+	}
+	home, s := isolatedComputer(t)
+	t.Setenv("DSH_BUNDLED_NODE", node)
+	const systemctl = `#!/bin/sh
+case "$2" in
+  show-environment|daemon-reload) exit 0 ;;
+  is-enabled) test -f "$HOME/enabled" ;;
+  enable) : > "$HOME/enabled" ;;
+  disable) /bin/rm -f "$HOME/enabled" ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(home, "systemctl"), []byte(systemctl), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	if _, err := s.Agent(ctx, "host-service", nil); err == nil || err.Error() != "host-changed" {
+		t.Fatal("offline inspection must not install or start a host", err)
+	}
+	if _, err := s.Agent(ctx, "list", map[string]any{"mode": "fast"}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if s.local != nil {
+			stopCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			defer stop()
+			_ = exec.CommandContext(stopCtx, node, "../../runtime/agent-host/bin/dsh-go-agents.js", "stop").Run()
+		}
+	}()
+	channel := s.channel
+	call := func(op string, args map[string]any) map[string]any {
+		t.Helper()
+		data, err := s.Agent(ctx, op, args)
+		if err != nil {
+			t.Fatal(op, err)
+		}
+		return data
+	}
+	state := call("host-service", nil)
+	started, ok := state["startedAt"].(float64)
+	if !ok || started <= 0 || len(state) != 2 {
+		t.Fatal("expected only start time and login-item settings")
+	}
+	for _, op := range []string{"host-stop", "host-autostart"} {
+		if _, err := s.Agent(ctx, op, map[string]any{"startedAt": started - 1, "on": true}); err == nil || err.Error() != "host-changed" {
+			t.Fatal("stale confirmation accepted", op, err)
+		}
+	}
+	service := filepath.Join(home, "systemd", "user", "dsh-go-agents.service")
+	for _, on := range []bool{true, false, true} {
+		args := map[string]any{"startedAt": started, "on": on}
+		change := call("host-autostart", args)
+		for _, response := range []map[string]any{change, call("host-service", nil)} {
+			auto := response["autostart"].(map[string]any)
+			if auto["supported"] != true || auto["on"] != on || response["startedAt"] != started {
+				t.Fatal("login item readback disagrees with request")
+			}
+		}
+		if _, err := os.Stat(service); (on && err != nil) || (!on && !os.IsNotExist(err)) {
+			t.Fatal("unexpected service file state", err)
+		}
+	}
+	args := map[string]any{"startedAt": started}
+	if call("host-stop", args)["stopped"] != true || s.local != nil || s.channel != nil || channel.Alive() {
+		t.Fatal("stop did not release the local computer")
+	}
+	if _, err := os.Stat(service); err != nil {
+		t.Fatal("stop changed the login item", err)
+	}
+	if _, err := s.Agent(ctx, "host-stop", args); err == nil || err.Error() != "host-changed" {
+		t.Fatal("duplicate stop restarted the supervisor", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".dsh-go", "agents", "host.json")); !os.IsNotExist(err) {
+		t.Fatal("host still owns the instance file")
+	}
+}
