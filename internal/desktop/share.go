@@ -1,0 +1,52 @@
+package desktop
+
+import (
+	"errors"
+
+	"github.com/Swkings/dsh-Go/internal/mobile"
+	"github.com/Swkings/dsh-Go/internal/share"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// DecodeReplay supports local file inputs on platforms without native Wails
+// file dialogs. A path, URL or bare share code is never dereferenced.
+func (s *Service) DecodeReplay(text string) (*share.Replay, error) {
+	return share.Decode([]byte(text))
+}
+
+func (s *Service) OpenReplay() (*share.Replay, error) {
+	if mobilePlatform {
+		return nil, errors.New("share/unavailable")
+	}
+	app := application.Get()
+	path, err := app.Dialog.OpenFile().CanChooseFiles(true).AddFilter(s.native().Replay, "*.dshgo").
+		AttachToWindow(app.Window.Current()).PromptForSingleSelection()
+	if err != nil {
+		return nil, errors.New("share/dialog")
+	}
+	if path == "" {
+		return nil, nil
+	}
+	return share.Open(path)
+}
+
+func (s *Service) SaveReplay(reviewed share.Draft) (bool, error) {
+	if mobilePlatform {
+		data, err := share.Encode(reviewed)
+		if err != nil {
+			return false, err
+		}
+		return mobile.SaveDocument("DSH Go.dshgo", data)
+	}
+	app := application.Get()
+	path, err := app.Dialog.SaveFile().SetFilename("DSH Go.dshgo").AddFilter(s.native().Replay, "*.dshgo").
+		AttachToWindow(app.Window.Current()).PromptForSingleSelection()
+	if err != nil {
+		return false, errors.New("share/dialog")
+	}
+	if path == "" {
+		return false, nil
+	}
+	err = share.Save(path, reviewed)
+	return err == nil, err
+}
