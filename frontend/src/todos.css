@@ -1,0 +1,34 @@
+.todo-dock {
+  margin-bottom: 8px;
+  background: var(--panel);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.todo-dock summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  min-height: 36px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+.todo-dock summary::-webkit-details-marker { display: none; }
+.todo-dock[open] summary svg:last-child { transform: rotate(180deg); }
+.todo-dock .truncate { flex: 1; color: var(--ink); }
+.todo-dock progress { width: 14%; height: 7px; accent-color: var(--accent); }
+.todo-dock ol {
+  position: relative;
+  max-height: min(30vh, 196px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0 12px 8px;
+}
+.todo-dock li { display: flex; gap: 10px; padding-block: 4px; overflow-wrap: anywhere; }
+.todo-dock li svg { margin-top: 3px; color: var(--muted); }
+.todo-dock .done { color: var(--muted); }
+.todo-dock .done svg { color: var(--good); }
+.todo-dock .active { font-weight: 600; }
+.todo-dock .active svg { color: var(--accent); }

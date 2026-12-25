@@ -50,6 +50,40 @@ beforeEach(() => {
 })
 
 describe("会话同步", () => {
+  it("待办与用量和时间线共存，切换订阅后忽略旧清单", () => {
+    chat.open("a")
+    const target = { sessionId: "a", scope: "current" }
+    const items = [{ content: "修改", status: "in_progress" as const }]
+    emit({ ...target, type: "snapshot", running: true, todos: items })
+    emit({ ...target, type: "usage", usage: { turns: 1 } })
+    emit({ ...target, type: "timeline", timeline: { trees: [] } })
+    const dock = find<HTMLDetailsElement>(".todo-dock")
+    expect(dock.textContent).toContain("正在：修改")
+    emit({ ...target, type: "todos", todos: [{ content: "已检查", status: "completed" }] })
+    expect(dock.textContent).toContain("全部完成")
+    expect(dock.textContent).not.toContain("修改")
+    emit({ ...target, type: "todos", scope: "expired", todos: items })
+    emit({ ...target, type: "status", scope: "expired", running: true })
+    expect(dock.textContent).toContain("全部完成")
+    emit({ ...target, type: "todos", todos: items })
+    emit({ ...target, type: "status", running: false, todos: items })
+    expect(dock.textContent).toContain("下一步：修改")
+    expect(find(".timeline-dock").hidden).toBe(false)
+    expect(find(".usage-trigger").hidden).toBe(false)
+    dock.open = true
+    emit({ ...target, type: "status", running: true })
+    expect(dock.hidden).toBe(true)
+    expect(dock.open).toBe(false)
+    emit({ ...target, type: "todos", todos: items })
+    emit({ ...target, type: "reset" })
+    emit({ ...target, type: "todos", todos: items })
+    expect(dock.hidden).toBe(true)
+    emit({ ...target, type: "snapshot", todos: items })
+    chat.open("b")
+    emit({ ...target, type: "todos", todos: items })
+    expect(dock.textContent).toBe("")
+  })
+
   it.each(["切页", "快照", "断线", "切换会话"])(
     "%s 时取消历史及流式翻译，迟到结果不触发后续段落",
     async action => {

@@ -15,6 +15,7 @@ import type { ReplyIndex } from "./replyIndex"
 import { reviewExport } from "./export"
 import { Compaction } from "./compaction"
 import { Timeline } from "./timeline"
+import { TodoDock } from "./todos"
 import { ChatHistory } from "./chatHistory"
 import { Usage } from "./usage"
 import { Inbox } from "./inbox"
@@ -45,6 +46,7 @@ export class Chat {
     },
   )
   private timeline = new Timeline()
+  private todos = new TodoDock()
   private usage = new Usage()
   private inbox = new Inbox(
     text => this.composer.restoreText(text),
@@ -115,6 +117,7 @@ export class Chat {
       this.status,
       this.pending,
       this.timeline.root,
+      this.todos.root,
       this.inbox.root,
       this.compaction.root,
       this.history.reading.root,
@@ -227,6 +230,7 @@ export class Chat {
     this.history.relabel()
     this.usage.relabel()
     this.timeline.relabel()
+    this.todos.relabel()
     this.inbox.relabel()
     if (this.running) this.status.textContent = tr("正在运行…")
   }
@@ -305,6 +309,7 @@ export class Chat {
     this.usage.update()
     this.pending.inert = false
     this.timeline.reset()
+    this.todos.update()
     this.inbox.reset()
     this.composer.syncing(false)
     this.draft.replaceChildren()
@@ -511,6 +516,7 @@ export class Chat {
     this.composer.references?.bind("", "")
     this.composer.slash?.bind(this.active, "")
     this.timeline.reset()
+    this.todos.update()
     this.inbox.reset()
     this.clearRequests()
     this.draft.replaceChildren()
@@ -552,10 +558,17 @@ export class Chat {
         this.pending.inert = false
         this.composer.syncing(false)
         this.history.snapshot(event)
+        this.todos.update(event.todos, !!event.running)
         this.inbox.open(this.active, !!event.running)
         this.draft.replaceChildren()
         this.setRunning(!!event.running)
         this.bottom()
+        break
+      case "todos":
+        if (this.scope && this.scope === event.scope) {
+          this.todos.update(event.todos, this.running)
+          this.bottom()
+        }
         break
       case "usage":
         if (this.scope && this.scope === event.scope) this.usage.update(event.usage)
@@ -604,6 +617,8 @@ export class Chat {
         }
         break
       case "status":
+        if (event.scope && event.scope !== this.scope) return
+        this.todos.update(event.todos, !!event.running)
         if (event.message?.forkSeq != null) this.history.finish(event.message)
         this.inbox.refresh(!!event.running)
         if (this.running && !event.running) this.refresh()

@@ -34,6 +34,10 @@ export interface Question {
   options?: { label: string; description?: string }[]
   multiSelect?: boolean
 }
+export interface TodoItem {
+  content: string
+  status: "completed" | "in_progress" | "pending"
+}
 export interface ChatEvent {
   sessionId: string
   type:
@@ -51,12 +55,14 @@ export interface ChatEvent {
     | "disconnected"
     | "timeline"
     | "usage"
+    | "todos"
     | "continuation"
   messages?: Message[]
   scope?: string
   timeline?: unknown
   timelineEditable?: boolean
   usage?: SessionUsage
+  todos?: TodoItem[]
   continuation?: number
   subagent?: boolean
   cursor?: number

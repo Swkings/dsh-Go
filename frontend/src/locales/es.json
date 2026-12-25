@@ -2346,5 +2346,8 @@
   "停下当前任务，先处理这条": "Detiene la tarea actual y atiende esto primero",
   "排队": "En cola",
   "本轮结束后发送": "Se envía al terminar este turno",
-  "没能停下本轮，已作为插话发送": "No se pudo detener este turno. Se envió para redirigirlo."
+  "没能停下本轮，已作为插话发送": "No se pudo detener este turno. Se envió para redirigirlo.",
+  "正在：{0}": "En curso: {0}",
+  "下一步：{0}": "Siguiente: {0}",
+  "全部完成": "Todo completado"
 }

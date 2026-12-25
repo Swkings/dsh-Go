@@ -2346,5 +2346,8 @@
   "停下当前任务，先处理这条": "Stop the current task and handle this first",
   "排队": "Queue",
   "本轮结束后发送": "Send after this turn",
-  "没能停下本轮，已作为插话发送": "Couldn’t stop this turn. Sent as a steer."
+  "没能停下本轮，已作为插话发送": "Couldn’t stop this turn. Sent as a steer.",
+  "正在：{0}": "Working on {0}",
+  "下一步：{0}": "Next: {0}",
+  "全部完成": "All done"
 }
