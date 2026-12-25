@@ -704,6 +704,10 @@ export function TavernPrompts(cardID: string, id: string): $CancellablePromise<t
     return $Call.ByID(4060579018, cardID, id);
 }
 
+export function TavernRecent(query: string): $CancellablePromise<tavern$0.Recent[] | null> {
+    return $Call.ByID(4143015940, query);
+}
+
 export function TavernRegenerate(cardID: string, id: string, node: number, requestID: string, channel: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(2934384705, cardID, id, node, requestID, channel);
 }

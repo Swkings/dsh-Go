@@ -22,6 +22,7 @@ export type {
     Preset,
     PromptChoice,
     PromptSettings,
+    Recent,
     SearchHit,
     Summary,
     TreeNode

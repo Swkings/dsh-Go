@@ -166,6 +166,15 @@ export interface PromptSettings {
     "defaultPersonaId": string;
 }
 
+export interface Recent {
+    "cardId": string;
+    "chatId": string;
+    "name": string;
+    "title": string;
+    "preview": string;
+    "updatedAt": number;
+}
+
 export interface SearchHit {
     "node": number;
     "speaker": string;
