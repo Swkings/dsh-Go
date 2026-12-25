@@ -426,6 +426,9 @@ if (target?.ssh) {
     await remote.call("Connect", launch)
     const before = await remote.call("LoadDrafts")
     assert.equal(before.texts.length, 0)
+    const generation = await remote.call("PromptConnection")
+    assert.deepEqual(await remote.call("ReplyVersions", generation), {forks: [], recent: []})
+    await assert.rejects(remote.call("ReplyVersions", generation + "-stale"), /dsh\/disconnected/)
     const changes = [{id: "", text: "输入中的草稿🙂".repeat(5000)}]
     await remote.call("SaveDrafts", before.scope, changes)
     assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from("草稿")), false)
