@@ -26,7 +26,9 @@
   await wait(".replay-body .reply .dsh-ui-metric strong", "7")
   const plot = await wait(".replay-body .dsh-ui-plot svg")
   if (plot.querySelectorAll("rect").length !== 2) return
-  ;(await wait(".replay-body .dsh-ui-chart-data summary")).click()
+  const tableToggle = await wait(".replay-body .dsh-ui-chart-data summary")
+  if (tableToggle.parentElement.querySelector("table")) return
+  tableToggle.click()
   await wait(".dsh-ui-chart-data[open] td", "-2")
   ;(await wait(".replay-body .dsh-ui-source summary")).click()
   await wait(".dsh-ui-source[open] code", "Shipments")
@@ -236,6 +238,15 @@
   recent.form.requestSubmit()
   ;(await wait(".tavern-recent .tavern-search-hit", "Harbor watch")).click()
   await wait(".tavern-bubble", "The tide is turning")
+  const older = [...rooms.options].find((option) => !option.selected)
+  if (!older || rooms.selectedIndex !== 0) return
+  rooms.value = older.value
+  rooms.dispatchEvent(new Event("change"))
+  await wait(".tavern-bubble", "Welcome User")
+  inputLine.value = "Back at the lighthouse"
+  ;(await wait(".tool-page button:enabled", "只发台词")).click()
+  await wait(".tavern-bubble.mine", "Back at the lighthouse")
+  if (rooms.selectedIndex !== 0 || rooms.value !== older.value) return
   await step()
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
