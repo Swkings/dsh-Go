@@ -42,7 +42,7 @@ on:
       - 'runtime/ohos/node/build-tools/**'
       - 'runtime/ohos/native/loader/source-pins.json'
       - 'runtime/ohos/native/hap-loader/**'
-      - 'app/ohos/entry/src/main/ets/runtime/RuntimeCore.ets'
+      - 'app/ohos/entry/src/main/ets/runtime/**'
       - 'app/test/forum/fixtures/**'
       - 'site/share/viewer.js'
       - 'services/share-worker/src/**'

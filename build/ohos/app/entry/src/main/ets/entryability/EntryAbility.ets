@@ -1,5 +1,6 @@
 import UIAbility from '@ohos.app.ability.UIAbility';
 import window from '@ohos.window';
+import { engine } from '../Engine';
 import { RETIRE_WINDOW } from '../DocumentBridge';
 
 export default class EntryAbility extends UIAbility {
@@ -13,7 +14,16 @@ export default class EntryAbility extends UIAbility {
     this.context.eventHub.emit(RETIRE_WINDOW);
   }
 
+  onForeground(): void {
+    engine?.onForeground(this);
+  }
+
+  onBackground(): void {
+    engine?.onBackground(this);
+  }
+
   onDestroy(): void {
+    engine?.onDestroy(this);
     this.context.eventHub.emit(RETIRE_WINDOW);
   }
 }

@@ -1,6 +1,7 @@
 import common from '@ohos.app.ability.common';
 import { webview } from '@kit.ArkWeb';
 import dsh from 'libdsh_ark.so';
+import { engine } from '../Engine';
 import type { Channel } from 'libdsh_ark.so';
 import { allowDocument, DocumentBridge, PROXY_PERMISSION, RETIRE_WINDOW } from '../DocumentBridge';
 
@@ -11,7 +12,8 @@ struct Index {
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private controller: webview.WebviewController = new webview.WebviewController();
   private bridge: DocumentBridge = new DocumentBridge(
-    (listener: (raw: string) => void): Channel => dsh.open(listener),
+    (listener: (raw: string) => void): Channel =>
+      engine === null ? dsh.open(listener) : engine.open(this.context, listener),
     (): string => this.controller.getUrl(),
     (script: string): Promise<string> => this.controller.runJavaScript(script),
     (): void => { this.unavailable = true; });
