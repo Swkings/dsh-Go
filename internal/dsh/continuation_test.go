@@ -81,10 +81,11 @@ func TestContinuationControl(t *testing.T) {
 	})
 	received := make(chan *Continuation, 16)
 	panels := make(chan object, 16)
+	usage := make(chan map[string]int64, 16)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		c.WatchPanels(ctx, "s", func(offer *Continuation) { received <- offer }, func(view object) { panels <- view })
+		c.WatchPanels(ctx, "s", func(offer *Continuation) { received <- offer }, func(view object) { panels <- view }, func(view map[string]int64) { usage <- view })
 	}()
 	next := func(n int64) *Continuation {
 		t.Helper()
@@ -103,6 +104,16 @@ func TestContinuationControl(t *testing.T) {
 			return nil
 		}
 	}
+	nextUsage := func() map[string]int64 {
+		t.Helper()
+		select {
+		case v := <-usage:
+			return v
+		case <-ctx.Done():
+			t.Fatal("missing usage projection")
+			return nil
+		}
+	}
 	push := func(value object) { out <- object{"type": "item", "value": value} }
 	baseline := func(projection object) {
 		push(object{"type": "baseline", "value": object{"projections": object{"s": projection}}})
@@ -111,8 +122,11 @@ func TestContinuationControl(t *testing.T) {
 		push(object{"type": "projection", "sessionId": "s", "seq": seq, "key": continuationKey, "value": v})
 	}
 	change(99, 99) // no authority before the baseline
-	baseline(object{"asOfSeq": 10, "values": object{continuationKey: 8, "timeline": object{"name": "plan"}}})
+	baseline(object{"asOfSeq": 10, "values": object{continuationKey: 8, "timeline": object{"name": "plan"}, "sessionStats": object{"turns": 1}}})
 	next(8)
+	if nextUsage()["turns"] != 1 {
+		t.Fatal("usage baseline missing")
+	}
 	if (<-panels)["name"] != "plan" {
 		t.Fatal("missing timeline baseline")
 	}
@@ -143,15 +157,23 @@ func TestContinuationControl(t *testing.T) {
 	}
 	baseline(nil)
 	next(-1)
+	if nextUsage() != nil || nextUsage() != nil {
+		t.Fatal("stale usage survived reset")
+	}
 	select {
 	case <-seedStarted:
 	case <-ctx.Done():
 		t.Fatal("cold baseline did not read seed")
 	}
-	change(15, 15)
+	push(object{"type": "projection", "sessionId": "s", "seq": 15, "changes": []any{
+		object{"key": continuationKey, "val": 15}, object{"key": "sessionStats", "val": object{"turns": 2}},
+	}})
 	stale := next(15)
 	out <- object{"type": "error", "error": object{"code": "RPC_TIMEOUT"}}
 	next(-1)
+	if nextUsage()["turns"] != 2 || nextUsage() != nil {
+		t.Fatal("control retirement did not clear usage")
+	}
 	if !errors.Is(stale.Continue(ctx), ErrContinuationExpired) {
 		t.Fatal("old control still enabled")
 	}

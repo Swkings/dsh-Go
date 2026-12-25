@@ -46,10 +46,9 @@ func (o *Continuation) Continue(ctx context.Context) error {
 	return nil
 }
 
-// WatchPanels uses one control stream for both the retry offer and Timeline.
-// The two projection keys advance independently, including when a cold-session
-// read arrives after the first stream delta.
-func (c *Client) WatchPanels(ctx context.Context, id string, emit func(*Continuation), timeline func(map[string]any)) {
+// WatchPanels shares a single control stream and cold-session read across
+// the retry offer, timeline and usage. Each projection advances independently.
+func (c *Client) WatchPanels(ctx context.Context, id string, emit func(*Continuation), timeline func(map[string]any), usage func(map[string]int64)) {
 	ctx, cancel := c.scoped(ctx)
 	defer cancel()
 	m, err := c.link(ctx)
@@ -58,9 +57,10 @@ func (c *Client) WatchPanels(ctx context.Context, id string, emit func(*Continua
 	}
 	delay := time.Second
 	for {
-		err = c.panelStream(ctx, m, id, emit, timeline)
+		err = c.panelStream(ctx, m, id, emit, timeline, usage)
 		emit(nil)
 		timeline(nil)
+		usage(nil)
 		problem, ok := errors.AsType[*RemoteError](err)
 		if !ok {
 			return
@@ -96,7 +96,7 @@ func panelDelta(frame object, key string) (any, bool) {
 	return frame["value"], frame["key"] == key
 }
 
-func (c *Client) panelStream(ctx context.Context, m *mux, id string, emit func(*Continuation), timeline func(map[string]any)) error {
+func (c *Client) panelStream(ctx context.Context, m *mux, id string, emit func(*Continuation), timeline func(map[string]any), usage func(map[string]int64)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	updates := make(chan object)
@@ -113,6 +113,7 @@ func (c *Client) panelStream(ctx context.Context, m *mux, id string, emit func(*
 	var stopSeed context.CancelFunc
 	var baseline bool
 	var current *Continuation
+	var stats usagePanel
 	seen, timelineSeq := int64(-1), int64(-1)
 	set := func(v any) {
 		// A revocation blocks a new invocation, but may itself be the
@@ -142,6 +143,9 @@ func (c *Client) panelStream(ctx context.Context, m *mux, id string, emit func(*
 				}
 				baseline = true
 				projection := obj(obj(obj(frame["value"])["projections"])[id])
+				stats = usagePanel{}
+				stats.merge(projection)
+				usage(stats.view())
 				seen, timelineSeq = -1, -1
 				if projection == nil {
 					// Cold sessions are absent from the resident baseline. A
@@ -164,6 +168,9 @@ func (c *Client) panelStream(ctx context.Context, m *mux, id string, emit func(*
 			if !ok {
 				continue
 			}
+			if stats.delta(frame, n) {
+				usage(stats.view())
+			}
 			if v, changed := panelDelta(frame, "timeline"); changed && n > timelineSeq {
 				timelineSeq = n
 				timeline(obj(v))
@@ -176,6 +183,9 @@ func (c *Client) panelStream(ctx context.Context, m *mux, id string, emit func(*
 			seed = nil
 			stopSeed()
 			n, ok := integer(projection["asOfSeq"])
+			if ok && stats.merge(projection) {
+				usage(stats.view())
+			}
 			if ok && n > timelineSeq {
 				timelineSeq = n
 				timeline(obj(obj(projection["values"])["timeline"]))

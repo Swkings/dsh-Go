@@ -8,6 +8,7 @@ import (
 )
 
 type Event struct {
+	Usage            map[string]int64  `json:"usage,omitempty"`
 	Timeline         map[string]any    `json:"timeline,omitempty"`
 	TimelineEditable bool              `json:"timelineEditable,omitempty"`
 	Scope            string            `json:"scope,omitempty"`

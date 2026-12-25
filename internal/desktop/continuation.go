@@ -59,6 +59,10 @@ func (s *Service) watchPanels(c *dsh.Client, id, scope string) {
 		}
 		shown = view != nil
 		s.emit("chat", dsh.Event{Type: "timeline", SessionID: id, Scope: scope, Timeline: view, TimelineEditable: c.CanEditTimeline() && !c.IsSubagent(id)})
+	}, func(usage map[string]int64) {
+		if target.ctx.Err() == nil {
+			s.emit("chat", dsh.Event{Type: "usage", SessionID: id, Scope: scope, Usage: usage})
+		}
 	})
 }
 
