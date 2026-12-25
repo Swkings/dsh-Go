@@ -2311,5 +2311,9 @@
   "主机未确认权限，草稿未发送。请核对后重试。": "The host didn’t confirm permissions. Review them before retrying. Your draft wasn’t sent.",
   "主机未确认模型，草稿未发送。请核对后重试。": "The host didn’t confirm the model. Review it before retrying. Your draft wasn’t sent.",
   "请先发送草稿或清除待应用的设置，再开始语音通话。": "Send your draft or clear the pending settings before starting a voice call.",
-  "已保留草稿，请返回对话后重新发送。": "Draft kept. Return to the conversation to send it again."
+  "已保留草稿，请返回对话后重新发送。": "Draft kept. Return to the conversation to send it again.",
+  "回答版本关系未保存，重启后可能无法切换。": "Reply versions could not be linked on disk. Switching may be unavailable after a restart.",
+  "上一版回答": "Previous reply",
+  "下一版回答": "Next reply",
+  "回答版本 {0}/{1}": "Reply version {0}/{1}"
 }

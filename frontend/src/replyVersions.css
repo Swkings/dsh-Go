@@ -1,0 +1,32 @@
+.history .message > .message-actions:has(> .reply-versions) {
+  opacity: 1;
+  flex-wrap: wrap;
+}
+.reply-versions {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.reply-versions .icon-button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.reply-versions .icon-button:enabled {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .message:not(:hover, :focus-within) > .message-actions:has(> .reply-versions) > .icon-button {
+    opacity: 0;
+  }
+}
+@media (pointer: coarse) {
+  .reply-versions .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+}
