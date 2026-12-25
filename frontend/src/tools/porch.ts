@@ -5,6 +5,7 @@ import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
 import { el, modal } from "../ui"
 import { field, row } from "./common"
+import { whalePanel, cardIdentity, publicationScope } from "./whale"
 import { editCard, modelForm, prepareVisit, publication, settings, visitDetails, type Result } from "./porchForms"
 import {
   act,
@@ -87,7 +88,7 @@ export const porch: Tool = {
         d.scrollTop = 0
         form.querySelector<HTMLElement>("input, select, button")?.focus()
       }
-      return { show, error }
+      return { show, error, dialog: d }
     }
 
     function confirm(
@@ -122,6 +123,7 @@ export const porch: Tool = {
       error.textContent = ""
       let cancelled = false
       let stale = false
+      let checking = false
       const request = (pending = Porch(action, input))
       if (generating && stopButton) {
         stopButton.hidden = false
@@ -134,9 +136,31 @@ export const porch: Tool = {
         }
       }
       try {
-        const value = await request
+        let value = await request
         stop = undefined
         if (!active || cancelled) return
+        if (action === "islandClaim" || action === "islandUnpublish" || (action === "publish" && "on" in input)) {
+          checking = true
+          const verified = await Porch("state", {})
+          if (!active) return
+          if (!verified || verified.fishId !== state.fishId) throw new Error()
+          if (action === "islandClaim") {
+            if (
+              verified.claimedIsland?.accountId !== input.accountId ||
+              verified.claimedIsland?.serialNo !== value?.claimedIsland?.serialNo
+            )
+              throw new Error()
+          } else if (
+            !verified.card ||
+            (input.on === true
+              ? verified.card.githubLogin !== input.login ||
+                verified.card.island?.serialNo !== state.claimedIsland?.serialNo
+              : verified.card.githubLogin || verified.card.island)
+          )
+            throw new Error()
+          value = { ...verified, issue: value?.issue }
+          checking = false
+        }
         state = value as Result
         if (action === "accept") tab = "neighbors"
         draw()
@@ -147,6 +171,14 @@ export const porch: Tool = {
         }
       } catch (e) {
         if (!active || cancelled) return
+        if (checking) {
+          d?.close()
+          popup = undefined
+          message.textContent = tr("本机未能核对更改。请刷新后再操作。")
+          page.replaceChildren(act(tr("刷新"), () => run("state")))
+          sync.hidden = true
+          return
+        }
         stale = action !== "state" && (e instanceof Error ? e.message : e) === "social/stale"
         if (stale) return
         const problem = failure(e)
@@ -218,7 +250,8 @@ export const porch: Tool = {
       const apply = () => run(action, { on })
       if (action === "hidden" && state.card) {
         if (on) confirm(tr("深潜隐身"), tr("将请求撤下名片并停止心跳。已发送的内容无法收回。"), apply)
-        else confirm(tr("确认发布"), publication(), apply, "primary", profile(state.card))
+        else
+          confirm(tr("确认发布"), publication(), apply, "primary", profile(state.card), ...publicationScope(state))
       } else if (action === "sharePulse" && on) {
         confirm(tr("参与同频统计"), tr("门廊在前台且未隐身时，每 3 分钟向 go.chimneys.ai 发送匿名心跳。"), apply)
       } else apply()
@@ -358,6 +391,7 @@ export const porch: Tool = {
       current.append(
         row(el("h3", "", tr("外出名片")), actions),
         mine ? profile(mine) : hint(tr("先让她穿好外出名片，邻居才认得她。")),
+        ...cardIdentity(state),
       )
       if (state.hidden) current.append(hint(tr("深潜中 · 邻居暂时找不到你家")))
       if (state.hostingPending) current.append(el("p", "problem", tr("名片状态尚未同步，请收发信件。")))
@@ -365,7 +399,13 @@ export const porch: Tool = {
       sync.hidden = !mine
       drawArea()
       prefs.replaceChildren(el("summary", "", tr("节奏与隐私")), settings(state, setting, run))
-      page.replaceChildren(current, ...(state.visits ?? []).map(visit), area, prefs)
+      page.replaceChildren(
+        current,
+        whalePanel(state, () => open(tr("鲸屿")), run),
+        ...(state.visits ?? []).map(visit),
+        area,
+        prefs,
+      )
       updatePulse()
     }
 

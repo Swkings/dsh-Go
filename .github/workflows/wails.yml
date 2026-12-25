@@ -12,6 +12,7 @@ on:
       - 'frontend/**'
       - 'docs/guide/**'
       - 'app/assets/pets/**'
+      - 'app/assets/whale_island/**'
       - 'app/assets/community/**'
       - 'app/lib/l10n/parts/phone_skill_*.arb'
       - 'market/plugins/**'

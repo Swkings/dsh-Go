@@ -4,6 +4,19 @@ import { maskSecrets } from "../privacy"
 import { button, el, icon } from "../ui"
 import { row } from "./common"
 
+export interface Island {
+  serialNo: number
+  dna?: Record<string, unknown>
+}
+
+export interface Claim extends Island {
+  accountId: string
+  login: string
+  verified: boolean
+  claimedAt: string
+  totalClaimed: number
+}
+
 export interface Card {
   fishId: string
   fishName: string
@@ -12,7 +25,7 @@ export interface Card {
   greetingLine: string
   tags: string[]
   githubLogin?: string
-  island?: { serialNo: number }
+  island?: Island
 }
 
 type Line = { speaker: "guest" | "host"; text: string }
@@ -48,6 +61,8 @@ export interface Visit {
 
 export interface State {
   fishId: string
+  claimedIsland?: Claim
+  totalClaimed?: number
   card?: Card
   hidden: boolean
   hostingPending: boolean
@@ -84,6 +99,12 @@ const failures = translatedLabels({
   storage: "无法读取或保存本机门廊数据。",
   mailboxFull: "信箱已满，请稍后再试。",
   tooLarge: "内容过长，请缩短后再试。",
+  islandAuth: "GitHub 登录态已失效，请重新连接后同步鲸屿编号。",
+  islandNotStarred: "尚未找到当前账号的 Star，请在 GitHub 上确认。",
+  islandInvalid: "鲸屿身份核验未通过，请核对账号并重新申领。",
+  islandUnsigned: "未获得签名证明，仅本机可见。",
+  islandConsent: "请先核对公开范围并确认。",
+  workshop_busy: "工坊正在处理另一个请求，请稍后再试。",
 })
 
 export function failure(error: unknown) {

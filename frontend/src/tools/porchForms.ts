@@ -2,6 +2,7 @@ import { locale, tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { el } from "../ui"
 import { field, row } from "./common"
+import { islandChoice } from "./whale"
 import {
   act,
   failure,
@@ -16,6 +17,7 @@ import {
 } from "./porchView"
 
 export interface Sheet {
+  dialog: HTMLDialogElement
   show: (...nodes: HTMLElement[]) => void
   error: HTMLElement
 }
@@ -101,6 +103,7 @@ export function modelForm(run: Run) {
 type Model = ReturnType<typeof modelForm>
 
 export function editCard(sheet: Sheet, state: State, run: Run, model: Model) {
+  const island = islandChoice(state)
   function edit(card?: Card) {
     const fish = editor(tr("她的名字"), card?.fishName ?? "", 24)
     const owner = editor(tr("你的称呼"), card?.ownerAlias ?? "", 24)
@@ -147,14 +150,22 @@ export function editCard(sheet: Sheet, state: State, run: Run, model: Model) {
           ),
         )
       } else {
+        const identity = island.input()
         sheet.show(
           profile(value),
-          hint(state.hidden ? tr("隐身时只保存到本机，解除隐身后将发布这张名片。") : publication()),
+          ...island.review(),
+          hint(
+            !state.hidden
+              ? publication()
+              : identity.on
+                ? tr("隐身中，解除后随名片公开")
+                : tr("隐身时只保存到本机，解除隐身后将发布这张名片。"),
+          ),
           row(
             back,
             act(
               state.hidden ? tr("保存到本机") : tr("确认发布"),
-              () => run("publish", { card: value }),
+              () => run("publish", { card: value, ...identity }),
               "primary",
             ),
           ),
@@ -163,6 +174,7 @@ export function editCard(sheet: Sheet, state: State, run: Run, model: Model) {
     }
     sheet.show(
       ...fields.map(f => f.label),
+      ...island.fields,
       row(
         act(tr("替她草拟一张"), () => review(true)),
         act(tr("核对内容"), () => review(false), "primary"),
