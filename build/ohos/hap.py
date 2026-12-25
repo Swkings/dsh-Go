@@ -1,0 +1,161 @@
+"""Stage a standalone ArkWeb project or build its unsigned API 26 entry HAP."""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+OUT = ROOT / "bin/.ohos"
+LIBS = ("libdsh_ark.so", "libdsh_binding.so")
+LIBDIR = Path("libs/arm64-v8a")
+PAGE = Path("resources/rawfile/web/index.html")
+HAP = Path("entry/build/default/outputs/default/entry-default-unsigned.hap")
+
+
+def manifest():
+    config = (ROOT / "build/config.yml").read_text(encoding="utf-8")
+    info = dict(re.findall(r'^  (version|companyName|productIdentifier): "([^"]+)"$', config, re.M))
+    pubspec = (ROOT / "app/pubspec.yaml").read_text(encoding="utf-8")
+    release = re.search(r"^version: *([^+\s]+)\+(\d+)", pubspec, re.M)
+    if not release or release[1] != info["version"]:
+        raise SystemExit("The Wails and app versions must match")
+    return {"app": {"bundleName": info["productIdentifier"], "vendor": info["companyName"],
+                    "versionCode": int(release[2]), "versionName": info["version"],
+                    "icon": "$media:layered_image", "label": "$string:app_name"}}
+
+
+def check_page(page):
+    # Refuse a regular Vite build or an altered script. The only page allowed
+    # to hold the native proxy must have the CSP from the dedicated OHOS build.
+    text = page.read_text(encoding="utf-8")
+    scripts = re.findall(r'<script type="module">(.*?)</script>', text, re.S)
+    if len(scripts) != 1:
+        raise SystemExit("Expected one inline OHOS module")
+    digest = base64.b64encode(hashlib.sha256(scripts[0].encode("utf-8")).digest()).decode("ascii")
+    policy = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
+              f"script-src 'sha256-{digest}'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:")
+    if f'<meta http-equiv="Content-Security-Policy" content="{policy}">' not in text.partition("<script")[0]:
+        raise SystemExit("OHOS content security policy does not match the inline module")
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def public_profile(project):
+    # OpenHarmony uses the API number and default device type in the same
+    # layout as tooling/ohos/check-arkts.sh. No Flutter embedding is required.
+    profile = project / "build-profile.json5"
+    data = json.loads(profile.read_bytes())
+    product = data["app"]["products"][0]
+    product.update(runtimeOS="OpenHarmony", compileSdkVersion=product["compatibleSdkVersion"])
+    write_json(profile, data)
+    target = project / "entry/build-profile.json5"
+    data = json.loads(target.read_bytes())
+    data["targets"][0]["runtimeOS"] = "OpenHarmony"
+    write_json(target, data)
+    module = project / "entry/src/main/module.json5"
+    data = json.loads(module.read_bytes())
+    data["module"]["deviceTypes"] = ["default", "tablet"]
+    write_json(module, data)
+
+
+def stage(out, public):
+    web = out / "web/index.html"
+    if not web.is_file():
+        raise SystemExit("Missing OHOS web/index.html. Build the OHOS frontend first.")
+    check_page(web)
+    for name in LIBS:
+        lib = out / LIBDIR / name
+        if not lib.is_file():
+            raise SystemExit(f"Missing native OHOS library: {name}")
+        with lib.open("rb") as stream:
+            header = stream.read(20)
+        if header[:6] != b"\x7fELF\x02\x01" or header[16:20] != b"\x03\x00\xb7\x00":
+            raise SystemExit(f"Expected an arm64 shared library: {name}")
+
+    output = out / "hap"
+    with tempfile.TemporaryDirectory(dir=out) as temp:
+        project = Path(temp) / "app"
+        shutil.copytree(HERE / "app", project, ignore=shutil.ignore_patterns(
+            ".idea", ".hvigor", "build", "local.properties", "oh_modules", "node_modules", "libs"))
+        if public:
+            public_profile(project)
+        entry = project / "entry"
+        main = entry / "src/main"
+        write_json(project / "AppScope/app.json5", manifest())
+        original = ROOT / "app/ohos"
+        media = Path("AppScope/resources/base/media")
+        (project / media).mkdir()
+        for name in ("layered_image.json", "foreground.png", "background.png"):
+            shutil.copyfile(original / media / name, project / media / name)
+        icon = Path("resources/base/media/start_icon.png")
+        (main / icon).parent.mkdir()
+        shutil.copyfile(original / "entry/src/main" / icon, main / icon)
+        (main / PAGE).parent.mkdir(parents=True)
+        shutil.copyfile(web, main / PAGE)
+        (entry / LIBDIR).mkdir(parents=True)
+        for name in LIBS:
+            shutil.copyfile(out / LIBDIR / name, entry / LIBDIR / name)
+        # This is the only local file dependency. Mirror the SDK gate's
+        # oh_modules link so assembly does not invoke an online installer.
+        (entry / "oh_modules").mkdir()
+        (entry / "oh_modules/libdsh_ark.so").symlink_to("../src/main/cpp/types/libdsh_ark", target_is_directory=True)
+        if output.exists():
+            output.rename(Path(temp) / "previous")
+        project.rename(output)
+    return output
+
+
+def verify(project):
+    result = project / HAP
+    with zipfile.ZipFile(result) as archive:
+        names = [item.filename for item in archive.infolist() if not item.is_dir()]
+        raw = [path for path in names if path.startswith("resources/rawfile/")]
+        if raw != [PAGE.as_posix()] or archive.read(raw[0]) != (project / "entry/src/main" / PAGE).read_bytes():
+            raise SystemExit("Unexpected ArkWeb resources in HAP")
+        libs = [path for path in names if path.startswith("libs/") and path.endswith(".so")]
+        if sorted(libs) != sorted((LIBDIR / name).as_posix() for name in LIBS):
+            raise SystemExit("Unexpected native libraries in HAP")
+        if not archive.getinfo("ets/modules.abc").file_size:
+            raise SystemExit("HAP is missing ArkTS bytecode")
+        module = json.loads(archive.read("module.json"))["module"]
+        if [permission["name"] for permission in module.get("requestPermissions", [])] != ["ohos.permission.INTERNET"]:
+            raise SystemExit("Unexpected permission set in HAP")
+    return result
+
+
+def build(project):
+    tool = shutil.which("hvigorw") or shutil.which("hvigor")
+    if not tool:
+        raise SystemExit("Building an unsigned HAP requires the API 26 SDK and hvigorw or hvigor on PATH.")
+    if not os.getenv("DEVECO_SDK_HOME") and os.getenv("OHOS_SDK") and not os.getenv("OHOS_BASE_SDK_HOME"):
+        raise SystemExit("For OpenHarmony, set OHOS_BASE_SDK_HOME to the SDK root containing 26.0.0/.")
+    # A standalone installation keeps hvigor and its plugin under the same
+    # node_modules, outside the temporary project. DevEco resolves its own.
+    for directory in Path(tool).resolve().parents:
+        if directory.name == "node_modules" and (directory / "@ohos/hvigor-ohos-plugin").is_dir():
+            (project / "node_modules").symlink_to(directory, target_is_directory=True)
+            break
+    subprocess.run([tool, "--mode", "module", "-p", "product=default", "-p", "module=entry@default",
+                    "-p", "buildMode=release", "assembleHap", "--no-daemon", "--no-parallel", "--no-incremental"],
+                   cwd=project, check=True)
+    return verify(project)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", action="store_true", help="use the installed hvigor toolchain")
+    args = parser.parse_args()
+    oh = bool(os.getenv("OHOS_BASE_SDK_HOME") or os.getenv("OHOS_SDK")) and not os.getenv("DEVECO_SDK_HOME")
+    directory = stage(OUT, oh)
+    print(build(directory) if args.build else directory)

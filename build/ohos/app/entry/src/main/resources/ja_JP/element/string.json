@@ -1,0 +1,6 @@
+{
+  "string": [
+    {"name": "bridge_unavailable", "value": "HarmonyOS アプリと通信できません。アプリを開き直してください。 (ohos/bridge-unavailable)"},
+    {"name": "reload_discard_drafts", "value": "下書きを破棄して再読み込み"}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "string": [
+    {"name": "bridge_unavailable", "value": "无法连接到鸿蒙应用。请重新打开应用。 (ohos/bridge-unavailable)"},
+    {"name": "reload_discard_drafts", "value": "刷新并丢弃草稿"}
+  ]
+}

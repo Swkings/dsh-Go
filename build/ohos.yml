@@ -1,0 +1,19 @@
+version: '3'
+tasks:
+  frontend:
+    deps: [':install', ':bindings']
+    dir: frontend
+    cmds:
+      - npm run build -- --mode ohos
+  check:
+    desc: Verify the offline ArkWeb page, Go bindings and in-process N-API transport on Linux
+    deps: [frontend]
+    cmds:
+      - python3 -B build/ohos/build.py check
+      - python3 -B build/ohos/hap_test.py
+  hap:
+    desc: Assemble an unsigned arm64 HAP with the API 26 SDK and hvigor
+    deps: [frontend]
+    cmds:
+      - python3 -B build/ohos/build.py native
+      - python3 -B build/ohos/hap.py --build

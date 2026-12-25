@@ -1,0 +1,166 @@
+//go:build server && ohos
+
+// The server tag selects Wails' windowless platform. ArkWeb calls the same
+// bound methods via N-API without running an HTTP server or opening a port.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"sync"
+
+	"github.com/Swkings/dsh-Go/internal/desktop"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+type request struct {
+	ID     string            `json:"id"`
+	Method uint32            `json:"method"`
+	Args   []json.RawMessage `json:"args"`
+	Cancel string            `json:"cancel"`
+}
+
+type response struct {
+	ID     string `json:"id"`
+	Result any    `json:"result"`
+	Error  string `json:"error,omitempty"`
+}
+
+type event struct {
+	Name string `json:"event"`
+	Data any    `json:"data"`
+}
+
+type bridge struct {
+	service  *desktop.Service
+	bindings *application.Bindings
+	mu       sync.Mutex
+	emit     func([]byte)
+	pending  map[string]context.CancelFunc
+	calls    sync.WaitGroup
+}
+
+// Wails uses the process-wide application for its binding logger. Connections,
+// subscriptions and calls belong to one ArkWeb view, never the process.
+var initWails = sync.OnceFunc(func() {
+	application.New(application.Options{
+		Name:                        "DSH Go",
+		Logger:                      slog.New(slog.DiscardHandler),
+		DisableDefaultSignalHandler: true,
+	})
+})
+
+func open(emit func([]byte)) (*bridge, error) {
+	initWails()
+	b := &bridge{emit: emit, bindings: application.NewBindings(nil, nil), pending: make(map[string]context.CancelFunc)}
+	b.service = desktop.New(func(name string, data any) { b.deliver(event{name, data}) })
+	if err := b.bindings.Add(application.NewService(b.service)); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+func permitted(name string) bool {
+	switch name {
+	case "Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "Rename", "Fork", "ForkPrompt",
+		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "CanDelete", "Delete", "Watch", "Unwatch",
+		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "References",
+		"Commands", "ExecuteCommand",
+		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
+		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
+		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay":
+		return true
+	}
+	return false
+}
+
+func (b *bridge) deliver(value any) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		if reply, ok := value.(response); ok {
+			data, _ = json.Marshal(response{ID: reply.ID, Error: "ohos/encoding"})
+		} else {
+			return
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.emit != nil {
+		b.emit(data)
+	}
+}
+
+func (b *bridge) send(raw []byte) bool {
+	var r request
+	if json.Unmarshal(raw, &r) != nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.emit == nil {
+		return false
+	}
+	if r.Cancel != "" {
+		if cancel := b.pending[r.Cancel]; cancel != nil {
+			cancel()
+		}
+		return true
+	}
+	if r.ID == "" || b.pending[r.ID] != nil {
+		return false
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	b.pending[r.ID] = cancel
+	b.calls.Go(func() {
+		defer cancel()
+		reply := b.invoke(ctx, r)
+		b.mu.Lock()
+		delete(b.pending, r.ID)
+		b.mu.Unlock()
+		if ctx.Err() == nil {
+			b.deliver(reply)
+		}
+	})
+	return true
+}
+
+func (b *bridge) invoke(ctx context.Context, r request) response {
+	reply := response{ID: r.ID}
+	method := b.bindings.GetByID(r.Method)
+	if method == nil || !permitted(method.Name) {
+		reply.Error = "ohos/unsupported"
+		return reply
+	}
+	value, err := method.Call(ctx, r.Args)
+	if err != nil {
+		// Never pass the argument payload or Wails' serialized cause into ArkTS.
+		var call *application.CallError
+		if errors.As(err, &call) && call.Kind == application.RuntimeError {
+			reply.Error = call.Message
+		} else {
+			reply.Error = "ohos/invalid-arguments"
+		}
+		return reply
+	}
+	reply.Result = value
+	return reply
+}
+
+func (b *bridge) close() {
+	b.mu.Lock()
+	b.emit = nil
+	for _, cancel := range b.pending {
+		cancel()
+	}
+	b.mu.Unlock()
+	// Native teardown must not wait on network operations. No more callbacks
+	// may enter the view after the function pointer is released.
+	go func() {
+		b.calls.Wait()
+		b.service.ServiceShutdown()
+	}()
+}
+
+func main() {}

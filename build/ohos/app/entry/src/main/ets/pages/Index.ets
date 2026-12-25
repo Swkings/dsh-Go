@@ -1,0 +1,68 @@
+import common from '@ohos.app.ability.common';
+import { webview } from '@kit.ArkWeb';
+import dsh from 'libdsh_ark.so';
+import type { Channel } from 'libdsh_ark.so';
+import { allowDocument, DocumentBridge, PROXY_PERMISSION, RETIRE_WINDOW } from '../DocumentBridge';
+
+@Entry
+@Component
+struct Index {
+  @State private unavailable: boolean = false;
+  private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+  private controller: webview.WebviewController = new webview.WebviewController();
+  private bridge: DocumentBridge = new DocumentBridge(
+    (listener: (raw: string) => void): Channel => dsh.open(listener),
+    (): string => this.controller.getUrl(),
+    (script: string): Promise<string> => this.controller.runJavaScript(script),
+    (): void => { this.unavailable = true; });
+  private retire = (): void => {
+    this.bridge.dispose();
+    try {
+      this.controller.deleteJavaScriptRegister('dshBridge');
+    } catch (_) {
+      // The renderer may already have exited.
+    }
+  };
+
+  aboutToAppear(): void {
+    this.context.eventHub.on(RETIRE_WINDOW, this.retire);
+  }
+
+  aboutToDisappear(): void {
+    this.context.eventHub.off(RETIRE_WINDOW, this.retire);
+    this.retire();
+  }
+
+  build() {
+    Column() {
+      if (this.unavailable) {
+        Text($r('app.string.bridge_unavailable'))
+        Button($r('app.string.reload_discard_drafts'))
+          .onClick((): void => this.controller.refresh())
+      }
+      Web({ src: $rawfile('web/index.html'), controller: this.controller })
+        .javaScriptAccess(true)
+        .domStorageAccess(true)
+        .fileAccess(false)
+        .blockNetwork(true)
+        .multiWindowAccess(false)
+        .javaScriptProxy({
+          object: this.bridge,
+          name: 'dshBridge',
+          methodList: ['send'],
+          controller: this.controller,
+          permission: PROXY_PERMISSION
+        })
+        .onLoadIntercept((event: OnLoadInterceptEvent): boolean => {
+          return !allowDocument(event.data.getRequestUrl(), event.data.isMainFrame());
+        })
+        .onPageBegin((event: OnPageBeginEvent): void => {
+          this.unavailable = false;
+          this.bridge.begin(event.url);
+        })
+        .onRenderExited((): void => this.bridge.reset())
+        .width('100%')
+        .layoutWeight(1)
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "dependencies": {
+    "libdsh_ark.so": "file:./src/main/cpp/types/libdsh_ark"
+  }
+}
