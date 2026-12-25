@@ -118,9 +118,9 @@ func (card *macroCard) readProfile(dir string) error {
 
 func (m *macroContext) regexExpand(text, override string, escape bool) string {
 	if override != "" {
-		prev := m.Nickname
-		m.Nickname = override
-		defer func() { m.Nickname = prev }()
+		prev, group := m.Nickname, m.group
+		m.Nickname, m.group = override, nil
+		defer func() { m.Nickname, m.group = prev, group }()
 	}
 	return m.transform(text, false, nil, escape)
 }
@@ -175,22 +175,46 @@ func (l *Library) displayChat(cardID, id string, t tree, previous regexSet) (Cha
 	if err != nil {
 		return Chat{}, err
 	}
-	if len(m.regex) == 0 {
+	if len(m.regex) == 0 && m.group == nil {
 		return chat, nil
 	}
 	m.history(t, chat)
+	actors := map[string]*macroContext{cardID: &m}
 	for i, item := range chat.Messages {
 		branch := &chat.Branches[i]
+		actor := &m
+		if speaker := branch.SpeakerID; m.group != nil && speaker != "" {
+			actor = actors[speaker]
+			if actor == nil {
+				member := m
+				member.macroCard = m.group.cards[speaker]
+				if member.ID == "" {
+					member.macroCard, err = l.macroCard(speaker)
+					if errors.Is(err, os.ErrNotExist) {
+						continue
+					}
+					if err != nil {
+						return Chat{}, err
+					}
+				}
+				member.regex = nil
+				if err = member.bindRegex(l, t[0]); err != nil {
+					return Chat{}, err
+				}
+				actor = &member
+				actors[speaker] = actor
+			}
+		}
 		fn := regexCall{phase: displayOnly, placement: t[branch.Node].placement()}
 		if fn.placement == regexUser {
 			fn.speaker = m.user
 		}
 		depth := float64(len(chat.Messages) - i - 1)
 		fn.depth = &depth
-		if !slices.ContainsFunc(m.regex, func(r regexProgram) bool { return r.eligible(fn) }) {
+		if !slices.ContainsFunc(actor.regex, func(r regexProgram) bool { return r.eligible(fn) }) {
 			continue
 		}
-		local := m
+		local := *actor
 		local.local, local.global = maps.Clone(m.local), maps.Clone(m.global)
 		rendered := local.applyRegex(item.Content, fn)
 		if rendered != item.Content {
@@ -199,11 +223,17 @@ func (l *Library) displayChat(cardID, id string, t tree, previous regexSet) (Cha
 	}
 	// Capture unsupported dynamic patterns that could only be evaluated while
 	// processing the turn. This warning is ephemeral, not part of a JSONL row.
+	applied := m.regex
+	if actor := actors[t[leaf].SpeakerID]; actor != nil {
+		applied = actor.regex
+	}
 	for i, prior := range previous {
-		if prior.skipped && i < len(m.regex) {
-			m.regex[i].skipped = true
+		if prior.skipped && i < len(applied) {
+			applied[i].skipped = true
 		}
 	}
-	chat.RegexSkipped = m.regex.skipped()
+	for _, actor := range actors {
+		chat.RegexSkipped += actor.regex.skipped()
+	}
 	return chat, nil
 }

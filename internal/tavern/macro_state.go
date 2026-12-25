@@ -100,15 +100,31 @@ func (m *macroContext) snapshot() fields {
 }
 
 func (l *Library) chatMacros(cardID, id string, t tree, leaf int) (macroContext, macroVars, error) {
-	card, err := l.macroCard(cardID)
+	group, err := l.roster(t[0].Group)
 	if err != nil {
 		return macroContext{}, nil, err
+	}
+	return l.actorMacros(cardID, id, t, leaf, group)
+}
+
+func (l *Library) actorMacros(cardID, id string, t tree, leaf int, group *groupRoster) (macroContext, macroVars, error) {
+	var card macroCard
+	if group != nil {
+		card = group.cards[cardID]
+	}
+	if card.ID == "" {
+		var err error
+		card, err = l.macroCard(cardID)
+		if err != nil {
+			return macroContext{}, nil, err
+		}
 	}
 	globals, err := l.globalVars()
 	if err != nil {
 		return macroContext{}, nil, err
 	}
 	m := newMacros(card, t[0].user())
+	m.group = group
 	m.global = maps.Clone(globals)
 	m.bindState(t, leaf, id)
 	m.preset, err = l.readPreset(t[0].prompts().PresetID)
@@ -116,13 +132,17 @@ func (l *Library) chatMacros(cardID, id string, t tree, leaf int) (macroContext,
 		m.contextTokens, m.responseTokens = m.preset.Context, m.preset.Response
 	}
 	if err == nil {
-		profile := card.profile
-		if t[0].Regex != nil {
-			profile = *t[0].Regex
-		}
-		err = m.configureRegex(l, profile)
+		err = m.bindRegex(l, t[0])
 	}
 	return m, globals, err
+}
+
+func (m *macroContext) bindRegex(l *Library, header node) error {
+	profile := m.profile
+	if header.Regex != nil {
+		profile = *header.Regex
+	}
+	return m.configureRegex(l, profile)
 }
 
 const globalsFile = "variables.json"

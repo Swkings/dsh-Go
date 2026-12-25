@@ -12,6 +12,8 @@ import (
 // Node zero holds the document header. A parent remembers its own choice,
 // so switching back to a sibling restores the entire path beneath it.
 type node struct {
+	Group       *Group `json:",omitempty"`
+	SpeakerID   string `json:",omitempty"`
 	Parent      int
 	Next        int
 	Row         fields
@@ -35,10 +37,11 @@ type Choice struct {
 }
 
 type Branch struct {
-	Display *string  `json:"display,omitempty"`
-	Node    int      `json:"node"`
-	Speaker string   `json:"speaker,omitempty"`
-	Choices []Choice `json:"choices"`
+	SpeakerID string   `json:"speakerId,omitempty"`
+	Display   *string  `json:"display,omitempty"`
+	Node      int      `json:"node"`
+	Speaker   string   `json:"speaker,omitempty"`
+	Choices   []Choice `json:"choices"`
 }
 
 var errNode = errors.New("tavern/unknown-branch")
@@ -98,7 +101,7 @@ func (t tree) children() [][]int {
 }
 
 func (t tree) chat(id string) Chat {
-	out := Chat{ID: id, Title: t[0].Title, User: t[0].user(), Messages: []Message{}, Branches: []Branch{}}
+	out := Chat{ID: id, Group: t[0].Group, Title: t[0].Title, User: t[0].user(), Messages: []Message{}, Branches: []Branch{}}
 	children := t.children()
 	leaf := 0
 	for i := t[0].Next; i != 0; i = t[i].Next {
@@ -108,7 +111,7 @@ func (t tree) chat(id string) Chat {
 			continue
 		}
 		out.Messages = append(out.Messages, Message{n.role(), n.text("mes")})
-		branch := Branch{Node: i, Speaker: n.text("name")}
+		branch := Branch{Node: i, SpeakerID: n.SpeakerID, Speaker: n.text("name")}
 		for _, sibling := range children[n.Parent] {
 			alt := t[sibling]
 			if alt.visible() {
@@ -218,7 +221,14 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 		for i := leaf; i != 0; i = view[i].Parent {
 			view[view[i].Parent].Next = i
 		}
-		m, globals, err := l.chatMacros(cardID, id, t, leaf)
+		actor := cardID
+		if t[0].Group != nil && n.SpeakerID != "" {
+			actor = n.SpeakerID
+		}
+		m, globals, err := l.chatMacros(actor, id, t, leaf)
+		if actor != cardID && errors.Is(err, os.ErrNotExist) {
+			m, globals, err = l.chatMacros(cardID, id, t, leaf)
+		}
 		if err != nil {
 			return Chat{}, err
 		}
@@ -232,6 +242,7 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 		before, after = globals, m.global
 		if op == "branch" {
 			target = t.append(n.Parent, messageRow(n.text("name"), text, n.role() == "user"))
+			t[target].SpeakerID = n.SpeakerID
 			t[target].Narrator = call.placement == regexNarrator
 			leaf = target
 		} else {

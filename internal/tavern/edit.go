@@ -65,6 +65,7 @@ func (l *Library) UpdateCard(card Card) error {
 		return err
 	}
 	delete(changes, "id")
+	delete(changes, "talkativeness")
 	if card.Alternates == nil {
 		delete(changes, "alternate_greetings")
 	}

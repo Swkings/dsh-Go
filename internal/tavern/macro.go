@@ -24,6 +24,7 @@ type macroCard struct {
 }
 
 type macroContext struct {
+	group *groupRoster
 	macroCard
 	regex                                   regexSet
 	preset                                  *promptPreset
@@ -131,6 +132,12 @@ func (m *macroEval) resolve(name string, args []string, scoped bool, offset int)
 		case "user", "notchar":
 			return m.user, true
 		case "char", "group", "groupnotmuted", "charifnotgroup":
+			if m.group != nil && name != "char" {
+				if name == "groupnotmuted" {
+					return m.group.active, true
+				}
+				return m.group.all, true
+			}
 			return cmp.Or(m.Nickname, m.Name), true
 		case "chardescription", "description":
 			return m.field("description", m.Description), true

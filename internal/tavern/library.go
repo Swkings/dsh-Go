@@ -23,8 +23,9 @@ type Library struct {
 }
 
 type Summary struct {
-	ID        string `json:"id"`
-	UpdatedAt int64  `json:"updatedAt"`
+	GroupTitle string `json:"groupTitle,omitempty"`
+	ID         string `json:"id"`
+	UpdatedAt  int64  `json:"updatedAt"`
 }
 
 type Character struct {
@@ -33,6 +34,7 @@ type Character struct {
 }
 
 type Chat struct {
+	Group         *Group    `json:"group,omitempty"`
 	RegexSkipped  int       `json:"regexSkipped"`
 	Title         string    `json:"title"`
 	Continuations []Choice  `json:"continuations"`
@@ -172,14 +174,19 @@ func (l *Library) Shelf() ([]Character, error) {
 			if !ok || !idPattern.MatchString(chatID) {
 				continue
 			}
-			info, err := os.Stat(filepath.Join(root, id, chatID+".tree"))
+			path := filepath.Join(root, id, chatID+".tree")
+			info, err := os.Stat(path)
+			var title string
+			if err == nil {
+				title = groupTitle(path)
+			}
 			if errors.Is(err, os.ErrNotExist) {
 				info, err = f.Info()
 			}
 			if err != nil {
 				return nil, err
 			}
-			entry.Chats = append(entry.Chats, Summary{chatID, info.ModTime().UnixMilli()})
+			entry.Chats = append(entry.Chats, Summary{ID: chatID, UpdatedAt: info.ModTime().UnixMilli(), GroupTitle: title})
 		}
 		slices.SortFunc(entry.Chats, func(a, b Summary) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
 		shelf = append(shelf, entry)
@@ -249,6 +256,8 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 }
 
 func (l *Library) Open(cardID, id string) (Chat, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	path, err := l.path(cardID, id)
 	if err != nil {
 		return Chat{}, err
