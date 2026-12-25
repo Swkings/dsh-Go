@@ -103,11 +103,13 @@ wails3 task run
 | `wails3 task ohos:engine` | 同一 SDK 加上原生库和运行时，输出 `bin/.ohos/engine-hap/entry/build/default/outputs/default/entry-default-unsigned.hap` |
 | `wails3 task ohos:engine-task-keeping` | 仅用于具备连续任务授权的内置版分发，输出 `bin/.ohos/engine-task-keeping-hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。安装前仍需匹配的 ACL 和签名 |
 
+在「这台电脑」可单独设置 Agent 主机开机或登录后自启。更新或卸载前，先保存所有设备上的工作，点「停止主机」并确认，等待主机停止后再退出客户端。这会中断本机 Agent、主机托管的 DSH 和相关连接。停止不改变自启设置。卸载后不再使用该主机时，先关闭自启。重新打开「这台电脑」会启动独立主机。
+
 macOS 测试包解压为 `DSH Go (Wails).app`，可与原版 `DSH Go.app` 并存。两者的应用标识不同，保留原版应用以便回退。
 
-Linux 便携包解压到固定目录后运行 `./install-linux.sh`，安装当前用户的桌面入口。用户目录中的同名入口会优先于系统入口，更新旧便携包或换用 DEB 时，先在旧目录运行 `./install-linux.sh --uninstall`，再安装新版。
+Linux 便携包解压到固定目录后运行 `./install-linux.sh`，安装当前用户的桌面入口。用户目录中的同名入口会优先于系统入口，更新旧便携包或换用 DEB 时，先在旧目录运行 `./install-linux.sh --uninstall`，再安装新版。若原主机使用登录自启，先停止旧主机，从新位置打开「这台电脑」并重新核对自启设置，再删除旧目录。
 
-Windows 安装包面向已有 Microsoft Edge WebView2 运行时的 Windows 10 或更新的 x64 系统。以当前用户身份安装到 `%LOCALAPPDATA%\Programs\DSH Go Wails`。可选桌面快捷方式和登录后最小化启动。快捷方式和卸载项与原 Flutter 版分开。更新前先退出应用并停止使用随包 Node 的任务。卸载保留用户数据和独立安装的命令行工具。
+Windows 安装包面向已有 Microsoft Edge WebView2 运行时的 Windows 10 或更新的 x64 系统。以当前用户身份安装到 `%LOCALAPPDATA%\Programs\DSH Go Wails`。可选桌面快捷方式和登录后最小化启动。快捷方式和卸载项与原 Flutter 版分开。安装或卸载前检查应用与随包 Node 可执行文件，若被占用可关闭后重试。静默模式检查失败会中止并返回 `67`。卸载保留用户数据和独立安装的命令行工具。
 
 ### 对话与个性化
 
