@@ -1,0 +1,9 @@
+.ws-overlay {
+  display: grid;
+  gap: 9px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--line);
+}
+.ws-overlay > .tool-row:first-child { justify-content: space-between }
+.ws-overlay > p { margin: 0; font-size: 13px; overflow-wrap: anywhere }
+.ws-overlay > .muted { color: var(--muted) }

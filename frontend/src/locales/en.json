@@ -2421,5 +2421,16 @@
   "仅删此条": "Delete only this message",
   "从此删除": "Delete from here",
   "此分支暂时无法恢复。": "This branch cannot be restored right now.",
-  "消息已变更，请重新打开对话。": "The message changed. Reopen the chat."
+  "消息已变更，请重新打开对话。": "The message changed. Reopen the chat.",
+  "跨应用桌宠": "Pet overlay",
+  "请在系统设置中允许“显示在其他应用上层”，再返回这里启用。": "Allow “Display over other apps” in Android settings, then come back here and tap Enable.",
+  "暂时无法使用悬浮桌宠，请刷新状态后重试。": "Pet overlay is unavailable. Refresh the status and try again.",
+  "无法显示悬浮窗，请检查系统的悬浮窗权限。": "The overlay could not be shown. Check the permission to display over other apps.",
+  "悬浮服务未能运行，请检查系统的后台运行限制。": "The overlay service could not run. Check Android’s background activity restrictions.",
+  "无法加载桌宠动画，请在工坊中重新选择桌宠。": "Could not load the pet animation. Select the pet again in Workshop.",
+  "正在悬浮": "Visible over other apps",
+  "打开悬浮窗设置": "Open overlay settings",
+  "仅在应用转到后台时悬浮。启用时使用前台服务。只同步桌宠外观和状态，不传聊天内容。": "The pet floats over other apps only when this app is in the background. It uses a foreground service while enabled. Only the pet’s appearance and status are shared. No chat content is sent to the overlay.",
+  "拖动可移动桌宠，轻点可返回应用。长按桌宠即可关闭。系统显示通知时也可从通知关闭。": "Drag to move the pet. Tap to return to the app. Press and hold the pet to close it. If Android shows a notification, you can also close it from there.",
+  "无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠关闭。": "Could not confirm the pet overlay was turned off. If it is still visible, press and hold the pet to close it."
 }

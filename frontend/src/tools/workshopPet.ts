@@ -2,6 +2,7 @@ import { tr } from "../i18n"
 import { followPet, type PetTimings } from "../petMood"
 import { button, el, modal } from "../ui"
 import { action, row } from "./common"
+import { petOverlay } from "./petOverlay"
 import { type Detail, raster, titleOf } from "./workshopModel"
 
 interface Pet {
@@ -112,7 +113,7 @@ export function sprite(detail: Detail, lifetime: AbortSignal) {
   )
   lifetime.addEventListener("abort", () => clearTimeout(timer), { once: true })
   show()
-  return { stage, play, pause, pack }
+  return { stage, play, pause, pack, reduced }
 }
 
 export function petPreview(detail: Detail, dialog: HTMLDialogElement) {
@@ -159,14 +160,18 @@ export function petPreview(detail: Detail, dialog: HTMLDialogElement) {
   return root
 }
 
-let pet: AbortController | undefined
+let pet: { lifetime: AbortController; overlay: ReturnType<typeof petOverlay> } | undefined
 
 export function setPet(detail: Detail | undefined, manage: () => void) {
-  pet?.abort()
-  if (!detail) return
-  const lifetime = (pet = new AbortController())
+  pet?.lifetime.abort()
+  if (!detail) {
+    pet?.overlay?.remove()
+    pet = undefined
+    return
+  }
+  const lifetime = new AbortController()
   const { signal } = lifetime
-  const { stage, play, pause, pack } = sprite(detail, signal)
+  const { stage, play, pause, pack, reduced } = sprite(detail, signal)
   const floating = button("", undefined, "ws-friend")
   const relabel = () => {
     const label = titleOf(detail.entry)
@@ -215,9 +220,14 @@ export function setPet(detail: Detail | undefined, manage: () => void) {
 
   let drag: { x: number; y: number; left: number; top: number } | undefined
   let moved = false
+  let overlay: ReturnType<typeof petOverlay>
   const activity = followPet(signal, pack.timings, name => {
     if (!drag || !moved) play(name, "mood")
+    overlay?.sync()
   })
+  overlay = petOverlay(signal, () => ({ size, paused: still || reduced.matches, mood: activity() }))
+  pet = { lifetime, overlay }
+  if (overlay) reduced.addEventListener("change", overlay.sync, { signal })
   floating.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return
     moved = false
@@ -260,9 +270,11 @@ export function setPet(detail: Detail | undefined, manage: () => void) {
       const item = button(text)
       item.setAttribute("aria-pressed", String(size === value))
       item.onclick = () => {
+        if (size === value) return
         size = value
         localStorage.setItem("dsh-go.pet.size", String(value))
         resize()
+        overlay?.sync()
         for (const b of controls.querySelectorAll("button")) b.setAttribute("aria-pressed", String(item === b))
       }
       controls.append(item)
@@ -276,6 +288,7 @@ export function setPet(detail: Detail | undefined, manage: () => void) {
       still = !still
       localStorage.setItem("dsh-go.pet.paused", still ? "1" : "0")
       pause(still)
+      overlay?.sync()
       dialog.close()
     })
     const manageButton = action(
@@ -293,5 +306,6 @@ export function setPet(detail: Detail | undefined, manage: () => void) {
       row(reset, animate, manageButton),
     )
     dialog.showModal()
+    overlay?.attach(dialog)
   }
 }
