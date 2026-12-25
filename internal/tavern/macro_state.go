@@ -128,12 +128,26 @@ func (l *Library) actorMacros(cardID, id string, t tree, leaf int, group *groupR
 	m.global = maps.Clone(globals)
 	m.bindState(t, leaf, id)
 	m.preset, err = l.readPreset(t[0].prompts().PresetID)
+	if err != nil {
+		return macroContext{}, nil, err
+	}
+	if t[0].deepSeekSessionID() != "" {
+		// Plain chats forward unbounded history. Imported conversations use
+		// ST's budgeted history even when no explicit preset was selected.
+		if m.preset == nil {
+			p, err := parsePreset("", []byte("{}"), false)
+			if err != nil {
+				return macroContext{}, nil, err
+			}
+			m.preset = &p
+		}
+		m.preset.Context = max(m.preset.Context, deepSeekContext)
+		m.preset.Response = max(m.preset.Response, deepSeekReply)
+	}
 	if m.preset != nil {
 		m.contextTokens, m.responseTokens = m.preset.Context, m.preset.Response
 	}
-	if err == nil {
-		err = m.bindRegex(l, t[0])
-	}
+	err = m.bindRegex(l, t[0])
 	return m, globals, err
 }
 

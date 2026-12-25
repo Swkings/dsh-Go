@@ -183,7 +183,11 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 			next = ""
 		}
 	}
-	reply, err := channel.Complete(ctx, messages, emit)
+	maxTokens := 0
+	if run.t[0].deepSeekSessionID() != "" {
+		maxTokens = turn.responseTokens
+	}
+	reply, err := channel.complete(ctx, messages, maxTokens, emit)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -277,11 +281,19 @@ func requestMessages(target string, messages []Message) any {
 }
 
 func (channel Channel) Complete(ctx context.Context, messages []Message, emit func(string)) (string, error) {
+	return channel.complete(ctx, messages, 0, emit)
+}
+
+func (channel Channel) complete(ctx context.Context, messages []Message, maxTokens int, emit func(string)) (string, error) {
 	target, err := endpoint(channel.Endpoint)
 	if err != nil {
 		return "", err
 	}
-	body, err := json.Marshal(map[string]any{"model": channel.Model, "messages": requestMessages(target, messages), "stream": true})
+	request := map[string]any{"model": channel.Model, "messages": requestMessages(target, messages), "stream": true}
+	if maxTokens > 0 {
+		request["max_tokens"] = maxTokens
+	}
+	body, err := json.Marshal(request)
 	if err != nil {
 		return "", err
 	}
