@@ -63,6 +63,7 @@ type Service struct {
 	local   *host.Client
 	channel *host.Channel
 	tavern  tavern.Library
+	imports tavernImports
 	models  modelRoom
 }
 
@@ -73,6 +74,8 @@ type Platform struct {
 	PhoneSSH               bool
 	ExportFile             mobile.Exporter
 	Recorder               Recorder
+	StoragePath            func() string
+	TavernPicker           TavernPicker
 }
 
 func New(emit func(string, any)) *Service {
@@ -90,6 +93,8 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		engine:     engine,
 		exportFile: platform.ExportFile,
 		recorder:   platform.Recorder,
+		tavern:     tavern.Library{StoragePath: platform.StoragePath},
+		imports:    tavernImports{pick: platform.TavernPicker},
 		porch:      newPorch(),
 		drafts:     drafts{store: platform.Drafts},
 		compaction: compactions{store: vault.Record("chat-compactions-v1")},
@@ -211,6 +216,7 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
+	s.imports.close()
 	s.models.shutdown()
 	s.Disconnect()
 	s.localMu.Lock()

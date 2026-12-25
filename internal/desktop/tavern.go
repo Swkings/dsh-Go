@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 
-	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/Swkings/dsh-Go/internal/tavern"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -15,14 +14,9 @@ func (s *Service) TavernShelf() ([]tavern.Character, error) {
 	return s.tavern.Shelf()
 }
 
-func (s *Service) TavernImportCard() (*tavern.Card, error) {
-	path, err := application.Get().Dialog.OpenFile().CanChooseFiles(true).
-		AddFilter(s.native().Card, "*.json;*.png;*.charx").PromptForSingleSelection()
-	if err != nil || path == "" {
-		return nil, err
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
+func (s *Service) TavernImportCard(ctx context.Context) (*tavern.Card, error) {
+	name, raw, err := s.imports.read(ctx, "card", s.native().Card, "*.json;*.png;*.charx")
+	if err != nil || name == "" {
 		return nil, err
 	}
 	card, err := s.tavern.Import(raw)
@@ -49,21 +43,16 @@ func (s *Service) TavernExportCard(cardID string, original bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return saveTavernFile(data, "character", ext)
+	return s.saveTavernFile(data, "character", ext)
 }
 
 func (s *Service) TavernNewChat(cardID, user string) (tavern.Chat, error) {
 	return s.tavern.New(cardID, user, "")
 }
 
-func (s *Service) TavernImportChat(cardID string) (*tavern.Chat, error) {
-	path, err := application.Get().Dialog.OpenFile().CanChooseFiles(true).
-		AddFilter(s.native().Chat, "*.jsonl").PromptForSingleSelection()
-	if err != nil || path == "" {
-		return nil, err
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
+func (s *Service) TavernImportChat(ctx context.Context, cardID string) (*tavern.Chat, error) {
+	name, data, err := s.imports.read(ctx, "chat", s.native().Chat, "*.jsonl")
+	if err != nil || name == "" {
 		return nil, err
 	}
 	if len(data) == 0 {
@@ -90,12 +79,12 @@ func (s *Service) TavernExportChat(cardID, id string, original bool) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	return saveTavernFile(data, "chat", "jsonl")
+	return s.saveTavernFile(data, "chat", "jsonl")
 }
 
-func saveTavernFile(data []byte, name, ext string) (bool, error) {
-	if mobilePlatform {
-		return mobile.SaveDocument(name+"."+ext, data)
+func (s *Service) saveTavernFile(data []byte, name, ext string) (bool, error) {
+	if s.exportFile != nil {
+		return s.exportFile.SaveDocument(name+"."+ext, data)
 	}
 	path, err := application.Get().Dialog.SaveFile().SetFilename(name+"."+ext).
 		AddFilter("SillyTavern", "*."+ext).PromptForSingleSelection()

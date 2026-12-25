@@ -2,13 +2,19 @@ package desktop
 
 import (
 	"context"
-	"os"
+	"errors"
 
 	"github.com/Swkings/dsh-Go/internal/tavern"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 func (s *Service) TavernPreviewMigration(ctx context.Context, archive bool) (*tavern.MigrationPreview, error) {
+	if s.imports.pick != nil {
+		if !archive {
+			return nil, errors.New("share/dialog")
+		}
+		return s.imports.preview(ctx, &s.tavern)
+	}
 	picker := application.Get().Dialog.OpenFile().CanChooseDirectories(!archive).CanChooseFiles(archive)
 	if archive {
 		picker.AddFilter(s.native().TavernBackup, "*.zip")
@@ -22,6 +28,9 @@ func (s *Service) TavernPreviewMigration(ctx context.Context, archive bool) (*ta
 }
 
 func (s *Service) TavernConfirmMigration(ctx context.Context, id string) error {
+	if s.imports.pick != nil {
+		return s.imports.confirm(ctx, &s.tavern, id)
+	}
 	return s.tavern.Confirm(ctx, id)
 }
 
@@ -33,13 +42,9 @@ func (s *Service) TavernUseBook(cardID, id, book string, enabled bool) error {
 	return s.tavern.UseBook(cardID, id, book, enabled)
 }
 
-func (s *Service) TavernImportBook() (string, error) {
-	path, err := application.Get().Dialog.OpenFile().CanChooseFiles(true).AddFilter(s.native().Book, "*.json").PromptForSingleSelection()
-	if err != nil || path == "" {
-		return "", err
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
+func (s *Service) TavernImportBook(ctx context.Context) (string, error) {
+	name, raw, err := s.imports.read(ctx, "book", s.native().Book, "*.json")
+	if err != nil || name == "" {
 		return "", err
 	}
 	return s.tavern.ImportBook(raw)
@@ -50,5 +55,5 @@ func (s *Service) TavernExportBook(cardID, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return saveTavernFile(data, "lorebook", "json")
+	return s.saveTavernFile(data, "lorebook", "json")
 }
