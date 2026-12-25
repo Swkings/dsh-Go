@@ -43,8 +43,7 @@ func readLegacyGroup(ctx context.Context, db *sql.DB, chat oldChat, header *node
 		return errDatabase
 	}
 	header.Group = group
-	// Without a greeting there is no node checkpoint. Import only the
-	// macro and world fields understood by the existing chat header.
+	// A group without a greeting has no node checkpoint.
 	if !chat.root.Valid {
 		var state fields
 		var world worldState
@@ -59,6 +58,12 @@ func readLegacyGroup(ctx context.Context, db *sql.DB, chat oldChat, header *node
 				meta[name] = state[key]
 			}
 		}
+		for _, key := range storySlots {
+			if state[key] != nil {
+				meta[key] = state[key]
+			}
+		}
+		header.ProtectedState = header.protected(state)
 		header.Row["chat_metadata"] = encoded(meta)
 	}
 	return nil

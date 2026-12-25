@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"maps"
+	"slices"
 	"strings"
 )
 
@@ -108,6 +109,10 @@ func (t tree) worldHeader() fields {
 	return header
 }
 
+func legacyStateField(key string) bool {
+	return key == "variables" || key == "stChatId" || key == "stChatIdHash" || slices.Contains(storySlots, key)
+}
+
 // Reconstruct the old physical checkpoints separately from any portable
 // node override. Never import scripts or unrelated gameplay state here.
 func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, index map[string]int) error {
@@ -117,7 +122,11 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 		return errDatabase
 	}
 	defer rows.Close()
-	snapshots := make([]fields, len(t))
+	type snapshot struct {
+		data      fields
+		protected bool
+	}
+	snapshots := make([]snapshot, len(t))
 	for rows.Next() {
 		var id, delta string
 		var checkpoint sql.NullString
@@ -129,7 +138,8 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 			continue
 		}
 		var state worldState
-		var vars fields
+		vars := fields{}
+		var protected bool
 		if checkpoint.Valid {
 			if json.Unmarshal([]byte(checkpoint.String), &state) != nil {
 				return errDatabase
@@ -138,10 +148,10 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 			if json.Unmarshal([]byte(checkpoint.String), &raw) != nil {
 				return errDatabase
 			}
-			vars = fields{}
-			for _, key := range []string{"variables", "stChatId", "stChatIdHash"} {
-				if raw[key] != nil {
-					vars[key] = raw[key]
+			protected = raw["dshgoSecretRuntime"] != nil
+			for key, value := range raw {
+				if legacyStateField(key) {
+					vars[key] = value
 				}
 			}
 			t[i].World = &state
@@ -154,13 +164,21 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 				return errDatabase
 			}
 			changed := false
-			vars = fields{}
-			maps.Copy(vars, snapshots[t[i].Parent])
+			parent := snapshots[t[i].Parent]
+			maps.Copy(vars, parent.data)
+			protected = parent.protected
 			for _, op := range operations {
-				switch op.Path {
-				case "/timedWorldInfo", "/decoratorState", "/greetingIndex", "/variables", "/stChatId", "/stChatIdHash":
-				default:
+				key, ok := strings.CutPrefix(op.Path, "/")
+				if !ok {
 					continue
+				}
+				field := legacyStateField(key)
+				switch key {
+				case "dshgoSecretRuntime", "timedWorldInfo", "decoratorState", "greetingIndex":
+				default:
+					if !field {
+						continue
+					}
 				}
 				switch op.Op {
 				case "remove":
@@ -172,11 +190,15 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 				default:
 					return errDatabase
 				}
-				if op.Path == "/variables" || op.Path == "/stChatId" || op.Path == "/stChatIdHash" {
+				if key == "dshgoSecretRuntime" {
+					protected = op.Value != nil
+					continue
+				}
+				if field {
 					if op.Value == nil {
-						delete(vars, op.Path[1:])
+						delete(vars, key)
 					} else {
-						vars[op.Path[1:]] = op.Value
+						vars[key] = op.Value
 					}
 					continue
 				}
@@ -186,12 +208,12 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 					}
 					changed = true
 				}
-				switch op.Path {
-				case "/timedWorldInfo":
+				switch key {
+				case "timedWorldInfo":
 					state.Timed = op.Value
-				case "/decoratorState":
+				case "decoratorState":
 					state.Decorators = op.Value
-				case "/greetingIndex":
+				case "greetingIndex":
 					state.Greeting = nil
 					if op.Value != nil && json.Unmarshal(op.Value, &state.Greeting) != nil {
 						return errDatabase
@@ -202,13 +224,22 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 				t[i].World = &state
 			}
 		}
-		snapshots[i] = vars
-		if t[i].macroState() == nil && t[i].putMacroState(vars) != nil {
-			return errDatabase
-		}
+		snapshots[i] = snapshot{vars, protected}
 	}
 	if rows.Err() != nil {
 		return errDatabase
+	}
+	// Dart treats each portable state as a full override, including {}.
+	// A missing node_states row without one represents an empty snapshot.
+	for i := 1; i < len(t); i++ {
+		t[i].FullState = true
+		if t[i].macroState() != nil {
+			continue
+		}
+		t[i].ProtectedState = snapshots[i].protected
+		if t[i].putMacroState(snapshots[i].data) != nil {
+			return errDatabase
+		}
 	}
 	return nil
 }

@@ -264,6 +264,9 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 	if err != nil {
 		return errDatabase
 	}
+	if err := t.prepareStoryExport(); err != nil {
+		return errDatabase
+	}
 	for _, part := range []struct {
 		suffix string
 		data   []byte
