@@ -1,0 +1,187 @@
+package tavern
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+)
+
+func promptCost(message Message) int {
+	if message.Content == "" {
+		return 0
+	}
+	return estimateWorldTokens(message.Role+"\n\n"+message.Content) + 2
+}
+
+// Charge fixed prompts first, then a contiguous suffix of history. Example
+// blocks use only the leftover space and cannot evict a more recent turn.
+func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]Message, error) {
+	p := m.preset
+	if p == nil {
+		return out.insert(m.prompt(chat, in), len(chat.Messages)), nil
+	}
+	remaining := p.Context - p.Response - 3
+	parts := make([][]Message, len(p.Slots))
+	var depths []promptSlot
+	history, examples := -1, -1
+	for i, slot := range p.Slots {
+		if len(slot.Triggers) > 0 && !slices.Contains(slot.Triggers, m.generation) {
+			continue
+		}
+		switch slot.ID {
+		case "chatHistory":
+			history = i
+			slot.Content = m.expand(p.NewChat)
+			slot.Role = "system"
+		case "dialogueExamples":
+			examples = i
+			continue
+		default:
+			slot.Content = m.slotText(slot, in, out)
+		}
+		if slot.Content == "" {
+			continue
+		}
+		if slot.Depth >= 0 {
+			depths = append(depths, slot)
+			continue
+		}
+		message := Message{slot.Role, slot.Content}
+		remaining -= promptCost(message)
+		parts[i] = []Message{message}
+	}
+	if remaining < 0 {
+		return nil, errPromptBudget
+	}
+	if history >= 0 {
+		for _, group := range out.depths {
+			role := "system"
+			if group.Role == 1 {
+				role = "user"
+			} else if group.Role == 2 {
+				role = "assistant"
+			}
+			depths = append(depths, promptSlot{Depth: group.Depth, Role: role, Content: strings.Join(group.Entries, "\n"), Order: 100})
+		}
+		rows := injectDepth(chat.Messages, depths)
+		rows = slices.Clone(rows)
+		start := len(rows)
+		for start > 0 {
+			rows[start-1].Content = m.expand(rows[start-1].Content)
+			cost := promptCost(rows[start-1])
+			if cost > remaining {
+				break
+			}
+			remaining -= cost
+			start--
+		}
+		parts[history] = append(parts[history], rows[start:]...)
+	}
+	if examples >= 0 {
+		prefix := Message{"system", m.expand(p.NewExample)}
+		sources := slices.Clone(out.positions[5])
+		sources = append(sources, m.cardExamples)
+		sources = append(sources, out.positions[6]...)
+		// Go's plain message model keeps the speaker prefix in each example.
+		for _, example := range sources {
+			for _, block := range macroExample.Split(example, -1) {
+				body := Message{"system", trimWorldSpace(block)}
+				cost := promptCost(prefix) + promptCost(body)
+				if body.Content != "" && cost <= remaining {
+					remaining -= cost
+					parts[examples] = append(parts[examples], prefix, body)
+				}
+			}
+		}
+	}
+	var result []Message
+	merge := false
+	for i, part := range parts {
+		for j, message := range part {
+			if message.Content == "" {
+				continue
+			}
+			protected := i == examples || i == history && j == 0 && p.NewChat != ""
+			canMerge := p.Squash && !protected && message.Role == "system"
+			if merge && canMerge {
+				result[len(result)-1].Content += "\n" + message.Content
+			} else {
+				result = append(result, message)
+			}
+			merge = canMerge
+		}
+	}
+	return result, nil
+}
+
+func (m *macroContext) slotText(slot promptSlot, in worldInput, out worldSections) string {
+	p := m.preset
+	switch slot.ID {
+	case "main", "jailbreak":
+		original := m.expand(slot.Content)
+		override := m.cardSystem
+		if slot.ID == "jailbreak" {
+			override = m.cardAfter
+		}
+		if !slot.Forbid && override != "" {
+			return m.evaluate(override, false, &original)
+		}
+		return original
+	case "worldInfoBefore", "worldInfoAfter":
+		index := 0
+		if slot.ID == "worldInfoAfter" {
+			index = 1
+		}
+		text := strings.Join(out.positions[index], "\n")
+		if text != "" && strings.TrimSpace(p.World) != "" {
+			text = m.expand(strings.ReplaceAll(p.World, "{0}", text))
+		}
+		return text
+	case "personaDescription":
+		if m.injectPersona {
+			return m.expand(m.persona)
+		}
+		return ""
+	case "charDescription":
+		return in.CharacterDescription
+	case "charPersonality":
+		if in.CharacterPersonality != "" && p.Personality != "" {
+			return m.expand(p.Personality)
+		}
+		return in.CharacterPersonality
+	case "scenario":
+		if in.Scenario != "" && p.Scenario != "" {
+			return m.expand(p.Scenario)
+		}
+		return in.Scenario
+	}
+	return m.expand(slot.Content)
+}
+
+// ST injects into reversed history. In chronological order higher depths
+// come first, followed by lower order values and assistant/user/system.
+func injectDepth(history []Message, slots []promptSlot) []Message {
+	if len(slots) == 0 {
+		return history
+	}
+	roles := []string{"assistant", "user", "system"}
+	slices.SortStableFunc(slots, func(a, b promptSlot) int {
+		return cmp.Or(cmp.Compare(b.Depth, a.Depth), cmp.Compare(a.Order, b.Order), cmp.Compare(slices.Index(roles, a.Role), slices.Index(roles, b.Role)))
+	})
+	out := make([]Message, 0, len(history)+len(slots))
+	start := 0
+	for i := 0; i < len(slots); {
+		slot := slots[i]
+		pos := min(len(history), max(0, len(history)-slot.Depth))
+		out = append(out, history[start:pos]...)
+		start = pos
+		text := []string{slot.Content}
+		i++
+		for i < len(slots) && slot.Depth == slots[i].Depth && slot.Role == slots[i].Role && slot.Order == slots[i].Order {
+			text = append(text, slots[i].Content)
+			i++
+		}
+		out = append(out, Message{slot.Role, trimWorldSpace(strings.Join(text, "\n"))})
+	}
+	return append(out, history[start:]...)
+}
