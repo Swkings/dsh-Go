@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +59,8 @@ type Service struct {
 	profile              *pendingProfile
 	workshop             workshop.Library
 	overlayMu            sync.Mutex
+	petAsks              petAskState
+	unbindPet            func()
 	hosted               share.Hosted
 	forum                forum.Account
 	porch                social.Porch
@@ -106,6 +109,9 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		sshStore:   platform.SSH,
 		phoneSSH:   platform.PhoneSSH,
 		streams:    make(map[string]*stream),
+	}
+	if runtime.GOOS == "android" {
+		s.unbindPet = mobile.BindPetAsk(s.petAsk)
 	}
 	if mobilePlatform {
 		s.exportFile = mobile.ExportFile
@@ -162,6 +168,10 @@ func (s *Service) ConnectLocal(ctx context.Context) (string, error) {
 // Only replace a working connection after authentication of the next one.
 func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	s.mu.Lock()
+	s.petAsks.active = nil
+	if cancel := s.petAsks.cancel; cancel != nil {
+		cancel()
+	}
 	for key, st := range s.streams {
 		st.cancel()
 		delete(s.streams, key)
@@ -224,6 +234,9 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
+	if s.unbindPet != nil {
+		s.unbindPet()
+	}
 	s.tavern.Close()
 	s.imports.close()
 	s.models.shutdown()
