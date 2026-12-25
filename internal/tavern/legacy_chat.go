@@ -75,6 +75,9 @@ func (m *migration) readDatabase(ctx context.Context) error {
 	if err = m.loadPrompts(ctx, db, defaults); err != nil {
 		return err
 	}
+	if err = m.stageRegexDefaults(&defaults); err != nil {
+		return err
+	}
 	for _, chat := range chats {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -146,7 +149,7 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 		index[id] = len(t)
 		depths = append(depths, depth)
 		selected = append(selected, next)
-		t = append(t, node{Parent: p, Row: data, Swipe: text})
+		t = append(t, node{Parent: p, Row: data, Swipe: text, Narrator: role == "narrator"})
 	}
 	if rows.Err() != nil {
 		return nil, errDatabase
@@ -208,6 +211,11 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 		return err
 	}
 	cfg := settings.config(chat.character, defaults.WorldInfo)
+	profile, err := m.stageRegex(defaults.Regex.overlay([]byte(chat.settings)), chat.character)
+	if err != nil {
+		return err
+	}
+	t[0].Regex = &profile
 	t[0].WorldConfig = cfg
 	if choice != (PromptChoice{}) {
 		t[0].Prompts = &choice

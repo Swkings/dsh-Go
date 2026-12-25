@@ -70,7 +70,7 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 	// observe the expanded user message, including an empty macro result.
 	m.input = text
 	if text != "" {
-		m.last = m.expand(text)
+		m.last = m.expand(m.applyRegex(text, regexCall{placement: regexUser}))
 		// Regeneration resumes after user input and before card, world
 		// and preset expansion. A failed request publishes neither snapshot.
 		m.userState = m.snapshot()
@@ -131,6 +131,22 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 	result, err := in.evaluate(ctx, books)
 	if err != nil {
 		return nil, nil, err
+	}
+	// World regexes apply to admitted entries after recursion and budget
+	// accounting. Transformed text is never fed back into keyword matching.
+	if len(m.regex) > 0 {
+		slices.SortStableFunc(result.hits, worldOrder)
+		for _, hit := range result.hits {
+			if err = ctx.Err(); err != nil {
+				return nil, nil, err
+			}
+			call := regexCall{phase: promptOnly, placement: regexWorld}
+			if hit.Position == 4 {
+				d := float64(hit.Depth)
+				call.depth = &d
+			}
+			hit.Content = m.applyRegex(hit.Content, call)
+		}
 	}
 	out := result.sections()
 	m.outlets = out.outlets

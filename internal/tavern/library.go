@@ -33,6 +33,7 @@ type Character struct {
 }
 
 type Chat struct {
+	RegexSkipped  int       `json:"regexSkipped"`
 	Title         string    `json:"title"`
 	Continuations []Choice  `json:"continuations"`
 	ID            string    `json:"id"`
@@ -127,7 +128,11 @@ func (l *Library) macroCard(id string) (macroCard, error) {
 	if err != nil {
 		return macroCard{}, err
 	}
-	return decodeMacroCard(id, raw)
+	card, err := decodeMacroCard(id, raw)
+	if err == nil {
+		err = card.readProfile(dir)
+	}
+	return card, err
 }
 
 func (l *Library) Shelf() ([]Character, error) {
@@ -201,7 +206,11 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		if err != nil {
 			return Chat{}, err
 		}
-		return t.chat(id), save(path, []byte(history))
+		view, err := l.displayChat(cardID, id, t, nil)
+		if err != nil {
+			return Chat{}, err
+		}
+		return view, save(path, []byte(history))
 	}
 	user = cmp.Or(strings.TrimSpace(user), "User")
 	t := tree{{Row: fields{"user_name": encoded(user), "character_name": encoded(card.Name), "chat_metadata": encoded(fields{})}}}
@@ -210,6 +219,7 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		return Chat{}, err
 	}
 	after := before
+	var selected regexSet
 	for _, greeting := range append([]string{card.Greeting}, card.Alternates...) {
 		if greeting == "" {
 			continue
@@ -218,17 +228,24 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		// alternate starts with its own empty local variable environment.
 		m := newMacros(card, user)
 		m.chatID, m.global = id, maps.Clone(before)
-		text := strings.ReplaceAll(m.expand(greeting), "\r", "")
+		if err = m.configureRegex(l, card.profile); err != nil {
+			return Chat{}, err
+		}
+		text := strings.ReplaceAll(m.expand(m.applyRegex(greeting, regexCall{placement: regexAI})), "\r", "")
 		i := t.append(0, messageRow(card.Name, text, false))
 		if err = t[i].putMacroState(m.snapshot()); err != nil {
 			return Chat{}, err
 		}
 		if i == 1 {
 			after = m.global
+			selected = m.regex
 		}
 		t[0].Next = 1
 	}
-	return t.chat(id), l.saveTurn(path, t.jsonl(), before, after)
+	if err = l.saveTurn(path, t.jsonl(), before, after); err != nil {
+		return Chat{}, err
+	}
+	return l.displayChat(cardID, id, t, selected)
 }
 
 func (l *Library) Open(cardID, id string) (Chat, error) {
@@ -240,5 +257,5 @@ func (l *Library) Open(cardID, id string) (Chat, error) {
 	if err != nil {
 		return Chat{}, err
 	}
-	return t.chat(id), nil
+	return l.displayChat(cardID, id, t, nil)
 }

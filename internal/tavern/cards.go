@@ -57,8 +57,9 @@ func decodeMacroCard(id string, raw []byte) (macroCard, error) {
 		Version      string `json:"character_version"`
 		Extensions   struct {
 			Depth struct{ Prompt string } `json:"depth_prompt"`
+			Rules any                     `json:"regex_scripts"`
 		}
 	}
 	json.Unmarshal(raw, &details)
-	return macroCard{Card: card, notes: details.CreatorNotes, version: details.Version, depth: details.Extensions.Depth.Prompt}, nil
+	return macroCard{Card: card, notes: details.CreatorNotes, version: details.Version, depth: details.Extensions.Depth.Prompt, rules: regexRows(details.Extensions.Rules)}, nil
 }

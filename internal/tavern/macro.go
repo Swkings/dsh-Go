@@ -19,10 +19,13 @@ const (
 type macroCard struct {
 	Card
 	notes, depth, version string
+	rules                 []regexRule
+	profile               regexProfile
 }
 
 type macroContext struct {
 	macroCard
+	regex                                   regexSet
 	preset                                  *promptPreset
 	injectPersona                           bool
 	contextTokens, responseTokens           int
@@ -58,6 +61,7 @@ type macroEval struct {
 	alternates          []string
 	limit               int
 	source, contentHash string
+	escape              bool
 }
 
 func (m *macroContext) expand(text string) string { return m.evaluate(text, false, nil) }
@@ -66,10 +70,14 @@ func (m *macroContext) baseField(text string) string {
 }
 
 func (m *macroContext) evaluate(text string, base bool, original *string) string {
+	return m.transform(text, base, original, false)
+}
+
+func (m *macroContext) transform(text string, base bool, original *string, escape bool) string {
 	if !strings.Contains(text, "{{") && !strings.ContainsAny(text, "<\\") {
 		return text
 	}
-	e := macroEval{macroContext: m, base: base, original: original, source: text, limit: max(1<<20, len(text))}
+	e := macroEval{macroContext: m, base: base, original: original, source: text, limit: max(1<<20, len(text)), escape: escape}
 	output := e.render(prepareMacros(text), 0, 0)
 	if strings.Contains(output, "\\") {
 		output = macroEscaped.Replace(output)

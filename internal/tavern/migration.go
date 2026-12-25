@@ -27,6 +27,7 @@ type MigrationPreview struct {
 	Presets      int    `json:"presets"`
 	Personas     int    `json:"personas"`
 	Globals      int    `json:"globals"`
+	Regexes      int    `json:"regexes"`
 	Skipped      int    `json:"skipped"`
 }
 
@@ -48,6 +49,7 @@ type migration struct {
 	books                  map[string]string
 	prompts                legacyPrompts
 	globals                fields
+	regexLibraries         map[string]bool
 }
 
 var errStale = errors.New("tavern/migration-changed")

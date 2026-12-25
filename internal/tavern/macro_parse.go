@@ -237,13 +237,13 @@ func (m *macroEval) render(text string, depth, offset int) string {
 				prefix, _, _ := strings.Cut(text[call.start+2:call.end], call.args[0])
 				valueAt += 2 + utf16Length(prefix)
 			}
-			out.WriteString(m.expression(call, depth+1, valueAt))
+			out.WriteString(m.process(m.expression(call, depth+1, valueAt)))
 		} else if call.name == "if" {
 			if call.close > 0 {
 				call.args = append(call.args, call.body)
 			}
 			if len(call.args) == 2 {
-				out.WriteString(m.condition(call, depth+1, offset))
+				out.WriteString(m.process(m.condition(call, depth+1, offset)))
 			} else {
 				out.WriteString(text[call.start:cursor])
 			}
@@ -287,6 +287,8 @@ func (m *macroEval) render(text string, depth, offset int) string {
 				fallback.WriteString(inner)
 				fallback.WriteString(text[call.end-2 : cursor])
 				value = fallback.String()
+			} else {
+				value = m.process(value)
 			}
 			out.WriteString(value)
 		}
@@ -296,6 +298,13 @@ func (m *macroEval) render(text string, depth, offset int) string {
 	}
 	out.WriteString(text[cursor:])
 	return out.String()
+}
+
+func (m *macroEval) process(value string) string {
+	if m.escape {
+		return escapeRegexValue(value)
+	}
+	return value
 }
 
 func (m *macroEval) condition(call macroCall, depth, offset int) string {

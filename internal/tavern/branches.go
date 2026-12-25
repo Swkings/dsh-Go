@@ -22,6 +22,8 @@ type node struct {
 	World       *worldState   `json:",omitempty"`
 	WorldConfig *worldConfig  `json:",omitempty"`
 	Prompts     *PromptChoice `json:",omitempty"`
+	Regex       *regexProfile `json:",omitempty"`
+	Narrator    bool          `json:",omitempty"`
 }
 
 type tree []node
@@ -33,6 +35,7 @@ type Choice struct {
 }
 
 type Branch struct {
+	Display *string  `json:"display,omitempty"`
 	Node    int      `json:"node"`
 	Speaker string   `json:"speaker,omitempty"`
 	Choices []Choice `json:"choices"`
@@ -193,6 +196,7 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 	}
 	n := &t[target]
 	var before, after macroVars
+	var applied regexSet
 	switch op {
 	case "name":
 		if err = n.rename(text); err != nil {
@@ -219,10 +223,16 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 			return Chat{}, err
 		}
 		m.history(view, view.chat(id))
-		text = m.expand(text)
+		call := regexCall{placement: n.placement(), edit: true}
+		if call.placement != regexNarrator {
+			call.speaker = n.text("name")
+		}
+		text = m.expand(m.applyRegex(text, call))
+		applied = m.regex
 		before, after = globals, m.global
 		if op == "branch" {
 			target = t.append(n.Parent, messageRow(n.text("name"), text, n.role() == "user"))
+			t[target].Narrator = call.placement == regexNarrator
 			leaf = target
 		} else {
 			n.Row["mes"] = encoded(text)
@@ -243,5 +253,5 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 	if err = l.saveTurn(path+".tree", encoded(t), before, after); err != nil {
 		return Chat{}, err
 	}
-	return t.chat(id), nil
+	return l.displayChat(cardID, id, t, applied)
 }

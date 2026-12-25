@@ -77,7 +77,7 @@ func snapshotFile(dst, name string, src io.Reader, size int64, check string) err
 	var out io.Writer = digest
 	var file *os.File
 	var settings bytes.Buffer
-	if name == "settings.json" || name == personaIndex {
+	if name == "settings.json" || name == personaIndex || name == regexLibraryFile {
 		out = io.MultiWriter(&settings, digest)
 	} else if wanted(name) {
 		path := filepath.Join(dst, filepath.FromSlash(name))
@@ -103,6 +103,9 @@ func snapshotFile(dst, name string, src io.Reader, size int64, check string) err
 	}
 	if name == personaIndex {
 		return snapshotProfiles(dst, settings.Bytes())
+	}
+	if name == regexLibraryFile {
+		return snapshotRegexLibrary(dst, settings.Bytes())
 	}
 	return nil
 }
@@ -224,7 +227,7 @@ func copyLegacy(ctx context.Context, path, dst string) error {
 			}
 			return nil
 		}
-		if !wanted(name) && name != "settings.json" && name != personaIndex {
+		if !wanted(name) && name != "settings.json" && name != personaIndex && name != regexLibraryFile {
 			return nil
 		}
 		info, err := entry.Info()

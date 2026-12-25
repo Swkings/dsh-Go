@@ -14,9 +14,11 @@ import (
 )
 
 // Keep only the execution projection used by the ordinary prompt assembler.
-// In particular a provider, custom header or extension in imported JSON
+// In particular a provider, custom header or script in imported JSON
 // must never become part of a library record or model configuration.
 type promptPreset struct {
+	Regex                                             []regexRule `json:",omitempty"`
+	SPreset, BoundRegex                               bool        `json:",omitempty"`
 	Name                                              string
 	Slots                                             []promptSlot
 	NewChat, NewExample, Scenario, Personality, World string
@@ -125,6 +127,7 @@ func parsePreset(name string, raw []byte, stored bool) (promptPreset, error) {
 		Response:    int(presetNumber(data["openai_max_tokens"], macroResponseTokens)),
 		Squash:      presetTruthy(data["squash_system_messages"]),
 	}
+	p.Regex, p.SPreset, p.BoundRegex = presetRegex(data)
 	order, err := presetOrder(data["prompt_order"])
 	if err != nil {
 		return promptPreset{}, err

@@ -80,9 +80,12 @@ func (m *migration) stagePromptRecord(kind, id string, record any) error {
 		return err
 	}
 	m.moves = append(m.moves, move{path, dst})
-	if kind == "presets" {
+	switch kind {
+	case "presets":
 		m.preview.Presets++
-	} else {
+	case "regexes":
+		m.preview.Regexes += len(record.([]regexRule))
+	default:
 		m.preview.Personas++
 	}
 	return nil

@@ -10,6 +10,7 @@ export interface BookInfo {
 }
 
 export interface Branch {
+    "display"?: string | null;
     "node": number;
     "speaker"?: string;
     "choices": Choice[] | null;
@@ -41,6 +42,7 @@ export interface Character {
 }
 
 export interface Chat {
+    "regexSkipped": number;
     "title": string;
     "continuations": Choice[] | null;
     "id": string;
@@ -71,6 +73,7 @@ export interface MigrationPreview {
     "presets": number;
     "personas": number;
     "globals": number;
+    "regexes": number;
     "skipped": number;
 }
 

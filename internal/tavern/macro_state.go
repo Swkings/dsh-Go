@@ -115,6 +115,13 @@ func (l *Library) chatMacros(cardID, id string, t tree, leaf int) (macroContext,
 	if m.preset != nil {
 		m.contextTokens, m.responseTokens = m.preset.Context, m.preset.Response
 	}
+	if err == nil {
+		profile := card.profile
+		if t[0].Regex != nil {
+			profile = *t[0].Regex
+		}
+		err = m.configureRegex(l, profile)
+	}
 	return m, globals, err
 }
 

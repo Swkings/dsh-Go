@@ -19,6 +19,7 @@ type worldDefaults struct {
 	Profile   Persona
 	Preset    *promptPreset
 	Globals   fields
+	Regex     regexSettings
 }
 
 const worldDefaultsFile = ".world-defaults"
@@ -38,6 +39,9 @@ func snapshotWorldDefaults(dir string, raw []byte) error {
 		return errBackup
 	}
 	cfg := worldDefaults{WorldInfo: defaultWorldSettings(), Lorebooks: map[string][]string{}}
+	if string(document["version"]) == "1" {
+		cfg.Regex = cfg.Regex.overlay(document["settings"])
+	}
 	// Only TavernEngine's v1 settings document owns globals. The nested
 	// settings and per-chat variables are separate namespaces.
 	if values := document["globalVariables"]; values != nil && document["version"] != nil {

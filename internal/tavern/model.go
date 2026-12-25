@@ -99,6 +99,11 @@ func (l *Library) generate(ctx context.Context, cardID, id, text string, target 
 			return Chat{}, err
 		}
 	}
+	// The ST output hook observes the complete raw reply exactly once, never
+	// a partial transport chunk. Its replacement macros share this turn.
+	turn.last, turn.lastChar = reply, reply
+	turn.messages++
+	reply = turn.applyRegex(reply, regexCall{placement: regexAI})
 	child := t.append(parent, messageRow(turn.Name, reply, false))
 	t[child].World = state
 	if err = t[child].putMacroState(turn.snapshot()); err != nil {
@@ -112,7 +117,7 @@ func (l *Library) generate(ctx context.Context, cardID, id, text string, target 
 	if err = l.saveTurn(path+".tree", encoded(t), globals, turn.global); err != nil {
 		return Chat{}, err
 	}
-	return t.chat(id), nil
+	return l.displayChat(cardID, id, t, turn.regex)
 }
 
 func endpoint(base string) (string, error) {

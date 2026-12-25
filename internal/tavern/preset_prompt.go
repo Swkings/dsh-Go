@@ -16,6 +16,17 @@ func promptCost(message Message) int {
 // Charge fixed prompts first, then a contiguous suffix of history. Example
 // blocks use only the leftover space and cannot evict a more recent turn.
 func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]Message, error) {
+	if len(m.regex) > 0 {
+		chat.Messages = slices.Clone(chat.Messages)
+		for i, row := range chat.Messages {
+			depth := float64(len(chat.Messages) - i - 1)
+			call := regexCall{phase: promptOnly, placement: regexAI, depth: &depth}
+			if row.Role == "user" {
+				call.placement = regexUser
+			}
+			chat.Messages[i].Content = m.applyRegex(row.Content, call)
+		}
+	}
 	p := m.preset
 	if p == nil {
 		return out.insert(m.prompt(chat, in), len(chat.Messages)), nil
