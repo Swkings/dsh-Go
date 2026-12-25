@@ -9,17 +9,19 @@ import (
 	"slices"
 
 	"github.com/Swkings/dsh-Go/internal/desktop"
+	"github.com/Swkings/dsh-Go/internal/live2d"
 	"github.com/Swkings/dsh-Go/internal/workshop"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const appID = "io.github.swkings.dshgo"
 
-//go:embed app/assets/pets
-var pets embed.FS
+//go:embed app/assets/pets app/assets/companion/index.html app/assets/companion/stage.css app/assets/companion/*.js
+var builtins embed.FS
 
 func init() {
-	workshop.BuiltinPets, _ = fs.Sub(pets, "app/assets/pets")
+	workshop.BuiltinPets, _ = fs.Sub(builtins, "app/assets/pets")
+	live2d.Assets, _ = fs.Sub(builtins, "app/assets/companion")
 }
 
 func singleInstance() *application.SingleInstanceOptions {

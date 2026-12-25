@@ -13,6 +13,7 @@ on:
       - 'docs/guide/**'
       - 'app/assets/pets/**'
       - 'app/assets/whale_island/**'
+      - 'app/assets/companion/**'
       - 'app/assets/community/**'
       - 'app/lib/l10n/parts/phone_skill_*.arb'
       - 'market/plugins/**'
@@ -116,6 +117,7 @@ jobs:
       - name: Test Go, frontend and Remote host
         run: |
           wails3 task test
+          node --test internal/live2d/bridge.test.mjs
           node --test runtime/tests/agent-host-remote*.test.mjs runtime/tests/agent-host-speech.test.mjs runtime/tests/bridge-speech.test.mjs
           node --test runtime/tests/agent-host-companion.test.mjs runtime/tests/companion-store.test.mjs
           go test -race -p 2 -count=1 ./...

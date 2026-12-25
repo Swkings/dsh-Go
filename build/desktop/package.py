@@ -104,6 +104,10 @@ def windows_resources(stage, arch, info):
     source = stage / "main"
     for folder in ("frontend/dist", "app/assets/pets"):
         shutil.copytree(folder, source / folder)
+    companion = Path("app/assets/companion")
+    (source / companion).mkdir(parents=True)
+    for file in (companion / "index.html", companion / "stage.css", *companion.glob("*.js")):
+        shutil.copyfile(file, source / file)
     for icon in ("app/linux/runner/resources/app_icon.png", "app/assets/brand/menu_bar.png"):
         (source / icon).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(icon, source / icon)
