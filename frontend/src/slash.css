@@ -1,0 +1,38 @@
+.slash { position: relative; height: 0; z-index: 1; }
+.slash-panel {
+  position: absolute;
+  inset-inline: -14px;
+  bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  max-height: min(354px, 38vh);
+  max-height: min(354px, 38dvh);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.slash-panel > .icon-button { position: absolute; inset: 6px 5px auto auto; }
+.slash-list { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 5px 43px 5px 5px; }
+.slash-list button {
+  width: 100%;
+  padding: 7px 10px;
+  min-height: 44px;
+  border: 0;
+  text-align: start;
+  justify-content: space-between;
+}
+.slash-list [aria-selected=true] { background: var(--soft); color: var(--accent); }
+.slash-list button > svg { color: var(--muted); }
+.slash-title { display: flex; gap: 9px; align-items: baseline; min-width: 0; }
+.slash-title strong { font-weight: 600; }
+.slash-info { display: grid; min-width: 0; font-weight: 400; }
+.slash-status { padding: 13px 46px 13px 14px; font-size: 13px; overflow-wrap: anywhere; color: var(--muted); overflow:auto; }
+.slash-status:empty, .slash-list:empty { display: none; }
+@media (max-height: 520px) {
+  .slash-panel { bottom: 8px; max-height: 114px; }
+}
+@media (max-height: 360px) {
+  .slash-panel { bottom: 4px; max-height: 86px; }
+}

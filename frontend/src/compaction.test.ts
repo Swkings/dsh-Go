@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { Compaction } from "./compaction"
+
+const api = vi.hoisted(() => ({ compaction: vi.fn() }))
+vi.mock("./api", () => ({ api }))
+let compact: Compaction
+const actions = () => api.compaction.mock.calls.map(call => call[2])
+const button = () => compact.root.querySelector("button")!
+const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+function pending() {
+  let complete!: (reply: { state: string }) => void
+  api.compaction.mockReturnValueOnce(new Promise(resolve => (complete = resolve)))
+  return (state: string) => complete({ state })
+}
+beforeEach(() => {
+  vi.useFakeTimers()
+  api.compaction.mockReset().mockResolvedValue({ state: "idle" })
+  compact = new Compaction()
+  compact.bind("s", "scope")
+  document.body.replaceChildren(compact.root)
+})
+afterEach(() => {
+  compact.pause()
+  vi.useRealTimers()
+})
+
+it("检查完成前的启动只在空闲时提交，终态不再轮询", async () => {
+  const idle = pending()
+  compact.resume()
+  const sent = compact.start()
+  expect(actions()).toEqual(["resume"])
+  api.compaction
+    .mockResolvedValueOnce({ state: "running" })
+    .mockResolvedValueOnce({ state: "succeeded", message: "done password=example" })
+  idle("idle")
+  expect(await sent).toBe("handled")
+  await tick(1999)
+  expect(actions()).toEqual(["resume", "start"])
+  await tick(8000)
+  expect(actions()).toEqual(["resume", "start", "status"])
+  expect(compact.root.textContent).toContain("done")
+  expect(compact.root.textContent).not.toContain("example")
+  button().click()
+  expect(compact.root.textContent).toBe("")
+})
+
+it("恢复中的任务占用原请求，不发起第二次压缩", async () => {
+  const finish = pending()
+  compact.resume()
+  const sent = compact.start()
+  finish("running")
+  expect(await sent).toBe("handled")
+  expect(actions()).toEqual(["resume"])
+  expect(button().textContent).toBe("取消")
+})
+
+it("查询未返回时可取消，晚到的状态不能覆盖取消结果", async () => {
+  api.compaction.mockResolvedValueOnce({ state: "running" })
+  compact.resume()
+  await tick()
+  const late = pending()
+  await tick(2000)
+  const cancel = button()
+  api.compaction.mockResolvedValueOnce({ state: "cancelling" }).mockResolvedValueOnce({ state: "cancelled" })
+  cancel.click()
+  cancel.click()
+  await tick()
+  late("running")
+  await tick()
+  expect(compact.root.textContent).toContain("正在取消")
+  expect(button()).toBeNull()
+  await tick(6000)
+  expect(compact.root.textContent).toContain("已取消压缩")
+  expect(actions()).toEqual(["resume", "status", "cancel", "status"])
+})
+
+it("后台停止轮询，回到前台核对原任务，切换订阅忽略迟到状态", async () => {
+  api.compaction.mockResolvedValueOnce({ state: "running" })
+  compact.resume()
+  await tick()
+  const old = button()
+  compact.pause()
+  old.click()
+  expect(await compact.start()).toBe("retain")
+  await tick(5000)
+  expect(actions()).toEqual(["resume"])
+  const late = pending()
+  compact.resume()
+  compact.bind("s", "second")
+  compact.resume()
+  late("running")
+  old.click()
+  await tick(5000)
+  expect(api.compaction).toHaveBeenLastCalledWith("s", "second", "resume")
+  expect(actions()).toEqual(["resume", "resume", "resume"])
+  expect(compact.root.textContent).toBe("")
+})
+
+it("未确认时只显式恢复，迟到的按钮或已终止请求不能重试", async () => {
+  api.compaction.mockResolvedValueOnce({ state: "unconfirmed", pending: true })
+  compact.resume()
+  await tick(5000)
+  expect(actions()).toEqual(["resume"])
+  const retry = button()
+  const finish = pending()
+  retry.click()
+  retry.click()
+  finish("interrupted")
+  await tick(5000)
+  expect(compact.root.textContent).toContain("上次结果未确认")
+  retry.click()
+  button().click()
+  expect(actions()).toEqual(["resume", "resume"])
+})
+
+it("存储读取失败不宣称未提交，提交前保存失败保留指令", async () => {
+  api.compaction.mockRejectedValueOnce(new Error("dsh/compaction-storage"))
+  compact.resume()
+  await tick()
+  expect(compact.root.textContent).toContain("暂时无法确认")
+  api.compaction.mockRejectedValueOnce(new Error("dsh/compaction-storage"))
+  expect(await compact.start()).toBe("retain")
+  expect(compact.root.textContent).toContain("未提交")
+  expect(actions()).toEqual(["resume", "start"])
+})
+
+it("切换订阅后原等待不会落入普通命令或新会话", async () => {
+  const late = pending()
+  compact.resume()
+  const sent = compact.start()
+  compact.bind("", "")
+  compact.resume()
+  late("unsupported")
+  expect(await sent).toBe("retain")
+  expect(actions()).toEqual(["resume"])
+})
