@@ -510,6 +510,10 @@ export function SpeechPrepare(generation: string, provider: string, source: stri
     return $Call.ByID(1231900166, generation, provider, source);
 }
 
+export function SpeechRecording(generation: string, id: string, action: string, seconds: number): $CancellablePromise<number> {
+    return $Call.ByID(128421902, generation, id, action, seconds);
+}
+
 /**
  * A call belongs to both its confirmed host and the live conversation.
  * Resuming the same session after a reset does not renew this consent.
@@ -524,6 +528,10 @@ export function SpeechSynthesize(generation: string, voice: string, text: string
 
 export function SpeechTranscribe(generation: string, provider: string, location: string, language: string, audio: string): $CancellablePromise<string> {
     return $Call.ByID(3489435652, generation, provider, location, language, audio);
+}
+
+export function SpeechTranscribeRecording(generation: string, provider: string, location: string, language: string, id: string): $CancellablePromise<string> {
+    return $Call.ByID(3415142351, generation, provider, location, language, id);
 }
 
 /**
