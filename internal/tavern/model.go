@@ -149,6 +149,7 @@ type modelAnswer struct {
 	before macroVars
 	state  *worldState
 	text   string
+	usage  *ReportedUsage
 }
 
 func (run *modelTurn) request(ctx context.Context, actor, text, generation string, channel Channel, emit func(string)) (*modelAnswer, error) {
@@ -187,14 +188,15 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 	if run.t[0].deepSeekSessionID() != "" {
 		maxTokens = turn.responseTokens
 	}
-	reply, err := channel.complete(ctx, messages, maxTokens, emit)
+	usage := wireUsage{requested: channel.Model, startedAtMs: time.Now().UnixMilli()}
+	reply, err := channel.complete(ctx, messages, maxTokens, emit, &usage)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &modelAnswer{turn, globals, state, prefix + postfix + reply}, nil
+	return &modelAnswer{turn, globals, state, prefix + postfix + reply, usage.last}, nil
 }
 
 func (run *modelTurn) reply(ctx context.Context, actor, text, generation string, channel Channel, emit func(string)) (regexSet, error) {
@@ -230,6 +232,9 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 			run.t[child].SpeakerID = actor
 		}
 	}
+	// Continuations replace the previous call's report, including when
+	// the new call supplied none. Only commit publishes this private tree.
+	run.t[child].Usage = turn.usage
 	run.t[child].World = turn.state
 	if err = run.t[child].putMacroState(turn.snapshot()); err != nil {
 		return nil, err
@@ -281,10 +286,10 @@ func requestMessages(target string, messages []Message) any {
 }
 
 func (channel Channel) Complete(ctx context.Context, messages []Message, emit func(string)) (string, error) {
-	return channel.complete(ctx, messages, 0, emit)
+	return channel.complete(ctx, messages, 0, emit, nil)
 }
 
-func (channel Channel) complete(ctx context.Context, messages []Message, maxTokens int, emit func(string)) (string, error) {
+func (channel Channel) complete(ctx context.Context, messages []Message, maxTokens int, emit func(string), usage *wireUsage) (string, error) {
 	target, err := endpoint(channel.Endpoint)
 	if err != nil {
 		return "", err
@@ -325,16 +330,23 @@ func (channel Channel) complete(ctx context.Context, messages []Message, maxToke
 	if media == "application/json" {
 		var reply response
 		if json.NewDecoder(res.Body).Decode(&reply) != nil || reply.Error != nil ||
-			len(reply.Choices) == 0 || reply.Choices[0].Message.Content == "" {
+			len(reply.Choices) == 0 || reply.Choices[0].Message.Content == "" || failedFinish(reply.Choices[0].Finish) {
 			return "", errInvalidReply
 		}
+		usage.observe(reply)
 		return reply.Choices[0].Message.Content, nil
 	}
-	return streamReply(res.Body, emit)
+	return streamModelReply(res.Body, emit, usage)
+}
+
+func failedFinish(reason string) bool {
+	return reason == "aborted" || reason == "insufficient_system_resource"
 }
 
 type response struct {
-	Error   any `json:"error"`
+	Model   json.RawMessage `json:"model"`
+	Usage   json.RawMessage `json:"usage"`
+	Error   any             `json:"error"`
 	Choices []struct {
 		Delta   Message `json:"delta"`
 		Message Message `json:"message"`
@@ -347,6 +359,10 @@ var errInvalidReply = errors.New("tavern/invalid-model-reply")
 // HTTP chunks may split both UTF-8 characters and SSE lines. A dropped link
 // without a finish marker must never be stored as a complete turn.
 func streamReply(r io.Reader, emit func(string)) (string, error) {
+	return streamModelReply(r, emit, nil)
+}
+
+func streamModelReply(r io.Reader, emit func(string), usage *wireUsage) (string, error) {
 	lines := bufio.NewReader(r)
 	var reply strings.Builder
 	var data []string
@@ -371,11 +387,15 @@ func streamReply(r io.Reader, emit func(string)) (string, error) {
 			if json.Unmarshal([]byte(event), &frame) != nil || frame.Error != nil {
 				return "", errInvalidReply
 			}
+			usage.observe(frame)
 			if len(frame.Choices) > 0 {
 				part := frame.Choices[0]
 				if part.Delta.Content != "" {
 					reply.WriteString(part.Delta.Content)
 					emit(part.Delta.Content)
+				}
+				if failedFinish(part.Finish) {
+					return "", errInvalidReply
 				}
 				if part.Finish != "" {
 					finished = true
