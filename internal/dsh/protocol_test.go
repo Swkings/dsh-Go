@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,28 @@ func fixture(t *testing.T, handler http.HandlerFunc) *Client {
 	}
 	t.Cleanup(c.Close)
 	return c
+}
+
+func serveWatch(t *testing.T, ctx context.Context, w http.ResponseWriter, r *http.Request, endpoint string, reply func(*websocket.Conn, string)) {
+	t.Helper()
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	defer conn.CloseNow()
+	var events, open object
+	if wsjson.Read(ctx, conn, &events) != nil || events["endpoint"] != "$events" ||
+		wsjson.Write(ctx, conn, object{"type": "item", "streamId": events["streamId"], "value": object{"type": "ready", "clientId": "c"}}) != nil ||
+		wsjson.Read(ctx, conn, &open) != nil {
+		t.Error("watch mux handshake failed")
+		return
+	}
+	if open["endpoint"] != endpoint || !reflect.DeepEqual(open["payload"], object{"args": object{}}) {
+		t.Error("invalid watch payload")
+		return
+	}
+	reply(conn, str(open["streamId"]))
 }
 
 func readCall(t *testing.T, r *http.Request) (string, object) {

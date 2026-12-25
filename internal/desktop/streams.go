@@ -102,6 +102,9 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 				s.emit(key, map[string]any{"value": data})
 			}
 		}
+		if method == "workspace/follow" {
+			return c.WatchWorkspaces(st.ctx, emit)
+		}
 		if method == "goal" {
 			agent, _ := args["agentId"].(string)
 			return c.WatchGoal(st.ctx, agent, func() { emit(true) })

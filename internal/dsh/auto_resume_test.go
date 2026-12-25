@@ -59,28 +59,6 @@ func TestAutoResumeDecisions(t *testing.T) {
 	}
 }
 
-func autoResumeWatch(t *testing.T, ctx context.Context, w http.ResponseWriter, r *http.Request, reply func(*websocket.Conn, string)) {
-	t.Helper()
-	conn, err := websocket.Accept(w, r, nil)
-	if err != nil {
-		t.Error(err)
-		return
-	}
-	defer conn.CloseNow()
-	var events, open object
-	if wsjson.Read(ctx, conn, &events) != nil || events["endpoint"] != "$events" ||
-		wsjson.Write(ctx, conn, object{"type": "item", "streamId": events["streamId"], "value": object{"type": "ready", "clientId": "c"}}) != nil ||
-		wsjson.Read(ctx, conn, &open) != nil {
-		t.Error("recovery mux handshake failed")
-		return
-	}
-	if open["endpoint"] != "sessionAutoResume/watch" || !reflect.DeepEqual(open["payload"], object{"args": object{}}) {
-		t.Error("invalid watch payload")
-		return
-	}
-	reply(conn, str(open["streamId"]))
-}
-
 func TestAutoResumeReconnect(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
@@ -98,7 +76,7 @@ func TestAutoResumeReconnect(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		autoResumeWatch(t, ctx, w, r, func(conn *websocket.Conn, id string) {
+		serveWatch(t, ctx, w, r, "sessionAutoResume/watch", func(conn *websocket.Conn, id string) {
 			first := opens.Add(1) == 1
 			view := object{"previousRun": "unsettled", "selectionLimit": 1, "items": []any{}, "earlierRuns": []any{}}
 			if first {
@@ -157,7 +135,7 @@ func TestAutoResumeOptionalEndpoint(t *testing.T) {
 					w.WriteHeader(404)
 					return
 				}
-				autoResumeWatch(t, ctx, w, r, func(conn *websocket.Conn, id string) {
+				serveWatch(t, ctx, w, r, "sessionAutoResume/watch", func(conn *websocket.Conn, id string) {
 					code := "gateway/invocation-unavailable"
 					if test.name == "denied" {
 						code = "RECOVERY_DENIED"
