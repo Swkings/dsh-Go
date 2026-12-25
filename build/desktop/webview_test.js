@@ -73,6 +73,21 @@
   await step()
   const draftLine = await wait(".tool-page textarea")
   draftLine.value = "Stay here"
+  ;(await wait(".tavern-branches summary")).click()
+  ;(await wait(".tavern-branches button", "新分支")).click()
+  ;(await wait(".tavern-editor textarea")).value = "Across the bay"
+  ;(await wait(".tavern-editor button.primary", "保存")).click()
+  await wait(".tavern-bubble", "Across the bay")
+  ;(await wait(".tavern-search-open:enabled")).click()
+  const tavernQuery = await wait(".tavern-search input[type=search]")
+  tavernQuery.value = "welcome"
+  tavernQuery.dispatchEvent(new Event("input"))
+  ;(await wait(".tavern-search-hit", "Welcome User")).click()
+  await wait(".tavern-search-whole", "Welcome User")
+  if (!document.querySelector(".tavern-bubble").textContent.includes("Across the bay")) return
+  ;(await wait(".tavern-search-go")).click()
+  await wait(".tavern-bubble.tavern-jump", "Welcome User")
+  if (draftLine.value !== "Stay here") return
   ;(await wait(".tool-page button", "预设与人设")).click()
   ;(await wait(".tavern-prompts input[type=text]")).value = "Gull"
   ;(await wait(".tavern-prompts textarea")).value = "Keeper"
