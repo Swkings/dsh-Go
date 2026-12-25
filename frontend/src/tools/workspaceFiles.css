@@ -1,0 +1,5 @@
+.workspace-search .muted:empty, .workspace-files .problem:empty { display: none }
+.tool-page .workspace-search > input { flex-basis: min(390px, 72%) }
+.workspace-files .tool-row button { max-width: 100%; text-align: start }
+.workspace-files .tool-list { gap: 6px }
+.workspace-files .file-row span { flex-shrink: 0; font-size: 12px; font-variant-numeric: tabular-nums }
