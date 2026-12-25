@@ -18,10 +18,10 @@ const (
 	defaultGroupNudge = "[Write the next reply only as {{char}}.]"
 )
 
-// Keep only the execution projection used by the ordinary prompt assembler.
-// In particular a provider, custom header or script in imported JSON
-// must never become part of a library record or model configuration.
+// Keep prompt fields and the separate inert helper catalog. Provider settings
+// and custom headers must never enter a library record or model configuration.
 type promptPreset struct {
+	Scripts                                           *ScriptCatalog   `json:",omitempty"`
 	Params                                            GenerationParams `json:",omitzero"`
 	Actions                                           *actionPreset    `json:",omitempty"`
 	NewGroup, GroupNudge                              string
@@ -166,6 +166,10 @@ func parsePreset(name string, raw []byte, stored bool) (promptPreset, error) {
 		Squash:      presetTruthy(data["squash_system_messages"]),
 	}
 	p.Regex, p.SPreset, p.BoundRegex = presetRegex(data)
+	if rows := extensionScripts(data); rows != nil {
+		p.Scripts = &ScriptCatalog{}
+		p.Scripts.collect(rows, "preset", "")
+	}
 	order, err := presetOrder(data["prompt_order"])
 	if err != nil {
 		return promptPreset{}, err
