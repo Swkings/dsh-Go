@@ -2,11 +2,36 @@ package tavern
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestScriptLibraryWriteFailure(t *testing.T) {
+	l := &Library{dir: t.TempDir()}
+	if _, err := l.ImportGlobalScripts([]byte(`{"type":"script","id":"kept","content":"// test"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(l.dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(l.dir, 0700)
+	if f, err := os.CreateTemp(l.dir, "probe-"); err == nil {
+		f.Close()
+		t.Skip("directory permissions not enforced")
+	} else if !errors.Is(err, os.ErrPermission) {
+		t.Fatal(err)
+	}
+	if err := l.DeleteGlobalScript("kept"); err != errShelfStorage {
+		t.Fatal(err)
+	}
+	fresh := &Library{dir: l.dir}
+	if rows, err := fresh.GlobalScripts(); err != nil || len(rows) != 1 || rows[0].ID != "kept" {
+		t.Fatal(rows, err)
+	}
+}
 
 func TestScriptLibraryRoundTrip(t *testing.T) {
 	l := &Library{dir: t.TempDir()}

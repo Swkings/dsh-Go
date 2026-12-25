@@ -45,7 +45,10 @@ func scriptChildren(row scriptRow) (string, []any) {
 
 func scriptEntry(row scriptRow) ScriptEntry {
 	name, _ := row["name"].(string)
-	entry := ScriptEntry{ID: row["id"].(string), Name: name, Folder: row["type"] == "folder", Enabled: row["enabled"] == true, Children: []ScriptEntry{}}
+	entry := ScriptEntry{
+		ID: row["id"].(string), Name: name, Folder: row["type"] == "folder",
+		Enabled: row["enabled"] == true, Children: []ScriptEntry{},
+	}
 	if entry.Folder {
 		entry.Enabled = row["enabled"] != false
 		_, rows := scriptChildren(row)
@@ -69,7 +72,8 @@ func optionalScriptField[T any](row scriptRow, key string) bool {
 }
 
 func validScript(row scriptRow) bool {
-	if _, ok := row["content"].(string); !ok || !optionalScriptField[string](row, "info") || !optionalScriptField[scriptRow](row, "data") || !optionalScriptField[scriptRow](row, "button") {
+	if _, ok := row["content"].(string); !ok || !optionalScriptField[string](row, "info") ||
+		!optionalScriptField[scriptRow](row, "data") || !optionalScriptField[scriptRow](row, "button") {
 		return false
 	}
 	button, _ := row["button"].(scriptRow)
@@ -89,7 +93,8 @@ func validScript(row scriptRow) bool {
 func (lib *scriptLibrary) adopt(parent scriptRow, rows []any, importing bool) error {
 	for _, v := range rows {
 		row, _ := v.(scriptRow)
-		if row == nil || !optionalScriptField[string](row, "id") || !optionalScriptField[string](row, "name") || !optionalScriptField[bool](row, "enabled") {
+		if row == nil || !optionalScriptField[string](row, "id") ||
+			!optionalScriptField[string](row, "name") || !optionalScriptField[bool](row, "enabled") {
 			return errInvalidScript
 		}
 		id, _ := row["id"].(string)
@@ -150,7 +155,10 @@ func (l *Library) readScripts() (*scriptLibrary, error) {
 	if err != nil {
 		return nil, err
 	}
-	lib := &scriptLibrary{path: filepath.Join(root, "scripts.json"), index: map[string]scriptNode{"": {raw: scriptRow{"type": "folder", "scripts": []any{}}}}}
+	lib := &scriptLibrary{
+		path:  filepath.Join(root, "scripts.json"),
+		index: map[string]scriptNode{"": {raw: scriptRow{"type": "folder", "scripts": []any{}}}},
+	}
 	raw, err := os.ReadFile(lib.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return lib, nil
@@ -242,7 +250,7 @@ func (l *Library) SetGlobalScriptOrder(folderID string, ids []string) error {
 		if folder == nil {
 			return errUnknownScript
 		}
-		key, rows := scriptChildren(folder)
+		_, rows := scriptChildren(folder)
 		if folder["type"] != "folder" || len(ids) != len(rows) {
 			return errScriptOrder
 		}
@@ -259,7 +267,6 @@ func (l *Library) SetGlobalScriptOrder(folderID string, ids []string) error {
 			rows[i] = row
 			delete(byID, id)
 		}
-		folder[key] = rows
 		return nil
 	})
 }
