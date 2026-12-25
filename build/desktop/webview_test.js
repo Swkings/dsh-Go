@@ -1,0 +1,310 @@
+;(async () => {
+  const wait = async (query, text = "") => {
+    const match = () => [...document.querySelectorAll(query)].find((n) => n.textContent.includes(text))
+    while (!match()) await new Promise((resolve) => setTimeout(resolve, 50))
+    return match()
+  }
+  const step = () => fetch("/test-step", { method: "POST" })
+  const tool = async (name) => {
+    ;(await wait("nav button", "所有工具")).click()
+    ;(await wait("dialog[open] .tool-grid button", name)).click()
+  }
+  const language = async (code, title) => {
+    ;(await wait("[data-language]")).click()
+    ;(await wait('[data-locale="' + code + '"]')).click()
+    await wait("nav button", title)
+  }
+  await language("zh", "所有工具")
+  await tool("对话回放")
+  const localFile = await (await fetch("/test-replay")).blob()
+  const localPicker = await wait('.tool-page input[accept=".dshgo"]')
+  const transfer = new DataTransfer()
+  transfer.items.add(new File([localFile], "chat.dshgo"))
+  localPicker.files = transfer.files
+  localPicker.dispatchEvent(new Event("change"))
+  await wait(".replay-body .reply", "Replay answer")
+  const seek = await wait(".replay-controls input")
+  seek.value = "1"
+  seek.dispatchEvent(new Event("input"))
+  if (document.querySelector(".replay-body .reply")) return
+  ;(await wait(".replay-controls button")).click()
+  await wait(".replay-body .reply", "Replay answer")
+  await step()
+  ;(await wait(".tool-page button", "我的分享链接")).click()
+  ;(await wait(".hosted-dialog[open]", "本机暂无分享记录")).close()
+  await step()
+  await tool("门廊")
+  ;(await wait(".porch-current button", "添加")).click()
+  await wait(".porch-sheet[open] .porch-field input")
+  document.querySelector(".porch-sheet[open]").close()
+  await step()
+  await tool("酒馆")
+  await wait(".tavern-library select", "CHARX")
+  await step()
+  ;(await wait(".tavern-library button:enabled", "新建角色")).click()
+  ;(await wait(".tavern-editor input")).value = "Lighthouse"
+  ;(await wait(".tavern-editor textarea[aria-label^=开场白]")).value = "Welcome {{user}}"
+  ;(await wait(".tavern-editor button.primary", "保存角色")).click()
+  await wait(".tavern-library select", "Lighthouse")
+  await step()
+  ;(await wait(".tavern-library button:enabled", "新建对话")).click()
+  await wait(".tavern-bubble", "Welcome User")
+  await step()
+  const draftLine = await wait(".tool-page textarea")
+  draftLine.value = "Stay here"
+  ;(await wait(".tool-page button", "预设与人设")).click()
+  ;(await wait(".tavern-prompts input[type=text]")).value = "Gull"
+  ;(await wait(".tavern-prompts textarea")).value = "Keeper"
+  ;(await wait(".tavern-prompts button.primary", "保存")).click()
+  while (document.querySelector("dialog[open]")) await new Promise((resolve) => setTimeout(resolve, 50))
+  if (draftLine.value !== "Stay here") return
+  await step()
+  ;(await wait(".tool-page button", "预设与人设")).click()
+  if (
+    (await wait(".tavern-prompts input[type=text]")).value !== "Gull" ||
+    (await wait(".tavern-prompts textarea")).value !== "Keeper"
+  )
+    return
+  document.querySelector("dialog[open]").close()
+  await step()
+  await tool("创意工坊")
+  ;(await wait(".ws-tile .ws-paper")).click()
+  ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()
+  await wait("html[data-workshop-theme]")
+  await wait(".ws-tile .ws-badge.active")
+  ;(await wait(".ws-tile .ws-water")).click()
+  ;(await wait(".ws-controls button.primary:not(:disabled)", "显示桌宠")).click()
+  await wait(".ws-friend img[src]")
+  await step()
+  document.querySelector("button[data-id=chat]").click()
+  const input = await wait(".connect-link input")
+  input.value = await (await fetch("/test-login")).text()
+  input.form.requestSubmit()
+  await wait(".host-picker .online")
+  const composer = await wait(".composer textarea")
+  composer.value = "所有工具 {0}"
+  composer.dispatchEvent(new Event("input"))
+  await language("en", "All tools")
+  await wait(".host-picker .online")
+  if ((await wait(".composer textarea")).value !== "所有工具 {0}") return
+  await language("zh", "所有工具")
+  composer.value = ""
+  composer.dispatchEvent(new Event("input"))
+  await step()
+  await tool("语音输入")
+  ;(await wait(".tool-page button", "管理插件")).click()
+  const bundle = await wait(".tool-card", "@deepseek-ai/dsh-experimental-voice-input-bundle")
+  bundle.querySelector("button").click()
+  ;(await wait("dialog[open] button.danger", "确定")).click()
+  await wait(".tool-card button", "停用")
+  await tool("语音输入")
+  await wait(".tool-list", "音频最长")
+  await step()
+  composer.value = "Draft before help"
+  composer.dispatchEvent(new Event("input"))
+  await tool("使用帮助")
+  ;(await wait(".guide-card")).click()
+  ;(await wait(".guide-article button:enabled", "问 AI")).click()
+  const question = await wait(".guide-question[open] textarea")
+  question.value = "Where do I begin?"
+  question.dispatchEvent(new Event("input"))
+  ;(await wait(".guide-question[open] button", "加入草稿")).click()
+  while (!composer.value.includes("Where do I begin?")) await new Promise((resolve) => setTimeout(resolve, 50))
+  if (!composer.value.startsWith("Draft before help") || composer.readOnly) return
+  composer.value = ""
+  composer.dispatchEvent(new Event("input"))
+  await step()
+  await tool("导入主机设置")
+  const settings = await wait(".tool-page textarea")
+  settings.value = await (await fetch("/test-profile")).text()
+  settings.dispatchEvent(new Event("input"))
+  ;(await wait(".tool-page button:enabled", "预览设置")).click()
+  const setting = await wait(".profile-results label", "ui-workspace.recentViewLimit")
+  const count = document.querySelectorAll(".profile-results label").length
+  if (count < 2 || document.querySelector(".profile-results input:checked")) return
+  setting.querySelector("input").click()
+  await step()
+  ;(await wait(".profile-results button:enabled", "确认导入")).click()
+  await wait(".profile-results", "写入后已核对")
+  ;(await wait(".tool-page button:enabled", "预览设置")).click()
+  await wait(".profile-results label")
+  if (document.querySelectorAll(".profile-results label").length !== count - 1) return
+  if (document.querySelector(".profile-results").textContent.includes("ui-workspace.recentViewLimit")) return
+  await step()
+  await tool("伙伴小屋")
+  ;(await wait(".tool-page button", "添加记忆")).click()
+  ;(await wait(".memory-editor textarea")).value = "North Pier"
+  ;(await wait(".memory-editor button.primary", "保存")).click()
+  await wait(".memory-text", "North Pier")
+  await step()
+  const memoryQuery = await wait(".tool-page input[type=search]")
+  memoryQuery.value = "elsewhere"
+  memoryQuery.dispatchEvent(new Event("input"))
+  ;(await wait(".tool-page button", "搜索")).click()
+  await wait(".companion-status", "未找到相关记忆")
+  ;(await wait(".tool-page button", "清除搜索")).click()
+  await wait(".memory-text", "North Pier")
+  ;(await wait(".tool-page button", "清空记忆")).click()
+  ;(await wait("dialog[open] button.danger", "确定")).click()
+  while (document.querySelector(".memory-text")) await new Promise((resolve) => setTimeout(resolve, 50))
+  await wait(".tool-page button", "添加记忆")
+  if (document.querySelector(".memory-text")) return
+  await step()
+  document.querySelector("button[data-id=workspaces]").click()
+  await wait(".tool-page", "选择主机上的文件夹")
+  await step()
+  ;(await wait(".tool-page button", "添加文件夹")).click()
+  const path = await wait("dialog input[type=text]")
+  while (!path.value) await new Promise((resolve) => setTimeout(resolve, 50))
+  path.value = await (await fetch("/test-workspace")).text()
+  ;(await wait("dialog button.primary", "添加")).click()
+  ;(await wait(".tool-card button", "新对话")).click()
+  await step()
+  ;(await wait(".session-row button[aria-current=true] + button")).click()
+  const title = await wait(".session-form input")
+  title.value = "WebView session"
+  title.form.requestSubmit()
+  await wait(".session-row", "WebView session")
+  await step()
+  ;(await wait(".timeline-dock:not([hidden])")).click()
+  ;(await wait(".timeline-sheet[open] button:enabled", "导入任务树")).click()
+  const plan = JSON.stringify({
+    format: "dsh-timeline-tree",
+    version: 1,
+    title: "UI Plan",
+    tasks: [{ id: "a", title: "Inspect window" }],
+  })
+  const checkpoint = new DataTransfer()
+  checkpoint.items.add(new File([plan], "test.timeline.json", { type: "application/json" }))
+  const choosePlan = await wait('dialog[open] input[type=file]')
+  choosePlan.files = checkpoint.files
+  choosePlan.dispatchEvent(new Event("change"))
+  await wait(".timeline-review strong", "UI Plan")
+  ;(await wait("dialog[open] button:enabled", "确认导入")).click()
+  await wait(".timeline-sheet[open] .timeline-task", "Inspect window")
+  document.querySelector(".timeline-sheet[open]").close()
+  await step()
+  const ask = await wait('.composer textarea[aria-autocomplete="list"]')
+  ask.focus()
+  ask.value = "@webv"
+  ask.setSelectionRange(5, 5)
+  ask.dispatchEvent(new Event("input"))
+  ;(await wait(".references [role=option]", "webview.txt")).click()
+  if (ask.value.trim() !== "@webview.txt") return
+  await step()
+  ask.value = "/pl"
+  ask.dispatchEvent(new Event("input"))
+  ;(await wait(".slash [role=option]", "/plan")).click()
+  if (ask.value.trim() !== "/plan") return
+  ask.form.requestSubmit()
+  await wait(".history .command", "已完成")
+  while (ask.readOnly) await new Promise((resolve) => setTimeout(resolve, 50))
+  ask.value = "/plan off"
+  ask.dispatchEvent(new Event("input"))
+  ask.form.requestSubmit()
+  await wait(".history .command", "Plan mode off.")
+  while (ask.readOnly) await new Promise((resolve) => setTimeout(resolve, 50))
+  if (document.querySelectorAll(".history .command").length !== 2 || ask.value) return
+  await step()
+  const files = new DataTransfer()
+  const png = Uint8Array.from(
+    atob(
+      "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR4nGPwTt/yHxkzkC4AAAPnJlH/osXzAAAAAElFTkSuQmCC",
+    ),
+    (c) => c.charCodeAt(0),
+  )
+  files.items.add(new File([png], "dot.png", { type: "image/png" }))
+  files.items.add(new File(["attachment content"], "brief.txt", { type: "text/plain" }))
+  const picker = await wait(".composer input[type=file]")
+  picker.files = files.files
+  picker.dispatchEvent(new Event("change"))
+  await wait(".previews img")
+  await wait(".file-preview", "brief.txt")
+  ask.value = "消息预览测试"
+  ask.dispatchEvent(new Event("input"))
+  await wait(".composer button[type=submit]:not(:disabled)")
+  ask.form.requestSubmit()
+  await wait(".message-attachment", "brief.txt")
+  ;(await wait("button.message-attachment", "dot.png")).click()
+  const image = await wait("dialog[open] .attachment-zoom img")
+  await image.decode()
+  if (image.naturalWidth !== 4 || image.naturalHeight !== 4) return
+  image.closest("dialog").close()
+  await step()
+  ;(await wait('button[aria-label="导出对话"]:not([hidden])')).click()
+  const format = await wait(".export-dialog[open] select")
+  format.value = "hosted"
+  format.dispatchEvent(new Event("change"))
+  const confirm = await wait(".export-dialog .actions button.primary")
+  if (!confirm.disabled) return
+  ;(await wait(".export-dialog .actions input")).click()
+  confirm.click()
+  const sharing = await wait(".hosted-dialog[open]", "加密并上传")
+  if (!sharing.textContent.includes("不含附件内容") || sharing.querySelector("select").value !== "30d") return
+  ;(await wait(".hosted-dialog button", "取消")).click()
+  if (!confirm.disabled) return
+  format.closest("dialog").close()
+  await step()
+  const query = await wait(".session-search input")
+  query.value = "预览"
+  query.dispatchEvent(new Event("input"))
+  await wait(".session-summary small", "消息预览测试")
+  query.value = ""
+  query.dispatchEvent(new Event("input"))
+  await step()
+  ask.value = "本机未发送的文字"
+  ask.dispatchEvent(new Event("input"))
+  ;(await wait(".host-picker")).click()
+  ;(await wait("dialog[open] button.danger", "断开连接")).click()
+  const link = await wait(".connect-link input")
+  link.value = await (await fetch("/test-login")).text()
+  link.form.requestSubmit()
+  ;(await wait(".session-row button", "WebView session")).click()
+  await wait("button.message-attachment", "dot.png")
+  await wait(".message-attachment", "brief.txt")
+  if (document.querySelectorAll(".history .command").length !== 2) return
+  while (ask.value !== "本机未发送的文字") await new Promise((resolve) => setTimeout(resolve, 50))
+  if (document.querySelector(".previews img")) return
+  ask.value = ""
+  ask.dispatchEvent(new Event("input"))
+  await step()
+  await tool("会话文件")
+  const option = await wait(".tool-page select option", "WebView session")
+  option.parentElement.value = option.value
+  option.parentElement.dispatchEvent(new Event("change"))
+  await wait(".file-row", "webview.txt")
+  const filename = await wait('.tool-page input[role="searchbox"]')
+  filename.value = "webview"
+  filename.dispatchEvent(new Event("input"))
+  ;(await wait(".file-row", "webview.txt")).click()
+  await wait(".tool-page pre", "native file read")
+  await step()
+  await wait(".tool-page", "实时更新")
+  await fetch("/test-file-change", { method: "POST" })
+  await wait(".tool-page pre", "updated by native Host")
+  const login = await (await fetch("/test-cloud")).json()
+  if (login) {
+    await step()
+    await tool("云端主机")
+    ;(await wait(".tool-page input[type=url]")).value = login.server
+    ;(await wait(".tool-page input[type=text]")).value = "Test device"
+    ;(await wait(".tool-page input[type=email]")).value = "user@example.test"
+    ;(await wait(".tool-page input[type=password]")).value = login.password
+    ;(await wait(".tool-page button.primary", "登录")).click()
+    await wait(".tool-card", "Fixture")
+    await step()
+    ;(await wait(".tool-card button.primary", "连接")).click()
+    ;(await wait("dialog button.primary", "信任并连接")).click()
+    await wait(".host-picker", "Fixture")
+    await wait(".session-row", "WebView session")
+    await step()
+    await tool("对话备份")
+    await wait(".tool-page", "此主机未提供会话备份")
+    await step()
+    await tool("云端主机")
+    ;(await wait(".tool-card button", "退出登录")).click()
+    ;(await wait("dialog button", "确定")).click()
+    await wait(".connect-link input")
+  }
+  await fetch("/test-passed")
+})()

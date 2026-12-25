@@ -1,0 +1,168 @@
+//go:build production && webviewtest
+
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Swkings/dsh-Go/internal/desktop"
+	"github.com/Swkings/dsh-Go/internal/remote/wire/wiretest"
+	"github.com/Swkings/dsh-Go/internal/share"
+	"github.com/Swkings/dsh-Go/internal/testengine"
+	agenthost "github.com/Swkings/dsh-Go/runtime/agent-host"
+	bridge "github.com/Swkings/dsh-Go/runtime/bridge/dsh-go-bridge"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/zalando/go-keyring"
+)
+
+//go:embed build/desktop/webview_test.js
+var exerciseWebview string
+
+//go:embed internal/desktop/testdata/profile.dshgo
+var exampleProfile []byte
+
+// GTK records the process main thread at package initialization. The testing
+// package normally runs each test on another goroutine.
+var mainLoop = make(chan func())
+
+func TestMain(m *testing.M) {
+	go func() {
+		m.Run()
+		close(mainLoop)
+	}()
+	for run := range mainLoop {
+		run()
+	}
+}
+
+// Exercise the packaged HTML, generated bindings and real Host without using
+// the operator's profile or a model credential. Requires a graphical session.
+func TestWebView(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	base, secret := testengine.Start(t, "--patch", webviewPatch(t))
+	workspace := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "webview.txt"), []byte("native file read"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var login map[string]string
+	var account *wiretest.Account
+	if os.Getenv("DSH_TEST_ISOLATED_KEYRING") == "1" {
+		server := wiretest.Start(t, base, secret, true)
+		account = server.AddAccount(t)
+		login = map[string]string{"server": server.URL, "password": account.Password}
+	} else {
+		keyring.MockInit()
+	}
+	done := make(chan error, 1)
+	mainLoop <- func() { done <- runWindow(base, secret, workspace, login) }
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if account != nil && !account.Revoked.Load() {
+		t.Fatal("device revocation missing")
+	}
+}
+
+func webviewPatch(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, agenthost.Files); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(dir, bridge.Managed); err != nil {
+		t.Fatal(err)
+	}
+	plugins := []map[string]string{{"id": "timeline-experimental", "name": "@deepseek-ai/dsh-timeline"}}
+	for _, feature := range []string{"speech", "companion"} {
+		plugins = append(plugins, map[string]string{
+			"id":   "dsh-go-" + feature,
+			"name": filepath.Join(dir, "lib", "web-"+feature+"-plugin.js"),
+		})
+	}
+	data, err := json.Marshal([]map[string]any{{"insert": plugins}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "web.json")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func runWindow(base, secret, workspace string, login map[string]string) error {
+	var passed atomic.Bool
+	var step atomic.Int32
+	service := desktop.New(func(name string, data any) { application.Get().Event.Emit(name, data) })
+	app := application.New(application.Options{
+		Name:     "DSH Go UI test",
+		Services: []application.Service{application.NewService(service)},
+		Assets: application.AssetOptions{
+			Handler:        application.AssetFileServerFS(assets),
+			DisableLogging: true,
+			Middleware: func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case "/test-profile":
+						w.Write(exampleProfile)
+					case "/test-cloud":
+						w.Header().Set("Cache-Control", "no-store")
+						_ = json.NewEncoder(w).Encode(login)
+					case "/test-login":
+						w.Header().Set("Cache-Control", "no-store")
+						w.Write([]byte(base + "/?token=" + url.QueryEscape(secret)))
+					case "/test-replay":
+						data, err := share.Encode(share.Draft{Title: "Local replay", Start: "2026-03-16T10:00:00Z",
+							Entries: []share.Entry{{Type: "user", Text: "Replay prompt"}, {Type: "reply", T: 250, Text: "Replay answer"}}})
+						if err != nil {
+							w.WriteHeader(http.StatusInternalServerError)
+							return
+						}
+						w.Write(data)
+					case "/test-workspace":
+						w.Write([]byte(workspace))
+					case "/test-file-change":
+						if err := os.WriteFile(filepath.Join(workspace, "webview.txt"), []byte("updated by native Host"), 0600); err != nil {
+							w.WriteHeader(http.StatusInternalServerError)
+						}
+					case "/test-step":
+						step.Add(1)
+					case "/test-passed":
+						passed.Store(true)
+						go application.Get().Quit()
+					default:
+						next.ServeHTTP(w, r)
+					}
+				})
+			},
+		},
+	})
+	// Command dispatch requires a foreground document. CI uses a private display.
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title: "DSH Go UI test", Width: 1100, Height: 720, URL: "/",
+		JS: exerciseWebview,
+	})
+	timer := time.AfterFunc(25*time.Second, app.Quit)
+	defer timer.Stop()
+	if err := app.Run(); err != nil {
+		return err
+	}
+	if !passed.Load() {
+		return errors.New("WebView did not complete " + []string{
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"guide draft", "profile preview", "profile readback", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename",
+			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "cancel encrypted sharing before upload", "search session content", "restore local draft", "file search and preview", "file change stream",
+			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
+		}[step.Load()])
+	}
+	return nil
+}
