@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -66,8 +67,31 @@ func TestWebView(t *testing.T) {
 		keyring.MockInit()
 	}
 	done := make(chan error, 1)
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model    string `json:"model"`
+			Stream   bool   `json:"stream"`
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "local" || !body.Stream || len(body.Messages) == 0 || body.Messages[len(body.Messages)-1].Content != "Forecast?" {
+			t.Error("unexpected local model request")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte(`data: {"choices":[{"delta":{"content":"Clear skies"}}]}
+
+data: {"model":"weather","choices":[],"usage":{"prompt_tokens":19,"completion_tokens":4,"prompt_cache_hit_tokens":7}}
+
+data: [DONE]
+
+`))
+	}))
+	defer model.Close()
 	picker := webviewHistory(t)
-	mainLoop <- func() { done <- runWindow(base, secret, workspace, login, picker) }
+	mainLoop <- func() { done <- runWindow(base, secret, workspace, login, picker, model.URL) }
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +161,7 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 	}
 }
 
-func runWindow(base, secret, workspace string, login map[string]string, picker desktop.TavernPicker) error {
+func runWindow(base, secret, workspace string, login map[string]string, picker desktop.TavernPicker, model string) error {
 	var passed atomic.Bool
 	var step atomic.Int32
 	service := desktop.NewWithPlatform(func(name string, data any) { application.Get().Event.Emit(name, data) }, nil, desktop.Platform{
@@ -152,6 +176,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			Middleware: func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					switch r.URL.Path {
+					case "/test-model":
+						w.Write([]byte(model))
 					case "/test-profile":
 						w.Write(exampleProfile)
 					case "/test-cloud":
@@ -198,7 +224,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern usage receipt", "Tavern usage by chat", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",

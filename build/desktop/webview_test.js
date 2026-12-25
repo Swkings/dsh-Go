@@ -190,6 +190,20 @@
   await wait("body:not(:has(dialog[open])) .tavern-bubble .markdown", "Before sunrise")
   if (!importedRoom || rooms.value !== importedRoom) return
   await step()
+  ;(await wait(".tavern-channel input[type=url]")).value = await (await fetch("/test-model")).text()
+  ;(await wait(".tavern-channel input[placeholder=模型名称]")).value = "local"
+  inputLine.value = "Forecast?"
+  ;(await wait(".tool-page button.primary:enabled", "发送")).click()
+  await wait(".tavern-bubble .markdown", "Clear skies")
+  await step()
+  ;(await wait(".tavern-usage-open:enabled")).click()
+  await wait("dialog[open] .tavern-usage-model", "weather")
+  await wait(".tavern-usage-total [data-metric=tokens]", "23")
+  await wait(".tavern-usage-total [data-metric=cache]", "7")
+  ;(await wait(".tavern-usage-all:enabled")).click()
+  await wait('.tavern-usage-rank[data-chat="' + importedRoom + '"]')
+  document.querySelector("dialog[open].tavern-usage").close()
+  await step()
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
   ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()
