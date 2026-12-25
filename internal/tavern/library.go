@@ -1,0 +1,244 @@
+package tavern
+
+import (
+	"cmp"
+	"crypto/rand"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+)
+
+type Library struct {
+	// Mobile storage becomes available only after the native host has started.
+	StoragePath func() string
+	mu          sync.Mutex
+	busy        map[string]bool
+	selection   *legacySelection
+	dir         string
+}
+
+type Summary struct {
+	ID        string `json:"id"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+type Character struct {
+	Card  Card      `json:"card"`
+	Chats []Summary `json:"chats"`
+}
+
+type Chat struct {
+	Title         string    `json:"title"`
+	Continuations []Choice  `json:"continuations"`
+	ID            string    `json:"id"`
+	User          string    `json:"user"`
+	Messages      []Message `json:"messages"`
+	Branches      []Branch  `json:"branches"`
+}
+
+type Message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+var idPattern = regexp.MustCompile(`^[A-Z2-7]+$`)
+
+func (l *Library) root() (string, error) {
+	if l.dir != "" {
+		return l.dir, nil
+	}
+	if l.StoragePath != nil {
+		base := l.StoragePath()
+		if base == "" {
+			return "", errors.New("tavern/storage")
+		}
+		return filepath.Join(base, "tavern"), nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "dsh-go", "tavern"), nil
+}
+
+func (l *Library) directory(id string) (string, error) {
+	dir, err := l.root()
+	if err != nil {
+		return "", err
+	}
+	if !idPattern.MatchString(id) {
+		return "", errors.New("tavern/invalid-id")
+	}
+	return filepath.Join(dir, id), nil
+}
+
+// Records are replaced as a unit. An interrupted or rejected generation
+// must not commit a partial assistant reply to subsequent prompts.
+func save(path string, data []byte) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".pending-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(data)
+	if closeErr := file.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(file.Name(), path)
+}
+
+func (l *Library) Import(raw []byte) (Card, error) {
+	id := rand.Text()
+	card, err := decodeCard(id, raw)
+	if err != nil {
+		return Card{}, err
+	}
+	dir, err := l.directory(id)
+	if err != nil {
+		return Card{}, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		return Card{}, err
+	}
+	// Keep the original container, including unknown extensions and assets.
+	return card, save(filepath.Join(dir, "card"), raw)
+}
+
+func (l *Library) card(id string) (Card, error) {
+	parsed, err := l.macroCard(id)
+	return parsed.Card, err
+}
+
+func (l *Library) macroCard(id string) (macroCard, error) {
+	dir, err := l.directory(id)
+	if err != nil {
+		return macroCard{}, err
+	}
+	raw, err := l.currentCard(dir)
+	if err != nil {
+		return macroCard{}, err
+	}
+	return decodeMacroCard(id, raw)
+}
+
+func (l *Library) Shelf() ([]Character, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	root, err := l.root()
+	if err != nil {
+		return nil, err
+	}
+	dirs, err := os.ReadDir(root)
+	shelf := []Character{}
+	if errors.Is(err, os.ErrNotExist) {
+		return shelf, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range dirs {
+		id := dir.Name()
+		if !dir.IsDir() || !idPattern.MatchString(id) {
+			continue
+		}
+		card, err := l.card(id)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		files, err := os.ReadDir(filepath.Join(root, id))
+		if err != nil {
+			return nil, err
+		}
+		entry := Character{Card: card, Chats: []Summary{}}
+		for _, f := range files {
+			chatID, ok := strings.CutSuffix(f.Name(), ".jsonl")
+			if !ok || !idPattern.MatchString(chatID) {
+				continue
+			}
+			info, err := os.Stat(filepath.Join(root, id, chatID+".tree"))
+			if errors.Is(err, os.ErrNotExist) {
+				info, err = f.Info()
+			}
+			if err != nil {
+				return nil, err
+			}
+			entry.Chats = append(entry.Chats, Summary{chatID, info.ModTime().UnixMilli()})
+		}
+		slices.SortFunc(entry.Chats, func(a, b Summary) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
+		shelf = append(shelf, entry)
+	}
+	slices.SortFunc(shelf, func(a, b Character) int { return strings.Compare(a.Card.Name, b.Card.Name) })
+	return shelf, nil
+}
+
+func (l *Library) New(cardID, user, history string) (Chat, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	card, err := l.macroCard(cardID)
+	if err != nil {
+		return Chat{}, err
+	}
+	id := rand.Text()
+	dir, err := l.directory(cardID)
+	if err != nil {
+		return Chat{}, err
+	}
+	path := filepath.Join(dir, id+".jsonl")
+	if history != "" {
+		t, err := parseTree([]byte(history))
+		if err != nil {
+			return Chat{}, err
+		}
+		return t.chat(id), save(path, []byte(history))
+	}
+	user = cmp.Or(strings.TrimSpace(user), "User")
+	t := tree{{Row: fields{"user_name": encoded(user), "character_name": encoded(card.Name), "chat_metadata": encoded(fields{})}}}
+	before, err := l.globalVars()
+	if err != nil {
+		return Chat{}, err
+	}
+	after := before
+	for _, greeting := range append([]string{card.Greeting}, card.Alternates...) {
+		if greeting == "" {
+			continue
+		}
+		// Only the selected greeting may publish global writes. Each
+		// alternate starts with its own empty local variable environment.
+		m := newMacros(card, user)
+		m.chatID, m.global = id, maps.Clone(before)
+		text := strings.ReplaceAll(m.expand(greeting), "\r", "")
+		i := t.append(0, messageRow(card.Name, text, false))
+		if err = t[i].putMacroState(m.snapshot()); err != nil {
+			return Chat{}, err
+		}
+		if i == 1 {
+			after = m.global
+		}
+		t[0].Next = 1
+	}
+	return t.chat(id), l.saveTurn(path, t.jsonl(), before, after)
+}
+
+func (l *Library) Open(cardID, id string) (Chat, error) {
+	path, err := l.path(cardID, id)
+	if err != nil {
+		return Chat{}, err
+	}
+	t, err := readTree(path)
+	if err != nil {
+		return Chat{}, err
+	}
+	return t.chat(id), nil
+}
