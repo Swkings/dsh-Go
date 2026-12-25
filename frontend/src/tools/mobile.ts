@@ -1,0 +1,173 @@
+import { translatedLabels, tr } from "../i18n"
+import { Smartphone } from "lucide"
+import { api } from "../api"
+import type { Tool } from "../shell"
+import { el, errorText } from "../ui"
+import { action, card, confirmAction, row } from "./common"
+
+const errors = translatedLabels({
+  "mobile/missing-asset": "此安装包缺少运行时资源，请使用包含引擎的安装包。",
+  "mobile/invalid-runtime": "无法读取内置运行时，请检查安装包与手机架构。",
+  "mobile/service": "无法启动前台服务，请在应用内重试。",
+  "mobile/install": "安装失败。请检查手机可用空间和内置资源完整性后重试。",
+  "mobile/timeout": "等待引擎就绪超时，请使用 PRoot 重试。",
+  "mobile/start": "启动失败，请使用 PRoot 重试。",
+  "mobile/exited": "引擎意外退出，请重新启动。",
+  "mobile/ios-lifecycle": "前后台状态同步失败，正在重试。",
+  "mobile/ios-memory": "已达到内存上限，引擎已停止。",
+  "mobile/ios-reset": "本机重置尚未完成，暂时无法启动。",
+})
+
+const phases = translatedLabels({
+  checking: "正在检查运行时…",
+  installing: "正在安装",
+  starting: "正在启动…",
+  ready: "正在运行",
+  stopping: "正在停止…",
+  missing: "运行时不可用",
+  unavailable: "当前版本仅支持远程连接",
+})
+
+export const mobileEngine: Tool = {
+  id: "mobile-engine",
+  get label() {
+    return tr("手机引擎")
+  },
+  get group() {
+    return tr("连接")
+  },
+  icon: Smartphone,
+  mount(root, ctx) {
+    const info = card(tr("本机 DSH"), phases.checking)
+    info.setAttribute("aria-live", "polite")
+    const controls = row()
+    const error = el("p", "problem")
+    const notice = card(tr("运行范围"))
+    notice.hidden = true
+    const phone = el("section", "tool-card")
+    phone.hidden = true
+    root.append(info, controls, error, phone, notice)
+
+    let closed = false
+    let timer: number
+    let last = ""
+    let generation = 0
+    let stopping = false
+
+    async function update(command = "status") {
+      clearTimeout(timer)
+      const id = ++generation
+      try {
+        const state = await api.mobileEngine(command)
+        if (closed || generation !== id) return
+        if (command === "stop") stopping = state.phase === "stopping" || state.phase === "idle"
+        if (stopping && state.phase === "idle") {
+          stopping = false
+          if (!state.error && ctx.connectedMobile) {
+            await ctx.disconnect()
+            return
+          }
+        }
+        if (["checking", "installing", "starting", "stopping", "ready"].includes(state.phase)) {
+          timer = window.setTimeout(() => update(), state.phase === "ready" ? 3000 : 700)
+        }
+        const revision = JSON.stringify(state)
+        if (last === revision) return
+        last = revision
+        const phase = state.phase
+        const ios = state.method === "ios-embedded"
+        notice.hidden = phase === "unavailable"
+        notice.replaceChildren(
+          el("h3", "", tr("运行范围")),
+          el(
+            "p",
+            "muted",
+            ios
+              ? tr(
+                  "NodeMobile 仅监听本机回环地址。iOS 可能在后台暂停引擎。回到前台后，如引擎重启，请重新连接并检查任务结果。",
+                )
+              : tr(
+                  "引擎在应用私有目录中运行，仅监听本机回环地址。切换页面或断开会话后，前台服务仍会运行，直到停止引擎或系统回收进程。",
+                ),
+          ),
+        )
+        const title = phase === "idle" ? (state.current ? tr("已安装") : tr("需要安装或更新")) : phases[phase]
+        info.replaceChildren(el("h3", "", tr("本机 DSH · {0}", title)))
+        if (state.dsh) info.append(el("p", "muted", "DSH " + state.dsh + " · Node.js " + state.node))
+        error.textContent =
+          ios && state.error === "mobile/start"
+            ? tr("无法启动 NodeMobile，请检查内置运行时。")
+            : errors[state.error] || state.error
+        controls.replaceChildren()
+        phone.hidden = true
+        if (phase === "idle" && !state.current) {
+          info.append(el("p", "", tr("从安装包校验并解压运行时。升级会保留已有用户目录与配置。")))
+          controls.append(action(tr("安装内置运行时"), () => update("install"), "primary"))
+        }
+        if (phase === "idle" && state.current) {
+          controls.append(action(ios ? tr("启动 NodeMobile") : tr("启动 PRoot"), () => update("start"), "primary"))
+          if (state.direct) {
+            info.append(el("p", "muted", tr("直启可减少启动开销，文件不兼容时会自动回到 PRoot。")))
+            controls.append(action(tr("直启"), () => update("direct")))
+          }
+        }
+        if (phase === "installing") {
+          const progress = el("progress")
+          progress.max = 100
+          if (state.progress > 0) progress.value = state.progress
+          progress.setAttribute("aria-label", tr("安装进度"))
+          info.append(
+            row(progress, el("span", "", state.progress === 100 ? tr("正在应用更新…") : state.progress + "%")),
+          )
+        }
+        if (phase === "ready") {
+          info.append(
+            el(
+              "p",
+              "",
+              tr("启动方式 · {0}", ios ? "NodeMobile" : state.method === "direct" ? tr("直启") : "PRoot"),
+            ),
+          )
+          controls.append(action(tr("连接本机"), ctx.connectMobile, "primary"))
+          if (["off", "confirming", "ready", "pending"].includes(state.phone)) {
+            phone.hidden = false
+            phone.replaceChildren(
+              el("h3", "", tr("前台系统操作")),
+              el(
+                "p",
+                "muted",
+                tr("仅可打开拨号盘和新建日程页面。每次操作须在手机上确认，切到后台或锁屏即撤销授权。"),
+              ),
+              state.phone === "off"
+                ? action(tr("申请启用"), () => update("phone-enable"))
+                : row(
+                    el("span", "", state.phone === "ready" ? tr("已启用") : tr("等待手机确认…")),
+                    action(tr("撤销授权"), () => update("phone-stop"), "danger"),
+                  ),
+            )
+          }
+        }
+        if (phase === "ready" || phase === "starting") {
+          controls.append(
+            action(
+              tr("停止引擎"),
+              () => confirmAction(tr("停止手机引擎？"), tr("本机正在运行的任务将被中断。"), () => update("stop")),
+              "danger",
+            ),
+          )
+        }
+      } catch (e) {
+        if (closed || generation !== id) return
+        last = ""
+        error.textContent = errorText(e)
+        phone.hidden = true
+        controls.replaceChildren(action(tr("重新检查"), () => update()))
+      }
+    }
+    void update()
+    return () => {
+      closed = true
+      clearTimeout(timer)
+    }
+  },
+}
