@@ -321,6 +321,23 @@ if (target?.ssh) {
     assert.equal(fs.existsSync(fixture.vaultPath), false)
   })
 
+  test("runtime preferences use the current host revision and restore its default", {timeout: 15000}, async t => {
+    const {call} = open(t)
+    await call("Connect", launch)
+    const initial = await call("ReadRuntimeSettings")
+    const cap = snapshot => snapshot.fields.find(f => f.key === "maxParallelToolCalls")
+    const {namespace, key, revision, value} = cap(initial)
+    const edit = {namespace, key, revision, reset: false, value: value === 3 ? 4 : 3}
+    const after = await call("EditRuntimeSetting", initial.connection, edit)
+    assert.equal(cap(after).value, edit.value)
+    await assert.rejects(call("EditRuntimeSetting", initial.connection, edit), /settings\/conflict/)
+    const reset = {...edit, reset: true, revision: cap(after).revision, value: null}
+    const restored = await call("EditRuntimeSetting", initial.connection, reset)
+    assert.equal(cap(restored).value, value)
+    assert.equal(cap(restored).custom, false)
+    await call("Disconnect")
+  })
+
   test("native picker receives reviewed files, never a page-provided destination", {timeout: 30000}, async t => {
     const {document} = await drafts(t)
     const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))

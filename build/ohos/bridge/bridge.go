@@ -99,6 +99,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts",
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
+		"ReadRuntimeSettings", "EditRuntimeSetting",
 		"SaveConversation", "SaveReplay", "DownloadFile", "ExportSession",
 		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay", "PreviewProfile", "ApplyProfile":
 		return true
