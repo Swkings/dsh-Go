@@ -22,6 +22,7 @@ COMPOSITION = json.loads((ROOT / "runtime/ohos/package/composition.json").read_b
 ADDONS = tuple(COMPOSITION["nativeLibraries"].values())
 HOST = "libdsh_host.so"
 SHARED = "libc++_shared.so"
+IMAGE = "libdsh_image_codec.so"
 LIBS = ("libnode.so", HOST, *ADDONS)
 
 
@@ -45,7 +46,9 @@ def required(name):
 
 
 def libraries(directory):
-    return (*LIBS, SHARED) if (directory / SHARED).is_file() else LIBS
+    # Only the image preload can load this optional addon. libsqlite3.so
+    # replaces a Flutter AOT asset and has no consumer in the Wails host.
+    return LIBS + tuple(name for name in (SHARED, IMAGE) if (directory / name).is_file())
 
 
 def check_native(directory):
@@ -56,11 +59,23 @@ def check_native(directory):
     host = directory / HOST
     # The gate treats plain N-API as exclusive to libdsh_host.so in this
     # set. Run it before the unrelated ArkWeb proxy is copied alongside.
-    problems, _ = hap_audit.load_audit()(directory, sdk)
+    problems, report = hap_audit.load_audit()(directory, sdk)
     problems.extend(hap_audit.load_contract().check_files(node, host, tools / "llvm-nm"))
     if problems:
         raise ValueError("\n".join(problems))
-    for name in (HOST, *ADDONS):
+    consumers = (HOST, *ADDONS)
+    if (directory / IMAGE).is_file():
+        # The general N-API gate would also accept a different renamed Node addon.
+        image = load("runtime/ohos/image/verify-build.py")
+        image.elf(tools / "llvm-readelf", directory / IMAGE, IMAGE)
+        if image.exported(tools / "llvm-readelf", directory / IMAGE) != image.ENTRIES:
+            raise ValueError(f"{IMAGE} must export exactly the two Node addon entry points")
+        required_libs = {"libimage_source.so", "libpixelmap.so", "libimage_packer.so", "libnative_color_space_manager.so"}
+        missing = required_libs.difference(report["libraries"][IMAGE]["needed"])
+        if missing:
+            raise ValueError(f"{IMAGE} lacks required SDK dependencies: {sorted(missing)}")
+        consumers += (IMAGE,)
+    for name in consumers:
         isolation.verify(headers, ROOT / "runtime/ohos/node/napi-rename.h", node,
                          tools / "llvm-readelf", directory / name, "ark" if name == HOST else "addon")
 
