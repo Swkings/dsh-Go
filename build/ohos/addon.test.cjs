@@ -152,6 +152,75 @@ if (target?.ssh) {
     await assert.rejects(next.call("ConnectSaved", key, false), /gateway\/not-paired/)
   })
 } else if (!launch) {
+  test("Tavern reopens the private library and exports original files after a streamed turn", {timeout: 10000}, async t => {
+    const {document} = await drafts(t)
+    const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))
+    const filesDir = fs.mkdtempSync(path.join(process.env.HOME, "files-"))
+    const inputs = {
+      card: ["Bird.json", '{"name":"Bird","first_mes":"Hello"}'],
+      chat: ["voyage.jsonl", '\ufeff{"user_name":"Traveler"}\n{"mes":"boarding"}\n'],
+      book: ["Ocean.json", '{"name":"Ocean","entries":{"1":{"key":["sail"],"content":"ocean"}}}'],
+      preset: ["Harbor.dsh-preset.json", '{"prompts":[{"identifier":"main","content":"prompt"}]}'],
+    }
+    const outputs = new Map()
+    const picker = {
+      filesDir, cacheDir,
+      async select(raw, current) {
+        assert.ok(current())
+        const {dir, kind} = JSON.parse(raw)
+        assert.match(dir, /^dsh-import-\d+$/)
+        assert.deepEqual(fs.readdirSync(path.join(cacheDir, dir)), [])
+        const [name, data] = inputs[kind]
+        fs.writeFileSync(path.join(cacheDir, dir, "input"), data, {flag: "wx"})
+        return {name, error: ""}
+      },
+      async save(name, current) {
+        assert.ok(current())
+        outputs.set(name, fs.readFileSync(path.join(cacheDir, "dsh-document-export", name), "utf8"))
+        return "saved"
+      },
+    }
+    const initial = document(null, picker)
+    await assert.rejects(initial.call("TavernPreviewMigration", false), /ohos\/unsupported/)
+    const {id} = await initial.call("TavernImportCard")
+    const chat = await initial.call("TavernImportChat", id)
+    const book = await initial.call("TavernImportBook")
+    await initial.call("TavernUseBook", id, chat.id, book, true)
+    assert.equal((await initial.call("TavernImportPreset")).name, "Harbor")
+    assert.deepEqual(fs.readdirSync(cacheDir), [])
+
+    const server = require("node:http").createServer(async (req, res) => {
+      assert.equal(req.url, "/v1/chat/completions")
+      let body = ""
+      for await (const chunk of req) body += chunk
+      const {messages, stream} = JSON.parse(body)
+      assert.ok(stream && messages.some(item => item.content === "boarding"))
+      res.writeHead(200, {"content-type": "text/event-stream"})
+      res.end('data: {"choices":[{"delta":{"content":"出发"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+    })
+    t.after(() => { server.close(); server.closeAllConnections() })
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+    const delta = initial.event("tavern:trip")
+    await initial.call("TavernSend", id, chat.id, "sail", "trip", {
+      endpoint: "http://127.0.0.1:" + server.address().port + "/v1", model: "local", key: crypto.randomUUID(),
+    })
+    assert.equal(await delta, "出发")
+    initial.channel.close()
+
+    const {call} = document(null, picker)
+    assert.equal((await call("TavernShelf"))[0].card.id, id)
+    assert.equal((await call("TavernChat", id, chat.id)).messages.at(-1).content, "出发")
+    assert.equal((await call("TavernSearch", id, chat.id, "出发")).length, 1)
+    assert.equal((await call("TavernBooks", id, chat.id))[0].active, true)
+    assert.equal((await call("TavernPrompts", id, chat.id)).presets[0].name, "Harbor")
+    assert.ok(await call("TavernExportCard", id, true))
+    assert.ok(await call("TavernExportChat", id, chat.id, true))
+    assert.ok(await call("TavernExportBook", id, book))
+    assert.equal(outputs.get("character.json"), inputs.card[1])
+    assert.equal(outputs.get("chat.jsonl"), inputs.chat[1])
+    assert.equal(outputs.get("lorebook.json"), inputs.book[1])
+  })
+
   test("only host activity reaches the form and a reviewed export uses the native picker", {timeout: 10000}, async t => {
     const {createCompanionRoutes} = await import("../../runtime/bridge/dsh-go-bridge/lib/companion/routes.js")
     const routes = createCompanionRoutes({send(res, status, data) {
