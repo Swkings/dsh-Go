@@ -1,0 +1,316 @@
+import { tr } from "./i18n"
+import { Ellipsis, GitFork, History, MessageSquare, RefreshCw, Search, Trash2 } from "lucide"
+import { api, type Session } from "./api"
+import { reportFork } from "./fork"
+import { maskSecrets } from "./privacy"
+import { highlight, SessionSearch } from "./sessionSearch"
+import { button, el, errorText, icon, iconButton, setIconTitle, modal, notify } from "./ui"
+
+function group(updatedAt: number) {
+  const day = new Date()
+  day.setHours(0, 0, 0, 0)
+  if (updatedAt >= +day) return tr("今天")
+  day.setDate(day.getDate() - 1)
+  if (updatedAt >= +day) return tr("昨天")
+  day.setDate(day.getDate() - 6)
+  return updatedAt >= +day ? tr("近 7 天") : tr("更早")
+}
+
+export class SessionList {
+  readonly root = el("section", "sessions")
+  private search = el("input")
+  private matches = new SessionSearch(() => this.render())
+  private results = new Map<string, HTMLButtonElement>()
+  private composing = false
+  private suspended = false
+  private list = el("div", "session-list")
+  private refreshButton = iconButton(tr("刷新会话"), RefreshCw)
+  private rows: Session[] = []
+  private version = 0
+  private active = ""
+  private editor?: HTMLDialogElement
+  private connected = false
+  private problem = ""
+
+  constructor(
+    private open: (id: string) => void,
+    private removed: (id: string) => void,
+    private changed: () => void,
+  ) {
+    const header = el("div", "sessions-head")
+    header.append(el("h2"), this.refreshButton)
+    this.refreshButton.onclick = () => {
+      this.updateSearch(true)
+      void this.refresh()
+    }
+    this.search.type = "search"
+    this.search.autocomplete = "off"
+    this.search.spellcheck = false
+    this.search.addEventListener("compositionstart", () => (this.composing = true))
+    this.search.addEventListener("compositionend", () => {
+      this.composing = false
+      this.updateSearch()
+    })
+    this.search.oninput = event => {
+      if (!(event instanceof InputEvent && event.isComposing)) this.updateSearch()
+    }
+    this.root.onkeydown = event => this.navigate(event)
+    const input = el("label", "session-search")
+    input.append(icon(Search, 15), this.search)
+    this.root.append(header, input, this.list)
+    this.relabel()
+  }
+  relabel() {
+    this.root.querySelector("h2")!.textContent = tr("最近对话")
+    setIconTitle(this.refreshButton, tr("刷新会话"))
+    this.search.placeholder = tr("在主机上搜索对话")
+    this.search.title = tr("搜索标题、正文、目录或会话 ID")
+    this.search.setAttribute("aria-label", this.search.title)
+    this.render()
+  }
+
+  private navigate(event: KeyboardEvent) {
+    if (this.composing || event.isComposing || event.keyCode === 229 || !this.search.value) return
+    const inSearch = event.target === this.search
+    if (event.key === "Escape") {
+      event.preventDefault()
+      event.stopPropagation()
+      if (inSearch) {
+        this.search.value = ""
+        this.updateSearch()
+      } else this.focus()
+      return
+    }
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !this.results.size) return
+    if (inSearch && event.key === "Enter") {
+      event.preventDefault()
+      this.results.values().next().value?.click()
+      return
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+    const buttons = [...this.results.values()]
+    const current = buttons.indexOf(event.target as HTMLButtonElement)
+    if (!inSearch && current < 0) return
+    event.preventDefault()
+    const down = event.key === "ArrowDown"
+    const next = inSearch ? (down ? 0 : buttons.length - 1) : current + (down ? 1 : -1)
+    buttons[(next + buttons.length) % buttons.length].focus()
+  }
+
+  private updateSearch(retry = false) {
+    if (this.composing || this.suspended || !this.connected) return
+    this.matches.set(this.search.value, retry)
+    if (!retry) this.list.scrollTop = 0
+    this.render()
+  }
+
+  // Cancel pending input before Go swaps connections.
+  suspendSearch() {
+    this.suspended = true
+    this.matches.set("")
+  }
+
+  resumeSearch() {
+    this.suspended = false
+    if (this.search.value) this.updateSearch()
+  }
+
+  focus() {
+    this.search.focus()
+    this.search.select()
+  }
+
+  select(id: string) {
+    this.active = id
+    this.render()
+  }
+
+  get current() {
+    return this.rows.find(s => s.sessionId === this.active)
+  }
+
+  reset(connected: boolean) {
+    this.editor?.close()
+    this.editor = undefined
+    this.connected = connected
+    this.version++
+    this.rows = []
+    this.active = ""
+    this.problem = ""
+    this.composing = false
+    this.search.value = ""
+    this.matches.set("")
+    this.search.parentElement!.hidden = !connected
+    this.refreshButton.hidden = !connected
+    this.render()
+    if (connected) void this.refresh()
+  }
+
+  async refresh() {
+    if (!this.connected) return
+    const version = ++this.version
+    this.refreshButton.disabled = true
+    try {
+      const rows = await api.sessions()
+      if (version !== this.version) return
+      this.rows = rows
+        .map(row => ({ ...row, title: maskSecrets(row.title), cwd: maskSecrets(row.cwd || "") }))
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+      this.problem = ""
+      this.changed()
+    } catch (e) {
+      if (version === this.version) this.problem = errorText(e)
+    } finally {
+      if (version === this.version) {
+        this.refreshButton.disabled = false
+        this.render()
+      }
+    }
+  }
+
+  private render() {
+    const terms = this.matches.terms
+    const rows = this.matches.results(this.rows)
+    const focused = [...this.results].find(([, button]) => button === document.activeElement)?.[0]
+    this.results.clear()
+    const fragment = document.createDocumentFragment()
+    if (this.problem) fragment.append(el("p", "problem", this.problem))
+    if (terms.length) fragment.append(this.matches.status())
+    if (!rows.length && !this.problem && !this.matches.pending) {
+      const hint = el("div", "empty-sessions")
+      hint.append(
+        icon(History, 21),
+        !this.connected
+          ? tr("连接后查看历史对话")
+          : terms.length
+            ? tr("没有匹配的对话")
+            : this.refreshButton.disabled
+              ? tr("正在加载…")
+              : tr("暂无对话"),
+      )
+      fragment.append(hint)
+    }
+    let previous = ""
+    for (const { row, snippet, contentOnly } of rows) {
+      const heading = contentOnly ? tr("正文匹配") : group(row.updatedAt)
+      if (heading !== previous) fragment.append(el("h3", "", heading))
+      previous = heading
+
+      const item = el("div", "session-row")
+      const name = row.title || tr("未命名对话")
+      const pick = button("", MessageSquare)
+      if (terms.length) this.results.set(row.sessionId, pick)
+      pick.title = [name, row.cwd, row.sessionId].filter(Boolean).join("\n")
+      const summary = el("span", "session-summary")
+      const title = el("span", "truncate")
+      highlight(title, name, terms)
+      summary.append(title)
+      if (snippet) {
+        const preview = el("small")
+        preview.title = snippet
+        highlight(preview, snippet, terms, true)
+        summary.append(preview)
+      }
+      pick.append(summary)
+      pick.onclick = () => this.open(row.sessionId)
+      if (row.sessionId === this.active) pick.setAttribute("aria-current", "true")
+      if (row.running) {
+        const dot = el("span", "dot online")
+        dot.title = tr("运行中")
+        pick.append(dot)
+      }
+
+      const menu = iconButton(tr("管理对话 · {0}", name), Ellipsis)
+      menu.onclick = () => this.edit(row)
+      item.append(pick, menu)
+      fragment.append(item)
+    }
+    this.list.replaceChildren(fragment)
+    if (focused) (this.results.get(focused) ?? this.search).focus()
+  }
+
+  private async edit(session: Session) {
+    const dialog = modal(tr("管理对话"))
+    this.editor = dialog
+    dialog.addEventListener("close", () => {
+      if (this.editor === dialog) this.editor = undefined
+    })
+    const form = el("form", "session-form")
+    const title = el("input")
+    title.value = session.title || ""
+    title.placeholder = tr("对话标题")
+    title.setAttribute("aria-label", title.placeholder)
+    title.required = true
+    const problem = el("p", "problem")
+    problem.setAttribute("role", "alert")
+    const actions = el("div", "actions")
+    const save = button(tr("保存"), undefined, "primary")
+    save.type = "submit"
+    actions.append(save)
+    form.append(title, el("code", "", session.cwd || session.sessionId), problem, actions)
+    dialog.append(form)
+    dialog.showModal()
+    title.select()
+
+    async function run(action: () => Promise<void>) {
+      if (!dialog.open) return
+      for (const b of actions.querySelectorAll("button")) b.disabled = true
+      try {
+        await action()
+        dialog.close()
+      } catch (e) {
+        problem.textContent = errorText(e)
+        for (const b of actions.querySelectorAll("button")) b.disabled = false
+      }
+    }
+    form.onsubmit = e => {
+      e.preventDefault()
+      const text = title.value.trim()
+      if (!text) {
+        problem.textContent = tr("请输入对话标题")
+        return
+      }
+      void run(async () => {
+        await api.rename(session.sessionId, text)
+        await this.refresh()
+      })
+    }
+    if (session.origin !== "subagent") {
+      const fork = button(tr("分叉对话"), GitFork)
+      fork.title = tr("保留原对话，从最近已结束的回合创建新对话")
+      actions.prepend(fork)
+      fork.onclick = () =>
+        run(async () => {
+          const result = await api.fork(session.sessionId, null)
+          if (!dialog.open) return
+          this.open(result.sessionId)
+          void this.refresh()
+          reportFork(result)
+        })
+    }
+    try {
+      if (!(await api.canDelete()) || !dialog.open) return
+      const remove = button(tr("删除"), Trash2, "danger")
+      actions.prepend(remove)
+      remove.onclick = () => {
+        const confirm = button(tr("确认删除"), Trash2, "danger")
+        form.replaceChildren(
+          el("p", "", tr("从主机永久删除「{0}」？此操作无法撤销。", session.title || session.sessionId)),
+          problem,
+          actions,
+        )
+        actions.replaceChildren(confirm)
+        confirm.onclick = () =>
+          run(async () => {
+            await api.delete(session.sessionId)
+            if (!dialog.open) return
+            this.removed(session.sessionId)
+            await this.refresh()
+            notify(tr("已删除对话"))
+          })
+      }
+    } catch (e) {
+      problem.textContent = errorText(e)
+    }
+  }
+}

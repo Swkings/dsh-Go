@@ -1,0 +1,234 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { SessionList } from "./sessions"
+
+const api = vi.hoisted(() => ({ sessions: vi.fn(), searchSessions: vi.fn() }))
+vi.mock("./api", () => ({ api }))
+
+const rows = [
+  { sessionId: "new", title: "Plan", updatedAt: 5, cwd: "/team/May" },
+  { sessionId: "old", title: "Ｆｉｌｅ PLAN", updatedAt: 4, cwd: "/team/may" },
+  { sessionId: "branch", title: "Product", updatedAt: 3, cwd: "/dev" },
+  { sessionId: "arch", title: "设计文档", updatedAt: 1, cwd: "/dev" },
+]
+const open = vi.fn()
+let list: SessionList
+let input: HTMLInputElement
+const step = (delay = 250) => vi.advanceTimersByTimeAsync(delay)
+const titles = () => [...list.root.querySelectorAll(".session-summary .truncate")].map(e => e.textContent)
+
+function type(value: string) {
+  input.value = value
+  input.dispatchEvent(new InputEvent("input"))
+}
+
+function search() {
+  let resolve!: (result: unknown) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  const cancel = vi.fn()
+  api.searchSessions.mockReturnValueOnce(Object.assign(promise, { cancel }))
+  return { resolve, reject, cancel }
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers()
+  api.sessions.mockResolvedValue(rows)
+  list = new SessionList(open, vi.fn(), vi.fn())
+  document.body.replaceChildren(list.root)
+  input = list.root.querySelector("input")!
+  list.reset(true)
+  await step(0)
+})
+
+afterEach(() => {
+  list.reset(false)
+  vi.useRealTimers()
+  vi.resetAllMocks()
+})
+
+it("filters immediately across title, working directory and ID with full-width and multi-word input", () => {
+  type("ＭＡＹ　plan plan")
+  expect(titles()).toEqual(["Plan", "Ｆｉｌｅ PLAN"])
+  type("oLd file")
+  expect(titles()).toEqual(["Ｆｉｌｅ PLAN"])
+  expect(list.root.querySelector("mark")?.textContent).toBe("Ｆｉｌｅ")
+  expect(api.searchSessions).not.toHaveBeenCalled()
+})
+
+it("waits for committed IME text and debounces without submitting a duplicate final input", async () => {
+  const pending = search()
+  input.dispatchEvent(new CompositionEvent("compositionstart"))
+  type("she")
+  await step(400)
+  type("设计")
+  input.dispatchEvent(new CompositionEvent("compositionend"))
+  type("设计")
+  await step(249)
+  expect(api.searchSessions).not.toHaveBeenCalled()
+  expect(titles()).toEqual(["设计文档"])
+  await step(1)
+  expect(api.searchSessions).toHaveBeenCalledExactlyOnceWith("设计")
+  pending.resolve({ items: null })
+  await step(0)
+  expect(list.root.textContent).not.toContain("正在搜索")
+})
+
+it("keeps recent names first, then ranked visible hits, rendering masked plain-text snippets once", async () => {
+  const pending = search()
+  type("Plan")
+  await step()
+  type("  plan ")
+  pending.resolve({
+    items: [
+      { sessionId: "gone", snippet: "removed" },
+      { sessionId: "arch", snippet: "👩🏽‍💻 Product strategy notes for the Q2 plan" },
+      { sessionId: "old", snippet: "Plan token=exampleFixture <img>" },
+      { sessionId: "old", snippet: "duplicate" },
+      { sessionId: "branch", snippet: "plan changes" },
+    ],
+    hasMore: true,
+    partial: true,
+  })
+  await step()
+  expect(api.searchSessions).toHaveBeenCalledOnce()
+  expect(titles()).toEqual(["Plan", "Ｆｉｌｅ PLAN", "设计文档", "Product"])
+  expect(list.root.querySelectorAll(".session-summary small")).toHaveLength(3)
+  expect(list.root.querySelector("small mark")?.textContent).toBe("Plan")
+  expect(list.root.querySelector("img")).toBeNull()
+  expect(list.root.textContent).toContain("token=•••••• <img>")
+  expect(list.root.innerHTML).not.toMatch(/removed|duplicate|exampleFixture/)
+  expect(list.root.textContent).toContain("仅搜索了部分会话")
+  expect(list.root.textContent).toContain("还有更多匹配消息")
+  const result = list.root.querySelectorAll<HTMLButtonElement>(".session-row button:first-child")[2]
+  expect(result.querySelector("small")?.textContent).toMatch(/^….*plan$/)
+  result.click()
+  expect(open).toHaveBeenCalledExactlyOnceWith("arch")
+  api.sessions.mockResolvedValueOnce(rows.slice(0, 3))
+  await list.refresh()
+  expect(titles()).not.toContain("设计文档")
+})
+
+it("cancels superseded and cleared lookups, ignoring late successes and failures", async () => {
+  const first = search(),
+    second = search()
+  type("plan")
+  await step()
+  type("design")
+  await step()
+  expect(first.cancel).toHaveBeenCalledOnce()
+  first.resolve({ items: [{ sessionId: "arch", snippet: "old hit" }] })
+  await step(0)
+  expect(list.root.textContent).not.toContain("old hit")
+  type("")
+  expect(second.cancel).toHaveBeenCalledOnce()
+  second.reject(new Error("dsh/search-failed"))
+  await step(0)
+  expect(titles()).toHaveLength(4)
+  expect(list.root.textContent).not.toContain("正文搜索失败")
+})
+
+it("suspends before a host swap and never sends the old query to the next host", async () => {
+  const pending = search()
+  type("private")
+  await step(100)
+  list.suspendSearch()
+  await step()
+  expect(api.searchSessions).not.toHaveBeenCalled()
+  list.resumeSearch()
+  await step()
+  expect(api.searchSessions).toHaveBeenCalledExactlyOnceWith("private")
+  list.suspendSearch()
+  list.reset(true)
+  list.resumeSearch()
+  pending.resolve({ items: [{ sessionId: "new", snippet: "previous host" }] })
+  await step()
+  expect(pending.cancel).toHaveBeenCalledOnce()
+  expect(api.searchSessions).toHaveBeenCalledOnce()
+  expect(input.value).toBe("")
+  expect(list.root.textContent).not.toContain("previous host")
+})
+
+it("allows retry after timeouts and preserves title matches when message search is unavailable", async () => {
+  const first = search(),
+    retry = search()
+  type("plan")
+  await step()
+  first.reject(new Error("dsh/search-timeout"))
+  await step(0)
+  expect(list.root.textContent).toContain("正文搜索超时")
+  list.root.querySelector<HTMLButtonElement>(".session-search-status button")!.click()
+  expect(api.searchSessions).toHaveBeenCalledTimes(2)
+  retry.reject(new Error("dsh/search-unavailable"))
+  await step(0)
+  expect(list.root.textContent).toContain("暂不支持正文搜索")
+  expect(titles()).toEqual(["Plan", "Ｆｉｌｅ PLAN"])
+  expect(list.root.querySelector(".session-search-status button")).toBeNull()
+})
+
+it("does not send a query over the host limit", async () => {
+  type("設".repeat(501))
+  await step()
+  expect(api.searchSessions).not.toHaveBeenCalled()
+  expect(list.root.textContent).toContain("500")
+})
+
+it("keeps keyboard focus on the same local result when host hits arrive and skips IME commands", async () => {
+  const pending = search()
+  const press = (key: string, isComposing = false) =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true }),
+    )
+  input.focus()
+  type("plan")
+  press("Enter", true)
+  expect(open).not.toHaveBeenCalled()
+  press("ArrowDown")
+  expect(document.activeElement?.textContent).toBe("Plan")
+  press("ArrowDown")
+  expect(document.activeElement?.textContent).toBe("Ｆｉｌｅ PLAN")
+  await step()
+  pending.resolve({ items: [{ sessionId: "branch", snippet: "Latest plan" }] })
+  await step(0)
+  expect(document.activeElement?.textContent).toBe("Ｆｉｌｅ PLAN")
+  press("ArrowDown")
+  expect(document.activeElement?.textContent).toContain("Latest plan")
+  press("ArrowDown")
+  expect(document.activeElement?.textContent).toBe("Plan")
+  press("ArrowUp")
+  expect(document.activeElement?.textContent).toContain("Latest plan")
+  press("Escape")
+  expect(document.activeElement).toBe(input)
+  press("Enter")
+  expect(open).toHaveBeenCalledExactlyOnceWith("new")
+  press("Escape")
+  expect(input.value).toBe("")
+  expect(titles()).toHaveLength(4)
+})
+
+it("cancels a direct disconnect and retains no hidden or late result", async () => {
+  const pending = search()
+  type("private")
+  await step()
+  list.reset(false)
+  pending.resolve({ items: [{ sessionId: "old", snippet: "private record" }] })
+  await step()
+  expect(pending.cancel).toHaveBeenCalledOnce()
+  expect(input.parentElement!.hidden).toBe(true)
+  expect(list.root.innerHTML).not.toContain("private")
+})
+
+it("merges overlapping highlights without losing the original text or splitting an emoji", async () => {
+  const pending = search()
+  type("plan lane")
+  await step()
+  pending.resolve({ items: [{ sessionId: "branch", snippet: "Long introduction🧭abcdefghijklmPlanet" }] })
+  await step(0)
+  const preview = list.root.querySelector(".session-summary small")!
+  expect(preview.textContent).toBe("…🧭abcdefghijklmPlanet")
+  expect(preview.querySelectorAll("mark")).toHaveLength(1)
+  expect(preview.querySelector("mark")?.textContent).toBe("Plane")
+})
