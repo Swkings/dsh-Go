@@ -67,7 +67,12 @@ func TestWebView(t *testing.T) {
 		keyring.MockInit()
 	}
 	done := make(chan error, 1)
+	var planned atomic.Bool
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		type tool struct {
+			Type     string
+			Function struct{ Name string }
+		}
 		var body struct {
 			Temperature *float64 `json:"temperature"`
 			MaxTokens   int      `json:"max_tokens"`
@@ -75,11 +80,38 @@ func TestWebView(t *testing.T) {
 
 			Model    string `json:"model"`
 			Stream   bool   `json:"stream"`
+			Tools    []tool `json:"tools"`
+			Choice   tool   `json:"tool_choice"`
 			Messages []struct {
+				Role    string `json:"role"`
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
-		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "local" || !body.Stream ||
+		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil {
+			t.Error("invalid local model request")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if body.Model == "planner" {
+			var input struct {
+				Recent []struct{ Text string }
+			}
+			if body.Stream || len(body.Tools) != 1 || body.Choice.Type != "function" || body.Choice.Function.Name != "direct" ||
+				body.Tools[0] != body.Choice || len(body.Messages) != 2 || body.Messages[1].Role != "user" ||
+				json.Unmarshal([]byte(body.Messages[1].Content), &input) != nil || len(input.Recent) != 4 ||
+				input.Recent[0].Text != "Time?" || input.Recent[1].Text != "Before sunrise" ||
+				input.Recent[2].Text != "Forecast?" || input.Recent[3].Text != "Clear skies" || planned.Swap(true) {
+				t.Error("unexpected Tavern director tool request or branch history")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			args, _ := json.Marshal(`{"notes":"Private chart","beat":"The tide is rising","prefetch":[],"events":[],"suggestions":[
+				{"text":"Wait","risk":"Delay"},{"text":"Sail east","risk":"Rough water"},{"text":"Return","risk":"Lost time"}]}`)
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"plan","type":"function","function":{"name":"direct","arguments":` + string(args) + `}}]}}]}`))
+			return
+		}
+		if body.Model != "local" || !body.Stream ||
 			body.Temperature == nil || *body.Temperature != 0 || body.MaxTokens != 2500 || body.Context != nil ||
 			len(body.Messages) == 0 || body.Messages[len(body.Messages)-1].Content != "Forecast?" {
 			t.Error("unexpected local model request")
@@ -100,6 +132,9 @@ data: [DONE]
 	mainLoop <- func() { done <- runWindow(base, secret, workspace, login, picker, model.URL) }
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+	if !planned.Load() {
+		t.Fatal("director tool request missing")
 	}
 	if account != nil && !account.Revoked.Load() {
 		t.Fatal("device revocation missing")
@@ -231,7 +266,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern recent group", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",

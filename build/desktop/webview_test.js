@@ -217,7 +217,8 @@
   }
   document.querySelector("dialog[open]").close()
   await step()
-  ;(await wait(".tavern-channel input[type=url]")).value = await (await fetch("/test-model")).text()
+  const modelURL = await (await fetch("/test-model")).text()
+  ;(await wait(".tavern-channel input[type=url]")).value = modelURL
   ;(await wait(".tavern-channel input[placeholder=模型名称]")).value = "local"
   inputLine.value = "Forecast?"
   ;(await wait(".tool-page button.primary:enabled", "发送")).click()
@@ -230,6 +231,38 @@
   ;(await wait(".tavern-usage-all:enabled")).click()
   await wait('.tavern-usage-rank[data-chat="' + importedRoom + '"]')
   document.querySelector("dialog[open].tavern-usage").close()
+  await step()
+  ;(await wait(".tavern-helper input[type=url]")).value = modelURL
+  ;(await wait(".tavern-helper input[aria-label=辅助模型名称]")).value = "planner"
+  inputLine.value = "Unsent draft"
+  ;(await wait(".tavern-director-open")).click()
+  const director = ".tavern-director[open] "
+  await wait(director + "strong", "planner")
+  await wait(director + "p", "私密笔记")
+  if ((await wait(director + "input[type=checkbox]:enabled")).checked) return
+  ;(await wait(director + "button.primary:enabled", "生成建议")).click()
+  await wait(director + ".tavern-beat", "The tide is rising")
+  const notes = await wait(director + "details")
+  if (notes.open) return
+  notes.querySelector("summary").click()
+  await wait(director + "details[open] p", "Private chart")
+  const choices = document.querySelectorAll(director + ".tavern-suggestion")
+  if (choices.length !== 3 || !choices[1].querySelector("small").textContent.includes("Rough water")) return
+  await step()
+  ;(await wait(director + "input[type=number]:enabled")).value = "5"
+  ;(await wait(director + "input[type=checkbox]:enabled")).click()
+  await wait(".tavern-director-open", "自动")
+  await wait(director + "input[type=checkbox]:checked:enabled")
+  document.querySelector("dialog[open].tavern-director").close()
+  ;(await wait(".tavern-director-open")).click()
+  const automatic = await wait(director + "input[type=checkbox]:checked:enabled")
+  if ((await wait(director + "input[type=number]")).value !== "5") return
+  automatic.click()
+  await wait(director + "input[type=checkbox]:not(:checked):enabled")
+  ;(await wait(director + ".tavern-suggestion", "Sail east")).click()
+  await wait("body:not(:has(dialog[open])) .tavern-director-open")
+  if (inputLine.value !== "Unsent draft\nSail east" || document.querySelector(".tavern-pending")) return
+  inputLine.value = ""
   await step()
   ;(await wait(".tavern-recent-open:enabled")).click()
   await wait(".tavern-recent .tavern-search-hit", "Clear skies")
