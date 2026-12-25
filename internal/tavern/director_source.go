@@ -115,7 +115,7 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	if leaf != 0 {
 		state = t[leaf].macroState()
 	}
-	if metadata["dshgoSecretRuntime"] != nil || state["dshgoSecretRuntime"] != nil {
+	if t[0].protected(metadata) || t[leaf].protected(state) {
 		return directorInput{}, "", errDirectorProtected
 	}
 	if vars := state["variables"]; vars != nil {
@@ -125,7 +125,7 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	for i := leaf; i != 0; i = t[i].Parent {
 		n := t[i]
 		// A local append may have copied variables without the old secret ledger.
-		if i != leaf && n.macroState()["dshgoSecretRuntime"] != nil {
+		if i != leaf && n.protected(n.macroState()) {
 			return directorInput{}, "", errDirectorProtected
 		}
 		line := directorLine{i, n.treeRole(), n.text("name"), n.SpeakerID, n.text("mes")}

@@ -12,28 +12,30 @@ import (
 // Node zero holds the document header. A parent remembers its own choice,
 // so switching back to a sibling restores the entire path beneath it.
 type node struct {
-	Director      *directorSettings `json:",omitempty"`
-	DirectorEvent string            `json:",omitempty"`
-	Usage         *ReportedUsage    `json:",omitempty"`
-	Revision      uint64            `json:",omitempty"` // Tree operations only, kept on the header.
-	Deleted       bool              `json:",omitempty"`
-	Group         *Group            `json:",omitempty"`
-	SpeakerID     string            `json:",omitempty"`
-	Parent        int
-	Next          int
-	Row           fields
-	Swipe         string
-	Info          fields
-	SwipeVars     []json.RawMessage `json:",omitempty"`
-	Title         string            `json:",omitempty"`
-	Books         *[]string         `json:",omitempty"`
-	World         *worldState       `json:",omitempty"`
-	WorldConfig   *worldConfig      `json:",omitempty"`
-	Overrides     GenerationParams  `json:",omitzero"`
-	Prompts       *PromptChoice     `json:",omitempty"`
-	Regex         *regexProfile     `json:",omitempty"`
-	System        bool              `json:",omitempty"`
-	Narrator      bool              `json:",omitempty"`
+	ProtectedState bool              `json:",omitempty"`
+	FullState      bool              `json:",omitempty"`
+	Director       *directorSettings `json:",omitempty"`
+	DirectorEvent  string            `json:",omitempty"`
+	Usage          *ReportedUsage    `json:",omitempty"`
+	Revision       uint64            `json:",omitempty"` // Tree operations only, kept on the header.
+	Deleted        bool              `json:",omitempty"`
+	Group          *Group            `json:",omitempty"`
+	SpeakerID      string            `json:",omitempty"`
+	Parent         int
+	Next           int
+	Row            fields
+	Swipe          string
+	Info           fields
+	SwipeVars      []json.RawMessage `json:",omitempty"`
+	Title          string            `json:",omitempty"`
+	Books          *[]string         `json:",omitempty"`
+	World          *worldState       `json:",omitempty"`
+	WorldConfig    *worldConfig      `json:",omitempty"`
+	Overrides      GenerationParams  `json:",omitzero"`
+	Prompts        *PromptChoice     `json:",omitempty"`
+	Regex          *regexProfile     `json:",omitempty"`
+	System         bool              `json:",omitempty"`
+	Narrator       bool              `json:",omitempty"`
 }
 
 type tree []node

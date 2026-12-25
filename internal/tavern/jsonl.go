@@ -203,5 +203,8 @@ func (l *Library) Export(cardID, id string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := t.prepareStoryExport(); err != nil {
+		return nil, err
+	}
 	return t.jsonl(), nil
 }

@@ -11,6 +11,23 @@ import (
 
 const storyKey = "dshgoStoryRuntime"
 
+var storySlots = []string{storyKey, "messageVariables", "dshgoStateRuntime", "dshgoPackDefinitionConfigId"}
+
+func (n node) protected(state fields) bool {
+	return n.ProtectedState || state["dshgoSecretRuntime"] != nil || string(state["dshgoDirectorProtected"]) == "true"
+}
+
+func (t tree) protectedBranch(leaf int) bool {
+	for i := leaf; i != 0; i = t[i].Parent {
+		if t[i].protected(t[i].macroState()) {
+			return true
+		}
+	}
+	var meta fields
+	json.Unmarshal(t[0].Row["chat_metadata"], &meta)
+	return t[0].protected(meta)
+}
+
 // Message-only appends and older Go turns can lack a DSH snapshot. Follow
 // parent links only. A saved null is evidence, not an invitation to reset.
 func (t tree) storyState(leaf int) fields {
@@ -22,12 +39,12 @@ func (t tree) storyState(leaf int) fields {
 		} else {
 			state = t[i].macroState()
 		}
-		for _, key := range []string{storyKey, "messageVariables", "dshgoStateRuntime", "dshgoPackDefinitionConfigId", "dshgoSecretRuntime"} {
+		for _, key := range storySlots {
 			if raw := state[key]; raw != nil && out[key] == nil {
 				out[key] = raw
 			}
 		}
-		if i == 0 {
+		if i == 0 || t[i].FullState {
 			return out
 		}
 	}
@@ -63,7 +80,7 @@ func (t tree) storyView(card fields, leaf int) storyObject {
 	saved := t.storyState(leaf)
 	raw, exists := saved[storyKey]
 	view := d.inspect(storyJSON(raw), exists)
-	if saved["dshgoPackDefinitionConfigId"] != nil || saved["dshgoSecretRuntime"] != nil {
+	if saved["dshgoPackDefinitionConfigId"] != nil || t.protectedBranch(leaf) {
 		return storyObject{"valid": false, "unresolved": true, "issues": []any{storyIssue("story_gameplay_state_unavailable", "", "Missing historical configuration.")}}
 	}
 	return view
@@ -165,7 +182,7 @@ func (run *modelTurn) settleStory(child int) error {
 	}
 	t := run.t
 	saved := t.storyState(child)
-	if saved["dshgoPackDefinitionConfigId"] != nil || saved["dshgoSecretRuntime"] != nil {
+	if saved["dshgoPackDefinitionConfigId"] != nil || t.protectedBranch(child) {
 		return nil
 	}
 	extra, own := fields{}, fields{}

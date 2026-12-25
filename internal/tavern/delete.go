@@ -3,6 +3,7 @@ package tavern
 import (
 	"crypto/rand"
 	"errors"
+	"maps"
 )
 
 type Deletion struct {
@@ -22,13 +23,30 @@ type deletedBranch struct {
 	nodes    map[int]node
 }
 
-func (child *node) promote(parent node) {
+func (child *node) promote(parent node, state fields) error {
+	// A promoted child must retain inherited state even if it is restored later.
+	child.ProtectedState = child.ProtectedState || parent.protected(parent.macroState())
+	if !child.FullState {
+		inherited := maps.Clone(state)
+		for key := range child.macroState() {
+			delete(inherited, key)
+		}
+		if len(inherited) > 0 {
+			child.Row = maps.Clone(child.Row)
+			if err := child.putMacroState(inherited); err != nil {
+				return err
+			}
+		}
+		child.FullState = true
+	}
+
 	child.Parent = parent.Parent
 	// A missing world checkpoint inherits from the old parent. Local macro
 	// snapshots live on each child already and must not be re-evaluated.
 	if child.World == nil {
 		child.World = parent.World
 	}
+	return nil
 }
 
 func (l *Library) DeleteMessage(cardID, id string, target int) (Chat, error) {
@@ -40,29 +58,39 @@ func (l *Library) DeleteMessage(cardID, id string, target int) (Chat, error) {
 	}
 	t.splitSwipeVars()
 	n := t[target]
+	state := t.storyState(target)
 	for i := target + 1; i < len(t); i++ {
 		if t[i].Parent == target {
-			t[i].promote(n)
+			if err := t[i].promote(n, state); err != nil {
+				return Chat{}, err
+			}
 		}
 	}
 	if t[n.Parent].Next == target {
 		t[n.Parent].Next = n.Next
+	}
+	// Prepare pending promotions on copies. A failed save must leave undo intact.
+	pending := map[string]node{}
+	for token, batch := range l.deletions {
+		if batch.path != path {
+			continue
+		}
+		root := batch.nodes[batch.root]
+		if root.Parent == target {
+			if err := root.promote(n, state); err != nil {
+				return Chat{}, err
+			}
+			pending[token] = root
+		}
 	}
 	t[target] = node{Deleted: true}
 	chat, err := l.saveTreeEdit(cardID, id, path, t)
 	if err != nil {
 		return Chat{}, err
 	}
-	// A pending child must also rejoin the surviving parent on undo.
-	for _, batch := range l.deletions {
-		if batch.path != path {
-			continue
-		}
-		root := batch.nodes[batch.root]
-		if root.Parent == target {
-			root.promote(n)
-			batch.nodes[batch.root] = root
-		}
+	for token, root := range pending {
+		batch := l.deletions[token]
+		batch.nodes[batch.root] = root
 	}
 	return chat, nil
 }
