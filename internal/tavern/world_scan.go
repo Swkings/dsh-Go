@@ -39,6 +39,7 @@ type worldInput struct {
 	CharacterName, Trigger                                         string
 	CharacterTags, ScanInjections                                  []string
 	DryRun                                                         bool
+	prefetch                                                       map[[2]string]bool
 	tokens                                                         func(string) int
 	expand                                                         func(string) string
 	random                                                         func() float64
@@ -46,12 +47,12 @@ type worldInput struct {
 
 type worldItem struct {
 	worldEntry
-	bookID, timerKey                        string
-	hash                                    int64
-	level                                   float64
-	caseSensitive, wholeWords, groupScoring bool
-	sticky, cooldown, delayed, failed       bool
-	directives                              worldDirectives
+	bookID, timerKey                            string
+	hash                                        int64
+	level                                       float64
+	caseSensitive, wholeWords, groupScoring     bool
+	sticky, cooldown, delayed, failed, external bool
+	directives                                  worldDirectives
 }
 
 func worldOrder(a, b *worldItem) int { return cmp.Compare(b.Order, a.Order) }
@@ -62,8 +63,18 @@ func enabled(value *bool, fallback bool) bool {
 	return fallback
 }
 
-func (in *worldInput) items(ctx context.Context, books []worldBook) ([]*worldItem, error) {
-	groups := map[string][]*worldItem{}
+type worldRow struct {
+	*worldEntry
+	book   *worldBook
+	bookID string
+}
+
+func (row worldRow) identity() [2]string { return [2]string{row.bookID, row.uid} }
+
+// The director sees the same deduplicated books and strategy order as
+// generation, without evaluating directives, macros or timer state.
+func worldExecutionEntries(books []worldBook, strategy int) []worldRow {
+	groups := map[string][]worldRow{}
 	seen := map[string]bool{}
 	for _, source := range worldSources {
 		for i, book := range books {
@@ -72,35 +83,19 @@ func (in *worldInput) items(ctx context.Context, books []worldBook) ([]*worldIte
 				continue
 			}
 			seen[id] = true
-			for _, entry := range book.Entries {
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
-				world := cmp.Or(book.stName, id)
-				if raw := entry.raw.values["world"]; raw != nil {
-					world = worldID(raw)
-				}
-				e := &worldItem{worldEntry: entry, bookID: id, timerKey: world + "." + worldID(entry.raw.values["uid"]),
-					hash: entry.hash(world), caseSensitive: enabled(entry.CaseSensitive, in.Settings.CaseSensitive),
-					wholeWords:   enabled(entry.MatchWholeWords, in.Settings.MatchWholeWords),
-					groupScoring: enabled(entry.UseGroupScoring, in.Settings.GroupScoring)}
-				e.level, _ = entry.DelayUntilRecursion.(float64)
-				if entry.DelayUntilRecursion == true {
-					e.level = 1
-				}
-				e.parseDirectives(in)
-				groups[source] = append(groups[source], e)
+			for j := range book.Entries {
+				groups[source] = append(groups[source], worldRow{&book.Entries[j], &books[i], id})
 			}
 		}
 	}
-	ordered := func(items []*worldItem) []*worldItem {
-		slices.SortStableFunc(items, worldOrder)
+	ordered := func(items []worldRow) []worldRow {
+		slices.SortStableFunc(items, func(a, b worldRow) int { return cmp.Compare(b.Order, a.Order) })
 		return items
 	}
 	first := append(ordered(groups["chat"]), ordered(groups["persona"])...)
 	character := append(groups["character"], groups["memory"]...)
 	global := groups["global"]
-	switch in.Settings.Strategy {
+	switch strategy {
 	case 1:
 		first = append(append(first, ordered(character)...), ordered(global)...)
 	case 2:
@@ -108,7 +103,38 @@ func (in *worldInput) items(ctx context.Context, books []worldBook) ([]*worldIte
 	default:
 		first = append(first, ordered(append(global, character...))...)
 	}
-	return first, nil
+	return first
+}
+
+func (in *worldInput) items(ctx context.Context, books []worldBook) ([]*worldItem, error) {
+	rows := worldExecutionEntries(books, in.Settings.Strategy)
+	var counts map[[2]string]int
+	if len(in.prefetch) != 0 {
+		counts = directorCounts(rows)
+	}
+	items := make([]*worldItem, 0, len(rows))
+	for _, row := range rows {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		world := cmp.Or(row.book.stName, row.bookID)
+		if raw := row.raw.values["world"]; raw != nil {
+			world = worldID(raw)
+		}
+		e := &worldItem{worldEntry: *row.worldEntry, bookID: row.bookID, timerKey: world + "." + worldID(row.raw.values["uid"]),
+			hash: row.hash(world), caseSensitive: enabled(row.CaseSensitive, in.Settings.CaseSensitive),
+			wholeWords:   enabled(row.MatchWholeWords, in.Settings.MatchWholeWords),
+			groupScoring: enabled(row.UseGroupScoring, in.Settings.GroupScoring),
+			external:     in.prefetch[row.identity()] && counts[row.identity()] == 1,
+		}
+		e.level, _ = row.DelayUntilRecursion.(float64)
+		if row.DelayUntilRecursion == true {
+			e.level = 1
+		}
+		e.parseDirectives(in)
+		items = append(items, e)
+	}
+	return items, nil
 }
 
 type worldResult struct {

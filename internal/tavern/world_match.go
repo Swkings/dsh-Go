@@ -250,7 +250,7 @@ func (s *worldScan) matches(e *worldItem, timers *worldTimers) bool {
 		return false
 	}
 	if e.UseRegex {
-		if !e.sticky {
+		if !e.sticky && !e.external {
 			return validMatch(e.Key)
 		}
 		for _, key := range e.Key {
@@ -260,7 +260,7 @@ func (s *worldScan) matches(e *worldItem, timers *worldTimers) bool {
 		}
 		return true
 	}
-	if e.Constant || e.sticky {
+	if e.Constant || e.sticky || e.external {
 		return true
 	}
 	if !validMatch(e.Key) {

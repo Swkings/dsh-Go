@@ -76,6 +76,9 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 		}
 	}
 	if p == nil {
+		if m.beat != "" {
+			out.depths = append(out.depths, worldDepth{Depth: 1, Entries: []string{m.beat}})
+		}
 		messages := out.insert(m.prompt(chat, in), len(chat.Messages))
 		return append(messages, tail...), nil
 	}
@@ -119,6 +122,7 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 	if remaining < 0 {
 		return nil, errPromptBudget
 	}
+	beatAt := -1
 	if history >= 0 {
 		for _, group := range out.depths {
 			role := "system"
@@ -129,7 +133,7 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 			}
 			depths = append(depths, promptSlot{Depth: group.Depth, Role: role, Content: strings.Join(group.Entries, "\n"), Order: 100})
 		}
-		rows := injectDepth(chat.Messages, depths)
+		rows, at := injectDepth(chat.Messages, depths)
 		rows = slices.Clone(rows)
 		start := len(rows)
 		for start > 0 {
@@ -140,6 +144,11 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 			}
 			remaining -= cost
 			start--
+		}
+		// Optional injections yield to history on the first budget miss.
+		// Keep the literal beat out of all macro expansion and WI scans.
+		if m.beat != "" && start == 0 {
+			beatAt = len(parts[history]) + at
 		}
 		parts[history] = append(parts[history], rows[start:]...)
 	}
@@ -153,12 +162,21 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 			for _, block := range macroExample.Split(example, -1) {
 				body := Message{"system", trimWorldSpace(block)}
 				cost := promptCost(prefix) + promptCost(body)
-				if body.Content != "" && cost <= remaining {
+				if body.Content == "" {
+					continue
+				}
+				if cost <= remaining {
 					remaining -= cost
 					parts[examples] = append(parts[examples], prefix, body)
+				} else {
+					beatAt = -1
 				}
 			}
 		}
+	}
+	beat := Message{"system", m.beat}
+	if beatAt >= 0 && promptCost(beat) <= remaining {
+		parts[history] = slices.Insert(parts[history], beatAt, beat)
 	}
 	var result []Message
 	merge := false
@@ -233,9 +251,10 @@ func (m *macroContext) slotText(slot promptSlot, in worldInput, out worldSection
 
 // ST injects into reversed history. In chronological order higher depths
 // come first, followed by lower order values and assistant/user/system.
-func injectDepth(history []Message, slots []promptSlot) []Message {
+func injectDepth(history []Message, slots []promptSlot) ([]Message, int) {
+	beatAt := max(0, len(history)-1)
 	if len(slots) == 0 {
-		return history
+		return history, beatAt
 	}
 	roles := []string{"assistant", "user", "system"}
 	slices.SortStableFunc(slots, func(a, b promptSlot) int {
@@ -255,6 +274,10 @@ func injectDepth(history []Message, slots []promptSlot) []Message {
 			i++
 		}
 		out = append(out, Message{slot.Role, trimWorldSpace(strings.Join(text, "\n"))})
+		// The director's system extension follows order 100 at depth one.
+		if slot.Depth > 1 || slot.Depth == 1 && slot.Order <= 100 {
+			beatAt++
+		}
 	}
-	return append(out, history[start:]...)
+	return append(out, history[start:]...), beatAt
 }

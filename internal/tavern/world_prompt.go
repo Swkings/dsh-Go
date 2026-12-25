@@ -131,6 +131,7 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 		messages, err := m.assemble(chat, in, worldSections{})
 		return messages, nil, err
 	}
+	in.prefetch = m.prefetch
 	result, err := in.evaluate(ctx, books)
 	if err != nil {
 		return nil, nil, err
