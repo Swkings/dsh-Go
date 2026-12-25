@@ -1,0 +1,193 @@
+// Package desktop owns the connections used by the Wails window.
+package desktop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/Swkings/dsh-Go/internal/dsh"
+	"github.com/Swkings/dsh-Go/internal/forum"
+	"github.com/Swkings/dsh-Go/internal/gateway"
+	"github.com/Swkings/dsh-Go/internal/host"
+	"github.com/Swkings/dsh-Go/internal/remote"
+	"github.com/Swkings/dsh-Go/internal/remote/account"
+	"github.com/Swkings/dsh-Go/internal/share"
+	"github.com/Swkings/dsh-Go/internal/social"
+	"github.com/Swkings/dsh-Go/internal/tavern"
+	"github.com/Swkings/dsh-Go/internal/vault"
+	"github.com/Swkings/dsh-Go/internal/workshop"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+type Service struct {
+	UpdateTray func(NativeLabels)
+	labels     NativeLabels
+	emit       func(string, any)
+	switchMu   sync.Mutex
+	mu         sync.Mutex
+	client     *dsh.Client
+	drafts     drafts
+	draftScope draftScope
+	tunnel     io.Closer
+	identity   gateway.Identity
+	computers  vault.Store
+	sshStore   vault.Store
+	pendingSSH SSHProfile
+	paired     *pairedHost
+	streams    map[string]*stream
+
+	cloud                account.Account
+	cloudSession         *remote.Session
+	compaction           compactions
+	backupMu             sync.Mutex
+	connectionGeneration uint64
+	promptFiles          map[string]*pendingFile
+	workshop             workshop.Library
+	hosted               share.Hosted
+	forum                forum.Account
+	porch                social.Porch
+
+	localMu sync.Mutex
+	local   *host.Client
+	channel *host.Channel
+	tavern  tavern.Library
+}
+
+func New(emit func(string, any)) *Service {
+	s := &Service{
+		emit:       emit,
+		porch:      newPorch(),
+		drafts:     drafts{store: vault.Record("chat-drafts-v1")},
+		compaction: compactions{store: vault.Record("chat-compactions-v1")},
+		computers:  vault.Record("computers-v1"),
+		sshStore:   vault.Record("ssh-profiles-v1"),
+		streams:    make(map[string]*stream),
+	}
+	if mobilePlatform {
+		s.tavern.StoragePath = application.Mobile.StoragePath
+	}
+	return s
+}
+
+func launchURL(line string) (*url.URL, string, error) {
+	raw := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "dsh web:"))
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Query().Get("token") == "" {
+		return nil, "", errors.New("dsh/invalid-login")
+	}
+	token := u.Query().Get("token")
+	u.RawQuery, u.Fragment = "", ""
+	return u, token, nil
+}
+
+func (s *Service) Connect(ctx context.Context, line string) (string, error) {
+	u, token, err := launchURL(line)
+	if err != nil {
+		return "", err
+	}
+	s.switchMu.Lock()
+	defer s.switchMu.Unlock()
+	client, err := dsh.Login(ctx, u.String(), token)
+	if err != nil {
+		return "", err
+	}
+	s.replace(client, nil, "direct:"+u.String())
+	return u.Host, nil
+}
+
+func (s *Service) ConnectLocal(ctx context.Context) (string, error) {
+	s.switchMu.Lock()
+	defer s.switchMu.Unlock()
+	state, err := s.Engine(ctx, "start")
+	if err != nil {
+		return "", err
+	}
+	if !state.Running {
+		return "", errors.New("dsh/not-running")
+	}
+	base := fmt.Sprintf("http://127.0.0.1:%d", state.Port)
+	client, err := dsh.Login(ctx, base, state.Token)
+	if err != nil {
+		return "", err
+	}
+	s.replace(client, nil, "local")
+	return "本机 DSH", nil
+}
+
+// Only replace a working connection after authentication of the next one.
+func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
+	s.mu.Lock()
+	for key, st := range s.streams {
+		st.cancel()
+		delete(s.streams, key)
+	}
+	old, previous, agents := s.client, s.tunnel, s.paired
+	s.client, s.tunnel = next, tunnel
+	s.draftScope = newDraftScope(owner)
+	s.connectionGeneration++
+	clear(s.promptFiles)
+	s.cloudSession, _ = tunnel.(*remote.Session)
+	s.paired = nil
+	if session, ok := tunnel.(*gateway.Session); ok {
+		s.paired = newPairedHost(session)
+	} else if session := s.cloudSession; session != nil && (session.Has("agent.backends.v1") || session.Has("dsh.go.agents.v1")) {
+		s.paired = cloudHost(session.HostName, next)
+	}
+	s.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	if previous != nil {
+		previous.Close()
+	}
+	if agents != nil {
+		agents.close()
+	}
+}
+
+func (s *Service) Disconnect() {
+	s.switchMu.Lock()
+	defer s.switchMu.Unlock()
+	s.replace(nil, nil, "")
+}
+
+var errDisconnected = errors.New("dsh/disconnected")
+
+func (s *Service) clientConnection() (*dsh.Client, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.activeLocked()
+	return c, strconv.FormatUint(s.connectionGeneration, 10), err
+}
+
+func (s *Service) active() (*dsh.Client, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.activeLocked()
+}
+
+func (s *Service) activeLocked() (*dsh.Client, error) {
+	if s.client == nil || s.cloudSession != nil && !s.cloudSession.HasDSH {
+		return nil, errDisconnected
+	}
+	return s.client, nil
+}
+
+func (s *Service) ServiceShutdown() error {
+	s.Disconnect()
+	s.localMu.Lock()
+	defer s.localMu.Unlock()
+	if s.channel != nil {
+		s.channel.Close()
+	}
+	if s.local != nil {
+		s.local.Close()
+	}
+	return nil
+}
