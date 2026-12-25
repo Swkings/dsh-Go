@@ -24,6 +24,7 @@ export type {
     LogoutReceipt,
     NativeLabels,
     PairConnection,
+    ProfilePreview,
     PromptChunk,
     Reference,
     SSHProfile,

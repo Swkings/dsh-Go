@@ -48,6 +48,7 @@ type Service struct {
 	backupMu             sync.Mutex
 	connectionGeneration uint64
 	promptFiles          map[string]*pendingFile
+	profile              *pendingProfile
 	workshop             workshop.Library
 	hosted               share.Hosted
 	forum                forum.Account
@@ -132,6 +133,7 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	s.draftScope = newDraftScope(owner)
 	s.connectionGeneration++
 	clear(s.promptFiles)
+	s.profile = nil
 	s.cloudSession, _ = tunnel.(*remote.Session)
 	s.paired = nil
 	if session, ok := tunnel.(*gateway.Session); ok {

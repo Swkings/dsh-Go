@@ -38,6 +38,10 @@ export function Agent(op: string, args: { [_ in string]?: any } | null): $Cancel
     return $Call.ByID(3351174570, op, args);
 }
 
+export function ApplyProfile(id: string, selected: string[] | null): $CancellablePromise<dsh$0.ProfileResult[] | null> {
+    return $Call.ByID(3823343048, id, selected);
+}
+
 /**
  * Backup returns metadata only. Raw snapshots, batch IDs and key material stay in Go.
  */
@@ -365,6 +369,10 @@ export function PreviewImage(scope: string, path: string): $CancellablePromise<s
 
 export function PreviewLegacyComputers(): $CancellablePromise<gateway$0.ComputerHint[] | null> {
     return $Call.ByID(2357474642);
+}
+
+export function PreviewProfile(text: string): $CancellablePromise<$models.ProfilePreview | null> {
+    return $Call.ByID(1514014004, text);
 }
 
 export function PreviewSSHProfiles(): $CancellablePromise<$models.SSHProfile[] | null> {

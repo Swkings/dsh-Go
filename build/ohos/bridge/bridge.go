@@ -70,7 +70,7 @@ func permitted(name string) bool {
 		"Commands", "ExecuteCommand",
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
-		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay":
+		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay", "PreviewProfile", "ApplyProfile":
 		return true
 	}
 	return false

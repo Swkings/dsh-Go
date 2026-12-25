@@ -95,6 +95,20 @@ export interface Page {
     "hasMore": boolean;
 }
 
+export interface ProfileChange {
+    "id": string;
+    "namespace": string;
+    "path": string[] | null;
+    "current": any;
+    "value": any;
+}
+
+export interface ProfileResult {
+    "namespace": string;
+    "status": string;
+    "count": number;
+}
+
 export interface SearchHit {
     "sessionId": string;
     "snippet": string;

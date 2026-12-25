@@ -13,6 +13,8 @@ export type {
     InboxItem,
     Message,
     Page,
+    ProfileChange,
+    ProfileResult,
     SearchHit,
     SearchPage,
     Session,

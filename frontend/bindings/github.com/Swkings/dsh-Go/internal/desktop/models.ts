@@ -145,6 +145,12 @@ export interface PairConnection {
     "dsh": boolean;
 }
 
+export interface ProfilePreview {
+    "id": string;
+    "changes": dsh$0.ProfileChange[] | null;
+    "skipped": number;
+}
+
 /**
  * Chunking keeps WebView messages small. Only the file currently being
  * staged needs a seekable copy, including for a legacy Host's 404 fallback.
