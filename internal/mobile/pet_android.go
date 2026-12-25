@@ -29,3 +29,8 @@ func PetControl(action string, animation, sheet []byte) PetStatus {
 	}
 	return PetStatus{Supported: true, Issue: "unavailable"}
 }
+
+//export dsh_pet_exchange
+func dsh_pet_exchange(data *C.char, size C.int) *C.char {
+	return C.CString(string(petExchange(C.GoBytes(unsafe.Pointer(data), size))))
+}
