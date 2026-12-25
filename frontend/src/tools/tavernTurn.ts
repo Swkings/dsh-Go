@@ -20,7 +20,11 @@ function provider(address: string, name: string, credential: string) {
     clear,
     endpoint,
     model,
-    read: () => ({ endpoint: endpoint.value.trim(), model: model.value.trim(), key: key.value.trim() }),
+    read: () => ({
+      endpoint: endpoint.value.trim(),
+      model: model.value.trim(),
+      key: key.value.trim(),
+    }),
   }
 }
 
@@ -69,7 +73,10 @@ export function modelChannels() {
         missing.focus()
         return
       }
-      return { main: main.read(), helper: useHelper ? helper.read() : { endpoint: "", model: "", key: "" } }
+      return {
+        main: main.read(),
+        helper: useHelper ? helper.read() : { endpoint: "", model: "", key: "" },
+      }
     },
   }
 }
@@ -100,13 +107,16 @@ export function startTurn(
   text: string,
   speaker: string,
   { main, helper }: { main: Channel; helper: Channel },
+  continuing: boolean,
 ) {
   const request = requestID()
   const batch = !!chat.group && !target
-  const original = chat.branches?.find(branch => branch.node === target)
+  const index = chat.branches?.findIndex(branch => branch.node === target) ?? -1
+  const original = chat.branches?.[index]
   const status = el("p", "muted", tr("正在生成…"))
   if (batch) log.append(status)
   let pending = batch ? undefined : pendingReply(log, original?.speaker || card.name)
+  if (continuing && pending) pending.textContent = chat.messages?.[index]?.content ?? ""
   let actor = ""
   let userSaved = false
   log.scrollTop = log.scrollHeight
@@ -125,13 +135,16 @@ export function startTurn(
     } else pending!.append(String(data))
     if (follow) log.scrollTop = log.scrollHeight
   })
-  const call = chat.group
-    ? target
-      ? service.TavernGroupRegenerate(card.id, chat.id, target, request, main, helper)
-      : service.TavernGroupSend(card.id, chat.id, text, speaker, request, main, helper)
-    : target
-      ? service.TavernRegenerate(card.id, chat.id, target, request, main)
-      : service.TavernSend(card.id, chat.id, text, request, main)
+  const call =
+    continuing && target
+      ? service.TavernContinueReply(card.id, chat.id, target, request, main, helper)
+      : chat.group
+        ? target
+          ? service.TavernGroupRegenerate(card.id, chat.id, target, request, main, helper)
+          : service.TavernGroupSend(card.id, chat.id, text, speaker, request, main, helper)
+        : target
+          ? service.TavernRegenerate(card.id, chat.id, target, request, main)
+          : service.TavernSend(card.id, chat.id, text, request, main)
   return {
     call,
     off,

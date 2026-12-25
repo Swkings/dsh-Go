@@ -6,6 +6,7 @@ import { tavern } from "./tavern"
 const bridge = vi.hoisted(() => ({
   Live2D: vi.fn(),
   TavernShelf: vi.fn(),
+  TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
   TavernChat: vi.fn(),
   TavernNewGroup: vi.fn(),
   TavernSetGroup: vi.fn(),
@@ -114,7 +115,7 @@ it("creates with card defaults and ordered roles, edits an empty roster while re
   await vi.waitFor(() => expect(bridge.TavernChat).toHaveBeenCalledTimes(2))
   expect(bridge.TavernNewGroup).toHaveBeenCalledExactlyOnceWith(
     "a",
-    "User",
+    "",
     {
       title: "Dawn",
       activation: "randomPool",

@@ -5,6 +5,7 @@ import { tavern } from "./tavern"
 
 const service = vi.hoisted(() => ({
   TavernShelf: vi.fn(),
+  TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
   TavernChat: vi.fn(),
   TavernSearch: vi.fn(),
   TavernChange: vi.fn(),

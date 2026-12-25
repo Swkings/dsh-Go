@@ -1,6 +1,7 @@
 import { tr } from "../i18n"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { Branch, Card, Message } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
+import { confirmDeletion } from "./tavernActions"
 import { el } from "../ui"
 import { tavernError } from "./tavernError"
 import { action, field, row } from "./common"
@@ -96,7 +97,7 @@ export function branches(
   branch: Branch,
   item: Message,
   change: Change,
-  regenerate: (node: number) => void,
+  generate: (node: number, mode?: "continue") => void,
 ) {
   const options = branch.choices ?? []
   const selected = options.find(entry => entry.node === branch.node)
@@ -157,6 +158,21 @@ export function branches(
     action(tr("新分支"), () => editor("branch", tr("从这里开始新分支"), item.content)),
     action(tr("命名"), () => editor("name", tr("分支名称"), selected?.label || "")),
   )
-  if (item.role === "assistant") bar.append(action(tr("重新生成"), () => regenerate(branch.node)))
+  if (item.role === "assistant" && !branch.narrator)
+    bar.append(
+      action(tr("重新生成"), () => generate(branch.node)),
+      action(tr("续写"), () => generate(branch.node, "continue")),
+    )
+  function remove(label: string, subtree: boolean) {
+    return action(
+      label,
+      () =>
+        confirmDeletion(openDialog(label), subtree, () =>
+          change(branch.node, subtree ? "deleteFrom" : "delete", ""),
+        ),
+      "danger",
+    )
+  }
+  bar.append(remove(tr("仅删此条"), false), remove(tr("从此删除"), true))
   return controls
 }

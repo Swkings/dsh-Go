@@ -7,6 +7,7 @@ const off = vi.hoisted(() => vi.fn())
 const service = vi.hoisted(() => ({
   Live2D: vi.fn(),
   TavernShelf: vi.fn(),
+  TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
   TavernChat: vi.fn(),
   TavernSend: vi.fn(),
   TavernChange: vi.fn(),

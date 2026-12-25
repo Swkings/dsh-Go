@@ -1,7 +1,11 @@
 import { tr, locale } from "../i18n"
 import { BookOpenText, Search, Send, Square } from "lucide"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
-import type { Character, Chat } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
+import type {
+  Character,
+  Chat,
+  PersonaLibrary,
+} from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import type { Tool } from "../shell"
 import { button, el, errorText, markdown, modal, notify } from "../ui"
 import { field, row } from "./common"
@@ -10,7 +14,9 @@ import { live2d } from "./live2d"
 import { stageLine } from "./live2dStage"
 import { branches, editCard } from "./tavernEditor"
 import { migrateTavern, worldBooks } from "./tavernMigration"
-import { editPrompts } from "./tavernPrompts"
+import { maskSecrets } from "../privacy"
+import { proposeLine, writeNarration } from "./tavernActions"
+import { editPrompts, editPersonaLibrary } from "./tavernPrompts"
 import { searchTavern } from "./tavernSearch"
 import { editGroup, groupSpeakers } from "./tavernGroup"
 import { modelChannels, startTurn } from "./tavernTurn"
@@ -83,7 +89,15 @@ export const tavern: Tool = {
     }
     let stage: ReturnType<typeof live2d> | undefined
     const details = el("details", "tavern-notes")
-    const persona = field(tr("你的名字"), "text", "User")
+    const persona = field(tr("你的名字"))
+    function refreshPersona({ personas, defaultPersonaId }: PersonaLibrary) {
+      const active = personas?.find(p => p.id === defaultPersonaId)
+      persona.placeholder = active
+        ? tr("默认人设 · {0}", maskSecrets(active.name) || tr("未命名人设"))
+        : tr("你的名字")
+    }
+    const manage = action(tr("人设库"), () => editPersonaLibrary(dialog(tr("人设库")), refreshPersona))
+    let undoToken = ""
     const error = el("p", "problem")
     const transcript = el("div", "tavern-log")
     transcript.setAttribute("role", "log")
@@ -114,20 +128,26 @@ export const tavern: Tool = {
       const selected = chat
       if (!character || !selected) return
       const cardID = character.card.id
-      return editPrompts(dialog(tr("预设与人设")), cardID, selected.id, async () => {
-        if (chat !== selected || disposed) return
-        try {
-          const updated = await service.TavernChat(cardID, selected.id)
+      return editPrompts(
+        dialog(tr("预设与人设")),
+        cardID,
+        selected.id,
+        async () => {
           if (chat !== selected || disposed) return
-          const offset = transcript.scrollTop
-          chat = updated
-          draw()
-          transcript.scrollTop = offset
-        } catch {
-          if (chat === selected && !disposed)
-            error.textContent = tr("设置已保存，暂时无法刷新消息。请重新打开对话。")
-        }
-      })
+          try {
+            const updated = await service.TavernChat(cardID, selected.id)
+            if (chat !== selected || disposed) return
+            const offset = transcript.scrollTop
+            chat = updated
+            draw()
+            transcript.scrollTop = offset
+          } catch {
+            if (chat === selected && !disposed)
+              error.textContent = tr("设置已保存，暂时无法刷新消息。请重新打开对话。")
+          }
+        },
+        refreshPersona,
+      )
     })
     function groupEditor(create: boolean) {
       const owner = character
@@ -151,8 +171,23 @@ export const tavern: Tool = {
     speaker.setAttribute("aria-label", tr("本轮发言角色"))
     const configure = action(tr("群聊设置"), () => groupEditor(false))
     const groupBar = row(speaker, configure)
-    const nextTurn = action(tr("下一轮"), () => generate(undefined, true))
-    controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts))
+    const nextTurn = action(tr("下一轮"), () => generate(undefined, "next"))
+    const undo = action(tr("撤销分支删除"), () => change(0, "undo", undoToken))
+    const local = action(tr("只发台词"), async () => {
+      if (!message.value.trim()) {
+        message.focus()
+        return
+      }
+      await appendLine(message.value)
+    })
+    const narrate = action(tr("旁白"), () => writeNarration(dialog(tr("插入旁白")), message.value, appendLine))
+    const suggest = action(tr("代写"), () => {
+      if (!character || !chat || chat.group) return
+      const models = channels.read(chat, undefined, "")
+      if (models) return proposeLine(dialog(tr("代写")), character.card.id, chat.id, models.main, message)
+    })
+    const more = row(local, narrate, suggest, undo)
+    controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts), more)
     const begin = action(
       tr("新建对话"),
       async () => {
@@ -171,6 +206,7 @@ export const tavern: Tool = {
     })
     const settings = row(
       persona,
+      manage,
       begin,
       action(tr("新建群聊"), () => groupEditor(true)),
       importChat,
@@ -194,6 +230,8 @@ export const tavern: Tool = {
     function draw() {
       search.hidden = controls.hidden = !chat
       channels.root.hidden = !chat
+      undo.hidden = !undoToken
+      suggest.hidden = !!chat?.group
       groupBar.hidden = nextTurn.hidden = !chat?.group
       channels.helper.hidden = !chat?.group?.members?.some(m => m.modelRole === "helper")
       if (chat?.group) groupSpeakers(speaker, chat.group, characters)
@@ -214,7 +252,9 @@ export const tavern: Tool = {
         const mine = item.role === "user"
         const branch = chat.branches?.[index]
         const node = bubble(
-          branch?.speaker || (mine ? chat.user : character.card.name),
+          branch?.narrator
+            ? branch.speaker || tr("旁白")
+            : branch?.speaker || (mine ? chat.user : character.card.name),
           stageLine(branch?.display ?? item.content).text,
           mine,
         )
@@ -234,21 +274,55 @@ export const tavern: Tool = {
       transcript.scrollTop = transcript.scrollHeight
     }
 
-    async function change(target: number, operation: string, text: string) {
-      if (disposed || !character || !chat || cancel) return
-      const current = loadID
-      const next = await service.TavernChange(character.card.id, chat.id, target, operation, text)
-      if (current !== loadID || disposed) return
-      const offset = transcript.scrollTop
-      chat = next
-      draw()
-      transcript.scrollTop = offset
+    async function mutate(write: (owner: string, id: string) => Promise<Chat>, follow = false) {
+      if (!character || !chat || disposed || cancel || library.disabled) return
+      const selected = chat
+      library.disabled = controls.inert = transcript.inert = true
+      try {
+        const next = await write(character.card.id, selected.id)
+        if (disposed || chat !== selected) return
+        const offset = transcript.scrollTop
+        chat = next
+        draw()
+        if (follow) message.value = ""
+        else transcript.scrollTop = offset
+      } finally {
+        library.disabled = controls.inert = transcript.inert = false
+      }
+    }
+
+    function appendLine(text: string, name?: string | null) {
+      return mutate(
+        (owner, id) =>
+          name === undefined
+            ? service.TavernSendOnly(owner, id, text)
+            : service.TavernNarrate(owner, id, text, name),
+        true,
+      )
+    }
+
+    function change(target: number, operation: string, text: string) {
+      return mutate(async (owner, id) => {
+        if (operation === "delete") return service.TavernDeleteMessage(owner, id, target)
+        if (operation === "deleteFrom") {
+          const result = await service.TavernDeleteFrom(owner, id, target)
+          undoToken = result.token
+          return result.chat
+        }
+        if (operation === "undo") {
+          const restored = await service.TavernUndoDeleteFrom(owner, id, text)
+          undoToken = restored.undoToken ?? ""
+          return restored
+        }
+        return service.TavernChange(owner, id, target, operation, text)
+      })
     }
 
     async function open(id: string) {
       popup?.close()
       const current = ++loadID
       chat = undefined
+      undoToken = ""
       sender.disabled = controls.inert = transcript.inert = search.disabled = false
       message.value = error.textContent = ""
       draw()
@@ -257,6 +331,7 @@ export const tavern: Tool = {
         const loaded = await service.TavernChat(character.card.id, id)
         if (current !== loadID || disposed) return
         chat = loaded
+        undoToken = loaded.undoToken ?? ""
         draw()
       } catch (e) {
         if (current === loadID) error.textContent = tavernError(e)
@@ -336,8 +411,9 @@ export const tavern: Tool = {
     cards.onchange = () => void selectCharacter()
     sessions.onchange = () => void open(sessions.value)
 
-    async function generate(target?: number, next = false) {
-      if (!character || !chat || cancel || disposed || sender.disabled) return
+    async function generate(target?: number, mode?: "next" | "continue") {
+      const next = mode === "next"
+      if (!character || !chat || cancel || disposed || sender.disabled || library.disabled) return
       const selected = chat
       const owner = character.card
       const text = next ? "" : message.value
@@ -359,10 +435,10 @@ export const tavern: Tool = {
       stage?.cue("thinking")
       transcript.inert = true
       sender.hidden = prompts.disabled = books.disabled = library.disabled = message.readOnly = true
-      groupBar.inert = nextTurn.hidden = channels.root.inert = true
+      more.inert = groupBar.inert = nextTurn.hidden = channels.root.inert = true
       stop.hidden = false
       error.textContent = ""
-      const turn = startTurn(transcript, owner, selected, target, text, speaker.value, models)
+      const turn = startTurn(transcript, owner, selected, target, text, speaker.value, models, mode === "continue")
       let stopped: Promise<void> | undefined
       cancel = () => {
         stopped ??= Promise.resolve(turn.call.cancel())
@@ -417,7 +493,7 @@ export const tavern: Tool = {
         cancel = undefined
         transcript.inert = sender.disabled
         sender.hidden = prompts.disabled = books.disabled = library.disabled = message.readOnly = false
-        groupBar.inert = channels.root.inert = false
+        more.inert = groupBar.inert = channels.root.inert = false
         stop.hidden = true
         if (!disposed) {
           draw()
@@ -433,6 +509,12 @@ export const tavern: Tool = {
       }
     }
     draw()
+    void service
+      .TavernPersonas()
+      .then(refreshPersona)
+      .catch(e => {
+        if (!disposed) error.textContent = tavernError(e)
+      })
     void loadShelf()
     return () => {
       disposed = true

@@ -3,6 +3,8 @@ import { errorText, notify } from "../ui"
 import { action } from "./common"
 
 const groupErrors = translatedLabels({
+  "tavern/deletion-unavailable": "此分支暂时无法恢复。",
+  "tavern/unknown-branch": "消息已变更，请重新打开对话。",
   "tavern/group-title": "请输入群名。",
   "tavern/group-members": "请检查发言名单中的角色和顺序。",
   "tavern/group-limit": "每轮发言人数至少为 1。",
