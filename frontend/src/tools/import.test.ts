@@ -2,6 +2,7 @@
 import { CancellablePromise } from "@wailsio/runtime/cancellable"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import type { ToolContext } from "../shell"
+import { WorkspaceFeed } from "../workspaceFeed"
 import { importDialog } from "./import"
 import { workspaces } from "./workspace"
 
@@ -148,7 +149,9 @@ it("renders the import outcome and opens new sessions only after the workspace s
   host.sessions.mockResolvedValue([])
   host.rpc.mockResolvedValue(limits)
   host.subscribe.mockReturnValue(stop)
-  const dispose = workspaces.mount(root, { openSession } as unknown as ToolContext)
+  const feed = new WorkspaceFeed(vi.fn())
+  feed.reset(true)
+  const dispose = workspaces.mount(root, { workspaces: feed, openSession } as unknown as ToolContext)
   expect(host.rpc).toHaveBeenCalledWith("deepseekChatImport/limits")
   const [name, , update] = host.subscribe.mock.calls[0]
   expect(name).toBe("workspace/follow")
@@ -184,6 +187,8 @@ it("renders the import outcome and opens new sessions only after the workspace s
   button("imported").click()
   expect(openSession).toHaveBeenCalledExactlyOnceWith("imported")
   dispose?.()
+  expect(stop).not.toHaveBeenCalled()
+  feed.reset(false)
   expect(stop).toHaveBeenCalledOnce()
 })
 
@@ -194,7 +199,9 @@ it.each(["success", "error"])("preserves a typed directory after a late default 
   host.sessions.mockResolvedValue([])
   host.rpc.mockResolvedValueOnce(null).mockReturnValueOnce(pending.promise)
   host.subscribe.mockReturnValue(vi.fn())
-  const dispose = workspaces.mount(root, {} as ToolContext)
+  const feed = new WorkspaceFeed(vi.fn())
+  feed.reset(true)
+  const dispose = workspaces.mount(root, { workspaces: feed } as ToolContext)
   button("添加文件夹").click()
   const path = dialog().querySelector<HTMLInputElement>('input[type="text"]')!
   expect(host.rpc).toHaveBeenLastCalledWith("directoryPicker/list", {})
@@ -212,6 +219,7 @@ it.each(["success", "error"])("preserves a typed directory after a late default 
   button("添加").click()
   expect(host.rpc).toHaveBeenLastCalledWith("workspace/create", { request: { path: "/project" } })
   dispose?.()
+  feed.reset(false)
 })
 
 it("offers session archive review from the ArkWeb workspace", async () => {
@@ -221,7 +229,9 @@ it("offers session archive review from the ArkWeb workspace", async () => {
     document.body.append(root)
     host.sessions.mockResolvedValue([])
     host.subscribe.mockReturnValue(vi.fn())
-    const dispose = workspaces.mount(root, {} as ToolContext)
+    const feed = new WorkspaceFeed(vi.fn())
+    feed.reset(true)
+    const dispose = workspaces.mount(root, { workspaces: feed } as ToolContext)
     const [, , update] = host.subscribe.mock.calls[0]
     update({ type: "baseline", value: { items: [{ ...workspace, sessionIds: ["local"] }] } })
     await settle()
@@ -230,6 +240,7 @@ it("offers session archive review from the ArkWeb workspace", async () => {
     expect(button("选择保存位置")).toBeTruthy()
     expect(host.rpc).not.toHaveBeenCalled()
     dispose?.()
+    feed.reset(false)
   } finally {
     vi.unstubAllEnvs()
   }
