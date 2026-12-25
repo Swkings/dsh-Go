@@ -62,6 +62,9 @@ func (s *Service) Watch(id string, cursor int64) error {
 		return c.WatchFrom(st.ctx, id, cursor, func(e dsh.Event) {
 			if st.ctx.Err() == nil {
 				e.Scope = s.updateChatScope(st, id, e.Type)
+				if (e.Type == "todos" || e.Type == "status") && st.chat != nil {
+					e.Scope = st.chat.key
+				}
 				if (e.Type == "snapshot" || e.Type == "status") && st.chat != nil {
 					st.chat.running.Store(e.Running)
 				}

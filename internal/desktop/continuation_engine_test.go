@@ -35,6 +35,7 @@ try {
     session.append("step/start",{turn:1,step:1})
     session.append("user/message",createUserMessage({content:[{type:"text",text:"fixture"}],source:{kind:"user"}}),{surfaceOp:"append"})
     session.append("assistant/attempt",{turn:1,step:1,stream:[]})
+    session.append("todo/write",{todos:[{content:"retry",status:"in_progress"}]})
     session.append("step/end",{turn:1,step:1})
     session.append("turn/end",{turn:1,reason:{kind:"error",error:{code:"TIMEOUT",message:"test timeout"}}})
     await data.flush()
@@ -80,6 +81,7 @@ func TestContinuationEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	const id = "retry-fixture"
+	const ending = 6
 	open := func() string {
 		t.Helper()
 		if err = s.Watch(id, -1); err != nil {
@@ -91,12 +93,15 @@ func TestContinuationEngine(t *testing.T) {
 			case event := <-events:
 				switch event.Type {
 				case "snapshot":
-					if len(event.Messages) != 2 || event.Messages[1].Seq != 5 || event.Messages[1].Role != "system" {
+					if len(event.Messages) != 2 || event.Messages[1].Seq != ending || event.Messages[1].Role != "system" {
 						t.Fatal("fixture failure missing")
+					}
+					if len(event.Todos) != 1 || event.Todos[0] != (dsh.TodoItem{Content: "retry", Status: "in_progress"}) {
+						t.Fatal("failed turn lost its unfinished todo list")
 					}
 					scope = event.Scope
 				case "continuation":
-					if scope != "" && event.Scope == scope && event.Continuation != nil && *event.Continuation == 5 {
+					if scope != "" && event.Scope == scope && event.Continuation != nil && *event.Continuation == ending {
 						return scope
 					}
 				case "disconnected":
@@ -110,25 +115,35 @@ func TestContinuationEngine(t *testing.T) {
 	first := open()
 	s.Unwatch()
 	second := open()
-	if err = s.ContinueConversation(ctx, id, first, 5); !errors.Is(err, errDisconnected) {
+	if err = s.ContinueConversation(ctx, id, first, ending); !errors.Is(err, errDisconnected) {
 		t.Fatal("accepted stale scope", err)
 	}
-	if err = s.ContinueConversation(ctx, id, second, 4); !errors.Is(err, dsh.ErrContinuationExpired) {
+	if err = s.ContinueConversation(ctx, id, second, ending-1); !errors.Is(err, dsh.ErrContinuationExpired) {
 		t.Fatal("accepted wrong turn", err)
 	}
-	if err = s.ContinueConversation(ctx, id, second, 5); err != nil {
+	if err = s.ContinueConversation(ctx, id, second, ending); err != nil {
 		t.Fatal("retry not accepted", err)
 	}
-	if err = s.ContinueConversation(ctx, id, second, 5); !errors.Is(err, dsh.ErrContinuationExpired) {
+	if err = s.ContinueConversation(ctx, id, second, ending); !errors.Is(err, dsh.ErrContinuationExpired) {
 		t.Fatal("accepted duplicate retry", err)
 	}
+	restarted := false
 	for {
 		select {
 		case event := <-events:
+			if event.Type == "status" && event.Running {
+				if event.Scope != second || len(event.Todos) != 0 {
+					t.Fatal("retry retained an earlier scope or todo list")
+				}
+				restarted = true
+			}
 			if event.Type == "append" && event.Message.Role == "user" {
 				t.Fatal("continued as a new user message")
 			}
 			if event.Type == "append" && event.Message.Role == "system" {
+				if !restarted {
+					t.Fatal("missing retry turn start")
+				}
 				// The unconfigured provider fails locally. Inspect the native
 				// log to tell a true retry from an ordinary empty chat turn.
 				c, err := s.active()
@@ -144,7 +159,7 @@ func TestContinuationEngine(t *testing.T) {
 				}
 				for _, row := range value.(dict)["records"].([]any) {
 					e := row.(dict)["event"].(dict)
-					if e["type"] != "user/message" || e["seq"].(float64) <= 5 {
+					if e["type"] != "user/message" || e["seq"].(float64) <= ending {
 						continue
 					}
 					message := e["data"].(dict)
