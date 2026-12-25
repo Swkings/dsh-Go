@@ -53,3 +53,24 @@ func TestTavernScriptDocuments(t *testing.T) {
 	v.start("TavernExportGlobalScripts", a)
 	v.result("tavern/unknown-script")
 }
+
+func TestTavernScriptInvocation(t *testing.T) {
+	v := openTavern(t)
+	v.start("TavernCreateCard", "Courier", "", "Welcome")
+	card := v.result("").(map[string]any)["id"].(string)
+	v.start("TavernNewChat", card, "Guest")
+	chat := v.result("").(map[string]any)["id"].(string)
+	v.start("TavernImportGlobalScripts")
+	v.stage("script", "tool.json", []byte(`{"type":"script","enabled":true,"content":"await replaceVariables({flag:true}); await triggerSlash('/echo ' + getChatMessages(-1)[0].message)"}`))
+	v.result("")
+	v.start("TavernChatScripts", card, chat)
+	rows := v.result("").(map[string]any)["scripts"].([]any)
+	digest := rows[0].(map[string]any)["digest"].(string)
+	v.start("TavernRunScript", card, chat, digest, "")
+	result := v.result("").(map[string]any)
+	if result["changed"] != true || result["echoes"].([]any)[0] != "Welcome" || result["input"] != nil {
+		t.Fatal("script result not returned to ArkWeb")
+	}
+	v.start("TavernRunScript", card, chat, digest, "")
+	v.result("tavern/script-stale")
+}
