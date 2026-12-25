@@ -1,4 +1,10 @@
+.compose-bar .enter-hint:has(+ .usage-trigger:not([hidden])) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .usage-trigger {
+  flex: none;
   min-width: 40px;
   min-height: 36px;
   gap: 5px;
