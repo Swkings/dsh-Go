@@ -68,16 +68,21 @@ test("memory edits use the book revision and keep a conflicted draft", async () 
     this.open = false
     this.dispatchEvent(new Event("close"))
   }
-  service.Companion.mockResolvedValueOnce({
+  const snapshot = {
     connection: "test-connection",
     asOf: Date.now(),
     storeId: "store",
     revision: 4,
     state: { activity: "idle", energy: 0.7, valence: 0.5, closeness: 0.4 },
     capabilities: { memories: true },
+  }
+  service.Companion.mockImplementation(async op => {
+    if (op === "state") return snapshot
+    if (op === "signals") return { available: false }
+    if (op === "memories") return { storeId: "store", revision: 7, memories: [] }
+    if (op === "remember") throw new Error("companion/conflict")
+    throw new Error("unexpected operation " + op)
   })
-    .mockResolvedValueOnce({ storeId: "store", revision: 7, memories: [] })
-    .mockRejectedValueOnce(new Error("companion/conflict"))
   const stop = companion.mount(root, ctx)
   const button = (label: string) => [...document.querySelectorAll("button")].find(b => b.textContent === label)!
   await vi.waitFor(() => expect(button("添加记忆")).toBeTruthy())
