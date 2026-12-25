@@ -3,7 +3,6 @@ package desktop
 import (
 	"errors"
 
-	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/Swkings/dsh-Go/internal/share"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -31,12 +30,12 @@ func (s *Service) OpenReplay() (*share.Replay, error) {
 }
 
 func (s *Service) SaveReplay(reviewed share.Draft) (bool, error) {
-	if mobilePlatform {
+	if s.exportFile != nil {
 		data, err := share.Encode(reviewed)
 		if err != nil {
 			return false, err
 		}
-		return mobile.SaveDocument("DSH Go.dshgo", data)
+		return s.exportFile.SaveDocument("DSH Go.dshgo", data)
 	}
 	app := application.Get()
 	path, err := app.Dialog.SaveFile().SetFilename("DSH Go.dshgo").AddFilter(s.native().Replay, "*.dshgo").

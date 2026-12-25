@@ -9,7 +9,6 @@ import (
 	"regexp"
 
 	"github.com/Swkings/dsh-Go/internal/dsh"
-	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -21,8 +20,8 @@ func (s *Service) ExportSession(ctx context.Context, sessionID string) (bool, er
 		return false, err
 	}
 	name := "dsh-session-" + archiveUnsafe.ReplaceAllString(sessionID, "_") + ".zip"
-	if mobilePlatform {
-		return mobile.ExportFile(name, func(target string) error {
+	if s.exportFile != nil {
+		return s.exportFile(name, func(target string) error {
 			_, err := saveArchive(ctx, c, sessionID, target)
 			return err
 		})

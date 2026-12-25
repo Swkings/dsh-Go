@@ -5,7 +5,6 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -14,8 +13,8 @@ const mobilePlatform = runtime.GOOS == "android" || runtime.GOOS == "ios"
 // SaveConversation takes only the reviewed text. Only the native dialog can
 // choose a destination, so a page cannot supply a path on the local computer.
 func (s *Service) SaveConversation(text string) (bool, error) {
-	if mobilePlatform {
-		return mobile.SaveDocument("DSH Go.txt", []byte(text))
+	if s.exportFile != nil {
+		return s.exportFile.SaveDocument("DSH Go.txt", []byte(text))
 	}
 	app := application.Get()
 	path, err := app.Dialog.SaveFile().

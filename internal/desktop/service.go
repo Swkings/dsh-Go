@@ -31,6 +31,7 @@ type Service struct {
 	labels     NativeLabels
 	emit       func(string, any)
 	engine     mobile.Driver
+	exportFile mobile.Exporter
 	switchMu   sync.Mutex
 	mu         sync.Mutex
 	client     *dsh.Client
@@ -69,6 +70,7 @@ type Service struct {
 type Platform struct {
 	Drafts, Computers, SSH vault.Store
 	PhoneSSH               bool
+	ExportFile             mobile.Exporter
 }
 
 func New(emit func(string, any)) *Service {
@@ -84,6 +86,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 	s := &Service{
 		emit:       emit,
 		engine:     engine,
+		exportFile: platform.ExportFile,
 		porch:      newPorch(),
 		drafts:     drafts{store: platform.Drafts},
 		compaction: compactions{store: vault.Record("chat-compactions-v1")},
@@ -93,6 +96,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		streams:    make(map[string]*stream),
 	}
 	if mobilePlatform {
+		s.exportFile = mobile.ExportFile
 		s.tavern.StoragePath = application.Mobile.StoragePath
 	}
 	return s

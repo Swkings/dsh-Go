@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/Swkings/dsh-Go/internal/dsh"
-	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -86,8 +85,8 @@ func (s *Service) DownloadFile(ctx context.Context, scope, path string) (bool, e
 		return false, err
 	}
 	name := filepath.Base(strings.ReplaceAll(path, "\\", "/"))
-	if mobilePlatform {
-		return mobile.ExportFile(name, func(target string) error {
+	if s.exportFile != nil {
+		return s.exportFile(name, func(target string) error {
 			_, err := saveDownload(ctx, c, scope, path, target)
 			return err
 		})
