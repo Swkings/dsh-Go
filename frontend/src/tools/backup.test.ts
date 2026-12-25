@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { WorkspaceFeed } from "../workspaceFeed"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { backups } from "./backup"
 
@@ -69,6 +70,7 @@ async function mount(state: Record<string, unknown>) {
   const root = document.createElement("section")
   document.body.append(root)
   dispose = backups.mount(root, {
+    workspaces: new WorkspaceFeed(vi.fn()),
     connected: !!state.target,
     connectedCloud: !!state.target,
     connectedMobile: false,

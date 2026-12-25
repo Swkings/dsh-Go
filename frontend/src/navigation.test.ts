@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { WorkspaceFeed } from "./workspaceFeed"
 import { expect, it, vi } from "vitest"
 import { Laptop } from "lucide"
 import { connectPage } from "./connect"
@@ -33,6 +34,7 @@ it("移动端提供配对和直连，提交后清空链接并遮蔽错误中的�
   const open = vi.fn()
   const page = connectPage(
     {
+      workspaces: new WorkspaceFeed(vi.fn()),
       connected: false,
       connectedMobile: false,
       connect,

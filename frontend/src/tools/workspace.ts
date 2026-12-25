@@ -3,17 +3,11 @@ import { importDialog, type Limits } from "./import"
 import { cloudUpload, uploadTarget, type UploadTarget } from "./cloudUpload"
 import { exportSession } from "./archive"
 import { Folder, FolderOpen } from "lucide"
-import { api, rpc, subscribe, type Session } from "../api"
+import { api, rpc, type Session } from "../api"
 import type { Tool } from "../shell"
 import { button, el, errorText, modal } from "../ui"
 import { action, card, confirmAction, field, rename, row } from "./common"
 
-interface Workspace {
-  workspaceId: string
-  path: string
-  title: string
-  sessionIds: string[]
-}
 interface Level {
   path: string
   crumbs: { name: string; path: string }[]
@@ -125,15 +119,13 @@ export const workspaces: Tool = {
       list,
       other,
     )
-    const spaces = new Map<string, Workspace>()
-    let archived: string[] = []
-    let pinned: string[] = []
+    const { workspaces } = ctx
     let sessions: Session[] = []
-    let loaded = false
     let limits: Limits | null = null
     let upload: UploadTarget | null = null
     const page = new AbortController()
     function sessionRow(id: string) {
+      const { archived, pinned } = workspaces
       const session = sessions.find(s => s.sessionId === id)
       const label = session?.title || session?.cwd || id
       const buttons = row(action(label, () => ctx.openSession(id)))
@@ -159,7 +151,8 @@ export const workspaces: Tool = {
       return buttons
     }
     function render() {
-      notice.textContent = spaces.size ? "" : tr("选择主机上的文件夹来组织对话。")
+      const { spaces, pinned, archived, error } = workspaces
+      notice.textContent = error || (spaces.size ? "" : tr("选择主机上的文件夹来组织对话。"))
       list.replaceChildren()
       const grouped = new Set<string>()
       for (const { workspaceId, title, path, sessionIds } of spaces.values()) {
@@ -211,14 +204,14 @@ export const workspaces: Tool = {
       void uploadTarget(page.signal)
         .then(target => {
           upload = target
-          if (target && loaded) render()
+          if (target && workspaces.loaded) render()
         })
         .catch(e => ctx.notify(errorText(e)))
     } else if (import.meta.env.MODE !== "ohos") {
       void rpc<Limits | null>("deepseekChatImport/limits")
         .then(result => {
           limits = result
-          if (loaded) render()
+          if (workspaces.loaded) render()
         })
         .catch(e => ctx.notify(errorText(e)))
     }
@@ -226,50 +219,10 @@ export const workspaces: Tool = {
       .sessions()
       .then(rows => {
         sessions = rows
-        if (loaded) render()
+        if (workspaces.loaded) render()
       })
       .catch(e => ctx.notify(errorText(e)))
-    const stop = subscribe(
-      "workspace/follow",
-      {},
-      frame => {
-        switch (frame.type) {
-          case "baseline":
-          case "replace":
-            loaded = true
-            spaces.clear()
-            for (const w of frame.value.items) spaces.set(w.workspaceId, w)
-            archived = frame.value.archivedSessionIds ?? []
-            pinned = frame.value.pinnedSessionIds ?? []
-            break
-          case "upsert":
-            spaces.set(frame.workspace.workspaceId, frame.workspace)
-            break
-          case "remove":
-            spaces.delete(frame.workspaceId)
-            break
-          case "pinned":
-            pinned = frame.pinnedSessionIds
-            break
-          case "archived":
-            archived = frame.archivedSessionIds
-            break
-          case "order":
-            for (const id of frame.workspaceIds) {
-              const w = spaces.get(id)
-              if (w) {
-                spaces.delete(id)
-                spaces.set(id, w)
-              }
-            }
-            break
-        }
-        render()
-      },
-      message => {
-        notice.textContent = message
-      },
-    )
+    const stop = workspaces.watch(render)
     return () => {
       page.abort()
       stop()

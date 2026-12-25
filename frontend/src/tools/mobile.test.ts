@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { WorkspaceFeed } from "../workspaceFeed"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { mobileEngine } from "./mobile"
 
@@ -34,6 +35,7 @@ async function mount(connectedMobile = false) {
   const root = document.createElement("section")
   document.body.append(root)
   dispose = mobileEngine.mount(root, {
+    workspaces: new WorkspaceFeed(vi.fn()),
     connected: true,
     connectedMobile,
     connectMobile,

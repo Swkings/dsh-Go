@@ -11,6 +11,7 @@ import { AutoResume } from "./autoResume"
 import { Chat } from "./chat"
 import { connectPage } from "./connect"
 import { Navigation } from "./navigation"
+import { WorkspaceFeed } from "./workspaceFeed"
 import { SessionList } from "./sessions"
 import { ReplyStore } from "./replyStore"
 import type { ToolContext } from "./shell"
@@ -49,6 +50,7 @@ const history = new SessionList(
     updateTitle()
   },
 )
+const workspaces = new WorkspaceFeed((pinned, archived) => history.organize(pinned, archived))
 const replies = new ReplyStore(index => {
   history.setReplyIndex(index)
   chat.setReplyIndex(index, history.sessionIDs)
@@ -193,6 +195,7 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   transport = typeof target === "string" ? "" : target.transport || ""
   connectedMobile = localMobile
   history.reset(canChat)
+  workspaces.reset(canChat)
   recovery.reset(canChat)
   if (!resume) chat.reset()
   else if (canChat) chat.resume()
@@ -258,6 +261,7 @@ function open(id: string, sessionID?: string, relabel = false) {
 
   const owner = generation
   const context: ToolContext = {
+    workspaces,
     host,
     sessionID,
     open,

@@ -29,6 +29,8 @@ export class SessionList {
   private list = el("div", "session-list")
   private refreshButton = iconButton(tr("刷新会话"), RefreshCw)
   private rows: Session[] = []
+  private pinned: string[] = []
+  private archived = new Set<string>()
   private replies?: ReplyIndex
   private version = 0
   private active = ""
@@ -141,6 +143,12 @@ export class SessionList {
     return new Set(this.rows.map(row => row.sessionId))
   }
 
+  organize(pinned: string[], archived: string[]) {
+    this.pinned = pinned
+    this.archived = new Set(archived)
+    this.render()
+  }
+
   setReplyIndex(index: ReplyIndex) {
     this.replies = index
     this.render()
@@ -156,6 +164,8 @@ export class SessionList {
     this.connected = connected
     this.version++
     this.rows = []
+    this.pinned = []
+    this.archived.clear()
     this.replies = undefined
     this.active = ""
     this.problem = ""
@@ -237,7 +247,18 @@ export class SessionList {
     const terms = this.matches.terms
     // Search and management always address a real session, including a
     // matching version that isn't the group's most recent representative.
-    const rows = this.matches.results(!terms.length && this.replies ? this.replies.collapse(this.rows) : this.rows)
+    const active = this.rows.filter(row => !this.archived.has(row.sessionId))
+    const rows = this.matches.results(!terms.length && this.replies ? this.replies.collapse(active) : active)
+    const groupId = (id: string) => this.replies?.drawerGroupId(id) ?? id
+    const pinned = new Map<string, number>()
+    if (!terms.length && this.pinned.length) {
+      for (const id of this.pinned) {
+        const key = groupId(id)
+        if (!pinned.has(key)) pinned.set(key, pinned.size)
+      }
+      const rank = (row: Session) => pinned.get(groupId(row.sessionId)) ?? pinned.size
+      rows.sort((a, b) => rank(a.row) - rank(b.row))
+    }
     const focused = [...this.results].find(([, button]) => button === document.activeElement)?.[0]
     this.results.clear()
     const fragment = document.createDocumentFragment()
@@ -260,7 +281,11 @@ export class SessionList {
     }
     let previous = ""
     for (const { row, snippet, contentOnly } of rows) {
-      const heading = contentOnly ? tr("正文匹配") : group(row.updatedAt)
+      const heading = pinned.has(groupId(row.sessionId))
+        ? tr("已置顶")
+        : contentOnly
+          ? tr("正文匹配")
+          : group(row.updatedAt)
       if (heading !== previous) fragment.append(el("h3", "", heading))
       previous = heading
 

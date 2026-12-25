@@ -257,3 +257,33 @@ it("merges overlapping highlights without losing the original text or splitting 
   expect(preview.querySelectorAll("mark")).toHaveLength(1)
   expect(preview.querySelector("mark")?.textContent).toBe("Plane")
 })
+
+it("按主机的置顶顺序显示版本组，先排除归档分支再选择代表会话", async () => {
+  list.setReplyIndex(
+    new ReplyIndex({
+      forks: [{ parentSessionId: "old", parentPromptSeq: 1, childSessionId: "new", childPromptSeq: 1 }],
+      recent: ["new"],
+    }),
+  )
+  list.organize(["arch", "old", "new"], [])
+  expect(titles()).toEqual(["设计文档", "Plan", "Product"])
+  expect(list.root.querySelector(".session-list h3")?.textContent).toBe("已置顶")
+  list.select("new")
+  list.organize(["branch", "old"], ["new"])
+  expect(titles()).toEqual(["Product", "Ｆｉｌｅ PLAN", "设计文档"])
+  expect(list.current?.sessionId).toBe("new")
+  expect(list.sessionIDs.has("new")).toBe(true)
+  await list.refresh()
+  const hit = search()
+  type("plan")
+  await step()
+  hit.resolve({ items: [{ sessionId: "new", snippet: "Plan" }] })
+  await step(0)
+  expect(titles()).toEqual(["Ｆｉｌｅ PLAN"])
+  list.organize([], [])
+  expect(titles()).toEqual(["Plan", "Ｆｉｌｅ PLAN"])
+  list.organize(["arch"], ["branch"])
+  list.reset(true)
+  await step(0)
+  expect(titles()).toEqual(rows.map(s => s.title))
+})

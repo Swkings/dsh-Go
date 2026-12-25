@@ -1,6 +1,8 @@
+import type { WorkspaceFeed } from "./workspaceFeed"
 import type { IconNode } from "lucide"
 
 export interface ToolContext {
+  workspaces: WorkspaceFeed
   host?: string
   sessionID?: string
   connected: boolean
