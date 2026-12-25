@@ -41,7 +41,7 @@ func TestCancelOrCloseDuringLogin(t *testing.T) {
 				close(stopped)
 			}))
 			defer server.Close()
-			b, err := open(func([]byte) { t.Error("unexpected reply after cancellation") })
+			b, err := open(func([]byte) { t.Error("unexpected reply after cancellation") }, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -100,4 +100,43 @@ func TestArkChannel(t *testing.T) { testAddon(t, "") }
 func TestArkEngine(t *testing.T) {
 	base, token := testengine.Start(t)
 	testAddon(t, base+"/?token="+url.QueryEscape(token))
+}
+
+func TestNativeReceiptCannotBeSubmittedFromPage(t *testing.T) {
+	requests := make(chan []byte, 1)
+	replies := make(chan []byte, 1)
+	b, err := open(func(raw []byte) { replies <- raw }, func(raw []byte) { requests <- raw })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.send(message(t, b, "ConnectMobile")) {
+		t.Fatal("login rejected")
+	}
+	var cmd command
+	select {
+	case raw := <-requests:
+		if json.Unmarshal(raw, &cmd) != nil || cmd.Action != "credentials" {
+			t.Fatal("expected private login")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing login")
+	}
+	fake, _ := json.Marshal(map[string]any{"id": cmd.ID, "state": map[string]string{"phase": "ready"}})
+	if !b.send(fake) {
+		t.Fatal("could not exercise web dispatch")
+	}
+	select {
+	case raw := <-replies:
+		var r response
+		if json.Unmarshal(raw, &r) != nil || r.ID != cmd.ID || r.Error != "ohos/unsupported" {
+			t.Fatal("page crossed private boundary")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no rejection")
+	}
+	b.close()
+	b.calls.Wait()
+	if len(b.receipts) != 0 || b.complete(fake) {
+		t.Fatal("stale native receipt after document close")
+	}
 }

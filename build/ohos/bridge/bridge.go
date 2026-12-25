@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/Swkings/dsh-Go/internal/desktop"
+	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -38,6 +39,8 @@ type bridge struct {
 	bindings *application.Bindings
 	mu       sync.Mutex
 	emit     func([]byte)
+	native   func([]byte)
+	receipts map[string]chan string
 	pending  map[string]context.CancelFunc
 	calls    sync.WaitGroup
 }
@@ -52,10 +55,16 @@ var initWails = sync.OnceFunc(func() {
 	})
 })
 
-func open(emit func([]byte)) (*bridge, error) {
+func open(emit, native func([]byte)) (*bridge, error) {
 	initWails()
 	b := &bridge{emit: emit, bindings: application.NewBindings(nil, nil), pending: make(map[string]context.CancelFunc)}
-	b.service = desktop.New(func(name string, data any) { b.deliver(event{name, data}) })
+	var driver mobile.Driver
+	if native != nil {
+		b.native = native
+		b.receipts = make(map[string]chan string)
+		driver = b.engine
+	}
+	b.service = desktop.NewWithEngine(func(name string, data any) { b.deliver(event{name, data}) }, driver)
 	if err := b.bindings.Add(application.NewService(b.service)); err != nil {
 		return nil, err
 	}
@@ -64,7 +73,8 @@ func open(emit func([]byte)) (*bridge, error) {
 
 func permitted(name string) bool {
 	switch name {
-	case "Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "Rename", "Fork", "ForkPrompt",
+	case "HasMobileEngine", "MobileEngine", "ConnectMobile",
+		"Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "Rename", "Fork", "ForkPrompt",
 		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "CanDelete", "Delete", "Watch", "Unwatch",
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "References",
 		"Commands", "ExecuteCommand",
@@ -151,6 +161,7 @@ func (b *bridge) invoke(ctx context.Context, r request) response {
 func (b *bridge) close() {
 	b.mu.Lock()
 	b.emit = nil
+	b.native = nil
 	for _, cancel := range b.pending {
 		cancel()
 	}

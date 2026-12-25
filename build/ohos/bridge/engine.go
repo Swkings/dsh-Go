@@ -1,0 +1,65 @@
+//go:build server && ohos
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/google/uuid"
+)
+
+type command struct {
+	ID     string `json:"id"`
+	Action string `json:"action"`
+}
+
+func (b *bridge) engine(ctx context.Context, action string) (string, error) {
+	switch action {
+	case "status", "install", "start", "stop", "credentials":
+	default:
+		return "", errors.New("mobile/invalid-action")
+	}
+	id := uuid.NewString()
+	raw, _ := json.Marshal(command{id, action})
+	reply := make(chan string, 1)
+	b.mu.Lock()
+	if b.native == nil || ctx.Err() != nil {
+		b.mu.Unlock()
+		return "", context.Canceled
+	}
+	b.receipts[id] = reply
+	b.native(raw)
+	b.mu.Unlock()
+	select {
+	case state := <-reply:
+		return state, nil
+	case <-ctx.Done():
+		b.mu.Lock()
+		delete(b.receipts, id)
+		b.mu.Unlock()
+		return "", ctx.Err()
+	}
+}
+
+// Only the private N-API callback can complete a command. ArkWeb's send
+// uses a different dispatch table even when given the same request ID.
+func (b *bridge) complete(raw []byte) bool {
+	var result struct {
+		ID    string          `json:"id"`
+		State json.RawMessage `json:"state"`
+	}
+	if json.Unmarshal(raw, &result) != nil || result.State == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	reply := b.receipts[result.ID]
+	if reply == nil || b.native == nil {
+		return false
+	}
+	delete(b.receipts, result.ID)
+	reply <- string(result.State)
+	return true
+}

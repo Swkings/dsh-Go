@@ -14,7 +14,7 @@ const ids = new Map(
     ([, name, id]) => [name, Number(id)]),
 )
 
-function open(t) {
+function open(t, ...native) {
   const pending = new Map()
   const events = new Map()
   let index = 0
@@ -31,7 +31,7 @@ function open(t) {
     assert.ok(pending.has(reply.id))
     pending.get(reply.id)(reply)
     pending.delete(reply.id)
-  })
+  }, ...native)
   t.after(() => channel.close())
   return {
     channel,
@@ -52,7 +52,10 @@ function open(t) {
 if (!launch) {
   test("ArkWeb bindings admit only direct-client methods and stop at close", {timeout: 5000}, async t => {
     assert.throws(() => addon.open(null), /ohos\/listener/)
+    assert.throws(() => addon.open(() => {}, null), /ohos\/listener/)
     const {call, channel} = open(t)
+    assert.equal(await call("HasMobileEngine"), false)
+    assert.equal((await call("MobileEngine", "status")).phase, "unavailable")
     for (const invalid of [null, "{}", "bad json", '{"id":1}']) assert.equal(channel.send(invalid), false)
     await Promise.all([
       assert.rejects(call("Sessions"), /dsh\/disconnected/),
@@ -64,7 +67,36 @@ if (!launch) {
     channel.close()
     assert.equal(channel.send('{"id":"late","method":1}'), false)
   })
+  test("native engine commands use one private receipt per request", {timeout: 5000}, async t => {
+    const {call, channel} = open(t, raw => {
+      const {id, action} = JSON.parse(raw)
+      assert.equal(action, "status")
+      const result = JSON.stringify({id, state: {phase: "ready", token: "example", port: 1234}})
+      assert.equal(channel.complete(result), true)
+      assert.equal(channel.complete(result), false)
+    })
+    assert.equal(await call("HasMobileEngine"), true)
+    await assert.rejects(call("MobileEngine", "credentials"), /mobile\/invalid-action/)
+    await assert.rejects(call("MobileEngine", "direct"), /mobile\/invalid-action/)
+    const state = await call("MobileEngine", "status")
+    assert.ok(state.phase === "ready" && !("token" in state) && !("port" in state))
+    channel.close()
+    assert.equal(channel.complete("{}"), false)
+  })
 } else {
+  test("private native login reaches the isolated engine without a launch URL in the web request", {timeout: 10000}, async t => {
+    const url = new URL(launch)
+    const {call, channel} = open(t, raw => {
+      const {id, action} = JSON.parse(raw)
+      assert.equal(action, "credentials")
+      const state = {phase: "ready", port: Number(url.port), token: url.searchParams.get("token")}
+      assert.ok(channel.complete(JSON.stringify({id, state})))
+    })
+    assert.equal(await call("ConnectMobile"), "手机 DSH")
+    assert.ok(Array.isArray(await call("Sessions")))
+    await call("Disconnect")
+  })
+
   test("ArkWeb native adapter connects to an isolated DSH and relays events", {timeout: 30000}, async t => {
     const {call, event} = open(t)
     await call("Connect", launch)

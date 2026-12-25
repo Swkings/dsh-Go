@@ -3,7 +3,12 @@ export interface Channel {
   close(): void;
 }
 
+export interface EngineChannel extends Channel {
+  complete(raw: string): boolean;
+}
+
 interface Binding {
+  open(handler: (raw: string) => void, engine: (raw: string) => void): EngineChannel;
   open(handler: (raw: string) => void): Channel;
 }
 

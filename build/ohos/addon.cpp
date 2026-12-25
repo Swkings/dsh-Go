@@ -12,6 +12,7 @@ namespace {
 struct Channel {
   uintptr_t id = 0;
   napi_threadsafe_function listener = nullptr;
+  napi_threadsafe_function engine = nullptr;
 
   void Close() {
     // dsh_close clears the Go sink under its callback lock before we
@@ -20,6 +21,8 @@ struct Channel {
     id = 0;
     if (listener) napi_release_threadsafe_function(listener, napi_tsfn_abort);
     listener = nullptr;
+    if (engine) napi_release_threadsafe_function(engine, napi_tsfn_abort);
+    engine = nullptr;
   }
 
   ~Channel() { Close(); }
@@ -51,6 +54,7 @@ Channel* Unwrap(napi_env env, napi_callback_info info, size_t* count, napi_value
   return static_cast<Channel*>(pointer);
 }
 
+template <bool Native>
 napi_value Send(napi_env env, napi_callback_info info) {
   napi_value raw, result;
   size_t argc = 1, size = 0;
@@ -60,7 +64,7 @@ napi_value Send(napi_env env, napi_callback_info info) {
       napi_get_value_string_utf8(env, raw, nullptr, 0, &size) == napi_ok) {
     std::string message(size, '\0');
     if (napi_get_value_string_utf8(env, raw, message.data(), size + 1, &size) == napi_ok)
-      accepted = dsh_send(channel->id, message.data(), size) != 0;
+      accepted = (Native ? dsh_complete : dsh_send)(channel->id, message.data(), size) != 0;
   }
   napi_get_boolean(env, accepted, &result);
   return result;
@@ -77,25 +81,29 @@ napi_value Close(napi_env env, napi_callback_info info) {
 void Finalize(napi_env, void* data, void*) { delete static_cast<Channel*>(data); }
 
 napi_value Open(napi_env env, napi_callback_info info) {
-  napi_value callback, resource, instance;
-  size_t argc = 1;
+  napi_value callbacks[2], resource, instance;
+  size_t argc = 2;
   napi_valuetype type;
   auto channel = std::make_unique<Channel>();
-  if (napi_get_cb_info(env, info, &argc, &callback, nullptr, nullptr) != napi_ok ||
-      argc != 1 || napi_typeof(env, callback, &type) != napi_ok || type != napi_function) {
+  if (napi_get_cb_info(env, info, &argc, callbacks, nullptr, nullptr) != napi_ok ||
+      argc < 1 || argc > 2 || napi_typeof(env, callbacks[0], &type) != napi_ok || type != napi_function ||
+      (argc == 2 && (napi_typeof(env, callbacks[1], &type) != napi_ok || type != napi_function))) {
     napi_throw_type_error(env, nullptr, "ohos/listener");
     return nullptr;
   }
   napi_property_descriptor methods[] = {
-    {"send", nullptr, Send, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"complete", nullptr, Send<true>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"send", nullptr, Send<false>, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr}
   };
   if (napi_create_string_utf8(env, "DSH bindings", NAPI_AUTO_LENGTH, &resource) != napi_ok ||
-      napi_create_threadsafe_function(env, callback, nullptr, resource, 0, 1, nullptr, nullptr,
+      napi_create_threadsafe_function(env, callbacks[0], nullptr, resource, 0, 1, nullptr, nullptr,
                                       nullptr, Receive, &channel->listener) != napi_ok ||
-      !(channel->id = dsh_open(Notify, channel->listener)) ||
+      (argc == 2 && napi_create_threadsafe_function(env, callbacks[1], nullptr, resource, 0, 1, nullptr, nullptr,
+                                                   nullptr, Receive, &channel->engine) != napi_ok) ||
+      !(channel->id = dsh_open(Notify, channel->listener, channel->engine)) ||
       napi_create_object(env, &instance) != napi_ok ||
-      napi_define_properties(env, instance, 2, methods) != napi_ok ||
+      napi_define_properties(env, instance, 3, methods) != napi_ok ||
       napi_wrap(env, instance, channel.get(), Finalize, nullptr, nullptr) != napi_ok) {
     napi_throw_error(env, nullptr, "ohos/open");
     return nullptr;
