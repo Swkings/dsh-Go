@@ -58,3 +58,55 @@ func TestTranscript(t *testing.T) {
 		t.Fatal("revision gap accepted")
 	}
 }
+
+func TestTranscriptTurnOutcome(t *testing.T) {
+	for kind, want := range map[string]string{
+		"completed": "done", "max-tokens": "done", "blocked": "failed", "error": "failed",
+		"aborted": "stopped", "interrupted": "stopped", "unknown": "",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			var statuses []Event
+			chat := transcript{emit: func(e Event) {
+				if e.Type == "status" || e.Type == "snapshot" {
+					statuses = append(statuses, e)
+				}
+			}}
+			end := object{"seq": 1.0, "type": "turn/end", "data": object{"reason": object{"kind": kind}}}
+			if err := chat.apply(delivery{item: object{"type": "snapshot", "cursor": 1.0, "records": []any{object{"event": end}}}}); err != nil {
+				t.Fatal(err)
+			}
+			end["seq"] = 2.0
+			for range 2 {
+				if err := chat.apply(delivery{item: object{"type": "event", "event": end}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(statuses) != 2 || statuses[0].TurnEnd != "" || statuses[1].TurnEnd != want {
+				t.Fatalf("unexpected live turn outcome: %+v", statuses)
+			}
+		})
+	}
+}
+
+func TestTranscriptToolActivity(t *testing.T) {
+	var events []Event
+	chat := transcript{emit: func(e Event) { events = append(events, e) }}
+	for i, wire := range []string{
+		`{"type":"snapshot","cursor":2,"records":[{"event":{"seq":1,"type":"turn/start"}},{"event":{"seq":2,"type":"tool/call","data":{"callId":"a","name":"read"}}}]}`,
+		`{"type":"event","event":{"seq":3,"type":"tool/call","data":{"callId":"b","name":"bash"}}}`,
+		`{"type":"event","event":{"seq":4,"type":"tool/result","data":{"message":{"toolCallId":"a","content":[{"type":"text","text":"ok"}]}}}}`,
+		`{"type":"event","event":{"seq":5,"type":"tool/result","data":{"message":{"toolCallId":"b"}}}}`,
+		`{"type":"event","event":{"seq":6,"type":"llm/retry"}}`,
+	} {
+		var item object
+		if err := json.Unmarshal([]byte(wire), &item); err != nil {
+			t.Fatal(err)
+		}
+		if err := chat.apply(delivery{item: item}); err != nil {
+			t.Fatal(err)
+		}
+		if len(events) != i+1 || events[i].ToolActive != (i < 3) || (i >= 3 && events[i].Type != "activity") {
+			t.Fatalf("activity at %d: %+v", i, events)
+		}
+	}
+}

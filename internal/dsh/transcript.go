@@ -8,6 +8,8 @@ import (
 )
 
 type Event struct {
+	ToolActive       bool              `json:"toolActive,omitempty"`
+	TurnEnd          string            `json:"turnEnd,omitempty"`
 	Todos            []TodoItem        `json:"todos,omitempty"`
 	Usage            map[string]int64  `json:"usage,omitempty"`
 	OwnForkPrompt    *int64            `json:"-"`
@@ -206,7 +208,18 @@ func (t *transcript) apply(d delivery) error {
 			t.emit(Event{Type: "inbox"})
 		case "turn/start", "turn/end":
 			t.turnRunning = e["type"] == "turn/start"
-			t.emit(Event{Type: "status", Todos: t.todos.items, Running: t.turnRunning, Message: finished})
+			var outcome string
+			if !t.turnRunning {
+				switch obj(obj(e["data"])["reason"])["kind"] {
+				case "completed", "max-tokens":
+					outcome = "done"
+				case "error", "blocked":
+					outcome = "failed"
+				case "aborted", "interrupted":
+					outcome = "stopped"
+				}
+			}
+			t.emit(Event{Type: "status", Todos: t.todos.items, Running: t.turnRunning, TurnEnd: outcome, Message: finished})
 		}
 		var own *int64
 		if forkBoundary(e) {
@@ -215,7 +228,10 @@ func (t *transcript) apply(d delivery) error {
 			own, t.awaitForkPrompt = &seq, false
 		}
 		if m != nil {
-			t.emit(Event{Type: "append", Message: m, OwnForkPrompt: own})
+			t.emit(Event{Type: "append", Message: m, OwnForkPrompt: own, ToolActive: len(t.approvals.calls) > 0})
+		} else if e["type"] == "llm/retry" || e["type"] == "tool/result" || e["type"] == "tool/call" {
+			// Tool results without displayable content still settle a running call.
+			t.emit(Event{Type: "activity", ToolActive: len(t.approvals.calls) > 0})
 		} else if own != nil {
 			t.emit(Event{Type: "fork-prompt", OwnForkPrompt: own})
 		}
@@ -308,7 +324,7 @@ func (t *transcript) snapshot(item object) error {
 	t.emit(Event{
 		Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items,
 		Messages: page.Messages, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
-		Running: t.turnRunning, OwnForkPrompt: own,
+		Running: t.turnRunning, OwnForkPrompt: own, ToolActive: len(t.approvals.calls) > 0,
 	})
 	t.approvals.refresh(t.emit)
 	if active != nil {
