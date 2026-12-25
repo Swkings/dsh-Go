@@ -581,8 +581,24 @@ export function TavernConfirmMigration(id: string): $CancellablePromise<void> {
     return $Call.ByID(3951374167, id);
 }
 
+export function TavernContinueReply(cardID: string, id: string, target: number, requestID: string, channel: tavern$0.Channel, helper: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(2243978594, cardID, id, target, requestID, channel, helper);
+}
+
 export function TavernCreateCard(name: string, description: string, greeting: string): $CancellablePromise<tavern$0.Card> {
     return $Call.ByID(1057409705, name, description, greeting);
+}
+
+export function TavernDeleteFrom(cardID: string, id: string, target: number): $CancellablePromise<tavern$0.Deletion> {
+    return $Call.ByID(1832832668, cardID, id, target);
+}
+
+export function TavernDeleteMessage(cardID: string, id: string, target: number): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(2448331059, cardID, id, target);
+}
+
+export function TavernDeletePersona(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2162376864, id);
 }
 
 export function TavernExportBook(cardID: string, id: string): $CancellablePromise<boolean> {
@@ -605,6 +621,10 @@ export function TavernGroupSend(cardID: string, id: string, text: string, speake
     return $Call.ByID(2777763316, cardID, id, text, speakerID, requestID, channel, helper);
 }
 
+export function TavernImpersonate(cardID: string, id: string, requestID: string, channel: tavern$0.Channel): $CancellablePromise<string> {
+    return $Call.ByID(3740639584, cardID, id, requestID, channel);
+}
+
 export function TavernImportBook(): $CancellablePromise<string> {
     return $Call.ByID(2189402795);
 }
@@ -621,12 +641,20 @@ export function TavernImportPreset(): $CancellablePromise<tavern$0.Preset | null
     return $Call.ByID(1022833781);
 }
 
+export function TavernNarrate(cardID: string, id: string, text: string, speaker: string | null): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(2332717046, cardID, id, text, speaker);
+}
+
 export function TavernNewChat(cardID: string, user: string): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(2315898777, cardID, user);
 }
 
 export function TavernNewGroup(cardID: string, user: string, group: tavern$0.Group, greetings: boolean): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(4044167694, cardID, user, group, greetings);
+}
+
+export function TavernPersonas(): $CancellablePromise<tavern$0.PersonaLibrary> {
+    return $Call.ByID(4113918790);
 }
 
 export function TavernPreviewMigration(archive: boolean): $CancellablePromise<tavern$0.MigrationPreview | null> {
@@ -641,12 +669,24 @@ export function TavernRegenerate(cardID: string, id: string, node: number, reque
     return $Call.ByID(2934384705, cardID, id, node, requestID, channel);
 }
 
+export function TavernSavePersona(p: tavern$0.Persona): $CancellablePromise<tavern$0.Persona> {
+    return $Call.ByID(3883301658, p);
+}
+
 export function TavernSearch(cardID: string, id: string, query: string): $CancellablePromise<tavern$0.SearchHit[] | null> {
     return $Call.ByID(2774481031, cardID, id, query);
 }
 
 export function TavernSend(cardID: string, id: string, text: string, requestID: string, channel: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(1498380657, cardID, id, text, requestID, channel);
+}
+
+export function TavernSendOnly(cardID: string, id: string, text: string): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(581977227, cardID, id, text);
+}
+
+export function TavernSetDefaultPersona(id: string): $CancellablePromise<void> {
+    return $Call.ByID(322350862, id);
 }
 
 export function TavernSetGroup(cardID: string, id: string, group: tavern$0.Group): $CancellablePromise<tavern$0.Chat> {
@@ -659,6 +699,10 @@ export function TavernSetPrompts(cardID: string, id: string, choice: tavern$0.Pr
 
 export function TavernShelf(): $CancellablePromise<tavern$0.Character[] | null> {
     return $Call.ByID(4263371817);
+}
+
+export function TavernUndoDeleteFrom(cardID: string, id: string, token: string): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(1529559170, cardID, id, token);
 }
 
 export function TavernUpdateCard(card: tavern$0.Card): $CancellablePromise<void> {

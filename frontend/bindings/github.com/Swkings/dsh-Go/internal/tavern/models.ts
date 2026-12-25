@@ -10,6 +10,7 @@ export interface BookInfo {
 }
 
 export interface Branch {
+    "narrator"?: boolean;
     "speakerId"?: string;
     "display"?: string | null;
     "node": number;
@@ -44,6 +45,7 @@ export interface Character {
 }
 
 export interface Chat {
+    "undoToken"?: string;
     "group"?: Group | null;
     "regexSkipped": number;
     "title": string;
@@ -58,6 +60,11 @@ export interface Choice {
     "node": number;
     "label": string;
     "preview": string;
+}
+
+export interface Deletion {
+    "chat": Chat;
+    "token": string;
 }
 
 export interface Group {
@@ -102,6 +109,11 @@ export interface Persona {
     "descriptionPosition": number;
 }
 
+export interface PersonaLibrary {
+    "personas": Persona[] | null;
+    "defaultPersonaId": string;
+}
+
 export interface Preset {
     "id": string;
     "name": string;
@@ -118,6 +130,7 @@ export interface PromptSettings {
     "choice": PromptChoice;
     "presets": Preset[] | null;
     "personas": Persona[] | null;
+    "defaultPersonaId": string;
 }
 
 export interface SearchHit {
