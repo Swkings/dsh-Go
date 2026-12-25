@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest"
+import type { ChatEvent } from "../api"
+import { Chat } from "../chat"
+import { speechPieces } from "./speechText"
+
+const service = vi.hoisted(() => ({ SpeechVoices: vi.fn(), SpeechSynthesize: vi.fn() }))
+const api = vi.hoisted(() => ({
+  watch: vi.fn(),
+  inbox: vi.fn(async () => ({ items: [] })),
+  onChat: vi.fn(),
+  send: vi.fn(),
+}))
+vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
+vi.mock("../api", () => ({ api }))
+
+class Source {
+  start = vi.fn()
+  stop = vi.fn()
+  connect = vi.fn()
+  disconnect = vi.fn()
+  onended: (() => void) | null = null
+}
+class FakeOutput {
+  sources: Source[] = []
+  resume = vi.fn(async () => {})
+  suspend = vi.fn(async () => {})
+  close = vi.fn(async () => {})
+  createBuffer = vi.fn(() => ({ getChannelData: () => new Float32Array(1) }))
+  createBufferSource() {
+    const source = new Source()
+    this.sources.push(source)
+    return source
+  }
+}
+
+const target = { generation: "7/account", host: "Workstation", target: "account", voices: ["stella", "tide"] }
+function pending<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => {
+    resolve = done
+  })
+  return { promise, resolve, cancel: vi.fn() }
+}
+const get = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!
+let chat: Chat
+let emit: (event: ChatEvent) => void
+let output: FakeOutput
+const confirm = async () => {
+  get(".read-aloud").click()
+  await vi.waitFor(() => expect(get(".read-dialog .primary")).not.toBeNull())
+  get(".read-dialog .primary").click()
+}
+
+function history(text = "朗读之前先确认。") {
+  emit({
+    type: "snapshot",
+    sessionId: "a",
+    messages: [
+      { role: "user", text: "private question", seq: 1 },
+      { role: "tool", text: "private tool", seq: 2 },
+      { role: "assistant", text, reasoning: "private reasoning", seq: 3 },
+    ],
+  })
+}
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+})
+beforeEach(() => {
+  vi.resetAllMocks()
+  localStorage.clear()
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+    },
+  )
+  vi.stubGlobal(
+    "AudioContext",
+    class extends FakeOutput {
+      constructor() {
+        super()
+        output = this
+      }
+    },
+  )
+  service.SpeechVoices.mockResolvedValue(target)
+  service.SpeechSynthesize.mockResolvedValue("AAA=")
+  api.onChat.mockImplementation(fn => (emit = fn))
+  chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  const notice = document.createElement("div")
+  notice.id = "notice"
+  document.body.replaceChildren(chat.root, notice)
+  chat.open("a")
+  history()
+})
+afterEach(() => {
+  chat.stopReading()
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
+
+it("keeps spoken words and drops tables, code, app notes, addresses and images", () => {
+  const raw = [
+    "## 结果",
+    "",
+    "先看**重点**：[文档](https://example.invalid/doc) 写得很清楚。",
+    "",
+    "```dart",
+    "print('private');",
+    "```",
+    "",
+    "| 列 | 值 |",
+    "| --- | --- |",
+    "| a | 1 |",
+    "",
+    "![图](x.png)",
+    "- 第一条",
+    "- 第二条 `inline` 也读",
+    "",
+    "$$private$$",
+    "<dsh-note>private</dsh-note>",
+    "https://example.invalid/path",
+  ].join("\n")
+  const words = speechPieces(raw).join("")
+  expect(words).toContain("先看重点：文档 写得很清楚。")
+  expect(words).toContain("第二条 inline 也读")
+  expect(words).not.toMatch(/private|example|文档\]|\*\*|图|\||#/)
+  expect(speechPieces("```\ncode\n```")).toEqual([])
+  expect(speechPieces("……！？")).toEqual([])
+})
+
+it("groups long replies, preserves decimal punctuation and never splits a surrogate pair", () => {
+  expect(speechPieces("好的，这周末北京以晴为主，周六最高二十度")[0]).toBe("好的，这周末北京以晴为主，")
+  expect(speechPieces("这次门票价格是1,000元，3:30开门")[0]).toBe("这次门票价格是1,000元，")
+  const raw = "字".repeat(299) + "😀" + "文".repeat(450)
+  const parts = speechPieces(raw)
+  expect(parts.join("")).toBe(raw)
+  expect(parts[0]).toHaveLength(299)
+  expect(parts.every(p => p.length <= 300)).toBe(true)
+})
+
+it("confirms only a masked final reply, a named host and the selected voice", async () => {
+  history("看[文档](https://example.invalid) token=private")
+  emit({ type: "draft", sessionId: "a", message: { role: "assistant", text: "private stream", seq: 4 } })
+  expect(document.querySelectorAll(".read-aloud")).toHaveLength(1)
+  get(".read-aloud").click()
+  await vi.waitFor(() => expect(get(".read-dialog .primary")).not.toBeNull())
+  const dialog = get(".read-dialog")
+  expect(dialog.textContent).toContain("Workstation")
+  expect(dialog.textContent).toContain("DeepSeek 账号")
+  expect(dialog.textContent).not.toMatch(/private|example/)
+  const select = dialog.querySelector("select")!
+  expect(select.value).toBe("stella")
+  select.value = "tide"
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+  get(".read-dialog .primary").click()
+  await vi.waitFor(() => expect(output.sources).toHaveLength(1))
+  expect(service.SpeechSynthesize).toHaveBeenCalledExactlyOnceWith("7/account", "tide", "看文档 token=••••••")
+  expect(output.createBuffer).toHaveBeenCalledWith(1, 1, 24000)
+  output.sources[0].onended!()
+  expect(output.close).toHaveBeenCalledOnce()
+  expect(get(".read-player").hidden).toBe(true)
+  service.SpeechVoices.mockResolvedValue({ ...target, generation: "7/api-key", target: "api-key" })
+  get(".read-aloud").click()
+  await vi.waitFor(() => expect(get(".read-dialog").textContent).toContain("API 密钥"))
+  expect(document.querySelector("select")!.value).toBe("tide")
+  get(".read-dialog header button").click()
+  expect(service.SpeechSynthesize).toHaveBeenCalledOnce()
+})
+
+it("prefetches one piece, waits for playback, pauses, resumes and releases on stop", async () => {
+  history("长".repeat(920))
+  await confirm()
+  await vi.waitFor(() => expect(service.SpeechSynthesize).toHaveBeenCalledTimes(2))
+  expect(output.sources).toHaveLength(1)
+  get('.read-player [aria-label="暂停"]').click()
+  await vi.waitFor(() => expect(output.suspend).toHaveBeenCalledOnce())
+  get('.read-player [aria-label="继续"]').click()
+  await vi.waitFor(() => expect(output.resume).toHaveBeenCalledTimes(2))
+  output.sources[0].onended!()
+  await vi.waitFor(() => expect(service.SpeechSynthesize).toHaveBeenCalledTimes(3))
+  expect(output.sources).toHaveLength(2)
+  expect(output.sources[0].disconnect).toHaveBeenCalledOnce()
+  get('.read-player [aria-label="停止朗读"]').click()
+  expect(output.sources[1].stop).toHaveBeenCalledOnce()
+  expect(output.close).toHaveBeenCalledOnce()
+  expect(get(".read-aloud").title).toBe("朗读")
+})
+
+it("rejects an unavailable voice, a missing credential and code-only messages without submitting text", async () => {
+  for (const kind of ["unavailable", "sign-in-required"]) {
+    service.SpeechVoices.mockResolvedValue({ ...target, target: kind, voices: [] })
+    get(".read-aloud").click()
+    await vi.waitFor(() => expect(get(".read-dialog").textContent).toMatch(/暂不支持朗读|登录 DeepSeek/))
+    expect(get(".read-dialog .primary")).toBeNull()
+    get(".read-dialog header button").click()
+  }
+  history("```\ncode\n```")
+  get(".read-aloud").click()
+  expect(get("#notice").textContent).toContain("没有可以朗读的文字")
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+})
+
+it("cancels the pending target and ignores its late response", async () => {
+  const read = pending<typeof target>()
+  service.SpeechVoices.mockReturnValue(Object.assign(read.promise, { cancel: read.cancel }))
+  get(".read-aloud").click()
+  chat.open("b")
+  read.resolve(target)
+  await read.promise
+  expect(read.cancel).toHaveBeenCalledOnce()
+  expect(document.querySelector("dialog")).toBeNull()
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+})
+
+it.each(["chat", "host", "language", "page", "reset", "send", "same"])(
+  "releases outstanding synthesis on %s",
+  async reason => {
+    const read = pending<string>()
+    service.SpeechSynthesize.mockReturnValue(Object.assign(read.promise, { cancel: read.cancel }))
+    await confirm()
+    await vi.waitFor(() => expect(service.SpeechSynthesize).toHaveBeenCalledOnce())
+    if (reason === "chat") chat.open("b")
+    if (reason === "host") chat.reset()
+    if (reason === "language") chat.relabel()
+    if (reason === "page") window.dispatchEvent(new Event("pagehide"))
+    if (reason === "reset") emit({ type: "reset", sessionId: "a" })
+    if (reason === "same") get(".read-aloud").click()
+    if (reason === "send") {
+      const text = document.querySelector("textarea")!
+      text.value = "新消息"
+      text.dispatchEvent(new Event("input"))
+      get('button[type="submit"]').click()
+    }
+    expect(read.cancel).toHaveBeenCalledOnce()
+    expect(output.close).toHaveBeenCalledOnce()
+    read.resolve("AAA=")
+    await read.promise
+    expect(output.sources).toHaveLength(0)
+    expect(get(".read-player").hidden).toBe(true)
+  },
+)
+
+it("discards a changed target and malformed response before playing", async () => {
+  service.SpeechSynthesize.mockRejectedValueOnce(new Error("speech/target-changed"))
+  await confirm()
+  await vi.waitFor(() => expect(get("#notice").textContent).toContain("请重新确认"))
+  expect(output.sources).toHaveLength(0)
+  service.SpeechSynthesize.mockResolvedValueOnce("AA==")
+  await confirm()
+  await vi.waitFor(() => expect(get("#notice").textContent).toContain("无法播放"))
+  expect(output.sources).toHaveLength(0)
+})
