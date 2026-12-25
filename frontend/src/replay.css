@@ -1,0 +1,18 @@
+.replay-review, .replay-body {
+  max-height: 52vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.replay-review { margin: 16px 0; padding: 0 10px 0 0; }
+.replay-review input { width: 100%; }
+.export-dialog .replay-review textarea { height: auto; margin: 4px 0; }
+.replay-review article, .replay-row { border-top: 1px solid var(--line); padding: 12px 0; }
+.replay-review header, .replay-row header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.replay-review header button, .replay-row time { margin-inline-start: auto; }
+.replay-row .plain { white-space: pre-wrap; user-select: text; line-height: 1.65; }
+.replay-row img { max-width: 100%; max-height: 320px; object-fit: contain; }
+.replay-row.user strong { color: var(--accent); }
+.replay-controls output { font-variant-numeric: tabular-nums; font-size: 13px; }
+.tool-page .replay-controls input { flex: 1 1 90px; width: 0; }
+.tool-page .replay-controls select { flex: 0 0 auto; }

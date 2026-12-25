@@ -1,0 +1,29 @@
+.hosted-dialog {
+  width: min(490px, 92vw);
+}
+.hosted-dialog label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hosted-dialog ul {
+  padding-inline-start: 20px;
+}
+.hosted-link {
+  border-top: 1px solid var(--line);
+  padding: 14px 0 8px;
+}
+.hosted-link small {
+  display: block;
+  margin: 3px 0 10px;
+}
+.hosted-link [role="status"]:not(:empty) {
+  margin-top: 8px;
+}
+.hosted-dialog button,
+.replay-open button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
