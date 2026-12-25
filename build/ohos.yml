@@ -24,3 +24,9 @@ tasks:
     cmds:
       - python3 -B build/ohos/build.py native
       - python3 -B build/ohos/hap.py --engine --build
+  engine-task-keeping:
+    desc: Assemble the unsigned engine HAP for a distribution with taskKeeping ACL
+    deps: [frontend]
+    cmds:
+      - python3 -B build/ohos/build.py native
+      - python3 -B build/ohos/hap.py --engine --task-keeping --build

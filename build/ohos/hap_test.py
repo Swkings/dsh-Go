@@ -123,8 +123,9 @@ class Staging(unittest.TestCase):
             self.assertEqual((main / f"ets/{name}.ets").read_bytes(), (original / f"{name}.ets").read_bytes())
         for name in ("VoicePlugin", "HmsVoiceRecognizer", "CompanionVoicePlugin"):
             self.assertFalse((main / f"ets/{name}.ets").exists())
-        permissions = json.loads((main / "module.json5").read_bytes())["module"]["requestPermissions"]
-        self.assertCountEqual(permissions, [
+        module = json.loads((main / "module.json5").read_bytes())["module"]
+        self.assertNotIn("backgroundModes", module["abilities"][0])
+        self.assertCountEqual(module["requestPermissions"], [
             {"name": "ohos.permission.INTERNET"},
             {"name": "ohos.permission.MICROPHONE", "reason": "$string:mic_reason",
              "usedScene": {"abilities": ["EntryAbility"], "when": "inuse"}},
@@ -169,7 +170,7 @@ class Staging(unittest.TestCase):
         result = project / hap.HAP
         result.parent.mkdir(parents=True)
         main = project / "entry/src/main"
-        for change in ("always", "ability", "reason", "extra"):
+        for change in ("always", "ability", "reason", "extra", "background"):
             data = json.loads((main / "module.json5").read_bytes())
             perms = data["module"]["requestPermissions"]
             if change == "always":
@@ -178,6 +179,8 @@ class Staging(unittest.TestCase):
                 perms[1]["usedScene"]["abilities"].append("OtherAbility")
             elif change == "reason":
                 del perms[1]["reason"]
+            elif change == "background":
+                data["module"]["abilities"][0]["backgroundModes"] = ["taskKeeping"]
             else:
                 perms.append({"name": "ohos.permission.CAMERA"})
             with zipfile.ZipFile(result, "w") as archive:
@@ -185,7 +188,7 @@ class Staging(unittest.TestCase):
                 archive.writestr("module.json", json.dumps(data))
                 for name in hap.LIBS:
                     archive.write(project / "entry" / hap.LIBDIR / name, hap.LIBDIR / name)
-            with self.assertRaisesRegex(SystemExit, "permission set|foreground-only"):
+            with self.assertRaisesRegex(SystemExit, "permission set|foreground-only|background modes"):
                 hap.verify(project)
 
     def test_hap_requires_companion_form_and_assets(self):
@@ -282,29 +285,87 @@ class Staging(unittest.TestCase):
                 hap.stage(self.out, False, engine=True)
         self.assertEqual((local / "entry/src/main" / engine.runtime.HAP_ASSET).read_bytes(), payload)
 
+    def pack_engine_hap(self, project, method=zipfile.ZIP_STORED, module=None):
+        asset = hap.engine_stage().runtime.HAP_ASSET
+        main = project / "entry/src/main"
+        result = project / hap.HAP
+        result.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(result, "w") as archive:
+            pack_ui(archive, main)
+            if module is None:
+                archive.write(main / "module.json5", "module.json")
+            else:
+                archive.writestr("module.json", json.dumps({"module": module}))
+            archive.write(main / asset, asset, compress_type=method)
+            for file in (project / "entry" / hap.LIBDIR).iterdir():
+                archive.write(file, hap.LIBDIR / file.name)
+        return result
+
     def test_engine_hap_requires_stored_runtime(self):
         engine, _, _, _ = self.engine_inputs()
         with mock.patch.object(engine, "check_native"):
             project = hap.stage(self.out, False, engine=True)
-        main = project / "entry/src/main"
-        result = project / hap.HAP
-        result.parent.mkdir(parents=True)
-
-        def pack(method):
-            with zipfile.ZipFile(result, "w") as archive:
-                pack_ui(archive, main)
-                archive.write(main / "module.json5", "module.json")
-                archive.write(main / engine.runtime.HAP_ASSET, engine.runtime.HAP_ASSET, compress_type=method)
-                for file in (project / "entry" / hap.LIBDIR).iterdir():
-                    archive.write(file, hap.LIBDIR / file.name)
-
-        pack(zipfile.ZIP_STORED)
+        result = self.pack_engine_hap(project)
         self.assertEqual(hap.verify(project, engine=True), result)
         with self.assertRaisesRegex(SystemExit, "ArkWeb"):
             hap.verify(project)
-        pack(zipfile.ZIP_DEFLATED)
+        self.pack_engine_hap(project, zipfile.ZIP_DEFLATED)
         with self.assertRaisesRegex(SystemExit, "Stored"):
             hap.verify(project, engine=True)
+
+    def test_task_keeping_is_engine_only_and_isolated(self):
+        with self.assertRaisesRegex(SystemExit, "requires --engine"):
+            hap.stage(self.out, True, task_keeping=True)
+        with self.assertRaisesRegex(SystemExit, "requires --engine"):
+            hap.verify(self.out, task_keeping=True)
+        engine, _, _, _ = self.engine_inputs()
+        with mock.patch.object(engine, "check_native"):
+            standard = hap.stage(self.out, True, engine=True)
+            local = hap.stage(self.out, True, engine=True, task_keeping=True)
+        self.assertEqual(local, self.out / "engine-task-keeping-hap")
+        path = Path("entry/src/main/module.json5")
+        expected = json.loads((standard / path).read_bytes())["module"]
+        expected["abilities"][0]["backgroundModes"] = ["taskKeeping"]
+        expected["requestPermissions"].extend([
+            {"name": "ohos.permission.KEEP_BACKGROUND_RUNNING"},
+            {"name": "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM"},
+        ])
+        self.assertEqual(json.loads((local / path).read_bytes())["module"], expected)
+        result = self.pack_engine_hap(local)
+        self.assertEqual(hap.verify(local, engine=True, task_keeping=True), result)
+        with self.assertRaisesRegex(SystemExit, "permission set"):
+            hap.verify(local, engine=True)
+        self.pack_engine_hap(standard)
+        with self.assertRaisesRegex(SystemExit, "permission set"):
+            hap.verify(standard, engine=True, task_keeping=True)
+
+    def test_task_keeping_rejects_changed_permissions_and_modes(self):
+        engine, _, _, _ = self.engine_inputs()
+        with mock.patch.object(engine, "check_native"):
+            local = hap.stage(self.out, False, engine=True, task_keeping=True)
+        manifest = (local / "entry/src/main/module.json5").read_bytes()
+        for change in ("missing", "missing-acl", "extra", "mode", "audio", "ability", "form"):
+            with self.subTest(change=change):
+                module = json.loads(manifest)["module"]
+                perms = module["requestPermissions"]
+                ability = module["abilities"][0]
+                if change == "missing":
+                    del perms[-2]
+                elif change == "missing-acl":
+                    del perms[-1]
+                elif change == "extra":
+                    perms.append({"name": "ohos.permission.READ_PASTEBOARD"})
+                elif change == "mode":
+                    del ability["backgroundModes"]
+                elif change == "audio":
+                    ability["backgroundModes"].append("audioRecording")
+                elif change == "ability":
+                    ability["name"] = "OtherAbility"
+                else:
+                    module["extensionAbilities"][0]["backgroundModes"] = ["taskKeeping"]
+                self.pack_engine_hap(local, module=module)
+                with self.assertRaisesRegex(SystemExit, "permission set|background modes"):
+                    hap.verify(local, engine=True, task_keeping=True)
 
 
 class Sources(unittest.TestCase):

@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUT = ROOT / "bin/.ohos"
 LIBS = ("libdsh_ark.so", "libdsh_binding.so")
+TASK_PERMISSIONS = ("ohos.permission.KEEP_BACKGROUND_RUNNING", "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM")
 PLUGINS = ("SecretVault", "WebFilePolicy", "OhosVoiceRecorder", "VoicePcm", "VoicePcmTap", "VoiceTypes", "VoiceMicLease")
 LIBDIR = Path("libs/arm64-v8a")
 PAGE = Path("resources/rawfile/web/index.html")
@@ -118,7 +119,27 @@ def stage_widget(original, main):
         write_json(target, data)
 
 
-def stage(out, public, engine=False):
+def check_permissions(module, task_keeping):
+    expected = ["ohos.permission.INTERNET", "ohos.permission.MICROPHONE"]
+    if task_keeping:
+        expected.extend(TASK_PERMISSIONS)
+    permissions = module.get("requestPermissions", [])
+    if sorted(permission["name"] for permission in permissions) != sorted(expected):
+        raise SystemExit("Unexpected permission set in HAP")
+    mic = next(p for p in permissions if p["name"] == "ohos.permission.MICROPHONE")
+    if (mic.get("usedScene") != {"abilities": ["EntryAbility"], "when": "inuse"} or
+            mic.get("reason") != "$string:mic_reason"):
+        raise SystemExit("Expected foreground-only microphone use by EntryAbility")
+    abilities = module.get("abilities", [])
+    modes = [(ability["name"], mode) for ability in abilities for mode in ability.get("backgroundModes", [])]
+    if (modes != ([("EntryAbility", "taskKeeping")] if task_keeping else []) or
+            any(ext.get("backgroundModes") for ext in module.get("extensionAbilities", []))):
+        raise SystemExit("Unexpected background modes in HAP")
+
+
+def stage(out, public, engine=False, task_keeping=False):
+    if task_keeping and not engine:
+        raise SystemExit("--task-keeping requires --engine")
     web = out / "web/index.html"
     if not web.is_file():
         raise SystemExit("Missing OHOS web/index.html. Build the OHOS frontend first.")
@@ -127,6 +148,8 @@ def stage(out, public, engine=False):
         check_library(out / LIBDIR / name)
 
     output = out / ("engine-hap" if engine else "hap")
+    if task_keeping:
+        output = out / "engine-task-keeping-hap"
     with tempfile.TemporaryDirectory(dir=out) as temp:
         project = Path(temp) / "app"
         shutil.copytree(HERE / "app", project, ignore=shutil.ignore_patterns(
@@ -135,6 +158,17 @@ def stage(out, public, engine=False):
             public_profile(project)
         entry = project / "entry"
         main = entry / "src/main"
+        if task_keeping:
+            # The Flutter device overlay also enables pasteboard and reminders.
+            # This isolated variant only requests the local engine's task mode.
+            path = main / "module.json5"
+            data = json.loads(path.read_bytes())
+            module = data["module"]
+            ability = next(a for a in module["abilities"] if a["name"] == "EntryAbility")
+            ability.setdefault("backgroundModes", []).append("taskKeeping")
+            module["requestPermissions"].extend({"name": name} for name in TASK_PERMISSIONS)
+            check_permissions(module, True)
+            write_json(path, data)
         write_json(project / "AppScope/app.json5", manifest())
         original = ROOT / "app/ohos"
         # The vault and recorder are independent of the Flutter plugin channels.
@@ -168,7 +202,9 @@ def stage(out, public, engine=False):
     return output
 
 
-def verify(project, engine=False):
+def verify(project, engine=False, task_keeping=False):
+    if task_keeping and not engine:
+        raise SystemExit("--task-keeping requires --engine")
     result = project / HAP
     with zipfile.ZipFile(result) as archive:
         names = [item.filename for item in archive.infolist() if not item.is_dir()]
@@ -198,17 +234,11 @@ def verify(project, engine=False):
                            for item in forms[0].get("metadata", []))
                 or any(path.as_posix() not in names for path in (FORM_PROFILE, *WIDGET_MEDIA))):
             raise SystemExit("Missing or unexpected companion form in HAP")
-        permissions = module.get("requestPermissions", [])
-        if sorted(permission["name"] for permission in permissions) != ["ohos.permission.INTERNET", "ohos.permission.MICROPHONE"]:
-            raise SystemExit("Unexpected permission set in HAP")
-        mic = next(p for p in permissions if p["name"] == "ohos.permission.MICROPHONE")
-        if (mic.get("usedScene") != {"abilities": ["EntryAbility"], "when": "inuse"} or
-                mic.get("reason") != "$string:mic_reason"):
-            raise SystemExit("Expected foreground-only microphone use by EntryAbility")
+        check_permissions(module, task_keeping)
     return result
 
 
-def build(project, engine=False):
+def build(project, engine=False, task_keeping=False):
     tool = shutil.which("hvigorw") or shutil.which("hvigor")
     if not tool:
         raise SystemExit("Building an unsigned HAP requires the API 26 SDK and hvigorw or hvigor on PATH.")
@@ -223,14 +253,16 @@ def build(project, engine=False):
     subprocess.run([tool, "--mode", "module", "-p", "product=default", "-p", "module=entry@default",
                     "-p", "buildMode=release", "assembleHap", "--no-daemon", "--no-parallel", "--no-incremental"],
                    cwd=project, check=True)
-    return verify(project, engine)
+    return verify(project, engine, task_keeping)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--build", action="store_true", help="use the installed hvigor toolchain")
     parser.add_argument("--engine", action="store_true", help="stage the local Node engine in a separate project")
+    parser.add_argument("--task-keeping", action="store_true",
+                        help="request local task keeping for an ACL-entitled distribution (requires --engine)")
     args = parser.parse_args()
     oh = bool(os.getenv("OHOS_BASE_SDK_HOME") or os.getenv("OHOS_SDK")) and not os.getenv("DEVECO_SDK_HOME")
-    directory = stage(OUT, oh, args.engine)
-    print(build(directory, args.engine) if args.build else directory)
+    directory = stage(OUT, oh, args.engine, args.task_keeping)
+    print(build(directory, args.engine, args.task_keeping) if args.build else directory)
