@@ -20,13 +20,14 @@ import { editPrompts, editPersonaLibrary } from "./tavernPrompts"
 import { searchTavern } from "./tavernSearch"
 import { showTree } from "./tavernTree"
 import { confirmShelfDeletion } from "./tavernDelete"
+import { importTavernDeepSeek } from "./tavernDeepSeek"
 import { editGroup, groupSpeakers } from "./tavernGroup"
 import { modelChannels, startTurn } from "./tavernTurn"
 import "./tavern.css"
 
 function bubble(name: string, content: string, mine = false) {
   const item = el("article", "tavern-bubble" + (mine ? " mine" : ""))
-  item.append(el("strong", "", name), markdown(content))
+  item.append(el("strong", "", maskSecrets(name)), markdown(maskSecrets(content)))
   return item
 }
 
@@ -257,6 +258,17 @@ export const tavern: Tool = {
           const card = await service.TavernImportCard()
           if (card) await loadShelf(card.id)
         }),
+        action(
+          tr("导入 DeepSeek 对话"),
+          () => {
+            if (disposed || cancel || library.disabled) return
+            const view = dialog(tr("导入 DeepSeek 对话"))
+            importTavernDeepSeek(view, (shelf, cardID, loaded) => {
+              if (!disposed && popup === view) void showShelf(shelf, cardID, loaded)
+            })
+          },
+          "tavern-deepseek-launch",
+        ),
         action(tr("迁移旧版酒馆"), () => migrateTavern(dialog(tr("迁移旧版酒馆")), () => loadShelf())),
       ),
       details,
@@ -285,7 +297,7 @@ export const tavern: Tool = {
         ? tr("本次跳过了 {0} 条不兼容或超出处理限制的正则规则。", chat.regexSkipped)
         : ""
       if (chat.group) sessions.selectedOptions[0].text = tr("群聊 · {0}", chat.group.title)
-      else if (chat.title) sessions.selectedOptions[0].text = chat.title
+      else if (chat.title) sessions.selectedOptions[0].text = maskSecrets(chat.title)
       for (const [index, item] of (chat.messages ?? []).entries()) {
         const mine = item.role === "user"
         const branch = chat.branches?.[index]
@@ -366,7 +378,7 @@ export const tavern: Tool = {
       for (const item of [sender, search, tree, deleteChat, deleteCharacter]) item.disabled = value
     }
 
-    async function open(id: string) {
+    async function open(id: string, ready?: Chat) {
       popup?.close()
       const current = ++loadID
       chat = undefined
@@ -376,7 +388,7 @@ export const tavern: Tool = {
       draw()
       if (!id || !character) return
       try {
-        const loaded = await service.TavernChat(character.card.id, id)
+        const loaded = ready ?? (await service.TavernChat(character.card.id, id))
         if (current !== loadID || disposed) return
         chat = loaded
         undoToken = loaded.undoToken ?? ""
@@ -386,7 +398,8 @@ export const tavern: Tool = {
       }
     }
 
-    function selectCharacter(chatID?: string) {
+    function selectCharacter(target?: string | Chat) {
+      const chatID = typeof target === "string" ? target : target?.id
       const previous = character?.card.id
       character = characters.find(c => c.card.id === cards.value)
       if (previous !== character?.card.id) {
@@ -412,8 +425,8 @@ export const tavern: Tool = {
           .filter(Boolean)
           .join("\n\n")
         details.replaceChildren(
-          el("summary", "", tr("{0} · 角色设定", card.name)),
-          el("p", "muted", note),
+          el("summary", "", tr("{0} · 角色设定", maskSecrets(card.name))),
+          el("p", "muted", maskSecrets(note)),
           row(
             action(tr("编辑角色卡"), () =>
               editCard(dialog(tr("编辑角色卡")), () => void loadShelf(card.id, chat?.id), card),
@@ -437,7 +450,16 @@ export const tavern: Tool = {
           )
         }
       }
-      return open(sessions.value)
+      return open(sessions.value, typeof target === "object" ? target : undefined)
+    }
+
+    function showShelf(shelf: Character[], cardID?: string, target?: string | Chat) {
+      characters = shelf
+      cards.replaceChildren()
+      for (const entry of characters) cards.add(new Option(maskSecrets(entry.card.name), entry.card.id))
+      if (cardID && characters.some(c => c.card.id === cardID)) cards.value = cardID
+      if (!characters.length) cards.add(new Option(tr("导入 JSON / PNG / CHARX 角色卡，或新建角色"), ""))
+      return selectCharacter(target)
     }
 
     async function loadShelf(cardID?: string, chatID?: string, gone?: (shelf: Character[]) => boolean) {
@@ -449,12 +471,7 @@ export const tavern: Tool = {
         const shelf = (await service.TavernShelf()) ?? []
         if (current !== loadID || disposed) return
         if (gone && !gone(shelf)) throw new Error("tavern/delete-unconfirmed")
-        characters = shelf
-        cards.replaceChildren()
-        for (const entry of characters) cards.add(new Option(entry.card.name, entry.card.id))
-        if (cardID && characters.some(c => c.card.id === cardID)) cards.value = cardID
-        if (!characters.length) cards.add(new Option(tr("导入 JSON / PNG / CHARX 角色卡，或新建角色"), ""))
-        await selectCharacter(chatID)
+        await showShelf(shelf, cardID, chatID)
       } catch (e) {
         if (current !== loadID || disposed) return
         if (gone) {

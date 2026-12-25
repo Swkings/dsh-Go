@@ -1,0 +1,24 @@
+.tavern-deepseek { width: min(560px, calc(100vw - 24px)); max-height: 90dvh }
+.tavern-deepseek > p { font-size: 13px; line-height: 1.5 }
+.tavern-deepseek .tool-row input { flex: 1 1 12em; font-size: 16px }
+.tavern-deepseek :is(small, .tavern-deepseek-list):empty { display: none }
+.tavern-deepseek-list { max-height: 43dvh; overflow-y: auto; overscroll-behavior: contain }
+.tavern-deepseek-list > :is(label, button) {
+  display: flex;
+  gap: 12px;
+  padding: 11px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  cursor: pointer;
+}
+.tavern-deepseek-list > label:has(:checked) { background: var(--soft) }
+.tavern-deepseek-list > label:hover { background: var(--hover) }
+.tavern-deepseek-list input { flex: none; width: 18px; height: 18px; margin: 0 }
+.tavern-deepseek-list span { overflow-wrap: anywhere }
+.tavern-deepseek-list small { display: block }
+.tavern-deepseek-existing > span:first-child { flex: 1 }
+.tavern-deepseek-existing > span:last-child { max-width: 40%; color: var(--accent) }
+.tavern-deepseek .problem { margin: 0 }

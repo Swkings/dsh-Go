@@ -2450,5 +2450,15 @@
   "将永久删除角色卡、名下的 {0} 段对话及其全部分支。该角色也将退出其他群聊，已有发言仍会保留。此操作无法撤销。": "The character card and all associated chats ({0}), including their branches, will be permanently deleted. The character will leave other group chats, where past messages will remain. This cannot be undone.",
   "找不到这段对话，请重新打开酒馆。": "Chat not found. Reopen the Tavern.",
   "角色或对话已变更，请重新打开酒馆。": "The character or chat has changed. Reopen the Tavern.",
-  "暂时无法核对删除结果，请刷新酒馆列表。": "Deletion could not be verified. Refresh the Tavern list."
+  "暂时无法核对删除结果，请刷新酒馆列表。": "Deletion could not be verified. Refresh the Tavern list.",
+  "选择 DeepSeek ZIP": "Select DeepSeek ZIP",
+  "选择 DeepSeek 导出的对话 ZIP。文件仅在本机处理，每段对话创建一个独立角色。导入不会调用模型。只有主动发送或请求生成时，历史消息才会提交给配置的模型。": "Choose a chat ZIP exported by DeepSeek. This device processes the file locally and creates one character per chat. Importing makes no model calls. Chat history goes to your configured model only when you send a message or request generation.",
+  "共 {0} 段对话，已选 {1} 段。": "Selected chats · {1}/{0}",
+  "{0} 条消息": "Messages · {0}",
+  "已导入 · 打开": "Imported · Open",
+  "已导入 {0} 段 DeepSeek 对话。": "DeepSeek chats imported · {0}",
+  "此 ZIP 中没有可导入的对话。": "No chats in this ZIP can be imported.",
+  "暂时无法打开这段对话，请重试或重新选择 ZIP。": "Could not open this chat. Try again or select the ZIP again.",
+  "无法确认导入结果，请重新选择 ZIP 核对。": "Import could not be verified. Select the ZIP again to check.",
+  "未能释放导入预览，请重新选择文件。": "Could not clear the import preview. Select the file again."
 }

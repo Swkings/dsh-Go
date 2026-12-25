@@ -2450,5 +2450,15 @@
   "将永久删除角色卡、名下的 {0} 段对话及其全部分支。该角色也将退出其他群聊，已有发言仍会保留。此操作无法撤销。": "Se eliminarán para siempre la ficha del personaje y todos sus chats ({0}), incluidas sus ramas. El personaje saldrá de otros chats de grupo, pero sus mensajes anteriores se conservarán. Esta acción no se puede deshacer.",
   "找不到这段对话，请重新打开酒馆。": "No se encontró el chat. Vuelve a abrir la taberna.",
   "角色或对话已变更，请重新打开酒馆。": "El personaje o el chat ha cambiado. Vuelve a abrir la taberna.",
-  "暂时无法核对删除结果，请刷新酒馆列表。": "No se pudo verificar la eliminación. Actualiza la lista de la taberna."
+  "暂时无法核对删除结果，请刷新酒馆列表。": "No se pudo verificar la eliminación. Actualiza la lista de la taberna.",
+  "选择 DeepSeek ZIP": "Elegir ZIP de DeepSeek",
+  "选择 DeepSeek 导出的对话 ZIP。文件仅在本机处理，每段对话创建一个独立角色。导入不会调用模型。只有主动发送或请求生成时，历史消息才会提交给配置的模型。": "Elige el ZIP de chats exportado por DeepSeek. El archivo se procesa en este dispositivo y se crea un personaje por chat. La importación no llama al modelo. El historial solo se envía al modelo configurado cuando envías un mensaje o solicitas una generación.",
+  "共 {0} 段对话，已选 {1} 段。": "Chats seleccionados · {1}/{0}",
+  "{0} 条消息": "Mensajes · {0}",
+  "已导入 · 打开": "Importado · Abrir",
+  "已导入 {0} 段 DeepSeek 对话。": "Chats de DeepSeek importados · {0}",
+  "此 ZIP 中没有可导入的对话。": "Este ZIP no contiene chats que se puedan importar.",
+  "暂时无法打开这段对话，请重试或重新选择 ZIP。": "No se pudo abrir este chat. Vuelve a intentarlo o elige de nuevo el ZIP.",
+  "无法确认导入结果，请重新选择 ZIP 核对。": "No se pudo verificar la importación. Vuelve a elegir el ZIP para comprobarla.",
+  "未能释放导入预览，请重新选择文件。": "No se pudo borrar la vista previa de la importación. Vuelve a elegir el archivo."
 }
