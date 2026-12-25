@@ -1,6 +1,7 @@
-"""Compare the complete NSIS payload with its portable build, without installing."""
+"""Check the NSIS payload and file-in-use preflight without installing anything."""
 
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,9 +10,60 @@ import unittest
 import zipfile
 
 if __package__:
-    from .package import OUTPUT, product_info
+    from .package import OUTPUT, product_info, windows_installer
 else:
-    from package import OUTPUT, product_info
+    from package import OUTPUT, product_info, windows_installer
+
+
+class InstallerGuard(unittest.TestCase):
+    def test_guard(self):
+        with tempfile.TemporaryDirectory(prefix="DSH Go ") as temp:
+            stage = Path(temp)
+            bundle = stage / "fixture"
+            images = [bundle / "dsh-go.exe", bundle / "data/node/node.exe"]
+            for path in images:
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b"original")
+            self.assertTrue(windows_installer(stage, bundle, product_info()).is_file())
+            flag = "/" if os.name == "nt" else "-"
+            compiler = [shutil.which("makensis"), flag + "V1", flag + "INPUTCHARSET", "UTF8",
+                        flag + "DPAYLOAD=fixture"]
+            expanded = subprocess.check_output([*compiler, flag + "OUTPUTCHARSET", "UTF8", flag + "PPO", "windows.nsi"], cwd=stage,
+                                               encoding="utf-8", errors="replace")
+            for label, first_change in (("DSH Go (Wails)", "SetOutPath"), ("Uninstall", "Delete ")):
+                section = expanded.split(f'Section "{label}"', 1)[1].split("SectionEnd", 1)[0]
+                self.assertIn(first_change, section)
+                before = section.split(first_change, 1)[0]
+                self.assertIn(r"$INSTDIR\dsh-go.exe", before)
+                self.assertIn(r"$INSTDIR\data\node\node.exe", before)
+                self.assertEqual(before.count("kernel32::CreateFileW"), 2)
+                self.assertEqual(before.count("/SD IDCANCEL"), 2)
+
+            # This executable only probes files next to itself. No real installer,
+            # registry operations, shortcuts, or processes from the installation.
+            (stage / "probe.nsi").write_text(r"""Unicode true
+RequestExecutionLevel user
+OutFile probe.exe
+LangString Busy 1033 "Busy"
+!define PRODUCT_EXECUTABLE "dsh-go.exe"
+!include windows_guard.nsh
+Section
+  StrCpy $INSTDIR "$EXEDIR\fixture"
+  !insertmacro RequireClosed
+SectionEnd
+""", encoding="utf-8")
+            subprocess.run([*compiler, "probe.nsi"], cwd=stage, check=True)
+            if os.name == "nt":
+                def probe():
+                    return subprocess.run([stage / "probe.exe", "/S"], cwd=stage, timeout=10).returncode
+
+                self.assertEqual(probe(), 0)
+                for path in images:
+                    with path.open("rb"):
+                        self.assertEqual(probe(), 67)
+                    self.assertEqual(path.read_bytes(), b"original")
+                    path.unlink()
+                self.assertEqual(probe(), 0)
 
 
 class WindowsSetup(unittest.TestCase):

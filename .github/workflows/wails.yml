@@ -205,6 +205,17 @@ jobs:
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
           wails3 task desktop:package
+      - name: Check the installer against locked executables
+        if: runner.os == 'Windows'
+        run: |
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue)) {
+            $nsis = "${env:ProgramFiles(x86)}\NSIS"
+            if (!(Test-Path "$nsis\makensis.exe")) {
+              choco install nsis --yes --no-progress
+            }
+            $env:PATH = "$nsis;$env:PATH"
+          }
+          python -B build/desktop/windows_test.py InstallerGuard
       - name: Check the extracted app, bundled Node and visible window
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B build/desktop/native_test.py
 
