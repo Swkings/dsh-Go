@@ -1,0 +1,72 @@
+package tavern
+
+import (
+	"context"
+
+	"github.com/Swkings/dsh-Go/internal/tavern/scriptvm"
+)
+
+type ScriptResult struct {
+	Echoes  []string `json:"echoes"`
+	Input   *string  `json:"input,omitempty"`
+	Changed bool     `json:"changed"`
+}
+
+func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptvm.Input, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed || ctx.Err() != nil {
+		return scriptvm.Input{}, context.Canceled
+	}
+	s, t, _, err := l.selectedScript(key)
+	if err != nil {
+		return scriptvm.Input{}, err
+	}
+	variables, err := t.scriptVariables()
+	if err != nil {
+		return scriptvm.Input{}, err
+	}
+	in := scriptvm.Input{ID: s.ID, Name: s.Name, Content: s.Content, Button: key.button, Variables: variables, Messages: []scriptvm.Message{}}
+	for i := t[0].Next; i != 0; i = t[i].Next {
+		n := t[i]
+		if n.visible() {
+			in.Messages = append(in.Messages, scriptvm.Message{Name: n.text("name"), Role: n.role(), Message: n.text("mes")})
+		}
+	}
+	return in, nil
+}
+
+func (l *Library) RunScript(ctx context.Context, cardID, id, digest, button string) (ScriptResult, error) {
+	key := scriptSelection{cardID, id, digest, button}
+	in, err := l.scriptInput(ctx, key)
+	if err != nil {
+		return ScriptResult{}, err
+	}
+	out, err := scriptvm.Run(ctx, in)
+	if err != nil {
+		return ScriptResult{}, err
+	}
+	return l.publishScript(ctx, key, in.Variables, out)
+}
+
+// Reopen under lock even for read-only results. A deleted chat, changed
+// script, or new branch must not receive a draft from an earlier selection.
+func (l *Library) publishScript(ctx context.Context, key scriptSelection, before map[string]any, out scriptvm.Result) (ScriptResult, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed || ctx.Err() != nil {
+		return ScriptResult{}, context.Canceled
+	}
+	_, t, path, err := l.selectedScript(key)
+	if err != nil {
+		return ScriptResult{}, err
+	}
+	changed, err := t.saveScriptVariables(path, before, out.Variables)
+	if err != nil {
+		return ScriptResult{}, err
+	}
+	if out.Echo == nil {
+		out.Echo = []string{}
+	}
+	return ScriptResult{Echoes: out.Echo, Input: out.Input, Changed: changed}, nil
+}
