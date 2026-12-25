@@ -16,6 +16,7 @@ import { cloudAccount } from "./cloudAccount"
 import { backups } from "./backup"
 import { speech } from "./speech"
 import { community } from "./community"
+import { guide } from "./guide"
 import { forum } from "./forum"
 import { replay } from "./replay"
 import { workshop } from "./workshop"
@@ -36,6 +37,7 @@ const common = [
   speech,
   workshop,
   community,
+  guide,
   forum,
   replay,
   files,
@@ -56,7 +58,7 @@ const common = [
 ]
 const ohos = import.meta.env.MODE === "ohos"
 export const tools: Tool[] = ohos
-  ? [workspaces, files, replay, terminal, team, tasks, schedules, modelSettings, plugins, mcp, skills]
+  ? [workspaces, files, replay, terminal, team, tasks, schedules, modelSettings, plugins, mcp, skills, guide]
   : System.IsMobile()
     ? [workspaces, tavern, ssh, ...common]
     : [agents, workspaces, computer, hive, tavern, devices, ssh, remoteAccount, ...common]
