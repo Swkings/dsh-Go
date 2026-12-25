@@ -194,7 +194,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 						w.Write([]byte(base + "/?token=" + url.QueryEscape(secret)))
 					case "/test-replay":
 						data, err := share.Encode(share.Draft{Title: "Local replay", Start: "2026-03-16T10:00:00Z",
-							Entries: []share.Entry{{Type: "user", Text: "Replay prompt"}, {Type: "reply", T: 250, Text: "Replay answer"}}})
+							Entries: []share.Entry{{Type: "user", Text: "Replay prompt"}, {Type: "reply", T: 250, Text: "Replay answer\n\n~~~dsh-ui\n" +
+								`{"type":"stack","children":[{"type":"metric","label":"Shipments","value":7},{"type":"chart","kind":"bar","categories":["A","B"],"values":[-2,3]}]}` + "\n~~~"}}})
 						if err != nil {
 							w.WriteHeader(http.StatusInternalServerError)
 							return
@@ -230,7 +231,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern recent group", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",

@@ -23,6 +23,13 @@
   localPicker.files = transfer.files
   localPicker.dispatchEvent(new Event("change"))
   await wait(".replay-body .reply", "Replay answer")
+  await wait(".replay-body .reply .dsh-ui-metric strong", "7")
+  const plot = await wait(".replay-body .dsh-ui-plot svg")
+  if (plot.querySelectorAll("rect").length !== 2) return
+  ;(await wait(".replay-body .dsh-ui-chart-data summary")).click()
+  await wait(".dsh-ui-chart-data[open] td", "-2")
+  ;(await wait(".replay-body .dsh-ui-source summary")).click()
+  await wait(".dsh-ui-source[open] code", "Shipments")
   const seek = await wait(".replay-controls input")
   seek.value = "1"
   seek.dispatchEvent(new Event("input"))
@@ -222,6 +229,14 @@
   await wait('.tavern-usage-rank[data-chat="' + importedRoom + '"]')
   document.querySelector("dialog[open].tavern-usage").close()
   await step()
+  ;(await wait(".tavern-recent-open:enabled")).click()
+  await wait(".tavern-recent .tavern-search-hit", "Clear skies")
+  const recent = await wait(".tavern-recent input")
+  recent.value = "Harbor watch"
+  recent.form.requestSubmit()
+  ;(await wait(".tavern-recent .tavern-search-hit", "Harbor watch")).click()
+  await wait(".tavern-bubble", "The tide is turning")
+  await step()
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
   ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()
@@ -312,6 +327,10 @@
   if ((await wait(parallel)).parentElement.querySelector(".runtime-value").textContent !== original) return
   await step()
   await tool("伙伴小屋")
+  ;(await wait(".tool-page button", "伙伴对话")).click()
+  const companionList = await wait("dialog[open]", "请直连支持完整伙伴预设的主机。")
+  if (companionList.querySelector("button.primary")) return
+  companionList.close()
   ;(await wait(".live2d button", "Live2D 舞台")).click()
   await wait(".live2d button", "导入素材包")
   ;(await wait(".live2d button", "收起")).click()
