@@ -54,6 +54,19 @@
 
 PR 上的 Flutter 测试按目录打包运行（`app/tool/bundle_tests.py`）：一个目录的测试文件编译一次、共用一个进程，每个文件开始前把共用的状态复位。在包里失败的文件 CI 会单独再跑一次，以单独跑的结果为准；单独能过、在包里不过的文件，CI 会在警告里点名，把它加进 `app/test/bundle_solo.txt`。`main` 上仍然每个文件单独跑。
 
+**Go / Wails 开发版**
+
+在仓库根目录使用 Go 1.26、Node.js 24.22.3 和 Wails CLI 3.2.0。Linux 还需要 GTK 4、WebKitGTK 6 开发包与 C 编译器。依赖安装、启动方式与平台验收条件见[迁移计划](docs/design/go.md)。
+
+```bash
+wails3 task test
+go test -race -p 2 -count=1 ./...
+go vet ./...
+git diff -- frontend/bindings
+```
+
+测试会从 Go 服务生成 TypeScript 绑定。请核对接口差异，勿手改绑定。运行主机集成测试前，按[真实引擎验证](docs/design/go.md#真实引擎验证)准备普通和补丁版 DSH。缺少对应引擎时相关用例会跳过。鸿蒙在 Linux 上另跑 `wails3 task ohos:check`。原生整窗与安装包测试见 [Wails CI](.github/workflows/wails.yml)。
+
 **Flutter 应用：**
 
 ```bash

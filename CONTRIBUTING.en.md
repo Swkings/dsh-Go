@@ -54,6 +54,19 @@ Run these commands from the repository root. Select checks relevant to your chan
 
 On a PR the Flutter tests run as bundles, one per directory (`app/tool/bundle_tests.py`): a directory's test files are compiled once and share a process, and the shared state is reset before each file. CI runs a file that fails in its bundle once more by itself, and that result is the one that counts; a file that passes alone and fails in its bundle is named in a CI warning, and belongs in `app/test/bundle_solo.txt`. `main` still runs every file by itself.
 
+**Go / Wails development build**
+
+Use Go 1.26, Node.js 24.22.3 and Wails CLI 3.2.0 at the repository root. Linux also needs a C compiler and the GTK 4 and WebKitGTK 6 development packages. The [migration plan](docs/design/go.md) covers installation, launch commands and platform checks.
+
+```bash
+wails3 task test
+go test -race -p 2 -count=1 ./...
+go vet ./...
+git diff -- frontend/bindings
+```
+
+The test task generates TypeScript bindings from the Go service. Review interface changes and leave edits to the generator. Prepare separate stock and patched DSH installations for [host integration tests](docs/design/go.md#真实引擎验证). Tests that need a missing engine are skipped. For HarmonyOS, also run `wails3 task ohos:check` on Linux. See [Wails CI](.github/workflows/wails.yml) for native window and packaging tests.
+
 **Flutter app:**
 
 ```bash
