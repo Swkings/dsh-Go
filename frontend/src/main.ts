@@ -213,7 +213,7 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
     app.inert = false
     history.resumeSearch()
     switching = false
-    if (ohos) openCompanion()
+    if (mobile) openCompanion()
   }
 }
 
@@ -233,7 +233,7 @@ function openCompanion() {
 
 function open(id: string, sessionID?: string) {
   // Keep a partially entered launch link in the existing connection form.
-  const connecting = ohos && id === "companion" && page === "chat" && !canChat && toolPage
+  const connecting = mobile && id === "companion" && page === "chat" && !canChat && toolPage
   dispose?.()
   dispose = undefined
   if (!connecting) {
@@ -355,7 +355,7 @@ main.append(chat.root)
 mountNavigation()
 if (!ohos) void startWorkshop(open)
 history.reset(false)
-if (ohos) {
+if (mobile) {
   window.addEventListener("dsh:open-companion", openCompanion)
   openCompanion()
 }
