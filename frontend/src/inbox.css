@@ -1,0 +1,42 @@
+.inbox {
+  border-radius: 12px;
+  margin-bottom: 8px;
+  background: var(--panel);
+  max-height: min(20vh, 190px);
+  overflow: auto;
+}
+.inbox:empty {
+  display: none;
+}
+.inbox-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.inbox-line + .inbox-line {
+  border-top: 1px solid var(--line);
+}
+.inbox-line small {
+  color: var(--muted);
+  flex: none;
+}
+.inbox-line span {
+  flex: 1 1 10em;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+.inbox-line .icon-button {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.inbox-dialog textarea {
+  width: 100%;
+  margin: 0 0 10px;
+  resize: vertical;
+}
