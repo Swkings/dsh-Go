@@ -15,32 +15,6 @@ import (
 	"time"
 )
 
-func TestCompanionActivity(t *testing.T) {
-	idle := widgetState{Activity: "idle"}
-	for _, tc := range []struct {
-		activity    string
-		asOf, until any
-		want        widgetState
-	}{
-		{"play", 1000., 1001., widgetState{"play", 1}},
-		{"rest", 500., 900500., widgetState{"rest", 900000}},
-		{"snack", 0., 45000., widgetState{"snack", 45000}},
-		{"play", 1000., 1000., idle},
-		{"rest", 1000., 999., idle},
-		{"idle", 1000., 1030., idle},
-		{"private", 1000., 1030., idle},
-		{"play", nil, 4., idle},
-		{"play", 2., nil, idle},
-		{"play", 2., 2.5, idle},
-		{"snack", "private", 45000., idle},
-	} {
-		snapshot := map[string]any{"asOf": tc.asOf, "state": map[string]any{"activity": tc.activity, "activityUntil": tc.until}}
-		if got := companionActivity(snapshot); got != tc.want {
-			t.Error("incorrect activity or duration", tc.activity)
-		}
-	}
-}
-
 func companionBridge(t *testing.T, native bool) (*bridge, chan []byte, chan []byte, *atomic.Bool) {
 	t.Helper()
 	var fail atomic.Bool

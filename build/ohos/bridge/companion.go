@@ -5,29 +5,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/Swkings/dsh-Go/internal/mobile"
 )
-
-type widgetState struct {
-	Activity    string `json:"activity"`
-	RemainingMS int64  `json:"remainingMs"`
-}
-
-// Host and device clocks need not agree. No Host timestamps, account or
-// memory fields are part of the widget protocol.
-func companionActivity(snapshot map[string]any) widgetState {
-	state, _ := snapshot["state"].(map[string]any)
-	activity, _ := state["activity"].(string)
-	switch activity {
-	case "snack", "play", "rest":
-		at, ok := snapshot["asOf"].(float64)
-		until, valid := state["activityUntil"].(float64)
-		if ok && valid && at >= 0 && until > at && until < 1<<53 &&
-			at == float64(int64(at)) && until == float64(int64(until)) {
-			return widgetState{activity, int64(until - at)}
-		}
-	}
-	return widgetState{Activity: "idle"}
-}
 
 func (b *bridge) companionWidget(ctx context.Context, args []json.RawMessage, value any) string {
 	var op string
@@ -46,7 +26,7 @@ func (b *bridge) companionWidget(ctx context.Context, args []json.RawMessage, va
 	if !current() {
 		return "companion/store-changed"
 	}
-	data, _ := json.Marshal(companionActivity(snapshot))
+	data, _ := json.Marshal(mobile.CompanionActivity(snapshot))
 	payload := string(data)
 	raw, err := b.requestNative(ctx, command{Action: "widget.update", Value: &payload})
 	if !current() {
