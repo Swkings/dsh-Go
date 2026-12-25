@@ -1,4 +1,5 @@
 import type { EngineChannel } from 'libdsh_ark.so';
+import type { DocumentExport } from './DocumentExport';
 import type { SecretVault } from './SecretVault';
 
 // Go records have their own formats. Neither a filename nor an arbitrary
@@ -26,7 +27,7 @@ interface DraftState {
 
 interface DraftReceipt {
   id: string;
-  state: DraftState;
+  state: DraftState | string;
 }
 
 type Receive = (raw: string) => void;
@@ -38,13 +39,15 @@ export class DraftChannel implements EngineChannel {
   private vault: SecretVault;
   private channel: EngineChannel | null = null;
 
-  constructor(vault: SecretVault, open: OpenNative, engine: Receive | null) {
+  constructor(vault: SecretVault, open: OpenNative, engine: Receive | null, documents?: DocumentExport) {
     this.vault = vault;
     this.channel = open((raw: string): void => {
       if (this.channel === null) return;
       const command = JSON.parse(raw) as DraftCommand;
       const dot = command.action.indexOf('.');
-      if (dot >= 0) {
+      if (command.action === 'export.cache' || command.action === 'export.save') {
+        this.exportFile(command, documents);
+      } else if (dot >= 0) {
         this.execute(command, fixedRecord(command.action.substring(0, dot)), command.action.substring(dot + 1));
       } else if (engine !== null) {
         engine(raw);
@@ -64,6 +67,20 @@ export class DraftChannel implements EngineChannel {
     const old = this.channel;
     this.channel = null;
     old?.close();
+  }
+
+  private async exportFile(command: DraftCommand, documents?: DocumentExport): Promise<void> {
+    let state = 'share/dialog';
+    if (documents !== undefined) {
+      if (command.action === 'export.cache') {
+        state = documents.cacheDir;
+      } else if (typeof command.value === 'string') {
+        state = await documents.save(command.value, (): boolean => this.channel !== null);
+      }
+    }
+    if (this.channel === null) return;
+    const reply: DraftReceipt = { id: command.id, state: state };
+    this.complete(JSON.stringify(reply));
   }
 
   private async execute(command: DraftCommand, key: string, action: string): Promise<void> {

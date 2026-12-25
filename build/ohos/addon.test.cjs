@@ -68,8 +68,8 @@ async function drafts(t) {
   const text = fs.readFileSync(path.join(__dirname, "app/entry/src/main/ets/DraftChannel.ets"), "utf8")
   const source = stripTypeScriptTypes(text)
   const {DraftChannel} = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))
-  const document = (engine = null) => page(t, listener => new DraftChannel(vault,
-    (receive, hasEngine) => addon.open(listener, receive, hasEngine), engine))
+  const document = (engine = null, picker = undefined) => page(t, listener => new DraftChannel(vault,
+    (receive, hasEngine) => addon.open(listener, receive, hasEngine), engine, picker))
   return {fixture, vault, DraftChannel, document}
 }
 
@@ -319,6 +319,45 @@ if (target?.ssh) {
     await current.call("Connect", launch)
     assert.deepEqual((await current.call("LoadDrafts")).texts, [])
     assert.equal(fs.existsSync(fixture.vaultPath), false)
+  })
+
+  test("native picker receives reviewed files, never a page-provided destination", {timeout: 30000}, async t => {
+    const {document} = await drafts(t)
+    const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))
+    const stage = path.join(cacheDir, "dsh-document-export")
+    const files = new Map()
+    let result = "saved"
+    const {call} = document(null, {cacheDir, async save(name, current) {
+      assert.ok(current())
+      assert.equal(name, path.basename(name))
+      files.set(name, fs.readFileSync(path.join(stage, name)))
+      return result
+    }})
+    assert.equal(await call("SaveConversation", "reviewed"), true)
+    assert.equal(files.get("DSH Go.txt").toString(), "reviewed")
+    const entry = {type: "user", t: 0, text: "Hi"}
+    const draft = {title: "read back", start: "2026-06-15T01:23:00Z", entries: [entry]}
+    assert.equal(await call("SaveReplay", draft), true)
+    const replay = await call("DecodeReplay", files.get("DSH Go.dshgo").toString())
+    assert.equal(replay.title, draft.title)
+    assert.equal(replay.entries[0].text, entry.text)
+    await call("Connect", launch)
+    const workspace = fs.mkdtempSync(path.join(process.env.HOME, "workspace-"))
+    const id = await call("Create", workspace, "")
+    const data = Buffer.alloc(1024 * 1024 + 17, 0xfe)
+    fs.writeFileSync(path.join(workspace, "数据.bin"), data)
+    assert.equal(await call("DownloadFile", id, "数据.bin"), true)
+    assert.ok(data.equals(files.get("数据.bin")))
+    assert.equal(await call("ExportSession", id), true)
+    assert.equal(files.get("dsh-session-" + id + ".zip").subarray(0, 2).toString(), "PK")
+    await call("Disconnect")
+    result = "cancelled"
+    assert.equal(await call("SaveConversation", "cancelled"), false)
+    result = "share/write"
+    await assert.rejects(call("SaveConversation", "write"), /share\/write/)
+    result = "share/dialog"
+    await assert.rejects(call("SaveConversation", "dialog"), /share\/dialog/)
+    assert.equal(fs.existsSync(stage), false)
   })
 
   test("private native login reaches the isolated engine without a launch URL in the web request", {timeout: 10000}, async t => {

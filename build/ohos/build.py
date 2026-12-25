@@ -46,6 +46,7 @@ def check():
     subprocess.run(["go", "test", "-buildvcs=false", "-count=1", "-v", "-tags", TAGS, PACKAGE],
                    cwd=ROOT, check=True, env=env)
     subprocess.run(["node", HERE / "document.test.mjs"], cwd=ROOT, check=True, env=env)
+    subprocess.run(["node", HERE / "export.test.mjs"], cwd=ROOT, check=True, env=env)
     subprocess.run(["node", HERE / "engine.test.mjs"], cwd=ROOT, check=True, env=env)
 
 

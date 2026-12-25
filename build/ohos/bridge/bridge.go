@@ -70,10 +70,11 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 		}
 	}
 	b.service = desktop.NewWithPlatform(func(name string, data any) { b.deliver(event{name, data}) }, driver, desktop.Platform{
-		Drafts:    nativeStore{ctx, b, "draft"},
-		Computers: nativeStore{ctx, b, "pair"},
-		SSH:       nativeStore{ctx, b, "ssh"},
-		PhoneSSH:  true,
+		Drafts:     nativeStore{ctx, b, "draft"},
+		Computers:  nativeStore{ctx, b, "pair"},
+		SSH:        nativeStore{ctx, b, "ssh"},
+		PhoneSSH:   true,
+		ExportFile: b.exporter(ctx),
 	})
 	if err := b.bindings.Add(application.NewService(b.service)); err != nil {
 		retire()
@@ -98,6 +99,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts",
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
+		"SaveConversation", "SaveReplay", "DownloadFile", "ExportSession",
 		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay", "PreviewProfile", "ApplyProfile":
 		return true
 	}
