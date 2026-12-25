@@ -300,6 +300,9 @@ if (target?.ssh) {
     first.channel.close()
 
     const next = document(null, picker)
+    assert.deepEqual(await next.call("TavernRecent", "Harbor"), [])
+    assert.deepEqual((await next.call("TavernRecent", "SEA")).map(c => [c.cardId, c.chatId, c.preview]),
+      [[owner.id, room.id, "At sea"]])
     const tree = await next.call("TavernTree", ...ids)
     assert.deepEqual(tree.map(n => [n.parent, n.preview, n.current, n.hidden]), [
       [0, "Harbor", false, true], [0, "At sea", true, false],

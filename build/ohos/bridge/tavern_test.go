@@ -146,6 +146,12 @@ func TestTavernNativeDocuments(t *testing.T) {
 		t.Fatal("imported chat search")
 	}
 
+	v.start("TavernRecent", "CHAPTER")
+	recent := v.result("").([]any)
+	if len(recent) != 1 || recent[0].(map[string]any)["chatId"] != chat || recent[0].(map[string]any)["cardId"] != id {
+		t.Fatal("recent chat not linked to imported card")
+	}
+
 	v.start("TavernImportBook")
 	path = v.stage("book", "world.json", []byte(`{"name":"World","entries":{"1":{"key":["w"],"content":"world"}}}`))
 	book := v.result("").(string)

@@ -117,7 +117,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"SpeechCatalog", "SpeechFollow", "SpeechPrepare", "SpeechCancelPreparation", "SpeechConfigure",
 		"SpeechRecording", "SpeechTranscribeRecording", "SpeechTranscribe", "SpeechVoices", "SpeechSynthesize",
 		"Companion", "ExportCompanion",
-		"TavernShelf", "TavernImportCard", "TavernCreateCard", "TavernUpdateCard", "TavernExportCard",
+		"TavernShelf", "TavernRecent", "TavernImportCard", "TavernCreateCard", "TavernUpdateCard", "TavernExportCard",
 		"TavernPreviewDeepSeek", "TavernDiscardDeepSeek", "TavernImportDeepSeek",
 		"TavernPathUsage", "TavernTree", "TavernSetHidden", "TavernDeleteChat", "TavernDeleteCharacter",
 		"TavernDeleteMessage", "TavernDeleteFrom", "TavernUndoDeleteFrom",
