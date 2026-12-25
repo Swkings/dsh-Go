@@ -170,3 +170,21 @@ it("omits model notes, attachment bytes, internal references and private paths",
   expect(text).toContain("Hello\nnotes.md\n[图片]")
   expect(text).not.toMatch(/hidden|opaque|original/)
 })
+
+it("鸿蒙只提供本机文本和回放文件，核对之前不可保存", () => {
+  vi.stubEnv("MODE", "ohos")
+  const show = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
+    this.open = true
+  })
+  try {
+    reviewExport("本机", [{ role: "user", text: "复核", seq: 1 }], false)
+    const dialog = document.querySelectorAll<HTMLDialogElement>("dialog.export-dialog")
+    const current = dialog[dialog.length - 1]
+    expect([...current.querySelectorAll("option")].map(item => item.value)).toEqual(["text", "replay"])
+    expect(current.querySelector<HTMLButtonElement>("button.primary")!.disabled).toBe(true)
+    current.remove()
+  } finally {
+    show.mockRestore()
+    vi.unstubAllEnvs()
+  }
+})

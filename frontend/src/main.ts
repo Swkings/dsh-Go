@@ -68,7 +68,7 @@ const chat: Chat = new Chat(
         return open("terminal", chat.sessionID)
       case "export":
         if (!chat.sessionID) throw new Error(tr("请先创建会话"))
-        if (ohos || transport) throw new Error(tr("当前连接不支持导出会话日志。"))
+        if (transport) throw new Error(tr("当前连接不支持导出会话日志。"))
         return exportSession(chat.sessionID)
     }
   },
@@ -257,7 +257,7 @@ function open(id: string, sessionID?: string) {
   else updateTitle()
 
   if (!chat.root.hidden) {
-    if (!ohos) navigation.header.querySelector(".page-title")!.after(chat.exportButton)
+    navigation.header.querySelector(".page-title")!.after(chat.exportButton)
     chat.focus()
     return
   }
@@ -324,7 +324,7 @@ if (!mobile && !ohos) {
   Events.On(Events.Types.Common.WindowHide, () => chat.leaveForeground())
   Events.On(Events.Types.Common.WindowMinimise, () => chat.leaveForeground())
 }
-if (!ohos) chat.exportButton.onclick = () => chat.export(history.current?.title || tr("DSH Go 对话"))
+chat.exportButton.onclick = () => chat.export(history.current?.title || tr("DSH Go 对话"))
 main.append(chat.root)
 mountNavigation()
 if (!ohos) void startWorkshop(open)

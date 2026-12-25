@@ -136,7 +136,7 @@ export const files: Tool = {
             action(maskSecrets(part), () => open(parts.slice(0, i + 1), file && i === parts.length - 1)),
           ),
         )
-        if (file && import.meta.env.MODE !== "ohos") breadcrumbs.append(save)
+        if (file) breadcrumbs.append(save)
         body.append(breadcrumbs)
       }
       body.append(problem, content)

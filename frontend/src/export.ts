@@ -26,7 +26,7 @@ export function reviewExport(title: string, messages: Message[], hasMore: boolea
   format.setAttribute("aria-label", tr("导出格式"))
   format.add(new Option(tr("纯文本") + " (.txt)", "text"))
   format.add(new Option(tr("对话回放文件") + " (.dshgo)", "replay"))
-  format.add(new Option(tr("在线加密分享"), "hosted"))
+  if (import.meta.env.MODE !== "ohos") format.add(new Option(tr("在线加密分享"), "hosted"))
   options.append(format)
   const thinking = toggle(tr("包含思考过程"), options)
   const tools = toggle(tr("包含工具调用和输出"), options)

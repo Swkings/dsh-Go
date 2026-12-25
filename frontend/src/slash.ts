@@ -172,7 +172,7 @@ export class SlashPicker {
 
   private visible(items: SlashChoice[]) {
     return items.filter(
-      item => item.name !== "export" || (this.canExport && this.id && import.meta.env.MODE !== "ohos"),
+      item => item.name !== "export" || (this.canExport && this.id),
     )
   }
 
