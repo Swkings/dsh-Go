@@ -60,6 +60,7 @@ type Service struct {
 	local   *host.Client
 	channel *host.Channel
 	tavern  tavern.Library
+	models  modelRoom
 }
 
 func New(emit func(string, any)) *Service {
@@ -189,6 +190,7 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
+	s.models.shutdown()
 	s.Disconnect()
 	s.localMu.Lock()
 	defer s.localMu.Unlock()

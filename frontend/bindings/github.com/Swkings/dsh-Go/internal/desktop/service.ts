@@ -319,6 +319,14 @@ export function ImportDeepSeek(id: string, workspaceID: string, locale: string, 
     return $Call.ByID(891846414, id, workspaceID, locale, account);
 }
 
+/**
+ * A revision identifies the model the user reviewed. A stage ticket identifies
+ * just one open frame, so a late close cannot retire its replacement.
+ */
+export function Live2D(action: string, cardID: string, ticket: string): $CancellablePromise<{ [_ in string]?: any } | null> {
+    return $Call.ByID(1672104645, action, cardID, ticket);
+}
+
 export function LoadDrafts(): $CancellablePromise<$models.DraftPage> {
     return $Call.ByID(3798521109);
 }

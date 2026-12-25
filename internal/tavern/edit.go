@@ -114,3 +114,16 @@ func (l *Library) ExportCard(id string, original bool) ([]byte, string, error) {
 	}
 	return current, ext, err
 }
+
+// ModelDirectory scopes local assets to an existing card. They never become
+// part of its exported JSON, PNG or CHARX container.
+func (l *Library) ModelDirectory(id string) (string, error) {
+	dir, err := l.directory(id)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(filepath.Join(dir, "card")); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "live2d"), nil
+}
