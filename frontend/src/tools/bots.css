@@ -1,0 +1,6 @@
+.bot-editor > :is(input, textarea, select) {
+  display: block;
+  margin-bottom: 12px;
+  width: 100%;
+}
+.bot-editor textarea { min-height: 132px; resize: vertical }
