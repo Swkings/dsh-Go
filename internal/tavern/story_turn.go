@@ -116,41 +116,7 @@ func sameStoryPhase(a, b storyObject) bool {
 }
 
 func validStoryLedger(raw json.RawMessage) bool {
-	if raw == nil {
-		return true
-	}
-	ledger, _ := storyJSON(raw).(storyObject)
-	if !storyVersionOne(ledger["version"]) {
-		return false
-	}
-	if value, ok := ledger["firedRules"]; ok {
-		fired, ok := value.([]any)
-		if !ok {
-			return false
-		}
-		for _, rule := range fired {
-			if _, ok := rule.(string); !ok {
-				return false
-			}
-		}
-	}
-	if value, ok := ledger["pendingPrompts"]; ok {
-		prompts, ok := value.([]any)
-		if !ok {
-			return false
-		}
-		ids := map[string]bool{}
-		for _, item := range prompts {
-			p, _ := item.(storyObject)
-			id, hasID := p["id"].(string)
-			_, hasText := p["text"].(string)
-			if !hasID || !hasText || ids[id] {
-				return false
-			}
-			ids[id] = true
-		}
-	}
-	return true
+	return raw == nil || stateRuntimeIssue(storyJSON(raw)) == nil
 }
 
 func conditionDocument(card, state fields) (any, []any) {
