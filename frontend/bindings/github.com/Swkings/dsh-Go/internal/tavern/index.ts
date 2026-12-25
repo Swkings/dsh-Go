@@ -9,6 +9,8 @@ export type {
     Character,
     Chat,
     Choice,
+    Group,
+    GroupMember,
     Message,
     MigrationPreview,
     Persona,

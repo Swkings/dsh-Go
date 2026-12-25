@@ -10,6 +10,7 @@ export interface BookInfo {
 }
 
 export interface Branch {
+    "speakerId"?: string;
     "display"?: string | null;
     "node": number;
     "speaker"?: string;
@@ -17,6 +18,7 @@ export interface Branch {
 }
 
 export interface Card {
+    "talkativeness": number;
     "id": string;
     "name": string;
     "description": string;
@@ -42,6 +44,7 @@ export interface Character {
 }
 
 export interface Chat {
+    "group"?: Group | null;
     "regexSkipped": number;
     "title": string;
     "continuations": Choice[] | null;
@@ -55,6 +58,21 @@ export interface Choice {
     "node": number;
     "label": string;
     "preview": string;
+}
+
+export interface Group {
+    "title": string;
+    "activation": string;
+    "members": GroupMember[] | null;
+    "maxSpeakersPerTurn": number;
+    "allowSelfResponses": boolean;
+}
+
+export interface GroupMember {
+    "characterId": string;
+    "talkativeness": number;
+    "muted": boolean;
+    "modelRole": string;
 }
 
 export interface Message {
@@ -109,6 +127,7 @@ export interface SearchHit {
 }
 
 export interface Summary {
+    "groupTitle"?: string;
     "id": string;
     "updatedAt": number;
 }

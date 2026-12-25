@@ -597,6 +597,14 @@ export function TavernExportChat(cardID: string, id: string, original: boolean):
     return $Call.ByID(1724220603, cardID, id, original);
 }
 
+export function TavernGroupRegenerate(cardID: string, id: string, target: number, requestID: string, channel: tavern$0.Channel, helper: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(2631312620, cardID, id, target, requestID, channel, helper);
+}
+
+export function TavernGroupSend(cardID: string, id: string, text: string, speakerID: string, requestID: string, channel: tavern$0.Channel, helper: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(2777763316, cardID, id, text, speakerID, requestID, channel, helper);
+}
+
 export function TavernImportBook(): $CancellablePromise<string> {
     return $Call.ByID(2189402795);
 }
@@ -617,6 +625,10 @@ export function TavernNewChat(cardID: string, user: string): $CancellablePromise
     return $Call.ByID(2315898777, cardID, user);
 }
 
+export function TavernNewGroup(cardID: string, user: string, group: tavern$0.Group, greetings: boolean): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(4044167694, cardID, user, group, greetings);
+}
+
 export function TavernPreviewMigration(archive: boolean): $CancellablePromise<tavern$0.MigrationPreview | null> {
     return $Call.ByID(1495522887, archive);
 }
@@ -635,6 +647,10 @@ export function TavernSearch(cardID: string, id: string, query: string): $Cancel
 
 export function TavernSend(cardID: string, id: string, text: string, requestID: string, channel: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(1498380657, cardID, id, text, requestID, channel);
+}
+
+export function TavernSetGroup(cardID: string, id: string, group: tavern$0.Group): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(2566696932, cardID, id, group);
 }
 
 export function TavernSetPrompts(cardID: string, id: string, choice: tavern$0.PromptChoice): $CancellablePromise<tavern$0.PromptSettings> {
