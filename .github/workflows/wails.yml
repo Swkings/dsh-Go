@@ -92,6 +92,9 @@ on:
       - 'packages/dsh_client/test/fixtures/companion_signal_results.json'
       - 'packages/dsh_client/test/fixtures/control_reply_ok.jsonl'
       - 'packages/dsh_tavern/test/fixtures/**'
+      - 'packages/dsh_tavern/lib/**'
+      - 'packages/dsh_tavern/pubspec.*'
+      - 'packages/dsh_tavern/tool/wails_script_library.dart'
       - '.github/workflows/wails.yml'
   workflow_dispatch:
 
@@ -149,10 +152,11 @@ jobs:
           node --test runtime/tests/agent-host-remote*.test.mjs runtime/tests/agent-host-speech.test.mjs runtime/tests/bridge-speech.test.mjs
           node --test runtime/tests/agent-host-companion.test.mjs runtime/tests/companion-store.test.mjs
           go test -race -p 2 -count=1 ./...
-      - name: Verify sessions, approvals and pairing with the locked Dart clients
+      - name: Verify sessions, approvals, pairing and script libraries with the locked Dart clients
         env:
           PUB_HOSTED_URL: https://pub.flutter-io.cn
           DSH_DART_PACKAGES: ${{ github.workspace }}/packages/dsh_client/.dart_tool/package_config.json
+          DSH_DART_TAVERN: ${{ github.workspace }}/packages/dsh_tavern
           DSH_DART_REMOTE_PACKAGES: ${{ github.workspace }}/packages/dsh_remote/.dart_tool/package_config.json
         run: |
           sdk="$RUNNER_TEMP/dartsdk-linux-x64-release.zip"
@@ -162,6 +166,8 @@ jobs:
           export PATH="$RUNNER_TEMP/dart-sdk/bin:$PATH"
           (cd packages/dsh_client && dart pub get --enforce-lockfile)
           (cd packages/dsh_remote && dart pub get --enforce-lockfile)
+          (cd packages/dsh_tavern && dart pub get --enforce-lockfile)
+          go test -race -count=1 -run '^TestDartScriptLibrary$' ./internal/tavern
           go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
       - name: Test ArkWeb page and Wails calls through Linux N-API
         run: wails3 task ohos:check
