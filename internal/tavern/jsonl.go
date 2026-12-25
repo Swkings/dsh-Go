@@ -44,19 +44,26 @@ func parseTree(raw []byte) (tree, error) {
 			continue
 		}
 		var message struct {
-			Text     *string  `json:"mes"`
-			Swipes   []string `json:"swipes"`
-			Selected *int     `json:"swipe_id"`
-			Info     []fields `json:"swipe_info"`
-			IsUser   bool     `json:"is_user"`
-			Hidden   bool     `json:"is_system"`
+			Text      *string           `json:"mes"`
+			Swipes    []string          `json:"swipes"`
+			Selected  *int              `json:"swipe_id"`
+			Info      []fields          `json:"swipe_info"`
+			Variables []json.RawMessage `json:"variables"`
+			IsUser    bool              `json:"is_user"`
+			Hidden    bool              `json:"is_system"`
 		}
 		if json.Unmarshal(line, &message) != nil || message.Text == nil {
 			return nil, fmt.Errorf("tavern/invalid-message line %d", i+1)
 		}
+		if message.Variables != nil {
+			delete(row, "variables")
+		}
 		if len(message.Swipes) == 0 {
 			parent = t.append(parent, row)
 			t[parent].bindPortable(false)
+			if err := t[parent].bindJSONLState(message.Variables, 0, 1); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		selected := max(0, slices.Index(message.Swipes, *message.Text))
@@ -85,6 +92,9 @@ func parseTree(raw []byte) (tree, error) {
 				}
 			}
 			n.bindPortable(k != selected)
+			if err := n.bindJSONLState(message.Variables, k, len(message.Swipes)); err != nil {
+				return nil, err
+			}
 			t = append(t, n)
 		}
 		parent = t[parent].Next
@@ -134,18 +144,11 @@ func (t tree) jsonl() []byte {
 		if n.System {
 			row["is_system"] = encoded(true)
 		}
-		if extra := n.jsonlExtra(n); extra != nil {
-			row["extra"] = extra
-		}
 		ways := children[n.Parent]
-		var variables []json.RawMessage
-		for index, option := range ways {
-			if vars := t[option].SwipeVars; len(vars) > 0 {
-				if variables == nil {
-					variables = make([]json.RawMessage, len(ways))
-				}
-				variables[index] = vars[0]
-			}
+		variables := t.jsonlVariables(ways)
+		selected := slices.Index(ways, i)
+		if extra := n.variableExtra(n, variables, selected); extra != nil {
+			row["extra"] = extra
 		}
 		if variables != nil {
 			if len(n.SwipeVars) > 1 {
@@ -156,7 +159,7 @@ func (t tree) jsonl() []byte {
 		if len(ways) > 1 || n.Info != nil || n.text("mes") != n.Swipe {
 			var swipes []string
 			var info []fields
-			for _, option := range ways {
+			for index, option := range ways {
 				alt := t[option]
 				swipes = append(swipes, alt.Swipe)
 				item := fields{}
@@ -166,14 +169,14 @@ func (t tree) jsonl() []byte {
 						item[key] = value
 					}
 				}
-				if extra := alt.jsonlExtra(n); extra != nil {
+				if extra := alt.variableExtra(n, variables, index); extra != nil {
 					item["extra"] = extra
 				}
 				info = append(info, item)
 			}
 			row["swipes"] = encoded(swipes)
 			row["swipe_info"] = encoded(info)
-			row["swipe_id"] = encoded(slices.Index(ways, i))
+			row["swipe_id"] = encoded(selected)
 		}
 		out = append(out, encoded(row)...)
 		out = append(out, '\n')
