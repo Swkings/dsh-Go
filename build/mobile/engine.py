@@ -154,8 +154,10 @@ def check_package(apk, abi, target, readelf):
         # JNI uses name lookup. A successful link alone won't detect a missing
         # Java class or an export stripped from the final APK.
         classes = ["com/wails/app/DocumentExport", "com/wails/app/CompanionWidget",
-                   "com/wails/app/PetOverlay", "com/wails/app/PetOverlayService", "com/wails/app/PetSprite"]
-        exports = ["DocumentExport_bind", "DocumentExport_complete", "CompanionWidget_bind", "PetOverlay_bind"]
+                   "com/wails/app/PetOverlay", "com/wails/app/PetOverlayService", "com/wails/app/PetSprite",
+                   "com/wails/app/PetAsk"]
+        exports = ["DocumentExport_bind", "DocumentExport_complete", "CompanionWidget_bind", "PetOverlay_bind",
+                   "PetAsk_exchange"]
         if target != "android":
             classes.extend(["com/wails/app/EngineService", "com/wails/app/RuntimeBridge",
                             "io/github/ccch1mneyyy/dsh_app/phone/ForegroundPhone"])
@@ -273,4 +275,7 @@ android {
             shutil.copyfile(file, tests / file.name)
     activity = source / "java/com/wails/app/MainActivity.java"
     activity.write_text(activity.read_text().replace("bridge.initialize();",
-        "RuntimeBridge.bindApplication(getApplicationContext());\n        bridge.initialize();"))
+        "RuntimeBridge.bindApplication(getApplicationContext());\n"
+        "        PetAsk.setInjectionGuard(() -> "
+        "io.github.ccch1mneyyy.dsh_app.phone.a11y.InjectionWindowKt.getInjectGuard().active());\n"
+        "        bridge.initialize();"))

@@ -24,6 +24,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -48,6 +49,7 @@ public final class PetOverlayService extends Service {
     private AppOpsManager watcher;
     private WindowManager windows;
     private PetSprite pet;
+    private PetAsk ask;
     private WindowManager.LayoutParams layout;
     private int maxX, maxY;
 
@@ -118,6 +120,7 @@ public final class PetOverlayService extends Service {
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
+        dismissAsk();
         PetOverlay.changed(this);
     }
 
@@ -142,7 +145,40 @@ public final class PetOverlayService extends Service {
 
     boolean showing() { return pet != null && pet.isAttachedToWindow(); }
 
+    boolean live(PetAsk panel) {
+        return ask == panel && showing() && PetOverlay.inBackground(this) && Settings.canDrawOverlays(this)
+                && getSystemService(PowerManager.class).isInteractive()
+                && !getSystemService(KeyguardManager.class).isKeyguardLocked();
+    }
+
+    void dismissAsk() {
+        PetAsk panel = ask;
+        ask = null;
+        if (panel != null) panel.dismiss();
+    }
+
+    void returnToApp() {
+        dismissAsk();
+        try {
+            startActivity(openApp());
+        } catch (RuntimeException unavailable) {
+            PetOverlay.closed(this, "unavailable");
+        }
+    }
+
+    private boolean ask() {
+        if (!live(null) || PetAsk.injecting()) return true;
+        try {
+            ask = new PetAsk(this, pet.getContext(), windows);
+            ask.open(usableSize().x);
+        } catch (RuntimeException unavailable) {
+            PetOverlay.closed(this, "window");
+        }
+        return true;
+    }
+
     private void hide() {
+        dismissAsk();
         if (pet == null) return;
         main.removeCallbacks(fade);
         pet.animate().cancel();
@@ -194,17 +230,8 @@ public final class PetOverlayService extends Service {
             windows = context.getSystemService(WindowManager.class);
             pet = new PetSprite(context, animation);
             pet.setContentDescription(getString(R.string.pet_overlay_title));
-            pet.setOnClickListener(view -> {
-                try {
-                    startActivity(openApp());
-                } catch (RuntimeException unavailable) {
-                    PetOverlay.closed(this, "unavailable");
-                }
-            });
-            pet.setOnLongClickListener(view -> {
-                PetOverlay.closed(this, "");
-                return true;
-            });
+            pet.setOnClickListener(view -> returnToApp());
+            pet.setOnLongClickListener(view -> ask());
             pet.setOnTouchListener(new Drag(context));
         } else {
             pet.setAnimation(animation);

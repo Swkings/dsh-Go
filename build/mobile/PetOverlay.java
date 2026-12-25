@@ -172,6 +172,10 @@ public final class PetOverlay implements Application.ActivityLifecycleCallbacks 
         if (state.service == owner) state.render();
     }
 
+    static boolean inBackground(PetOverlayService owner) {
+        return state.service == owner && state.background && requested();
+    }
+
     private void render() {
         if (service == null || !permission()) return;
         try {
