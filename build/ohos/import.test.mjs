@@ -121,11 +121,11 @@ test("only the private base and chosen leaf name cross the native callback", asy
   assert.ok(payload.equals(await fs.readFile(f.output)))
 })
 
-test("the five kinds filter one document and cancelling leaves the stage empty", async t => {
+test("the supported kinds filter one document and cancelling leaves the stage empty", async t => {
   const f = await prepare(t)
   f.picker.choose = () => []
   for (const [kind, suffix] of Object.entries({
-    card: ".json,.png,.charx", chat: ".jsonl", book: ".json", preset: ".json", backup: ".zip",
+    card: ".json,.png,.charx", chat: ".jsonl", book: ".json", preset: ".json", script: ".json", backup: ".zip",
   })) {
     assert.deepEqual(await f.pick({kind, dir: f.dir}), empty)
     assert.deepEqual(f.picks.pop(), {selectMode: 1, maxSelectNumber: 1, fileSuffixFilters: [suffix]})

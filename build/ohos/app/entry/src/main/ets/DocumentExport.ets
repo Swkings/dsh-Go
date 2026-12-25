@@ -25,6 +25,7 @@ function suffixes(kind: string): string {
     case 'card': return '.json,.png,.charx';
     case 'chat': return '.jsonl';
     case 'book':
+    case 'script':
     case 'preset': return '.json';
     case 'backup': return '.zip';
     default: return '';
