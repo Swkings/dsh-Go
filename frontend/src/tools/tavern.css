@@ -39,3 +39,18 @@
 .tavern-prompts select { min-width: 0; max-width: 100% }
 .tavern-prompts textarea { resize: vertical; min-height: 92px }
 .tavern-prompts .tavern-notes p { overflow-wrap: anywhere }
+.tavern-search { width: min(560px, calc(100vw - 24px)); max-height: 90vh; max-height: 90dvh }
+.tavern-search[open], .tavern-search-detail { display: flex; flex-direction: column; gap: 12px }
+.tavern-search > header { margin: 0 }
+.tavern-search input { width: 100%; font-size: 16px }
+.tavern-search-results, .tavern-search-whole { min-height: 5em; overflow: auto; padding: 3px }
+.tavern-search-results:empty { display: none }
+.tavern-search-hit { width: 100%; display: block; text-align: start; padding: 12px; font-weight: 400 }
+.tavern-search-hit + .tavern-search-hit { margin-top: 8px }
+.tavern-search-hit strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tavern-search-hit span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.tavern-search mark { color: var(--accent); background: var(--soft); font-weight: 600 }
+.tavern-search-detail { min-height: 0 }
+.tavern-search-detail > .tool-row { justify-content: space-between }
+.tavern-search-whole { white-space: pre-wrap; user-select: text }
+.tavern-bubble.tavern-jump { box-shadow: inset 0 0 0 2px var(--accent) }

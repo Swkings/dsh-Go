@@ -2260,5 +2260,14 @@
   "终止宽限时间": "Termination grace period",
   "原文含疑似敏感信息。要替换整段内容，请重新输入。": "The original may contain sensitive data. Enter new text to replace it in full.",
   "主机当前值": "Current host value",
-  "先移除疑似凭据，再保存人设。": "Remove possible credentials before saving the persona."
+  "先移除疑似凭据，再保存人设。": "Remove possible credentials before saving the persona.",
+  "在对话里搜索": "Search this chat",
+  "一句话、一个词": "A phrase or a word",
+  "搜索本局全部分支的可见消息，最多显示最新的 50 条。点结果看全文。": "Search visible messages in all branches of this chat. Open any of the 50 most recent matches to read the full message.",
+  "没有找到「{0}」": "No matches for “{0}”",
+  "找到 {0} 条，新的在前": "Matches shown: {0}, newest first",
+  "前往这条消息": "Go to message",
+  "前往会切换到该消息所在的分支。": "Going to the message switches to its branch.",
+  "无法定位这条消息，请重新搜索。": "Couldn’t locate the message. Search again.",
+  "搜索失败，请重试。": "Search failed. Try again."
 }

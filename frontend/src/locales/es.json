@@ -2260,5 +2260,14 @@
   "终止宽限时间": "Periodo de gracia al terminar",
   "原文含疑似敏感信息。要替换整段内容，请重新输入。": "El original podría contener datos sensibles. Introduce el texto completo para sustituirlo.",
   "主机当前值": "Valor actual del host",
-  "先移除疑似凭据，再保存人设。": "Quita las posibles credenciales antes de guardar el perfil."
+  "先移除疑似凭据，再保存人设。": "Quita las posibles credenciales antes de guardar el perfil.",
+  "在对话里搜索": "Buscar en este chat",
+  "一句话、一个词": "Una frase o una palabra",
+  "搜索本局全部分支的可见消息，最多显示最新的 50 条。点结果看全文。": "Busca en los mensajes visibles de todas las ramas del chat. Abre uno de los 50 resultados más recientes para leer el mensaje completo.",
+  "没有找到「{0}」": "No hay resultados para «{0}»",
+  "找到 {0} 条，新的在前": "Resultados mostrados: {0}, más recientes primero",
+  "前往这条消息": "Ir al mensaje",
+  "前往会切换到该消息所在的分支。": "Al ir al mensaje se abrirá su rama.",
+  "无法定位这条消息，请重新搜索。": "No se pudo localizar el mensaje. Vuelve a buscar.",
+  "搜索失败，请重试。": "La búsqueda falló. Inténtalo de nuevo."
 }

@@ -1,6 +1,6 @@
 import { tr, locale } from "../i18n"
 import { Events } from "@wailsio/runtime"
-import { BookOpenText, Send, Square } from "lucide"
+import { BookOpenText, Search, Send, Square } from "lucide"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { Character, Chat } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import { requestID } from "../requestID"
@@ -12,6 +12,7 @@ import { stageLine } from "./live2dStage"
 import { branches, editCard } from "./tavernEditor"
 import { migrateTavern, worldBooks } from "./tavernMigration"
 import { editPrompts } from "./tavernPrompts"
+import { searchTavern } from "./tavernSearch"
 import "./tavern.css"
 
 function bubble(name: string, content: string, mine = false) {
@@ -48,6 +49,37 @@ export const tavern: Tool = {
     cards.setAttribute("aria-label", tr("选择角色"))
     const sessions = el("select")
     sessions.setAttribute("aria-label", tr("选择酒馆对话"))
+    const search = button(tr("在对话里搜索"), Search, "tavern-search-open")
+    const sessionPicker = row(sessions, search)
+    search.onclick = () => {
+      const owner = character
+      const selected = chat
+      const load = loadID
+      if (!owner || !selected || cancel || disposed) return
+      const view = dialog(tr("在对话里搜索"))
+      searchTavern(
+        view,
+        owner.card.id,
+        selected.id,
+        () => !disposed && !cancel && popup === view && loadID === load,
+        (next, target, scroll) => {
+          if (disposed || cancel || loadID !== load || chat !== selected) return
+          const offset = transcript.scrollTop
+          chat = next
+          draw()
+          if (!scroll) {
+            transcript.scrollTop = offset
+            return
+          }
+          const node = transcript.querySelector<HTMLElement>(`[data-node="${target}"]`)!
+          node.classList.add("tavern-jump")
+          node.tabIndex = -1
+          node.focus({ preventScroll: true })
+          node.scrollIntoView({ block: "center", inline: "nearest" })
+          window.setTimeout(() => node.classList.remove("tavern-jump"), 1800)
+        },
+      )
+    }
     let stage: ReturnType<typeof live2d> | undefined
     const details = el("details", "tavern-notes")
     const persona = field(tr("你的名字"), "text", "User")
@@ -145,12 +177,12 @@ export const tavern: Tool = {
       ),
       details,
       settings,
-      sessions,
+      sessionPicker,
     )
     root.append(library, channel, error, transcript, controls)
 
     function draw() {
-      controls.hidden = !chat
+      search.hidden = controls.hidden = !chat
       channel.hidden = !chat
       transcript.replaceChildren()
       if (!chat || !character) {
@@ -172,7 +204,10 @@ export const tavern: Tool = {
           stageLine(branch?.display ?? item.content).text,
           mine,
         )
-        if (branch) node.append(branches(dialog, branch, item, change, generate))
+        if (branch) {
+          node.dataset.node = String(branch.node)
+          node.append(branches(dialog, branch, item, change, generate))
+        }
         transcript.append(node)
       }
       for (const choice of chat.continuations ?? []) {
@@ -224,7 +259,7 @@ export const tavern: Tool = {
       }
       settings.hidden = details.hidden = !character
       sessions.replaceChildren()
-      sessions.hidden = !character?.chats?.length
+      sessionPicker.hidden = !character?.chats?.length
       if (character) {
         const card = character.card
         const note = [
