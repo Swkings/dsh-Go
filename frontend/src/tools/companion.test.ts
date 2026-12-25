@@ -6,6 +6,7 @@ import { companion } from "./companion"
 const service = vi.hoisted(() => ({ Companion: vi.fn(), ExportCompanion: vi.fn() }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 vi.mock("../api", () => ({ api: {} }))
+vi.mock("@wailsio/runtime", () => ({ Events: { On: vi.fn() } }))
 
 const hostTime = Date.UTC(2001, 0, 1)
 const identity = { connection: "generation", storeId: "fixture" }
@@ -76,6 +77,7 @@ beforeEach(() => {
   document.body.replaceChildren(root, notice)
   service.Companion.mockImplementation(async op => {
     if (op === "state") return structuredClone(snapshot)
+    if (op === "signals") return { available: false }
     if (op === "memories") return structuredClone(book)
     return { revision: 5, storeId: identity.storeId }
   })
@@ -90,6 +92,7 @@ it("uses host time for countdown and expiration, and leaves expired entries visi
   await mount()
   expect(service.Companion.mock.calls).toEqual([
     ["state", null],
+    ["signals", { connection: identity.connection }],
     ["memories", identity],
   ])
   expect(root.textContent).toContain("玩耍中 · 0:03")
@@ -105,7 +108,8 @@ it("uses host time for countdown and expiration, and leaves expired entries visi
   expect(root.textContent).toContain("休息中")
   expect(root.textContent).not.toContain("一起玩真开心。")
   expect(root.textContent?.match(/已过期/g)).toHaveLength(2)
-  expect(service.Companion).toHaveBeenCalledTimes(2)
+  expect(calls("state")).toHaveLength(1)
+  expect(calls("memories")).toHaveLength(1)
   dispose?.()
   expect(vi.getTimerCount()).toBe(0)
 })
@@ -113,7 +117,8 @@ it("uses host time for countdown and expiration, and leaves expired entries visi
 it("offers only host-advertised actions and handles throttled interactions without replay", async () => {
   service.Companion.mockResolvedValueOnce({ ...snapshot, capabilities: {} })
   await mount()
-  expect(service.Companion).toHaveBeenCalledOnce()
+  expect(calls("state")).toHaveLength(1)
+  expect(calls("watchSignals")).toHaveLength(0)
   for (const text of ["搜索", "清空记忆", "导出 JSON", "添加记忆"]) expect(control(text)).toBeUndefined()
   service.Companion.mockResolvedValueOnce({ ...snapshot, eventApplied: false })
   click("摸摸")
@@ -323,7 +328,8 @@ it.each(["添加记忆", "清空记忆", "导出 JSON"])(
     expect(dialog()).toBeNull()
     stale.click()
     await settle()
-    expect(service.Companion).toHaveBeenCalledTimes(2)
+    expect(calls("remember")).toHaveLength(0)
+    expect(calls("clear")).toHaveLength(0)
     expect(service.ExportCompanion).not.toHaveBeenCalled()
   },
 )

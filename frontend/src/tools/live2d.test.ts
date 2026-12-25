@@ -8,6 +8,7 @@ import { stageLine } from "./live2dStage"
 const calls = vi.hoisted(() => ({ Live2D: vi.fn(), Companion: vi.fn() }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => calls)
 vi.mock("../api", () => ({ api: {} }))
+vi.mock("@wailsio/runtime", () => ({ Events: { On: vi.fn() } }))
 
 const pack = { installed: true, revision: "r1", name: "Test", author: "A", license: "B", source: "<a>local</a>" }
 const stage = { url: "http://127.0.0.1:34843/fixture/app/index.html", ticket: "first" }
@@ -174,7 +175,7 @@ it("transfers one private port, applies only authorized companion events, and pr
   channel.deliver({ type: "object", id: "clear" })
   channel.deliver({ type: "touch", kind: "tap", zone: "face" })
   expect(document.body.textContent).toContain("别戳脸啦")
-  expect(Companion).toHaveBeenCalledOnce()
+  expect(Companion.mock.calls.filter(([op]) => op === "interact")).toHaveLength(0)
   for (const event of [pat, { ...pat, kind: "hug" }, { type: "object", id: "snack" }]) {
     channel.deliver(event)
     await settle()
@@ -188,7 +189,7 @@ it("transfers one private port, applies only authorized companion events, and pr
   )
   dispose?.()
   channel.deliver(pat)
-  expect(Companion).toHaveBeenCalledTimes(7)
+  expect(Companion.mock.calls.filter(([op]) => op === "interact")).toHaveLength(3)
   expect(channel.port1.close).toHaveBeenCalledOnce()
   expect(frame()).toBeNull()
   expect(Live2D).toHaveBeenLastCalledWith("close", "", "first")

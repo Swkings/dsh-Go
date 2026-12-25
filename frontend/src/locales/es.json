@@ -2203,5 +2203,21 @@
   "停用后不再检查，已发出的内容无法收回。": "Al desactivar esta opción dejan de hacerse comprobaciones. No se puede retirar lo que ya se haya enviado.",
   "同意并立即检查": "Permitir y comprobar ahora",
   "已出发": "Visita iniciada",
-  "本次未出发": "Esta vez no se inició una visita"
+  "本次未出发": "Esta vez no se inició una visita",
+  "留意别的对话": "Seguir otras conversaciones",
+  "构建": "Compilación",
+  "测试": "Prueba",
+  "这条命令执行成功。": "El comando se ejecutó correctamente.",
+  "这条执行命令失败了。": "El comando falló.",
+  "这条执行命令已取消。": "Se canceló el comando.",
+  "这条命令没有执行。": "El comando no se ejecutó.",
+  "这条命令的结果尚不明确。": "Se desconoce el resultado del comando.",
+  "测试命令执行成功，测试数量未知。": "El comando de prueba se ejecutó correctamente. Se desconoce el número de pruebas.",
+  "当前主机的订阅已满，请稍后再试。": "El host ha alcanzado el límite de suscripciones. Inténtalo más tarde.",
+  "无法继续接收运行结果。请刷新后再开启。": "Se interrumpió la recepción de resultados. Actualiza y vuelve a activarla.",
+  "开始留意": "Ver resultados",
+  "停止留意": "Dejar de recibir",
+  "只在小屋前台显示当前主机的新运行结果，不含命令内容或输出，不发送给模型。离开或切到后台会停止并清空。": "Solo se muestran los nuevos resultados de este host con la sala en primer plano. Se excluyen el texto y la salida de los comandos. No se envía nada al modelo. Al salir o pasar a segundo plano, se detiene la recepción y se vacía la lista.",
+  "正在留意新结果，最多保留 8 条，每条 10 分钟。": "Esperando nuevos resultados. Se conservan hasta 8 durante 10 minutos cada uno.",
+  "因频率限制，本次有 {0} 条结果未显示。": "El límite de frecuencia ocultó {0} resultados en esta sesión."
 }

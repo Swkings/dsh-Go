@@ -15,3 +15,19 @@
 .companion-clock { font-variant-numeric: tabular-nums; }
 .companion-clock > small { display: block; }
 .companion-status:empty { display: none; }
+.companion-signals :is(small, ol):empty { display: none; }
+.companion-signals > small { display: block; }
+.companion-signals ol { padding: 0; margin-bottom: 0; }
+.companion-signals li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  padding-block: 9px;
+}
+.companion-signals li strong { color: var(--accent); }
+.companion-signals li span { flex: 1 1 185px; }
+.companion-signals li small { font-variant-numeric: tabular-nums; }
+.companion-signals button { max-width: 100%; overflow-wrap: anywhere; }

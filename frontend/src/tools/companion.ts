@@ -6,6 +6,7 @@ import type { Tool } from "../shell"
 import { el, modal, notify } from "../ui"
 import { action, card, confirmAction, field, row } from "./common"
 import { live2d } from "./live2d"
+import { companionSignals } from "./companionSignals"
 import {
   changes,
   editMemory,
@@ -103,15 +104,23 @@ export const companion: Tool = {
     const memories = el("div", "tool-list")
     const problem = el("p", "problem")
     problem.setAttribute("role", "alert")
-    const refresh = action(tr("刷新"), load)
+    const refresh = action(tr("刷新"), () => load(true))
     let interact: ((type: string) => Promise<void>) | undefined
     const stage = live2d("", async type => interact?.(type))
-    root.append(row(el("h2", "", tr("伙伴小屋")), refresh), problem, state, stage.element, memories)
+    const signals = companionSignals()
+    root.append(
+      row(el("h2", "", tr("伙伴小屋")), refresh),
+      problem,
+      state,
+      stage.element,
+      signals.element,
+      memories,
+    )
     let active = true
     let generation = 0
     let cleanup = () => {}
 
-    async function load() {
+    async function load(refreshSignals = false) {
       if (!active) return
       const owner = ++generation
       cleanup()
@@ -157,6 +166,7 @@ export const companion: Tool = {
         pending = undefined
         if (!current()) return
         const { capabilities, connection, storeId, revision } = snapshot
+        void signals.bind({ connection, storeId }, refreshSignals)
         // The phone and host clocks can be hours apart. Only elapsed time
         // since this projection is measured on this device.
         const started = performance.now()
@@ -348,6 +358,7 @@ export const companion: Tool = {
         if (current()) {
           problem.textContent = failure(e)
           if (timer === undefined) {
+            signals.reset()
             state.replaceChildren()
             state.hidden = true
           }
@@ -357,6 +368,7 @@ export const companion: Tool = {
     void load()
     return () => {
       active = false
+      signals.dispose()
       stage.dispose()
       cleanup()
     }
