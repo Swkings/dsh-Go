@@ -2,7 +2,6 @@
 import fs from '@ohos.file.fs';
 import util from '@ohos.util';
 import { BusinessError } from '@ohos.base';
-import { Any } from '@ohos/flutter_ohos';
 import { RuntimeLogEntry } from './RuntimeCore';
 
 const FILE_LIMIT: number = 1024 * 1024;
@@ -95,8 +94,8 @@ export class PersistedRuntimeLog {
     }
     await this.serialize((): Promise<void> => this.closeHeld());
   }
-  facts(): Map<string, Any> {
-    const value: Map<string, Any> = new Map<string, Any>();
+  facts(): Map<string, Object | null> {
+    const value: Map<string, Object | null> = new Map<string, Object | null>();
     value.set('persistent', true); value.set('maxStoredBytes', FILE_LIMIT * 2);
     value.set('queuedBytes', this.pendingBytes); value.set('omittedLines', this.omittedTotal);
     value.set('error', this.failure); value.set('flushRequiredAfterProducerStops', true);

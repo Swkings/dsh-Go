@@ -382,7 +382,7 @@ export class RuntimeController {
     }
   }
 
-  private current(): boolean {
+  current(): boolean {
     const manifest = this.manifest;
     const installed = this.installed;
     if (manifest === null || installed === null) {
