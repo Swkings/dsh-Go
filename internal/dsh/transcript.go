@@ -8,6 +8,7 @@ import (
 )
 
 type Event struct {
+	Todos            []TodoItem        `json:"todos,omitempty"`
 	Usage            map[string]int64  `json:"usage,omitempty"`
 	OwnForkPrompt    *int64            `json:"-"`
 	Timeline         map[string]any    `json:"timeline,omitempty"`
@@ -146,12 +147,20 @@ type transcript struct {
 	fork            forkCandidate
 	approvals       approvalTrace
 	files           fileTrace
+	todos           todoProjection
+	turnRunning     bool
 	subagent        bool
 }
 
 func (t *transcript) apply(d delivery) error {
 	if d.host != nil {
-		t.approvals.host(*d.host, t.emit)
+		event := *d.host
+		// A running edge can precede turn/start. Hide the previous list
+		// until the ordered log catches up, but keep it on a stop edge.
+		if event.Type == "status" && (!event.Running || t.turnRunning) {
+			event.Todos = t.todos.items
+		}
+		t.approvals.host(event, t.emit)
 		return nil
 	}
 	item := obj(d.item)
@@ -189,11 +198,15 @@ func (t *transcript) apply(d delivery) error {
 		if !t.subagent {
 			finished = t.fork.observe(e, seq, m)
 		}
+		t.todos.observe(e, seq)
 		switch e["type"] {
+		case "todo/write":
+			t.emit(Event{Type: "todos", Todos: t.todos.items})
 		case "agent/inbox/spliced":
 			t.emit(Event{Type: "inbox"})
 		case "turn/start", "turn/end":
-			t.emit(Event{Type: "status", Running: e["type"] == "turn/start", Message: finished})
+			t.turnRunning = e["type"] == "turn/start"
+			t.emit(Event{Type: "status", Todos: t.todos.items, Running: t.turnRunning, Message: finished})
 		}
 		var own *int64
 		if forkBoundary(e) {
@@ -249,6 +262,7 @@ func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
 		}
 		if t.emit != nil {
 			t.approvals.observe(e, seq)
+			t.todos.observe(e, seq)
 		}
 		if e["type"] == "turn/start" || e["type"] == "turn/end" {
 			running = e["type"] == "turn/start"
@@ -279,17 +293,23 @@ func (t *transcript) snapshot(item object) error {
 	stream := obj(item["assistantStream"])
 	t.revision, _ = integer(stream["revision"])
 	t.seq = cursor
+	t.todos.seed(obj(item["projections"]))
 	page, running, err := t.readPage(item, cursor)
 	if err != nil {
 		return err
 	}
 	active := obj(stream["activeAttempt"])
 	t.opened = true
+	t.turnRunning = running || active != nil
 	var own *int64
 	if !t.subagent {
 		own, t.awaitForkPrompt = forkPromptTail(list(item["records"]), cursor)
 	}
-	t.emit(Event{Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Messages: page.Messages, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore, Running: running || active != nil, OwnForkPrompt: own})
+	t.emit(Event{
+		Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items,
+		Messages: page.Messages, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
+		Running: t.turnRunning, OwnForkPrompt: own,
+	})
 	t.approvals.refresh(t.emit)
 	if active != nil {
 		t.draft.id = str(active["attemptId"])
