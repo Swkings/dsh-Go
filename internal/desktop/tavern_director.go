@@ -1,0 +1,19 @@
+package desktop
+
+import (
+	"context"
+
+	"github.com/Swkings/dsh-Go/internal/tavern"
+)
+
+func (s *Service) TavernDirector(cardID, id string) (tavern.DirectorState, error) {
+	return s.tavern.Director(cardID, id)
+}
+
+func (s *Service) TavernSetDirector(cardID, id string, enabled bool, every int) (tavern.DirectorState, error) {
+	return s.tavern.SetDirector(cardID, id, enabled, every)
+}
+
+func (s *Service) TavernRunDirector(ctx context.Context, cardID, id string, channel tavern.Channel) (tavern.DirectorState, error) {
+	return s.tavern.RunDirector(ctx, cardID, id, channel)
+}

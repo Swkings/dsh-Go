@@ -45,6 +45,7 @@ export interface Character {
 }
 
 export interface Chat {
+    "directorEnabled": boolean;
     "updatedAt": number;
     "undoToken"?: string;
     "group"?: Group | null;
@@ -72,6 +73,41 @@ export interface DeepSeekImported {
 export interface Deletion {
     "chat": Chat;
     "token": string;
+}
+
+export interface DirectOutput {
+    "notes": string;
+    "beat": string;
+    "prefetch": DirectorReference[] | null;
+    "suggestions": DirectorSuggestion[] | null;
+    "events": DirectorEvent[] | null;
+}
+
+export interface DirectorEvent {
+    "name": string;
+    "data": string;
+}
+
+export interface DirectorReference {
+    "kind": string;
+    "bookId"?: string;
+    "uid"?: string;
+    "id"?: string;
+}
+
+export interface DirectorState {
+    "enabled": boolean;
+    "every": number;
+    "running": boolean;
+    "stale": boolean;
+    "updatedAt": number;
+    "output"?: DirectOutput | null;
+    "failure"?: string;
+}
+
+export interface DirectorSuggestion {
+    "text": string;
+    "risk": string;
 }
 
 /**
