@@ -28,6 +28,7 @@ type node struct {
 	WorldConfig *worldConfig      `json:",omitempty"`
 	Prompts     *PromptChoice     `json:",omitempty"`
 	Regex       *regexProfile     `json:",omitempty"`
+	System      bool              `json:",omitempty"`
 	Narrator    bool              `json:",omitempty"`
 }
 
@@ -56,7 +57,9 @@ func (n node) text(key string) string {
 	return value
 }
 
-func (n node) visible() bool { return !n.Deleted && string(n.Row["is_system"]) != "true" }
+func (n node) hidden() bool { return string(n.Row["is_system"]) == "true" }
+
+func (n node) visible() bool { return !n.Deleted && !n.System && !n.hidden() }
 
 func (n node) role() string {
 	if string(n.Row["is_user"]) == "true" {
@@ -178,6 +181,9 @@ func readTree(path string) (tree, error) {
 		if n.Deleted && i > 0 {
 			continue
 		}
+		if i > 0 && !n.System {
+			t[i].bindPortable(false)
+		}
 		if n.Deleted || n.Row == nil || n.Parent < 0 || i > 0 && (n.Parent >= i || t[n.Parent].Deleted) ||
 			n.Next != 0 && (n.Next <= i || n.Next >= len(t) || t[n.Next].Deleted || t[n.Next].Parent != i) {
 			return nil, errNode
@@ -192,20 +198,13 @@ func readTree(path string) (tree, error) {
 }
 
 func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, error) {
-	path, err := l.path(cardID, id)
-	if err != nil {
-		return Chat{}, err
-	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.busy[id] {
-		return Chat{}, errors.New("tavern/chat-busy")
-	}
-	t, err := readTree(path)
+	t, path, err := l.editTree(cardID, id, target)
 	if err != nil {
 		return Chat{}, err
 	}
-	if target < 1 || target >= len(t) || !t[target].visible() {
+	if op != "select" && op != "name" && !t[target].visible() {
 		return Chat{}, errNode
 	}
 	n := &t[target]

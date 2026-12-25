@@ -22,39 +22,6 @@ type deletedBranch struct {
 	nodes    map[int]node
 }
 
-func (l *Library) deletionTree(cardID, id string, target int) (tree, string, error) {
-	if l.busy[id] {
-		return nil, "", errors.New("tavern/chat-busy")
-	}
-	path, err := l.path(cardID, id)
-	if err != nil {
-		return nil, "", err
-	}
-	t, err := readTree(path)
-	if err != nil {
-		return nil, "", err
-	}
-	if target < 1 || target >= len(t) || t[target].Deleted {
-		return nil, "", errNode
-	}
-	t.splitSwipeVars()
-	return t, path, nil
-}
-
-// Finish projection before the atomic replacement. A failed mutation must
-// neither discard the caller's undo nor hide a successful deletion.
-func (l *Library) saveDeletion(cardID, id, path string, t tree) (Chat, error) {
-	t[0].Revision++
-	chat, err := l.displayChat(cardID, id, t, nil)
-	if err != nil {
-		return Chat{}, err
-	}
-	if err = save(path+".tree", encoded(t)); err != nil {
-		return Chat{}, err
-	}
-	return chat, nil
-}
-
 func (child *node) promote(parent node) {
 	child.Parent = parent.Parent
 	// A missing world checkpoint inherits from the old parent. Local macro
@@ -67,10 +34,11 @@ func (child *node) promote(parent node) {
 func (l *Library) DeleteMessage(cardID, id string, target int) (Chat, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	t, path, err := l.deletionTree(cardID, id, target)
+	t, path, err := l.editTree(cardID, id, target)
 	if err != nil {
 		return Chat{}, err
 	}
+	t.splitSwipeVars()
 	n := t[target]
 	for i := target + 1; i < len(t); i++ {
 		if t[i].Parent == target {
@@ -81,7 +49,7 @@ func (l *Library) DeleteMessage(cardID, id string, target int) (Chat, error) {
 		t[n.Parent].Next = n.Next
 	}
 	t[target] = node{Deleted: true}
-	chat, err := l.saveDeletion(cardID, id, path, t)
+	chat, err := l.saveTreeEdit(cardID, id, path, t)
 	if err != nil {
 		return Chat{}, err
 	}
@@ -116,10 +84,11 @@ func (t tree) replacement(target int) int {
 func (l *Library) DeleteFrom(cardID, id string, target int) (Deletion, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	t, path, err := l.deletionTree(cardID, id, target)
+	t, path, err := l.editTree(cardID, id, target)
 	if err != nil {
 		return Deletion{}, err
 	}
+	t.splitSwipeVars()
 	parent := t[target].Parent
 	batch := deletedBranch{path: path, root: target, selected: t[parent].Next == target, nodes: map[int]node{}}
 	if batch.selected {
@@ -133,7 +102,7 @@ func (l *Library) DeleteFrom(cardID, id string, target int) (Deletion, error) {
 			t[i] = node{Deleted: true}
 		}
 	}
-	chat, err := l.saveDeletion(cardID, id, path, t)
+	chat, err := l.saveTreeEdit(cardID, id, path, t)
 	if err != nil {
 		return Deletion{}, err
 	}
@@ -194,7 +163,7 @@ func (l *Library) UndoDeleteFrom(cardID, id, token string) (Chat, error) {
 	if batch.selected && batch.revision == t[0].Revision {
 		t[batch.nodes[batch.root].Parent].Next = batch.root
 	}
-	chat, err := l.saveDeletion(cardID, id, path, t)
+	chat, err := l.saveTreeEdit(cardID, id, path, t)
 	if err != nil {
 		return Chat{}, err
 	}

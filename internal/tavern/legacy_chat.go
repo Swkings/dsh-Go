@@ -140,7 +140,7 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 		data["name"] = encoded(speaker)
 		data["mes"] = encoded(text)
 		data["is_user"] = encoded(role == "user")
-		data["is_system"] = encoded(hidden != 0 || role == "system" || string(data["is_system"]) == "true")
+		data["is_system"] = encoded(hidden != 0 || role != "system" && string(data["is_system"]) == "true")
 		data["extra"] = encoded(attributes)
 		if data["send_date"] == nil {
 			data["send_date"] = encoded(at)
@@ -153,7 +153,7 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 		index[id] = len(t)
 		depths = append(depths, depth)
 		selected = append(selected, next)
-		n := node{Parent: p, Row: data, Swipe: text, Narrator: role == "narrator"}
+		n := node{Parent: p, Row: data, Swipe: text, Narrator: role == "narrator", System: role == "system"}
 		// A former member's messages keep their identity even after the card is deleted.
 		if role == "character" && speakerID.Valid {
 			n.SpeakerID = legacyID("card", speakerID.String)

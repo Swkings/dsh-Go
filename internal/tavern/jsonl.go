@@ -56,6 +56,7 @@ func parseTree(raw []byte) (tree, error) {
 		}
 		if len(message.Swipes) == 0 {
 			parent = t.append(parent, row)
+			t[parent].bindPortable(false)
 			continue
 		}
 		selected := max(0, slices.Index(message.Swipes, *message.Text))
@@ -83,6 +84,7 @@ func parseTree(raw []byte) (tree, error) {
 					}
 				}
 			}
+			n.bindPortable(k != selected)
 			t = append(t, n)
 		}
 		parent = t[parent].Next
@@ -129,6 +131,12 @@ func (t tree) jsonl() []byte {
 	for i := t[0].Next; i != 0; i = t[i].Next {
 		n := t[i]
 		row := maps.Clone(n.Row)
+		if n.System {
+			row["is_system"] = encoded(true)
+		}
+		if extra := n.jsonlExtra(n); extra != nil {
+			row["extra"] = extra
+		}
 		ways := children[n.Parent]
 		var variables []json.RawMessage
 		for index, option := range ways {
@@ -157,6 +165,9 @@ func (t tree) jsonl() []byte {
 					if value, ok := alt.Row[key]; ok {
 						item[key] = value
 					}
+				}
+				if extra := alt.jsonlExtra(n); extra != nil {
+					item["extra"] = extra
 				}
 				info = append(info, item)
 			}
