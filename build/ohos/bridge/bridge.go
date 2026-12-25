@@ -40,6 +40,7 @@ type bridge struct {
 	mu       sync.Mutex
 	emit     func([]byte)
 	native   func([]byte)
+	retire   context.CancelFunc
 	receipts map[string]chan string
 	pending  map[string]context.CancelFunc
 	calls    sync.WaitGroup
@@ -55,17 +56,22 @@ var initWails = sync.OnceFunc(func() {
 	})
 })
 
-func open(emit, native func([]byte)) (*bridge, error) {
+func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 	initWails()
 	b := &bridge{emit: emit, bindings: application.NewBindings(nil, nil), pending: make(map[string]context.CancelFunc)}
+	ctx, retire := context.WithCancel(context.Background())
+	b.retire = retire
 	var driver mobile.Driver
 	if native != nil {
 		b.native = native
 		b.receipts = make(map[string]chan string)
-		driver = b.engine
+		if hasEngine {
+			driver = b.engine
+		}
 	}
-	b.service = desktop.NewWithEngine(func(name string, data any) { b.deliver(event{name, data}) }, driver)
+	b.service = desktop.NewWithPlatform(func(name string, data any) { b.deliver(event{name, data}) }, driver, draftStore{ctx, b})
 	if err := b.bindings.Add(application.NewService(b.service)); err != nil {
+		retire()
 		return nil, err
 	}
 	return b, nil
@@ -77,7 +83,7 @@ func permitted(name string) bool {
 		"Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "Rename", "Fork", "ForkPrompt",
 		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "CanDelete", "Delete", "Watch", "Unwatch",
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "References",
-		"Commands", "ExecuteCommand",
+		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts",
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
 		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay", "PreviewProfile", "ApplyProfile":
@@ -162,6 +168,7 @@ func (b *bridge) close() {
 	b.mu.Lock()
 	b.emit = nil
 	b.native = nil
+	b.retire()
 	for _, cancel := range b.pending {
 		cancel()
 	}

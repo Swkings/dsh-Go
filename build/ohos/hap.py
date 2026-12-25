@@ -105,6 +105,9 @@ def stage(out, public, engine=False):
         main = entry / "src/main"
         write_json(project / "AppScope/app.json5", manifest())
         original = ROOT / "app/ohos"
+        # Only the HUKS-backed vault is shared. The Wails bundle owns a
+        # separate sandbox and does not load the Flutter channel.
+        shutil.copyfile(original / "entry/src/main/ets/plugins/SecretVault.ets", main / "ets/SecretVault.ets")
         media = Path("AppScope/resources/base/media")
         (project / media).mkdir()
         for name in ("layered_image.json", "foreground.png", "background.png"):

@@ -11,14 +11,12 @@ import { promisify } from 'node:util';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import vm from 'node:vm';
 
-assert(process.env.OHOS_TYPESCRIPT_PREFIX, 'Set OHOS_TYPESCRIPT_PREFIX to the existing TypeScript prefix');
-const ts = createRequire(resolve(process.env.OHOS_TYPESCRIPT_PREFIX, 'package.json'))('typescript');
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 export const deferred = () => Promise.withResolvers();
 const plain = value => value instanceof Map ? Object.fromEntries(value) : value;
 const nativeError = (code, message = 'controlled platform failure') => Object.assign(new Error(message), { code });
 
-export async function secretsFixture(t, initial = {}) {
+export async function secretsFixture(t, initial = {}, vaultFactory) {
   const root = await fsp.mkdtemp(join(tmpdir(), 'dsh-secrets-'));
   const app = { filesDir: join(root, 'files') };
   await fsp.mkdir(app.filesDir);
@@ -130,6 +128,20 @@ export async function secretsFixture(t, initial = {}) {
     '@ohos/flutter_ohos': { MethodChannel },
     '@ohos.hilog': { default: { warn(domain, tag, message) { events.push({ op: 'warning', domain, tag, message }); } } },
   };
+  const fixture = {
+    root, app, vaultPath: join(app.filesDir, 'dsh-secrets/vault-v1.bin'), events, keys, unusableKeys, sessions, fds,
+    change(next) { options = { ...options, ...next }; },
+  };
+  let first;
+  t.after(async () => {
+    if (first) first.plugin.onDetachedFromEngine(first.engine);
+    try { assert.equal(pending, 0); assert.equal(fds.size, 0); assert.equal(sessions.size, 0); }
+    finally { for (const fd of fds.keys()) { try { fs.closeSync(fd); } catch {} } await fsp.rm(root, { recursive: true, force: true }); }
+  });
+  // The Wails shell loads only SecretVault, without a Flutter engine or plugin.
+  if (vaultFactory) return { ...fixture, vault: await vaultFactory(app.filesDir, boundaries) };
+  assert(process.env.OHOS_TYPESCRIPT_PREFIX, 'Set OHOS_TYPESCRIPT_PREFIX to the existing TypeScript prefix');
+  const ts = createRequire(resolve(process.env.OHOS_TYPESCRIPT_PREFIX, 'package.json'))('typescript');
   function load(path) {
     if (modules.has(path)) return modules.get(path).exports;
     const module = { exports: {} }; modules.set(path, module);
@@ -160,14 +172,8 @@ export async function secretsFixture(t, initial = {}) {
     });
     return { done: done.promise, replies };
   }
-  const first = attach(), vaultPath = join(app.filesDir, 'dsh-secrets/vault-v1.bin');
-  t.after(async () => {
-    first.plugin.onDetachedFromEngine(first.engine);
-    try { assert.equal(pending, 0); assert.equal(fds.size, 0); assert.equal(sessions.size, 0); }
-    finally { for (const fd of fds.keys()) { try { fs.closeSync(fd); } catch {} } await fsp.rm(root, { recursive: true, force: true }); }
-  });
-  return { root, app, vaultPath, ...first, attach, call, events, keys, unusableKeys, sessions, fds,
-    change(next) { options = { ...options, ...next }; },
+  first = attach();
+  return { ...fixture, ...first, attach, call,
     request(method, args = {}, channel = first.channel) { return call(channel, method, args).done; },
   };
 }

@@ -47,6 +47,8 @@ on:
       - 'tooling/ohos/audit-hap.py'
       - 'tooling/ohos/native_contract.py'
       - 'app/ohos/entry/src/main/ets/runtime/**'
+      - 'app/ohos/entry/src/main/ets/plugins/SecretVault.ets'
+      - 'runtime/tests/ohos/secrets-fixture.mjs'
       - 'app/test/forum/fixtures/**'
       - 'site/share/viewer.js'
       - 'services/share-worker/src/**'

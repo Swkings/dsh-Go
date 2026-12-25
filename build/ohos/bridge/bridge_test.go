@@ -41,7 +41,7 @@ func TestCancelOrCloseDuringLogin(t *testing.T) {
 				close(stopped)
 			}))
 			defer server.Close()
-			b, err := open(func([]byte) { t.Error("unexpected reply after cancellation") }, nil)
+			b, err := open(func([]byte) { t.Error("unexpected reply after cancellation") }, nil, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -105,7 +105,7 @@ func TestArkEngine(t *testing.T) {
 func TestNativeReceiptCannotBeSubmittedFromPage(t *testing.T) {
 	requests := make(chan []byte, 1)
 	replies := make(chan []byte, 1)
-	b, err := open(func(raw []byte) { replies <- raw }, func(raw []byte) { requests <- raw })
+	b, err := open(func(raw []byte) { replies <- raw }, func(raw []byte) { requests <- raw }, true)
 	if err != nil {
 		t.Fatal(err)
 	}

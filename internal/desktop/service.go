@@ -63,15 +63,15 @@ type Service struct {
 }
 
 func New(emit func(string, any)) *Service {
-	return NewWithEngine(emit, nil)
+	return NewWithPlatform(emit, nil, vault.Record("chat-drafts-v1"))
 }
 
-func NewWithEngine(emit func(string, any), engine mobile.Driver) *Service {
+func NewWithPlatform(emit func(string, any), engine mobile.Driver, draftStore vault.Store) *Service {
 	s := &Service{
 		emit:       emit,
 		engine:     engine,
 		porch:      newPorch(),
-		drafts:     drafts{store: vault.Record("chat-drafts-v1")},
+		drafts:     drafts{store: draftStore},
 		compaction: compactions{store: vault.Record("chat-compactions-v1")},
 		computers:  vault.Record("computers-v1"),
 		sshStore:   vault.Record("ssh-profiles-v1"),

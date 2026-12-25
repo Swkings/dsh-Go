@@ -17,7 +17,7 @@ import (
 )
 
 //export dsh_open
-func dsh_open(listener C.dsh_listener, view, engine unsafe.Pointer) C.uintptr_t {
+func dsh_open(listener C.dsh_listener, view, native unsafe.Pointer, hasEngine C.int) C.uintptr_t {
 	notify := func(dest unsafe.Pointer) func([]byte) {
 		if dest == nil {
 			return nil
@@ -27,7 +27,7 @@ func dsh_open(listener C.dsh_listener, view, engine unsafe.Pointer) C.uintptr_t 
 			C.notify_view(listener, dest, (*C.char)(unsafe.Pointer(unsafe.SliceData(data))), C.size_t(len(data)))
 		}
 	}
-	b, err := open(notify(view), notify(engine))
+	b, err := open(notify(view), notify(native), hasEngine != 0)
 	if err != nil {
 		return 0
 	}

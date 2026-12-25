@@ -2,7 +2,9 @@ import common from '@ohos.app.ability.common';
 import { webview } from '@kit.ArkWeb';
 import dsh from 'libdsh_ark.so';
 import { engine } from '../Engine';
-import type { Channel } from 'libdsh_ark.so';
+import type { Channel, EngineChannel } from 'libdsh_ark.so';
+import { DraftChannel } from '../DraftChannel';
+import { SecretVault } from '../SecretVault';
 import { allowDocument, DocumentBridge, PROXY_PERMISSION, RETIRE_WINDOW } from '../DocumentBridge';
 
 @Entry
@@ -13,7 +15,9 @@ struct Index {
   private controller: webview.WebviewController = new webview.WebviewController();
   private bridge: DocumentBridge = new DocumentBridge(
     (listener: (raw: string) => void): Channel =>
-      engine === null ? dsh.open(listener) : engine.open(this.context, listener),
+      engine === null ? new DraftChannel(new SecretVault(this.context.getApplicationContext().filesDir),
+        (receive: (raw: string) => void, hasEngine: boolean): EngineChannel =>
+          dsh.open(listener, receive, hasEngine), null) : engine.open(this.context, listener),
     (): string => this.controller.getUrl(),
     (script: string): Promise<string> => this.controller.runJavaScript(script),
     (): void => { this.unavailable = true; });

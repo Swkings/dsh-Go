@@ -8,7 +8,7 @@ export interface EngineChannel extends Channel {
 }
 
 interface Binding {
-  open(handler: (raw: string) => void, engine: (raw: string) => void): EngineChannel;
+  open(handler: (raw: string) => void, native: (raw: string) => void, hasEngine?: boolean): EngineChannel;
   open(handler: (raw: string) => void): Channel;
 }
 

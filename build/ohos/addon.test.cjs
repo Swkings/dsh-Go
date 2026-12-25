@@ -15,10 +15,14 @@ const ids = new Map(
 )
 
 function open(t, ...native) {
+  return page(t, listener => addon.open(listener, ...native))
+}
+
+function page(t, create) {
   const pending = new Map()
   const events = new Map()
   let index = 0
-  const channel = addon.open(raw => {
+  const channel = create(raw => {
     const reply = JSON.parse(raw)
     if (reply.event) {
       const recipient = events.get(reply.event)
@@ -31,7 +35,7 @@ function open(t, ...native) {
     assert.ok(pending.has(reply.id))
     pending.get(reply.id)(reply)
     pending.delete(reply.id)
-  }, ...native)
+  })
   t.after(() => channel.close())
   return {
     channel,
@@ -49,10 +53,31 @@ function open(t, ...native) {
   }
 }
 
+async function drafts(t) {
+  const {secretsFixture} = await import("../../runtime/tests/ohos/secrets-fixture.mjs")
+  const {stripTypeScriptTypes} = require("node:module")
+  const fixture = await secretsFixture(t, {}, (filesDir, api) => {
+    const file = path.resolve(__dirname, "../../app/ohos/entry/src/main/ets/plugins/SecretVault.ets")
+    const source = stripTypeScriptTypes(fs.readFileSync(file, "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "")
+    return require("node:vm").runInNewContext(source + "\nnew SecretVault(filesDir)", {
+      filesDir, fs: api["@ohos.file.fs"].default, util: api["@ohos.util"].default, hilog: api["@ohos.hilog"].default,
+      ...api["@kit.UniversalKeystoreKit"], ...api["@kit.CryptoArchitectureKit"], Uint8Array, ArrayBuffer,
+    }, {filename: file})
+  })
+  const vault = fixture.vault
+  const text = fs.readFileSync(path.join(__dirname, "app/entry/src/main/ets/DraftChannel.ets"), "utf8")
+  const source = stripTypeScriptTypes(text)
+  const {DraftChannel} = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))
+  const document = (engine = null) => page(t, listener => new DraftChannel(vault,
+    (receive, hasEngine) => addon.open(listener, receive, hasEngine), engine))
+  return {fixture, vault, DraftChannel, document}
+}
+
 if (!launch) {
   test("ArkWeb bindings admit only direct-client methods and stop at close", {timeout: 5000}, async t => {
     assert.throws(() => addon.open(null), /ohos\/listener/)
     assert.throws(() => addon.open(() => {}, null), /ohos\/listener/)
+    assert.throws(() => addon.open(() => {}, () => {}, "true"), /ohos\/listener/)
     const {call, channel} = open(t)
     assert.equal(await call("HasMobileEngine"), false)
     assert.equal((await call("MobileEngine", "status")).phase, "unavailable")
@@ -83,7 +108,94 @@ if (!launch) {
     channel.close()
     assert.equal(channel.complete("{}"), false)
   })
+
+  test("a private vault does not enable the local engine or permit other records", {timeout: 10000}, async t => {
+    const {fixture, vault, DraftChannel, document} = await drafts(t)
+    const {call} = document()
+    assert.equal(await call("HasMobileEngine"), false)
+    assert.equal((await call("MobileEngine", "status")).phase, "unavailable")
+    for (const action of ["draft.read", "draft.write", "draft.delete"]) {
+      await assert.rejects(call("MobileEngine", action))
+    }
+    let receive, done
+    const driver = new DraftChannel(vault, (handler, hasEngine) => {
+      receive = handler
+      assert.equal(hasEngine, false)
+      return {complete(raw) { done(JSON.parse(raw).state); return true }, close() {}}
+    }, null)
+    t.after(() => driver.close())
+    const send = action => new Promise(resolve => {
+      done = resolve
+      receive(JSON.stringify({id: "test", action, key: "other", value: "草稿"}))
+    })
+    assert.equal((await send("draft.read")).value, null)
+    assert.equal(fixture.keys.size, 0)
+    assert.equal((await send("draft.recover")).ok, false)
+    assert.equal((await send("draft.write")).ok, true)
+    assert.equal((await send("draft.read")).value, "草稿")
+    assert.deepEqual(Object.fromEntries(await vault.readAll(() => {})), {"wails.chat-drafts-v1": "草稿"})
+    assert.equal((await send("draft.delete")).ok, true)
+    assert.equal((await send("draft.read")).value, null)
+  })
 } else {
+  test("direct and local draft scopes survive new documents without leaking through native receipts", {timeout: 20000}, async t => {
+    const {document, fixture} = await drafts(t)
+    const remote = document()
+    await remote.call("Connect", launch)
+    const before = await remote.call("LoadDrafts")
+    assert.equal(before.texts.length, 0)
+    const changes = [{id: "", text: "输入中的草稿🙂".repeat(5000)}]
+    await remote.call("SaveDrafts", before.scope, changes)
+    assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from("草稿")), false)
+    remote.channel.close()
+
+    const local = document(raw => {
+      const {id, action} = JSON.parse(raw)
+      assert.equal(action, "credentials")
+      const url = new URL(launch)
+      const state = {phase: "ready", port: Number(url.port), token: url.searchParams.get("token")}
+      assert.equal(local.channel.complete(JSON.stringify({id, state})), true)
+    })
+    assert.equal(await local.call("HasMobileEngine"), true)
+    await local.call("ConnectMobile")
+    const mobile = await local.call("LoadDrafts")
+    assert.deepEqual(mobile.texts, [])
+    await local.call("SaveDrafts", mobile.scope, [{id: "", text: "phone"}])
+    local.channel.close()
+
+    const restored = document()
+    await restored.call("Connect", launch)
+    const after = await restored.call("LoadDrafts")
+    assert.notEqual(before.scope, after.scope)
+    assert.deepEqual(after.texts, changes)
+    await assert.rejects(restored.call("SaveDrafts", before.scope, changes), /dsh\/disconnected/)
+    const bytes = fs.readFileSync(fixture.vaultPath)
+    bytes[bytes.length - 1] ^= 1
+    fs.writeFileSync(fixture.vaultPath, bytes)
+    await assert.rejects(restored.call("LoadDrafts"), /^Error: vault\/unavailable$/)
+    await assert.rejects(restored.call("SaveDrafts", after.scope, changes), /^Error: vault\/unavailable$/)
+    assert.ok(bytes.equals(fs.readFileSync(fixture.vaultPath)))
+  })
+
+  test("retiring an ArkWeb document during HUKS encryption prevents publication", {timeout: 10000}, async t => {
+    const {document, fixture} = await drafts(t)
+    const retired = document()
+    await retired.call("Connect", launch)
+    const {scope} = await retired.call("LoadDrafts")
+    const entered = Promise.withResolvers(), release = Promise.withResolvers()
+    fixture.change({beforeFinish: async ({encrypt}) => {
+      if (encrypt) { entered.resolve(); await release.promise }
+    }})
+    void retired.call("SaveDrafts", scope, [{id: "", text: "pending"}])
+    await entered.promise
+    retired.channel.close()
+    release.resolve()
+    const current = document()
+    await current.call("Connect", launch)
+    assert.deepEqual((await current.call("LoadDrafts")).texts, [])
+    assert.equal(fs.existsSync(fixture.vaultPath), false)
+  })
+
   test("private native login reaches the isolated engine without a launch URL in the web request", {timeout: 10000}, async t => {
     const url = new URL(launch)
     const {call, channel} = open(t, raw => {

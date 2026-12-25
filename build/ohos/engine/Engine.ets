@@ -4,12 +4,18 @@ import dsh from 'libdsh_ark.so';
 import type { Channel, EngineChannel } from 'libdsh_ark.so';
 import type { EngineOwner } from './EngineOwner';
 import { EngineDriver } from './EngineDriver';
+import { DraftChannel } from './DraftChannel';
+import { SecretVault } from './SecretVault';
 import { RuntimeController } from './runtime/RuntimeController';
 
 class LocalEngine implements EngineOwner {
   open(context: common.UIAbilityContext, listener: (raw: string) => void): Channel {
-    return new EngineDriver(RuntimeController.get(context.getApplicationContext()),
-      (receive: (raw: string) => void): EngineChannel => dsh.open(listener, receive));
+    const app = context.getApplicationContext();
+    return new EngineDriver(RuntimeController.get(app),
+      (receive: (raw: string) => void): EngineChannel =>
+        new DraftChannel(new SecretVault(app.filesDir),
+          (native: (raw: string) => void, hasEngine: boolean): EngineChannel =>
+            dsh.open(listener, native, hasEngine), receive));
   }
 
   onForeground(ability: UIAbility): void {

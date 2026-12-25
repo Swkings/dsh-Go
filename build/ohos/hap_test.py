@@ -69,6 +69,13 @@ class Staging(unittest.TestCase):
             self.assertEqual(module["abilities"][0]["skills"], [
                 {"entities": ["entity.system.home"], "actions": ["action.system.home"]}])
             self.assertTrue((main / module["abilities"][0]["srcEntry"]).is_file())
+            self.check_vault(main)
+
+    def check_vault(self, main):
+        original = hap.ROOT / "app/ohos/entry/src/main/ets/plugins"
+        self.assertEqual((main / "ets/SecretVault.ets").read_bytes(), (original / "SecretVault.ets").read_bytes())
+        self.assertFalse((main / "ets/SecretsPlugin.ets").exists())
+        self.assertNotIn("flutter_ohos", (main / "ets/SecretVault.ets").read_text(encoding="utf-8"))
 
     def test_reject_invalid_inputs_before_replacement(self):
         project = hap.stage(self.out, False)
@@ -123,6 +130,7 @@ class Staging(unittest.TestCase):
                 mock.patch.object(engine.isolation, "verify") as verify:
             contract.return_value.check_files.return_value = []
             local = hap.stage(self.out, True, engine=True)
+            self.check_vault(local / "entry/src/main")
             contract.return_value.check_files.assert_called_once()
             self.assertEqual([(call.args[-2].name, call.args[-1]) for call in verify.call_args_list],
                              [(engine.HOST, "ark"), *[(name, "addon") for name in engine.ADDONS]])

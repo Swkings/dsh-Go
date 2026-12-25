@@ -11,8 +11,9 @@ import (
 )
 
 type command struct {
-	ID     string `json:"id"`
-	Action string `json:"action"`
+	ID     string  `json:"id"`
+	Action string  `json:"action"`
+	Value  *string `json:"value,omitempty"`
 }
 
 func (b *bridge) engine(ctx context.Context, action string) (string, error) {
@@ -21,8 +22,13 @@ func (b *bridge) engine(ctx context.Context, action string) (string, error) {
 	default:
 		return "", errors.New("mobile/invalid-action")
 	}
+	return b.requestNative(ctx, command{Action: action})
+}
+
+func (b *bridge) requestNative(ctx context.Context, cmd command) (string, error) {
 	id := uuid.NewString()
-	raw, _ := json.Marshal(command{id, action})
+	cmd.ID = id
+	raw, _ := json.Marshal(cmd)
 	reply := make(chan string, 1)
 	b.mu.Lock()
 	if b.native == nil || ctx.Err() != nil {

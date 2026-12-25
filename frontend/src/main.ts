@@ -178,7 +178,7 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   recovery.reset(canChat)
   if (!resume) chat.reset()
   else if (canChat) chat.resume()
-  chat.bindDrafts(!ohos && canChat)
+  chat.bindDrafts(canChat)
   chat.setCloud(!!transport)
   navigation.setHost(host, canChat)
   if (typeof target !== "string" && target.target) monitor(target.target)
@@ -295,13 +295,7 @@ function manageConnection() {
   }
   dialog.append(
     el("strong", "", transport ? host + " · DSH Remote · " + transport.toUpperCase() : host),
-    el(
-      "p",
-      "",
-      ohos
-        ? tr("当前连接将断开，未发送的草稿会被清除。")
-        : tr("断开后仅保留已安全保存的文字草稿，主机上的任务仍会运行。"),
-    ),
+    el("p", "", tr("断开后仅保留已安全保存的文字草稿，主机上的任务仍会运行。")),
     disconnect,
   )
   dialog.showModal()
