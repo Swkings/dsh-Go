@@ -1,5 +1,6 @@
 {
   "string": [
+    {"name": "mic_reason", "value": "Для голосового ввода, когда вы начинаете запись."},
     {"name": "bridge_unavailable", "value": "Не удалось связаться с приложением HarmonyOS. Откройте его заново. (ohos/bridge-unavailable)"},
     {"name": "reload_discard_drafts", "value": "Удалить черновики и обновить страницу"}
   ]

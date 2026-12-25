@@ -1,5 +1,6 @@
 {
   "string": [
+    {"name": "mic_reason", "value": "Para dictar cuando inicias una grabación."},
     {"name": "bridge_unavailable", "value": "No se pudo conectar con la aplicación de HarmonyOS. Vuelve a abrirla. (ohos/bridge-unavailable)"},
     {"name": "reload_discard_drafts", "value": "Descartar borradores y recargar"}
   ]

@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUT = ROOT / "bin/.ohos"
 LIBS = ("libdsh_ark.so", "libdsh_binding.so")
+PLUGINS = ("SecretVault", "OhosVoiceRecorder", "VoicePcm", "VoicePcmTap", "VoiceTypes", "VoiceMicLease")
 LIBDIR = Path("libs/arm64-v8a")
 PAGE = Path("resources/rawfile/web/index.html")
 HAP = Path("entry/build/default/outputs/default/entry-default-unsigned.hap")
@@ -105,9 +106,9 @@ def stage(out, public, engine=False):
         main = entry / "src/main"
         write_json(project / "AppScope/app.json5", manifest())
         original = ROOT / "app/ohos"
-        # Only the HUKS-backed vault is shared. The Wails bundle owns a
-        # separate sandbox and does not load the Flutter channel.
-        shutil.copyfile(original / "entry/src/main/ets/plugins/SecretVault.ets", main / "ets/SecretVault.ets")
+        # The vault and recorder are independent of the Flutter plugin channels.
+        for name in PLUGINS:
+            shutil.copyfile(original / f"entry/src/main/ets/plugins/{name}.ets", main / f"ets/{name}.ets")
         media = Path("AppScope/resources/base/media")
         (project / media).mkdir()
         for name in ("layered_image.json", "foreground.png", "background.png"):
@@ -159,8 +160,13 @@ def verify(project, engine=False):
         if not archive.getinfo("ets/modules.abc").file_size:
             raise SystemExit("HAP is missing ArkTS bytecode")
         module = json.loads(archive.read("module.json"))["module"]
-        if [permission["name"] for permission in module.get("requestPermissions", [])] != ["ohos.permission.INTERNET"]:
+        permissions = module.get("requestPermissions", [])
+        if sorted(permission["name"] for permission in permissions) != ["ohos.permission.INTERNET", "ohos.permission.MICROPHONE"]:
             raise SystemExit("Unexpected permission set in HAP")
+        mic = next(p for p in permissions if p["name"] == "ohos.permission.MICROPHONE")
+        if (mic.get("usedScene") != {"abilities": ["EntryAbility"], "when": "inuse"} or
+                mic.get("reason") != "$string:mic_reason"):
+            raise SystemExit("Expected foreground-only microphone use by EntryAbility")
     return result
 
 

@@ -6,6 +6,7 @@ import type { EngineOwner } from './EngineOwner';
 import { EngineDriver } from './EngineDriver';
 import { DraftChannel } from './DraftChannel';
 import { DocumentExport } from './DocumentExport';
+import { DocumentRecord } from './DocumentRecord';
 import { SecretVault } from './SecretVault';
 import { RuntimeController } from './runtime/RuntimeController';
 
@@ -16,7 +17,7 @@ class LocalEngine implements EngineOwner {
       (receive: (raw: string) => void): EngineChannel =>
         new DraftChannel(new SecretVault(app.filesDir),
           (native: (raw: string) => void, hasEngine: boolean): EngineChannel =>
-            dsh.open(listener, native, hasEngine), receive, new DocumentExport(context)));
+            dsh.open(listener, native, hasEngine), receive, new DocumentExport(context), new DocumentRecord(context)));
   }
 
   onForeground(ability: UIAbility): void {

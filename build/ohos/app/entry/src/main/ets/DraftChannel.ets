@@ -1,5 +1,6 @@
 import type { EngineChannel } from 'libdsh_ark.so';
 import type { DocumentExport } from './DocumentExport';
+import type { DocumentRecord, RecordState } from './DocumentRecord';
 import type { SecretVault } from './SecretVault';
 
 // Go records have their own formats. Neither a filename nor an arbitrary
@@ -27,7 +28,7 @@ interface DraftState {
 
 interface DraftReceipt {
   id: string;
-  state: DraftState | string;
+  state: DraftState | RecordState | string;
 }
 
 type Receive = (raw: string) => void;
@@ -38,15 +39,20 @@ type OpenNative = (receive: Receive, hasEngine: boolean) => EngineChannel;
 export class DraftChannel implements EngineChannel {
   private vault: SecretVault;
   private channel: EngineChannel | null = null;
+  private recorder?: DocumentRecord;
 
-  constructor(vault: SecretVault, open: OpenNative, engine: Receive | null, documents?: DocumentExport) {
+  constructor(vault: SecretVault, open: OpenNative, engine: Receive | null, documents?: DocumentExport,
+    recorder?: DocumentRecord) {
     this.vault = vault;
+    this.recorder = recorder;
     this.channel = open((raw: string): void => {
       if (this.channel === null) return;
       const command = JSON.parse(raw) as DraftCommand;
       const dot = command.action.indexOf('.');
       if (command.action === 'export.cache' || command.action === 'export.save') {
         this.exportFile(command, documents);
+      } else if (command.action.startsWith('record.')) {
+        this.record(command);
       } else if (dot >= 0) {
         this.execute(command, fixedRecord(command.action.substring(0, dot)), command.action.substring(dot + 1));
       } else if (engine !== null) {
@@ -66,7 +72,19 @@ export class DraftChannel implements EngineChannel {
   close(): void {
     const old = this.channel;
     this.channel = null;
+    this.recorder?.close();
+    this.recorder = undefined;
     old?.close();
+  }
+
+  private async record(command: DraftCommand): Promise<void> {
+    let state: RecordState = { error: 'speech/interrupted', length: 0 };
+    if (this.recorder && typeof command.value === 'string') {
+      state = await this.recorder.execute(command.action, command.value);
+    }
+    if (this.channel === null) return;
+    const reply: DraftReceipt = { id: command.id, state: state };
+    this.complete(JSON.stringify(reply));
   }
 
   private async exportFile(command: DraftCommand, documents?: DocumentExport): Promise<void> {

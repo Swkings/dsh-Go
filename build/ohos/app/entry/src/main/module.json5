@@ -23,6 +23,13 @@
         "actions": ["action.system.home"]
       }]
     }],
-    "requestPermissions": [{"name": "ohos.permission.INTERNET"}]
+    "requestPermissions": [
+      {"name": "ohos.permission.INTERNET"},
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:mic_reason",
+        "usedScene": {"abilities": ["EntryAbility"], "when": "inuse"}
+      }
+    ]
   }
 }

@@ -65,7 +65,7 @@ class Staging(unittest.TestCase):
             product = json.loads((project / "build-profile.json5").read_bytes())["app"]["products"][0]
             self.assertEqual(product["runtimeOS"], platform)
             module = json.loads((main / "module.json5").read_bytes())["module"]
-            self.assertEqual(module["requestPermissions"], [{"name": "ohos.permission.INTERNET"}])
+            self.check_recorder(main)
             self.assertEqual(module["abilities"][0]["skills"], [
                 {"entities": ["entity.system.home"], "actions": ["action.system.home"]}])
             self.assertTrue((main / module["abilities"][0]["srcEntry"]).is_file())
@@ -76,6 +76,22 @@ class Staging(unittest.TestCase):
         self.assertEqual((main / "ets/SecretVault.ets").read_bytes(), (original / "SecretVault.ets").read_bytes())
         self.assertFalse((main / "ets/SecretsPlugin.ets").exists())
         self.assertNotIn("flutter_ohos", (main / "ets/SecretVault.ets").read_text(encoding="utf-8"))
+
+    def check_recorder(self, main):
+        original = hap.ROOT / "app/ohos/entry/src/main/ets/plugins"
+        for name in ("OhosVoiceRecorder", "VoicePcm", "VoicePcmTap", "VoiceTypes", "VoiceMicLease"):
+            self.assertEqual((main / f"ets/{name}.ets").read_bytes(), (original / f"{name}.ets").read_bytes())
+        for name in ("VoicePlugin", "HmsVoiceRecognizer", "CompanionVoicePlugin"):
+            self.assertFalse((main / f"ets/{name}.ets").exists())
+        permissions = json.loads((main / "module.json5").read_bytes())["module"]["requestPermissions"]
+        self.assertCountEqual(permissions, [
+            {"name": "ohos.permission.INTERNET"},
+            {"name": "ohos.permission.MICROPHONE", "reason": "$string:mic_reason",
+             "usedScene": {"abilities": ["EntryAbility"], "when": "inuse"}},
+        ])
+        for lang in ("base", "zh_CN", "ru_RU", "ja_JP", "es_ES", "ko_KR"):
+            resources = json.loads((main / f"resources/{lang}/element/string.json").read_bytes())
+            self.assertTrue(next(s["value"] for s in resources["string"] if s["name"] == "mic_reason"))
 
     def test_reject_invalid_inputs_before_replacement(self):
         project = hap.stage(self.out, False)
@@ -108,6 +124,31 @@ class Staging(unittest.TestCase):
             archive.writestr("resources/rawfile/injected.html", b"")
         with self.assertRaisesRegex(SystemExit, "ArkWeb"):
             hap.verify(project)
+
+    def test_hap_microphone_scope(self):
+        project = hap.stage(self.out, False)
+        result = project / hap.HAP
+        result.parent.mkdir(parents=True)
+        main = project / "entry/src/main"
+        for change in ("always", "ability", "reason", "extra"):
+            data = json.loads((main / "module.json5").read_bytes())
+            perms = data["module"]["requestPermissions"]
+            if change == "always":
+                perms[1]["usedScene"]["when"] = "always"
+            elif change == "ability":
+                perms[1]["usedScene"]["abilities"].append("OtherAbility")
+            elif change == "reason":
+                del perms[1]["reason"]
+            else:
+                perms.append({"name": "ohos.permission.CAMERA"})
+            with zipfile.ZipFile(result, "w") as archive:
+                archive.write(main / hap.PAGE, hap.PAGE)
+                archive.writestr("module.json", json.dumps(data))
+                archive.writestr("ets/modules.abc", b"fixture")
+                for name in hap.LIBS:
+                    archive.write(project / "entry" / hap.LIBDIR / name, hap.LIBDIR / name)
+            with self.assertRaisesRegex(SystemExit, "permission set|foreground-only"):
+                hap.verify(project)
 
     def engine_inputs(self):
         engine = hap.engine_stage()
@@ -150,8 +191,7 @@ class Staging(unittest.TestCase):
         self.assertFalse((runtime / "RuntimePlugin.ets").exists())
         for src in runtime.glob("*.ets"):
             self.assertNotIn("@ohos/flutter_ohos", src.read_text())
-        self.assertEqual(json.loads((main / "module.json5").read_bytes())["module"]["requestPermissions"],
-                         [{"name": "ohos.permission.INTERNET"}])
+        self.check_recorder(main)
         self.assertFalse((remote / "entry/src/main/ets/runtime").exists())
         self.assertFalse((remote / "entry/src/main" / engine.runtime.HAP_ASSET).exists())
         self.assertIn("= null", (remote / "entry/src/main/ets/Engine.ets").read_text())

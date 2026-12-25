@@ -5,6 +5,7 @@ import { engine } from '../Engine';
 import type { Channel, EngineChannel } from 'libdsh_ark.so';
 import { DraftChannel } from '../DraftChannel';
 import { DocumentExport } from '../DocumentExport';
+import { DocumentRecord } from '../DocumentRecord';
 import { SecretVault } from '../SecretVault';
 import { allowDocument, DocumentBridge, PROXY_PERMISSION, RETIRE_WINDOW } from '../DocumentBridge';
 
@@ -12,13 +13,14 @@ import { allowDocument, DocumentBridge, PROXY_PERMISSION, RETIRE_WINDOW } from '
 @Component
 struct Index {
   @State private unavailable: boolean = false;
-  private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+  private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
   private controller: webview.WebviewController = new webview.WebviewController();
   private bridge: DocumentBridge = new DocumentBridge(
     (listener: (raw: string) => void): Channel =>
       engine === null ? new DraftChannel(new SecretVault(this.context.getApplicationContext().filesDir),
         (receive: (raw: string) => void, hasEngine: boolean): EngineChannel =>
-          dsh.open(listener, receive, hasEngine), null, new DocumentExport(this.context)) : engine.open(this.context, listener),
+          dsh.open(listener, receive, hasEngine), null, new DocumentExport(this.context),
+        new DocumentRecord(this.context)) : engine.open(this.context, listener),
     (): string => this.controller.getUrl(),
     (script: string): Promise<string> => this.controller.runJavaScript(script),
     (): void => { this.unavailable = true; });
