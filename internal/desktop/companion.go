@@ -20,6 +20,12 @@ func (s *Service) Companion(ctx context.Context, operation string, body map[stri
 	if operation != "state" && body["connection"] != generation {
 		return nil, companionChanged
 	}
+	if operation == "watchSignals" || operation == "stopSignals" {
+		if operation == "watchSignals" && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return s.companionWatch(c, operation, body)
+	}
 	// This window's connection id never travels to the Host.
 	params := maps.Clone(body)
 	delete(params, "connection")
