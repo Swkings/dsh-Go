@@ -15,5 +15,6 @@ export type {
     Preset,
     PromptChoice,
     PromptSettings,
+    SearchHit,
     Summary
 } from "./models.js";

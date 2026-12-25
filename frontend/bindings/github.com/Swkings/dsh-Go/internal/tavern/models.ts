@@ -102,6 +102,12 @@ export interface PromptSettings {
     "personas": Persona[] | null;
 }
 
+export interface SearchHit {
+    "node": number;
+    "speaker": string;
+    "text": string;
+}
+
 export interface Summary {
     "id": string;
     "updatedAt": number;

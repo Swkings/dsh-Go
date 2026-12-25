@@ -77,6 +77,10 @@ func (s *Service) TavernChat(cardID, id string) (tavern.Chat, error) {
 	return s.tavern.Open(cardID, id)
 }
 
+func (s *Service) TavernSearch(cardID, id, query string) ([]tavern.SearchHit, error) {
+	return s.tavern.Search(cardID, id, query)
+}
+
 func (s *Service) TavernExportChat(cardID, id string, original bool) (bool, error) {
 	export := s.tavern.Export
 	if original {
