@@ -10,24 +10,29 @@ import (
 )
 
 func (c *Client) profileViews(ctx context.Context) (map[string]object, error) {
+	views, writable, err := c.settingViews(ctx)
+	if err == nil && !writable {
+		return nil, errProfileReadOnly
+	}
+	return views, err
+}
+
+func (c *Client) settingViews(ctx context.Context) (map[string]object, bool, error) {
 	result, err := c.Call(ctx, "settings/describe", nil)
 	rows, ok := obj(result)["namespaces"].([]any)
 	if err != nil || !ok {
-		return nil, errProfileUnavailable
-	}
-	if obj(result)["writable"] != true {
-		return nil, errProfileReadOnly
+		return nil, false, errProfileUnavailable
 	}
 	views := make(map[string]object)
 	for _, raw := range rows {
 		v := obj(raw)
 		ns := str(v["ns"])
 		if _, duplicate := views[ns]; duplicate {
-			return nil, errProfileUnavailable
+			return nil, false, errProfileUnavailable
 		}
 		views[ns] = v
 	}
-	return views, nil
+	return views, obj(result)["writable"] == true, nil
 }
 
 // Schemastery describes built-in fields either inline or by numeric uid.
@@ -79,7 +84,7 @@ func (refs profileSchema) accepts(node object, value any) bool {
 				}
 			}
 		case "string":
-			// The profile allowlist already limits strings to known enums.
+			// Explicit callers determine which text fields are editable.
 			if meta["pattern"] == nil {
 				return true
 			}
@@ -91,15 +96,15 @@ func (refs profileSchema) accepts(node object, value any) bool {
 	return false
 }
 
-func profileField(view object, item share.ProfileSetting) (any, int64, bool) {
+func settingSchema(view object, field string) (profileSchema, object, int64) {
 	rev, ok := integer(view["revision"])
-	if !ok || rev < 0 || view["writable"] == false || obj(view["value"]) == nil {
-		return nil, 0, false
+	if !ok || rev < 0 || obj(view["value"]) == nil {
+		return nil, nil, 0
 	}
 	for _, slot := range list(view["secrets"]) {
 		path := list(obj(slot)["path"])
-		if len(path) == 0 || path[0] == item.Field {
-			return nil, 0, false
+		if len(path) == 0 || path[0] == field {
+			return nil, nil, 0
 		}
 	}
 	schema := obj(view["schema"])
@@ -109,10 +114,14 @@ func profileField(view object, item share.ProfileSetting) (any, int64, bool) {
 		root = refs.resolve(schema["uid"])
 	}
 	if !editableSetting(root) || root["type"] != "object" {
-		return nil, 0, false
+		return nil, nil, 0
 	}
-	node := refs.resolve(obj(root["dict"])[item.Field])
-	if !refs.accepts(node, item.Value) {
+	return refs, refs.resolve(obj(root["dict"])[field]), rev
+}
+
+func profileField(view object, item share.ProfileSetting) (any, int64, bool) {
+	refs, node, rev := settingSchema(view, item.Field)
+	if view["writable"] == false || !refs.accepts(node, item.Value) {
 		return nil, 0, false
 	}
 	current := obj(view["value"])[item.Field]
