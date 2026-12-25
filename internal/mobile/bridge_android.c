@@ -8,7 +8,7 @@
 // caller, since Go worker threads use the bootstrap class loader.
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static JavaVM *vm;
-static jclass bridge, documents, widget;
+static jclass bridge, documents, widget, pet;
 static char *cache;
 
 static void bind_class(JNIEnv *env, jclass clazz, jclass *target) {
@@ -21,6 +21,10 @@ static void bind_class(JNIEnv *env, jclass clazz, jclass *target) {
 
 JNIEXPORT void JNICALL Java_com_wails_app_RuntimeBridge_bind(JNIEnv *env, jclass clazz) {
     bind_class(env, clazz, &bridge);
+}
+
+JNIEXPORT void JNICALL Java_com_wails_app_PetOverlay_bind(JNIEnv *env, jclass clazz) {
+    bind_class(env, clazz, &pet);
 }
 
 JNIEXPORT void JNICALL Java_com_wails_app_CompanionWidget_bind(JNIEnv *env, jclass clazz) {
@@ -139,4 +143,34 @@ int dsh_save_document(const char *path) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (detach) (*vm)->DetachCurrentThread(vm);
     return started;
+}
+
+char *dsh_pet_control(const char *action, const char *layout, const unsigned char *sheet, int size) {
+    if (!bound(&pet)) return NULL;
+    int detach;
+    JNIEnv *env = attach(&detach);
+    if (!env) return NULL;
+    char *reply = NULL;
+    if ((*env)->PushLocalFrame(env, 5) == JNI_OK) {
+        jmethodID control = (*env)->GetStaticMethodID(env, pet, "control",
+            "(Ljava/lang/String;Ljava/lang/String;[B)Ljava/lang/String;");
+        jstring cmd = control ? (*env)->NewStringUTF(env, action) : NULL;
+        jstring animation = cmd ? (*env)->NewStringUTF(env, layout) : NULL;
+        jbyteArray bytes = animation ? (*env)->NewByteArray(env, size) : NULL;
+        if (size && bytes) (*env)->SetByteArrayRegion(env, bytes, 0, size, (const jbyte *)sheet);
+        if (bytes && !(*env)->ExceptionCheck(env)) {
+            jstring data = (*env)->CallStaticObjectMethod(env, pet, control, cmd, animation, bytes);
+            if (!(*env)->ExceptionCheck(env) && data) {
+                const char *text = (*env)->GetStringUTFChars(env, data, NULL);
+                if (text) {
+                    reply = strdup(text);
+                    (*env)->ReleaseStringUTFChars(env, data, text);
+                }
+            }
+        }
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (detach) (*vm)->DetachCurrentThread(vm);
+    return reply;
 }

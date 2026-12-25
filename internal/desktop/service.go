@@ -57,6 +57,7 @@ type Service struct {
 	promptFiles          map[string]*pendingFile
 	profile              *pendingProfile
 	workshop             workshop.Library
+	overlayMu            sync.Mutex
 	hosted               share.Hosted
 	forum                forum.Account
 	porch                social.Porch

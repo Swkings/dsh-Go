@@ -19,6 +19,9 @@ import * as gateway$0 from "../gateway/models.js";
 import * as host$0 from "../host/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as mobile$0 from "../mobile/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as remote$0 from "../remote/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -373,6 +376,14 @@ export function OpenReplay(): $CancellablePromise<share$0.Replay | null> {
 
 export function PendingSSHKey(address: string, user: string): $CancellablePromise<string> {
     return $Call.ByID(1747468753, address, user);
+}
+
+/**
+ * PetOverlay is deliberately separate from the workshop archive API. Only
+ * the installed active pet may be shown outside the app.
+ */
+export function PetOverlay(action: string, size: number, paused: boolean, mood: string): $CancellablePromise<mobile$0.PetStatus> {
+    return $Call.ByID(3708429474, action, size, paused, mood);
 }
 
 export function Porch(action: string, input: { [_ in string]?: any } | null): $CancellablePromise<{ [_ in string]?: any } | null> {

@@ -10,8 +10,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// Workshop accepts pack identities, never a caller-supplied path or URL.
-func (s *Service) Workshop(ctx context.Context, command map[string]any) (map[string]any, error) {
+func workshopDir() (string, error) {
 	var dir string
 	if mobilePlatform {
 		dir = application.Mobile.StoragePath()
@@ -19,9 +18,17 @@ func (s *Service) Workshop(ctx context.Context, command map[string]any) (map[str
 		dir = filepath.Join(base, "dsh-go")
 	}
 	if dir == "" {
-		return nil, errors.New("workshop_storage")
+		return "", errors.New("workshop_storage")
 	}
-	dir = filepath.Join(dir, "workshop")
+	return filepath.Join(dir, "workshop"), nil
+}
+
+// Workshop accepts pack identities, never a caller-supplied path or URL.
+func (s *Service) Workshop(ctx context.Context, command map[string]any) (map[string]any, error) {
+	dir, err := workshopDir()
+	if err != nil {
+		return nil, err
+	}
 	switch command["action"] {
 	case "authorBrowser":
 		const login = "https://github.com/login/device"
