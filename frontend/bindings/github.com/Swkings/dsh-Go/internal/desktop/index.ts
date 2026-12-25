@@ -27,6 +27,7 @@ export type {
     ProfilePreview,
     PromptChunk,
     Reference,
+    RuntimeSettings,
     SSHProfile,
     SpeechTarget,
     SpeechVoiceTarget,

@@ -173,6 +173,11 @@ export interface Reference {
     "sameWorkspace"?: boolean;
 }
 
+export interface RuntimeSettings {
+    "connection": string;
+    "fields": dsh$0.RuntimeField[] | null;
+}
+
 /**
  * SSHProfile contains connection metadata only. The DSH URL and SSH password
  * are single-use inputs and never enter the profile store.

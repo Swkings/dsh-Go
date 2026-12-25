@@ -17,6 +17,8 @@ export type {
     Page,
     ProfileChange,
     ProfileResult,
+    RuntimeEdit,
+    RuntimeField,
     SearchHit,
     SearchPage,
     Session,

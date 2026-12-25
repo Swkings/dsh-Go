@@ -223,6 +223,10 @@ export function DownloadFile(scope: string, path: string): $CancellablePromise<b
     return $Call.ByID(393313531, scope, path);
 }
 
+export function EditRuntimeSetting(connection: string, edit: dsh$0.RuntimeEdit): $CancellablePromise<$models.RuntimeSettings | null> {
+    return $Call.ByID(3153455425, connection, edit);
+}
+
 export function Engine(action: string): $CancellablePromise<host$0.DSHStatus> {
     return $Call.ByID(1859362031, action);
 }
@@ -393,6 +397,10 @@ export function PromptConnection(): $CancellablePromise<string> {
 
 export function PublishHosted(reviewed: share$0.Draft, ttl: string, confirmed: boolean): $CancellablePromise<share$0.HostedItem> {
     return $Call.ByID(643385839, reviewed, ttl, confirmed);
+}
+
+export function ReadRuntimeSettings(): $CancellablePromise<$models.RuntimeSettings | null> {
+    return $Call.ByID(419560554);
 }
 
 /**

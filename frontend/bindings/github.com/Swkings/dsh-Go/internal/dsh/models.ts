@@ -127,6 +127,26 @@ export interface ProfileResult {
     "count": number;
 }
 
+export interface RuntimeEdit {
+    "namespace": string;
+    "key": string;
+    "revision": number;
+    "reset": boolean;
+    "value": any;
+}
+
+export interface RuntimeField {
+    "namespace": string;
+    "key": string;
+    "value": any;
+    "revision": number;
+    "custom": boolean;
+    "writable": boolean;
+    "min"?: number | null;
+    "max"?: number | null;
+    "step"?: number | null;
+}
+
 export interface SearchHit {
     "sessionId": string;
     "snippet": string;
