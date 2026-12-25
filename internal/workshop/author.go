@@ -58,6 +58,21 @@ func (a *authorState) read() (author, error) {
 	return u, nil
 }
 
+// Keep the account stable through an island request, including its receipt.
+// The caller must not retain the token or expose it to a bound method.
+func (l *Library) WithAuthor(fn func(id int64, login, token string) error) error {
+	a := &l.author
+	if !a.mu.TryLock() {
+		return errors.New("workshop_busy")
+	}
+	defer a.mu.Unlock()
+	u, err := a.read()
+	if err != nil {
+		return err
+	}
+	return fn(u.ID, u.Login, u.Token)
+}
+
 func (l *Library) github(ctx context.Context, path string, fields url.Values, dst any) error {
 	req, _ := http.NewRequest("POST", githubOrigin+path, strings.NewReader(fields.Encode()))
 	req.Header.Set("Accept", "application/json")

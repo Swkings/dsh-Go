@@ -21,6 +21,38 @@ func (m *authorMemory) Read() ([]byte, error) { return m.value, nil }
 func (m *authorMemory) Write(b []byte) error  { m.value = b; return nil }
 func (m *authorMemory) Delete() error         { m.value = nil; return nil }
 
+func TestAuthorSessionForIsland(t *testing.T) {
+	var l Library
+	memory := &authorMemory{}
+	l.author.store = memory
+	if err := l.WithAuthor(func(id int64, login, token string) error {
+		if id != 0 || login != "" || token != "" {
+			t.Fatal("missing author got credentials")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	memory.value, _ = json.Marshal(author{42, "islander", "fixture", Origin, githubOrigin})
+	err := l.WithAuthor(func(id int64, login, token string) error {
+		if id != 42 || login != "islander" || token != "fixture" {
+			t.Fatal("unexpected author")
+		}
+		_, err := l.authorAction(t.Context(), "", "authorLogout", object{"accountId": "42"})
+		return err
+	})
+	if err == nil || err.Error() != "workshop_busy" {
+		t.Fatal("logout raced the request", err)
+	}
+	if _, err := l.authorAction(t.Context(), "", "authorLogout", object{"accountId": "42"}); err != nil || memory.value != nil {
+		t.Fatal("account remained locked", err)
+	}
+	memory.value = []byte("{}")
+	if err := l.WithAuthor(func(int64, string, string) error { t.Fatal("invalid record used"); return nil }); err == nil {
+		t.Fatal("invalid author ignored")
+	}
+}
+
 type authorServer struct {
 	t                              *testing.T
 	account                        string
