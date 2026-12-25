@@ -1,0 +1,86 @@
+.ws-author {
+  width: min(600px, 92vw);
+  max-height: 90dvh;
+}
+.ws-author section,
+.ws-pub-summary,
+.ws-author-list button {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ws-author p {
+  margin: 0;
+}
+.ws-author > p:not(:empty) {
+  margin-top: 12px;
+}
+.ws-author .tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ws-author .tool-row > :first-child {
+  margin-inline-end: auto;
+}
+.ws-author-list button {
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: start;
+  gap: 4px 8px;
+  padding: 12px 14px;
+}
+.ws-author-list button small {
+  grid-column: 1 / -1;
+}
+.ws-author-list button strong {
+  font-size: 12px;
+  color: var(--accent);
+}
+.ws-author .ws-user-code {
+  font: bold 22px monospace;
+  user-select: all;
+}
+.ws-publish label,
+.ws-fields {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ws-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+}
+.ws-author label:has([type="checkbox"]) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-direction: row-reverse;
+  justify-content: start;
+}
+.ws-author .ws-pending,
+.ws-pub-summary {
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 12px;
+}
+.ws-pub-summary {
+  user-select: text;
+  gap: 4px;
+}
+.ws-author :is(input, button, select) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ws-review-plan ul {
+  max-height: 22vh;
+  overflow: auto;
+  padding-inline-start: 22px;
+  margin: 0;
+}
+.ws-review-plan img {
+  max-width: 100%;
+  max-height: 145px;
+}
