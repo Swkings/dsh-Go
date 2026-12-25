@@ -31,6 +31,10 @@ func (s *Service) Tool(ctx context.Context, method string, args map[string]any) 
 	if err != nil {
 		return nil, err
 	}
+	if method == "goals/get" {
+		agent, _ := args["agentId"].(string)
+		return c.Goal(ctx, agent)
+	}
 	result, err := c.Call(ctx, method, args)
 	if (method == "deepseekChatImport/limits" || method == "fileReferences/list") && dsh.EndpointAbsent(err, method) {
 		return nil, nil

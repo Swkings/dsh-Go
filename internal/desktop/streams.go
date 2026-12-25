@@ -85,17 +85,22 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 		return s.watchTeam(id, args)
 	}
 	switch method {
-	case "terminal/attach", "terminal/retain", "job/list", "job/follow", "workspace/follow", "workspaceFiles/changes", "mcpManager/watch":
+	case "goal", "terminal/attach", "terminal/retain", "job/list", "job/follow", "workspace/follow", "workspaceFiles/changes", "mcpManager/watch":
 	default:
 		return errors.New("dsh/unsupported-stream")
 	}
 	key := "tool:" + id
 	return s.subscribe(key, method == "terminal/attach", func(c *dsh.Client, st *stream) error {
-		return c.Duplex(st.ctx, method, args, st.inputs, func(data any) {
+		emit := func(data any) {
 			if st.ctx.Err() == nil {
 				s.emit(key, map[string]any{"value": data})
 			}
-		})
+		}
+		if method == "goal" {
+			agent, _ := args["agentId"].(string)
+			return c.WatchGoal(st.ctx, agent, func() { emit(true) })
+		}
+		return c.Duplex(st.ctx, method, args, st.inputs, emit)
 	}, func(err error) {
 		frame := map[string]any{"done": true}
 		if err != nil {

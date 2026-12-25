@@ -34,6 +34,7 @@ type mux struct {
 
 type subscription struct {
 	session string
+	goal    bool
 	ctx     context.Context
 	queue   chan delivery
 }
@@ -217,12 +218,12 @@ func (c *Client) stream(ctx context.Context, method string, args object, inputs 
 		return err
 	}
 	id := uuid()
-	sub := &subscription{session: session, ctx: ctx, queue: make(chan delivery, 32)}
+	sub := &subscription{session: session, goal: method == "session/control", ctx: ctx, queue: make(chan delivery, 32)}
 	var pending []Event
 	m.mu.Lock()
 	m.streams[id] = sub
 	for _, e := range m.pending {
-		if e.SessionID == session {
+		if sub.accepts(e.Event) {
 			pending = append(pending, e.Event)
 		}
 	}

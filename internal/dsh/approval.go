@@ -67,6 +67,9 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 		}
 		e.SessionID = str(args[0])
 		switch {
+		case frame["event"] == "goal/activation-changed":
+			e.Type = "goal"
+			e.SessionID = str(obj(args[0])["sessionId"])
 		case frame["event"] == "agent-preset/selected" && e.SessionID != "":
 			e.Type = "commands"
 		case frame["event"] == "api-session/status" && len(args) > 1:
@@ -82,6 +85,17 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 		return
 	}
 	m.publish(ctx, wireID, e)
+}
+
+func (s *subscription) accepts(e Event) bool {
+	if s.session == "" {
+		return false
+	}
+	// Goal observers share the mux with chat, but never own a prompt or approval.
+	if s.goal {
+		return s.session == e.SessionID && (e.Type == "goal" || e.Type == "status")
+	}
+	return e.Type != "goal" && (s.session == e.SessionID || e.Type == "commands" && e.SessionID == "")
 }
 
 func (m *mux) publish(ctx context.Context, wireID string, e Event) {
@@ -110,7 +124,7 @@ func (m *mux) publish(ctx context.Context, wireID string, e Event) {
 	}
 	var recipients []*subscription
 	for _, s := range m.streams {
-		if s.session != "" && (s.session == e.SessionID || e.Type == "commands" && e.SessionID == "") {
+		if s.accepts(e) {
 			recipients = append(recipients, s)
 		}
 	}
