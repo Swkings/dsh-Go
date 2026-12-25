@@ -20,5 +20,6 @@ export type {
     PromptChoice,
     PromptSettings,
     SearchHit,
-    Summary
+    Summary,
+    TreeNode
 } from "./models.js";

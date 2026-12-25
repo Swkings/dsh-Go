@@ -600,6 +600,14 @@ export function TavernCreateCard(name: string, description: string, greeting: st
     return $Call.ByID(1057409705, name, description, greeting);
 }
 
+export function TavernDeleteCharacter(cardID: string): $CancellablePromise<void> {
+    return $Call.ByID(3452768283, cardID);
+}
+
+export function TavernDeleteChat(cardID: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(1166544658, cardID, id);
+}
+
 export function TavernDeleteFrom(cardID: string, id: string, target: number): $CancellablePromise<tavern$0.Deletion> {
     return $Call.ByID(1832832668, cardID, id, target);
 }
@@ -704,12 +712,20 @@ export function TavernSetGroup(cardID: string, id: string, group: tavern$0.Group
     return $Call.ByID(2566696932, cardID, id, group);
 }
 
+export function TavernSetHidden(cardID: string, id: string, target: number, hidden: boolean): $CancellablePromise<tavern$0.Chat> {
+    return $Call.ByID(3696136929, cardID, id, target, hidden);
+}
+
 export function TavernSetPrompts(cardID: string, id: string, choice: tavern$0.PromptChoice): $CancellablePromise<tavern$0.PromptSettings> {
     return $Call.ByID(2043634816, cardID, id, choice);
 }
 
 export function TavernShelf(): $CancellablePromise<tavern$0.Character[] | null> {
     return $Call.ByID(4263371817);
+}
+
+export function TavernTree(cardID: string, id: string): $CancellablePromise<tavern$0.TreeNode[] | null> {
+    return $Call.ByID(2321773387, cardID, id);
 }
 
 export function TavernUndoDeleteFrom(cardID: string, id: string, token: string): $CancellablePromise<tavern$0.Chat> {

@@ -144,3 +144,18 @@ export interface Summary {
     "id": string;
     "updatedAt": number;
 }
+
+export interface TreeNode {
+    "node": number;
+    "parent": number;
+    "role": string;
+    "speaker": string;
+    "speakerId": string;
+    "preview": string;
+    "at": string;
+    "current": boolean;
+    "hidden": boolean;
+    "siblingIndex": number;
+    "siblingCount": number;
+    "label": string;
+}
