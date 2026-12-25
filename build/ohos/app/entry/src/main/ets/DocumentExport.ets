@@ -1,16 +1,121 @@
 import type common from '@ohos.app.ability.common';
+import fileUri from '@ohos.file.fileuri';
 import fs from '@ohos.file.fs';
 import picker from '@ohos.file.picker';
+import { webFileSelection } from './WebFilePolicy';
 
 type Current = () => boolean;
 
+interface ImportRequest {
+  kind: string;
+  dir: string;
+}
+
+export interface ImportState {
+  name: string;
+  error: string;
+}
+
+function selection(error: string = '', name: string = ''): ImportState {
+  return { name: name, error: error };
+}
+
+function suffixes(kind: string): string {
+  switch (kind) {
+    case 'card': return '.json,.png,.charx';
+    case 'chat': return '.jsonl';
+    case 'book':
+    case 'preset': return '.json';
+    case 'backup': return '.zip';
+    default: return '';
+  }
+}
+
 export class DocumentExport {
   readonly cacheDir: string;
+  readonly filesDir: string;
   private context: common.UIAbilityContext;
 
   constructor(context: common.UIAbilityContext) {
     this.context = context;
     this.cacheDir = context.cacheDir;
+    this.filesDir = context.filesDir;
+  }
+
+  async select(value: string, current: Current): Promise<ImportState> {
+    if (!current()) return selection();
+    let request: ImportRequest;
+    try {
+      request = JSON.parse(value) as ImportRequest;
+      if (Object.keys(request).length !== 2 || typeof request.dir !== 'string' ||
+        !/^dsh-import-[0-9]+$/.test(request.dir) || !suffixes(request.kind)) return selection('share/dialog');
+    } catch (_) {
+      return selection('share/dialog');
+    }
+    const dir = this.cacheDir + '/' + request.dir;
+    try {
+      // Pin Go's private directory across the external picker. A retired
+      // request can lose its directory while the system dialog is visible.
+      const folder = await fs.open(dir, fs.OpenMode.READ_ONLY | fs.OpenMode.DIR | fs.OpenMode.NOFOLLOW);
+      try {
+        const original = await fs.stat(folder.fd);
+        if (!current()) return selection();
+        let chosen: string[];
+        try {
+          const options = new picker.DocumentSelectOptions();
+          options.selectMode = picker.DocumentSelectMode.FILE;
+          options.maxSelectNumber = 1;
+          options.fileSuffixFilters = [suffixes(request.kind)];
+          chosen = await new picker.DocumentViewPicker(this.context).select(options);
+        } catch (_) {
+          return selection('share/dialog');
+        }
+        if (!current() || chosen.length === 0) return selection();
+        const files = webFileSelection(chosen, false);
+        if (files.length !== 1) return selection('share/read');
+        return await this.stage(files[0], dir, original.ino, current);
+      } finally {
+        await fs.close(folder);
+      }
+    } catch (_) {
+      return selection('share/read');
+    }
+  }
+
+  private async stage(uri: string, dir: string, ino: bigint, current: Current): Promise<ImportState> {
+    // Match NativeFilePolicy before FileUri can normalize dot segments.
+    if (/[?#]/.test(uri)) return selection('share/read');
+    for (const part of uri.substring(uri.indexOf('/', 7)).split('/')) {
+      const decoded = decodeURIComponent(part);
+      if (decoded === '.' || decoded === '..' || /[\x00-\x1f\x7f/\\]/.test(decoded)) return selection('share/read');
+    }
+    const name = new fileUri.FileUri(uri).name;
+    if (!name || name === '.' || name === '..' || /[\\/\x00]/.test(name)) return selection('share/read');
+    const source = await fs.open(uri, fs.OpenMode.READ_ONLY | fs.OpenMode.NOFOLLOW | fs.OpenMode.NONBLOCK);
+    try {
+      const info = await fs.stat(source.fd);
+      if (!info.isFile() || !Number.isSafeInteger(info.size) || info.size < 0) return selection('share/read');
+      if ((await fs.lstat(dir)).ino !== ino || (await fs.listFile(dir, { listNum: 1 })).length !== 0) {
+        return selection('share/read');
+      }
+      if (!current()) return selection();
+      const path = dir + '/input';
+      const output = await fs.open(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY |
+        fs.OpenMode.NOFOLLOW | fs.OpenMode.NONBLOCK);
+      try {
+        const target = await fs.stat(output.fd);
+        if (!target.isFile() || target.size !== 0 || (await fs.lstat(dir)).ino !== ino) return selection('share/read');
+        const result = await this.copy(source.fd, output.fd, info.size, current);
+        if (result === 'cancelled' || !current()) return selection();
+        if (result !== 'saved' || (await fs.stat(source.fd)).size !== info.size ||
+          (await fs.lstat(dir)).ino !== ino || (await fs.lstat(path)).ino !== target.ino) return selection('share/read');
+        return selection('', name);
+      } finally {
+        await fs.close(output);
+      }
+    } finally {
+      await fs.close(source);
+    }
   }
 
   async save(name: string, current: Current): Promise<string> {

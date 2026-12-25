@@ -1,5 +1,5 @@
 import type { EngineChannel } from 'libdsh_ark.so';
-import type { DocumentExport } from './DocumentExport';
+import type { DocumentExport, ImportState } from './DocumentExport';
 import type { DocumentRecord, RecordState } from './DocumentRecord';
 import type { DocumentWidget } from './DocumentWidget';
 import type { SecretVault } from './SecretVault';
@@ -29,7 +29,7 @@ interface DraftState {
 
 interface DraftReceipt {
   id: string;
-  state: DraftState | RecordState | string;
+  state: DraftState | RecordState | ImportState | string;
 }
 
 type Receive = (raw: string) => void;
@@ -52,6 +52,8 @@ export class DraftChannel implements EngineChannel {
       const dot = command.action.indexOf('.');
       if (command.action === 'export.cache' || command.action === 'export.save') {
         this.exportFile(command, documents);
+      } else if (command.action === 'import.base' || command.action === 'import.pick') {
+        this.importFile(command, documents);
       } else if (command.action.startsWith('record.')) {
         this.record(command);
       } else if (command.action === 'widget.update') {
@@ -100,6 +102,18 @@ export class DraftChannel implements EngineChannel {
     }
     if (this.channel === null) return;
     const reply: DraftReceipt = { id: command.id, state: saved ? 'saved' : 'companion/widget-failed' };
+    this.complete(JSON.stringify(reply));
+  }
+
+  private async importFile(command: DraftCommand, documents?: DocumentExport): Promise<void> {
+    let state: ImportState | string = { name: '', error: 'share/dialog' };
+    if (command.action === 'import.base') {
+      state = documents?.filesDir ?? '';
+    } else if (documents && typeof command.value === 'string') {
+      state = await documents.select(command.value, (): boolean => this.channel !== null);
+    }
+    if (this.channel === null) return;
+    const reply: DraftReceipt = { id: command.id, state: state };
     this.complete(JSON.stringify(reply));
   }
 

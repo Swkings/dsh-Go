@@ -113,6 +113,7 @@ class Staging(unittest.TestCase):
     def check_vault(self, main):
         original = hap.ROOT / "app/ohos/entry/src/main/ets/plugins"
         self.assertEqual((main / "ets/SecretVault.ets").read_bytes(), (original / "SecretVault.ets").read_bytes())
+        self.assertEqual((main / "ets/WebFilePolicy.ets").read_bytes(), (original / "WebFilePolicy.ets").read_bytes())
         self.assertFalse((main / "ets/SecretsPlugin.ets").exists())
         self.assertNotIn("flutter_ohos", (main / "ets/SecretVault.ets").read_text(encoding="utf-8"))
 
