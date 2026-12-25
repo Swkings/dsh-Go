@@ -303,30 +303,11 @@ func (channel Channel) complete(ctx context.Context, messages []Message, params 
 	if err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
+	res, err := channel.completionRequest(ctx, target, body, "text/event-stream")
 	if err != nil {
-		return "", errors.New("tavern/invalid-endpoint")
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	if channel.Key != "" {
-		req.Header.Set("Authorization", "Bearer "+channel.Key)
-	}
-	client := &http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Timeout:       5 * time.Minute,
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		return "", errors.New("tavern/model-unreachable")
+		return "", err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("tavern/model-http-%d", res.StatusCode)
-	}
 	media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if media == "application/json" {
 		var reply response
@@ -338,6 +319,34 @@ func (channel Channel) complete(ctx context.Context, messages []Message, params 
 		return reply.Choices[0].Message.Content, nil
 	}
 	return streamModelReply(res.Body, emit, usage)
+}
+
+func (channel Channel) completionRequest(ctx context.Context, target string, body []byte, accept string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
+	if err != nil {
+		return nil, errors.New("tavern/invalid-endpoint")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", accept)
+	if channel.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+channel.Key)
+	}
+	client := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Timeout:       5 * time.Minute,
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("tavern/model-unreachable")
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, fmt.Errorf("tavern/model-http-%d", res.StatusCode)
+	}
+	return res, nil
 }
 
 func failedFinish(reason string) bool {
@@ -364,14 +373,47 @@ func streamReply(r io.Reader, emit func(string)) (string, error) {
 }
 
 func streamModelReply(r io.Reader, emit func(string), usage *wireUsage) (string, error) {
-	lines := bufio.NewReader(r)
 	var reply strings.Builder
-	var data []string
 	finished := false
+	done, err := readModelEvents(r, func(event []byte) error {
+		var frame response
+		if json.Unmarshal(event, &frame) != nil || frame.Error != nil {
+			return errInvalidReply
+		}
+		usage.observe(frame)
+		if len(frame.Choices) > 0 {
+			part := frame.Choices[0]
+			if part.Delta.Content != "" {
+				reply.WriteString(part.Delta.Content)
+				emit(part.Delta.Content)
+			}
+			if failedFinish(part.Finish) {
+				return errInvalidReply
+			}
+			if part.Finish != "" {
+				finished = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if (!done && !finished) || reply.Len() == 0 {
+		return "", errInvalidReply
+	}
+	return reply.String(), nil
+}
+
+// [DONE] terminates framing. The caller decides whether the corresponding
+// completion is valid, e.g. a director also requires a normal finish_reason.
+func readModelEvents(r io.Reader, consume func([]byte) error) (bool, error) {
+	lines := bufio.NewReader(r)
+	var data []string
 	for {
 		line, err := lines.ReadString('\n')
 		if err != nil && err != io.EOF {
-			return "", errors.New("tavern/stream-interrupted")
+			return false, errors.New("tavern/stream-interrupted")
 		}
 		line = strings.TrimRight(strings.TrimPrefix(line, "\ufeff"), "\r\n")
 		if text, ok := strings.CutPrefix(line, "data:"); ok {
@@ -381,34 +423,14 @@ func streamModelReply(r io.Reader, emit func(string), usage *wireUsage) (string,
 			event := strings.Join(data, "\n")
 			data = nil
 			if event == "[DONE]" {
-				finished = true
-				break
+				return true, nil
 			}
-			var frame response
-			if json.Unmarshal([]byte(event), &frame) != nil || frame.Error != nil {
-				return "", errInvalidReply
-			}
-			usage.observe(frame)
-			if len(frame.Choices) > 0 {
-				part := frame.Choices[0]
-				if part.Delta.Content != "" {
-					reply.WriteString(part.Delta.Content)
-					emit(part.Delta.Content)
-				}
-				if failedFinish(part.Finish) {
-					return "", errInvalidReply
-				}
-				if part.Finish != "" {
-					finished = true
-				}
+			if err := consume([]byte(event)); err != nil {
+				return false, err
 			}
 		}
 		if err == io.EOF {
-			break
+			return false, nil
 		}
 	}
-	if !finished || reply.Len() == 0 {
-		return "", errInvalidReply
-	}
-	return reply.String(), nil
 }
