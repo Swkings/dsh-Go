@@ -1,0 +1,31 @@
+.live2d {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.live2d:has(.live2d-info:not(:empty)), .live2d:has(iframe) {
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 14px;
+}
+.live2d :is(button, .tool-row > *) { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.live2d > :not(:first-child):not(:empty) { margin-top: 10px; }
+.live2d > :empty { display: none; }
+.live2d-info { display: grid; gap: 3px; user-select: text; }
+.live2d-screen { overflow: hidden; border-radius: 12px; background: var(--soft); }
+.live2d-screen iframe {
+  width: 100%;
+  height: clamp(240px, 46vh, 470px);
+  display: block;
+  visibility: hidden;
+  border: 0;
+}
+.live2d-screen iframe.ready { visibility: visible; }
+@media (pointer: coarse) {
+  .live2d button { min-height: 42px; }
+}
+@media (max-width: 480px) {
+  .live2d .tool-row > strong { flex-basis: 100%; }
+  .live2d button { flex: 1 1 82px; padding-inline: 8px; }
+}

@@ -5,6 +5,7 @@ import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
 import { el, modal, notify } from "../ui"
 import { action, card, confirmAction, field, row } from "./common"
+import { live2d } from "./live2d"
 import {
   changes,
   editMemory,
@@ -103,7 +104,9 @@ export const companion: Tool = {
     const problem = el("p", "problem")
     problem.setAttribute("role", "alert")
     const refresh = action(tr("刷新"), load)
-    root.append(row(el("h2", "", tr("伙伴小屋")), refresh), problem, state, memories)
+    let interact: ((type: string) => Promise<void>) | undefined
+    const stage = live2d("", async type => interact?.(type))
+    root.append(row(el("h2", "", tr("伙伴小屋")), refresh), problem, state, stage.element, memories)
     let active = true
     let generation = 0
     let cleanup = () => {}
@@ -122,6 +125,7 @@ export const companion: Tool = {
         void request?.cancel()
       }
       cleanup = () => {
+        interact = undefined
         cancel()
         clearInterval(timer)
         popup?.close()
@@ -157,7 +161,7 @@ export const companion: Tool = {
         // since this projection is measured on this device.
         const started = performance.now()
         const now = () => snapshot.asOf + (performance.now() - started)
-        const tick = statusPanel(state, snapshot, async type => {
+        interact = async type => {
           if (!current() || busy) return
           busy = true
           state.inert = true
@@ -172,7 +176,9 @@ export const companion: Tool = {
             state.inert = false
             busy = false
           }
-        })
+        }
+        const tick = statusPanel(state, snapshot, interact)
+        stage.update(snapshot.state, now)
         let expire = () => {}
         tick(now())
         timer = window.setInterval(() => {
@@ -351,6 +357,7 @@ export const companion: Tool = {
     void load()
     return () => {
       active = false
+      stage.dispose()
       cleanup()
     }
   },
