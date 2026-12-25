@@ -1,0 +1,74 @@
+.auto-resume {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 5px;
+  margin-top: 8px;
+  text-align: right;
+}
+
+.auto-resume button {
+  font-size: 12px;
+  color: var(--accent);
+  padding: 5px 8px;
+  min-height: 28px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.auto-resume .recovery-summary {
+  width: 100%;
+  justify-content: start;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+}
+.recovery-summary svg:last-child {
+  margin-left: auto;
+}
+
+.recovery-dialog {
+  width: min(520px, calc(100vw - 26px));
+}
+
+.recovery-list {
+  max-height: 53dvh;
+  overflow: auto;
+  margin-bottom: 16px;
+}
+
+.recovery-list p,
+.recovery-list h3 {
+  font-size: 13px;
+}
+.recovery-list > :is(div, label, button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  justify-content: space-between;
+  padding: 10px 4px;
+  text-align: left;
+  width: 100%;
+}
+.recovery-list > label {
+  cursor: pointer;
+  justify-content: start;
+}
+.recovery-list > label:has(:disabled) {
+  cursor: default;
+  color: var(--muted);
+}
+.recovery-list input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.recovery-list small {
+  display: block;
+}
+.recovery-dialog .actions {
+  align-items: center;
+}

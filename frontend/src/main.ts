@@ -1,0 +1,337 @@
+import { languageSwitch } from "./language"
+import { applyLanguage, tr } from "./i18n"
+import "./base.css"
+import "./shell.css"
+import "./chat.css"
+import { Events, System } from "@wailsio/runtime"
+import { RefreshCw, Unplug } from "lucide"
+import { SetNativeLabels } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { api } from "./api"
+import { AutoResume } from "./autoResume"
+import { Chat } from "./chat"
+import { connectPage } from "./connect"
+import { Navigation } from "./navigation"
+import { SessionList } from "./sessions"
+import type { ToolContext } from "./shell"
+import { tools } from "./tools/index"
+import { exportSession } from "./tools/archive"
+import { startWorkshop } from "./tools/workshop"
+import { button, el, errorText, modal, notify } from "./ui"
+
+await applyLanguage()
+const mobile = System.IsMobile()
+const ohos = import.meta.env.MODE === "ohos"
+const main = el("main")
+const app = document.getElementById("app")!
+let host = ""
+let localHost: "本机 DSH" | "手机 DSH" | undefined
+let canChat = false
+let generation = 0
+let transport = ""
+let connectedMobile = false
+let page = ""
+let dispose: void | (() => void)
+let toolPage: HTMLElement | undefined
+let switching = false
+
+const history = new SessionList(openSession, id => chat.remove(id), updateTitle)
+const recovery = new AutoResume(openSession, () => void history.refresh())
+history.root.prepend(recovery.root)
+
+function createNavigation() {
+  return new Navigation(
+    tools,
+    history.root,
+    open,
+    () => openSession(""),
+    () => history.focus(),
+    mobile,
+  )
+}
+let navigation = createNavigation()
+const chat: Chat = new Chat(
+  id => {
+    history.select(id)
+    updateTitle()
+  },
+  () => history.refresh(),
+  count => navigation.setPending(count),
+  name => {
+    switch (name) {
+      case "new":
+        return openSession("")
+      case "features":
+        return navigation.allTools()
+      case "model":
+        return open("models", chat.sessionID)
+      case "terminal":
+        return open("terminal", chat.sessionID)
+      case "export":
+        if (!chat.sessionID) throw new Error(tr("请先创建会话"))
+        if (ohos || transport) throw new Error(tr("当前连接不支持导出会话日志。"))
+        return exportSession(chat.sessionID)
+    }
+  },
+)
+
+function updateTitle() {
+  if (page !== "chat") return
+  const session = history.current
+  navigation.setTitle(
+    canChat ? session?.title || (chat.sessionID ? tr("未命名对话") : tr("新对话")) : tr("对话"),
+    session?.cwd,
+  )
+}
+
+function openSession(id: string) {
+  open("chat")
+  if (!canChat) return
+  chat.open(id)
+  if (id && !history.current) void history.refresh()
+}
+
+function confirmSwitch() {
+  const dialog = modal(tr("切换主机？"))
+  const confirm = button(tr("切换主机"), undefined, "danger")
+  confirm.onclick = () => dialog.close("discard")
+  dialog.append(el("p", "", tr("切换后仅保留已安全保存的文字草稿。附件和临时配对的草稿会丢失。")), confirm)
+  const choice = new Promise<boolean>(resolve => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "discard"), { once: true })
+  })
+  dialog.showModal()
+  return choice
+}
+
+type Connection = string | { name: string; dsh: boolean; transport?: string; target?: string }
+
+const reconnect = button(tr("重连"), RefreshCw, "danger")
+reconnect.hidden = true
+function mountNavigation() {
+  if (!mobile)
+    void SetNativeLabels({
+      open: tr("打开 DSH Go"),
+      pair: tr("配对手机"),
+      quit: tr("退出"),
+      archive: tr("会话日志"),
+      text: tr("纯文本"),
+      replay: tr("对话回放文件"),
+      workspaceUpload: tr("选择要上传到会话工作区的文件"),
+      tavernBackup: tr("旧版酒馆备份"),
+      tavernPreset: tr("酒馆预设"),
+      book: tr("世界书"),
+      card: tr("角色卡"),
+      chat: tr("SillyTavern 对话"),
+      importPack: tr("导入创意工坊作品"),
+      exportPack: tr("导出创意工坊作品"),
+    }).catch(error => notify(errorText(error)))
+  navigation.header.append(languageSwitch(changeLanguage), reconnect)
+  navigation.host.onclick = manageConnection
+  main.prepend(navigation.header)
+  app.replaceChildren(navigation.sidebar, navigation.shade, main)
+  navigation.setHost(host, canChat, !reconnect.hidden)
+}
+
+function changeLanguage() {
+  navigation.destroy()
+  navigation.header.remove()
+  navigation = createNavigation()
+  if (localHost) host = tr(localHost)
+  reconnect.lastChild!.textContent = tr("重连")
+  mountNavigation()
+  history.relabel()
+  recovery.relabel()
+  chat.relabel()
+  open(page)
+}
+
+function monitor(target: string) {
+  const owner = generation
+  void api
+    .watchCloud(target)
+    .then(() => {
+      if (owner !== generation) return
+      chat.leaveForeground()
+      recovery.reset(false)
+      navigation.setHost(host, canChat, true)
+      reconnect.hidden = false
+      reconnect.onclick = () => {
+        if (owner !== generation) return
+        void switchConnection(() => api.reconnectCloud(target), true).catch(error => notify(errorText(error)))
+      }
+    })
+    .catch(error => {
+      if (owner === generation) notify(errorText(error))
+    })
+}
+
+function showConnection(target: Connection, localMobile = false, resume = false) {
+  generation++
+  // Dialogs live outside the tool tree and may refer to the previous host.
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close()
+  reconnect.hidden = true
+  reconnect.onclick = null
+  host = typeof target === "string" ? (localHost ? tr(localHost) : target) : target.name || tr("配对电脑")
+  canChat = typeof target === "string" ? !!target : target.dsh
+  transport = typeof target === "string" ? "" : target.transport || ""
+  connectedMobile = localMobile
+  history.reset(canChat)
+  recovery.reset(canChat)
+  if (!resume) chat.reset()
+  else if (canChat) chat.resume()
+  chat.bindDrafts(!ohos && canChat)
+  chat.setCloud(!!transport)
+  navigation.setHost(host, canChat)
+  if (typeof target !== "string" && target.target) monitor(target.target)
+  if (host && !canChat) {
+    open("paired-agents")
+    notify(tr("电脑上的 DSH 尚未启动，可使用远端 Agent 和蜂巢。启动 DSH 后请重新连接。"))
+    return
+  }
+  open(resume || (host && tools.find(tool => tool.id === page)?.requiresConnection) ? page : "chat")
+}
+
+async function switchConnection(connect?: () => Promise<Connection>, resume = false) {
+  if (switching) throw new Error(tr("正在切换主机"))
+  switching = true
+  try {
+    if (!resume && connect && host && chat.hasDrafts && !(await confirmSwitch())) throw new Error(tr("已取消切换"))
+    chat.leaveForeground()
+    history.suspendSearch()
+    app.inert = true
+    await chat.flushDrafts()
+    const next = connect ? await connect() : await api.disconnect().then(() => "")
+    app.inert = false
+    localHost = connect === api.connectLocal ? "本机 DSH" : connect === api.connectMobile ? "手机 DSH" : undefined
+    showConnection(next, connect === api.connectMobile, resume)
+  } finally {
+    app.inert = false
+    history.resumeSearch()
+    switching = false
+  }
+}
+
+function open(id: string, sessionID?: string) {
+  dispose?.()
+  dispose = undefined
+  toolPage?.remove()
+  toolPage = undefined
+  page = id
+  navigation.select(id)
+
+  const owner = generation
+  const context: ToolContext = {
+    sessionID,
+    open,
+    openSession,
+    usePrompt: text => {
+      if (!canChat || owner !== generation) return
+      openSession("")
+      void chat.usePrompt(text)
+    },
+    notify,
+    connected: canChat,
+    connectedMobile,
+    connectedCloud: !!transport,
+    connect: url => switchConnection(() => api.connect(url)),
+    connectLocal: () => switchConnection(api.connectLocal),
+    connectMobile: () => switchConnection(api.connectMobile),
+    connectCloud: (id, fingerprint) => switchConnection(() => api.connectCloud(id, fingerprint)),
+    cloudDisconnected: () => {
+      if (owner === generation && transport) showConnection("")
+    },
+    connectSaved: (id, find) => switchConnection(() => api.connectSaved(id, find)),
+    connectPair: (...args) => switchConnection(() => api.connectPair(...args)),
+    connectSSH: (url, address, user, password, mode) =>
+      switchConnection(() =>
+        mode === "managed"
+          ? api.connectManagedSSH(address, user, password)
+          : api.connectSSH(url, address, user, password),
+      ),
+    disconnect: () => switchConnection(),
+  }
+  const tool = tools.find(candidate => candidate.id === id)
+  chat.root.hidden = !canChat || !!tool
+  if (chat.root.hidden) chat.leaveForeground()
+  if (tool) navigation.setTitle(tool.label)
+  else updateTitle()
+
+  if (!chat.root.hidden) {
+    if (!ohos) navigation.header.querySelector(".page-title")!.after(chat.exportButton)
+    chat.focus()
+    return
+  }
+  chat.exportButton.remove()
+  if (!tool || (tool.requiresConnection && !canChat)) {
+    toolPage = connectPage(
+      context,
+      mobile,
+      tools.some(tool => tool.id === "mobile-engine"),
+    )
+    main.append(toolPage)
+    return
+  }
+  toolPage = el("section", "tool-page")
+  main.append(toolPage)
+  dispose = tool.mount(toolPage, context)
+}
+
+function manageConnection() {
+  if (!host) {
+    open("chat")
+    return
+  }
+  const dialog = modal(tr("当前主机"))
+  const disconnect = button(tr("断开连接"), Unplug, "danger")
+  disconnect.onclick = async () => {
+    disconnect.disabled = true
+    try {
+      await switchConnection()
+      dialog.close()
+    } catch (e) {
+      notify(errorText(e))
+      disconnect.disabled = false
+    }
+  }
+  dialog.append(
+    el("strong", "", transport ? host + " · DSH Remote · " + transport.toUpperCase() : host),
+    el(
+      "p",
+      "",
+      ohos
+        ? tr("当前连接将断开，未发送的草稿会被清除。")
+        : tr("断开后仅保留已安全保存的文字草稿，主机上的任务仍会运行。"),
+    ),
+    disconnect,
+  )
+  dialog.showModal()
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    chat.leaveForeground()
+    void chat.flushDrafts()
+  } else if (!switching) {
+    chat.enterForeground()
+    void chat.resumeDrafts()
+  }
+})
+if (ohos)
+  window.addEventListener("dsh:ohos-unavailable", () => {
+    // Keep unsaved drafts accessible until the user chooses to leave the page.
+    recovery.reset(false)
+    navigation.setHost(host, false, true)
+    const dialog = modal(tr("已断线"))
+    dialog.append(el("p", "", errorText(new Error("ohos/bridge-unavailable"))))
+    dialog.showModal()
+  })
+if (!mobile && !ohos) {
+  Events.On("desktop:pair", () => open("devices"))
+  Events.On(Events.Types.Common.WindowHide, () => chat.leaveForeground())
+  Events.On(Events.Types.Common.WindowMinimise, () => chat.leaveForeground())
+}
+if (!ohos) chat.exportButton.onclick = () => chat.export(history.current?.title || tr("DSH Go 对话"))
+main.append(chat.root)
+mountNavigation()
+if (!ohos) void startWorkshop(open)
+history.reset(false)
+open("chat")
