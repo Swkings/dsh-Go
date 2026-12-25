@@ -260,6 +260,8 @@ export COMPANION_DSH_PREFIX="$(mktemp -d)"
 cp -a "$DSH_PREFIX/." "$COMPANION_DSH_PREFIX/"
 python3 -I runtime/lib/rtbuild.py patch-dsh --prefix "$COMPANION_DSH_PREFIX" --dsh-version 0.3.0-rc.2 --target android
 DSH_PREFIX="$COMPANION_DSH_PREFIX" node --test runtime/tests/companion-signals-host.test.mjs
+DSH_COMPANION_HISTORY_PREFIX="$COMPANION_DSH_PREFIX" DSH_COMPANION_PIAI_PREFIX="$COMPANION_DSH_PREFIX" \
+  node --test --test-concurrency=1 runtime/tests/companion-{history,piai}-runtime.test.mjs
 wails3 task test
 wails3 task ohos:check
 go test -race -p 2 -count=1 ./...

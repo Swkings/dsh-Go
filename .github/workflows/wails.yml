@@ -73,6 +73,8 @@ on:
       - 'runtime/lib/rtbuild.py'
       - 'runtime/patches/**'
       - 'runtime/tests/companion-signals-host.test.mjs'
+      - 'runtime/tests/companion-history-runtime.test.mjs'
+      - 'runtime/tests/companion-piai-runtime.test.mjs'
       - 'runtime/tests/fixtures/companion*.mjs'
       - 'runtime/tests/agent-host-companion.test.mjs'
       - 'runtime/tests/support/managed-web.mjs'
@@ -123,11 +125,13 @@ jobs:
           mkdir -p "$DSH_PREFIX"
           cp runtime/locks/dsh-0.3.0-rc.2/package*.json "$DSH_PREFIX/"
           npm ci --prefix "$DSH_PREFIX" --ignore-scripts --no-fund --no-audit --replace-registry-host=always --registry=https://registry.npmjs.org
-      - name: Prepare an independent patched host for companion signals
+      - name: Verify companion signals, history and Pi AI on an independent patched host
         run: |
           cp -a "$DSH_PREFIX" "$COMPANION_DSH_PREFIX"
           python3 -I runtime/lib/rtbuild.py patch-dsh --prefix "$COMPANION_DSH_PREFIX" --dsh-version 0.3.0-rc.2 --target android
           DSH_PREFIX="$COMPANION_DSH_PREFIX" node --test runtime/tests/companion-signals-host.test.mjs
+          DSH_COMPANION_HISTORY_PREFIX="$COMPANION_DSH_PREFIX" DSH_COMPANION_PIAI_PREFIX="$COMPANION_DSH_PREFIX" \
+            node --test --test-concurrency=1 runtime/tests/companion-{history,piai}-runtime.test.mjs
       - name: Build and verify bindings
         run: |
           wails3 task build
