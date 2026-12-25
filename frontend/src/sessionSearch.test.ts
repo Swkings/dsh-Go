@@ -4,7 +4,13 @@ import { SessionList } from "./sessions"
 import { ReplyIndex } from "./replyIndex"
 
 const api = vi.hoisted(() => ({ sessions: vi.fn(), searchSessions: vi.fn() }))
-vi.mock("./api", () => ({ api }))
+vi.mock("./api", () => ({
+  api,
+  subscribe: (_: string, __: unknown, next: (event: unknown) => void) => {
+    queueMicrotask(() => next({ type: "ready" }))
+    return vi.fn()
+  },
+}))
 
 const rows = [
   { sessionId: "new", title: "Plan", updatedAt: 5, cwd: "/team/May" },

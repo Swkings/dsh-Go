@@ -15,7 +15,13 @@ const api = vi.hoisted(() => ({
   send: vi.fn(),
   canDelete: vi.fn(),
 }))
-vi.mock("./api", () => ({ api }))
+vi.mock("./api", () => ({
+  api,
+  subscribe: (_: string, __: unknown, next: (event: unknown) => void) => {
+    queueMicrotask(() => next({ type: "ready" }))
+    return vi.fn()
+  },
+}))
 
 let emit: (e: ChatEvent) => void
 let chat: Chat

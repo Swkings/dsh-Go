@@ -19,7 +19,13 @@ const api = vi.hoisted(() => ({
   canDelete: vi.fn(),
   delete: vi.fn(),
 }))
-vi.mock("./api", () => ({ api }))
+vi.mock("./api", () => ({
+  api,
+  subscribe: (_: string, __: unknown, next: (event: unknown) => void) => {
+    queueMicrotask(() => next({ type: "ready" }))
+    return vi.fn()
+  },
+}))
 
 it("移动端提供配对和直连，提交后清空链接并遮蔽错误中的凭据", async () => {
   const launch = "http://localhost/?token=example"

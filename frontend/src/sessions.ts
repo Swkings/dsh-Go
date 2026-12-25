@@ -1,11 +1,13 @@
 import { tr } from "./i18n"
 import { Ellipsis, GitFork, History, MessageSquare, RefreshCw, Search, Trash2 } from "lucide"
-import { api, type Session } from "./api"
+import { api, subscribe, type Session } from "./api"
 import { reportFork } from "./fork"
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
 import { highlight, SessionSearch } from "./sessionSearch"
 import { button, el, errorText, icon, iconButton, setIconTitle, modal, notify } from "./ui"
+
+type SessionUpdate = { type: "ready" | "sessions" } | { type: "status"; sessionId: string; running: boolean }
 
 function group(updatedAt: number) {
   const day = new Date()
@@ -33,6 +35,9 @@ export class SessionList {
   private editor?: HTMLDialogElement
   private connected = false
   private problem = ""
+  private stop?: () => void
+  private pendingRefresh?: number
+  private syncProblem = ""
 
   constructor(
     private open: (id: string) => void,
@@ -43,7 +48,8 @@ export class SessionList {
     header.append(el("h2"), this.refreshButton)
     this.refreshButton.onclick = () => {
       this.updateSearch(true)
-      void this.refresh()
+      if (this.stop) void this.refresh()
+      else if (this.connected) this.watch()
     }
     this.search.type = "search"
     this.search.autocomplete = "off"
@@ -141,6 +147,10 @@ export class SessionList {
   }
 
   reset(connected: boolean) {
+    this.stop?.()
+    this.stop = undefined
+    this.syncProblem = ""
+    window.clearTimeout(this.pendingRefresh)
     this.editor?.close()
     this.editor = undefined
     this.connected = connected
@@ -154,12 +164,55 @@ export class SessionList {
     this.matches.set("")
     this.search.parentElement!.hidden = !connected
     this.refreshButton.hidden = !connected
+    if (connected) this.watch()
     this.render()
-    if (connected) void this.refresh()
+  }
+
+  private watch() {
+    this.refreshButton.disabled = true
+    // A slow or unsupported mux must not block the HTTP list.
+    this.scheduleRefresh()
+    const stop = subscribe<SessionUpdate>(
+      "sessions",
+      {},
+      event => {
+        if (this.stop !== stop) return
+        if (event.type === "ready") {
+          this.syncProblem = ""
+          void this.refresh()
+          return
+        }
+        if (event.type === "status") {
+          const row = this.rows.find(row => row.sessionId === event.sessionId)
+          if (row) {
+            row.running = event.running
+            this.render()
+            if (!this.refreshButton.disabled && (row.origin === "subagent" || (event.running && !row.blank)))
+              return
+          }
+        }
+        // An in-flight read may predate this event. Turn end can change title and ordering.
+        this.version++
+        this.scheduleRefresh()
+      },
+      error => {
+        if (this.stop !== stop) return
+        this.stop = undefined
+        this.syncProblem = errorText(error) || tr("无法同步对话")
+        this.render()
+      },
+    )
+    this.stop = stop
+  }
+
+  private scheduleRefresh() {
+    window.clearTimeout(this.pendingRefresh)
+    this.pendingRefresh = window.setTimeout(() => this.refresh(), 400)
   }
 
   async refresh() {
     if (!this.connected) return
+    window.clearTimeout(this.pendingRefresh)
     const version = ++this.version
     this.refreshButton.disabled = true
     try {
@@ -188,9 +241,10 @@ export class SessionList {
     const focused = [...this.results].find(([, button]) => button === document.activeElement)?.[0]
     this.results.clear()
     const fragment = document.createDocumentFragment()
-    if (this.problem) fragment.append(el("p", "problem", this.problem))
+    const problem = this.problem || this.syncProblem
+    if (problem) fragment.append(el("p", "problem", problem))
     if (terms.length) fragment.append(this.matches.status())
-    if (!rows.length && !this.problem && !this.matches.pending) {
+    if (!rows.length && !problem && !this.matches.pending) {
       const hint = el("div", "empty-sessions")
       hint.append(
         icon(History, 21),
