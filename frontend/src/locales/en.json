@@ -2486,5 +2486,11 @@
   "请为「{0}」输入有限数值。": "Enter a finite number for {0}.",
   "生成参数无效，请检查数值和长度。": "Invalid generation settings. Check the values and lengths.",
   "是": "Yes",
-  "否": "No"
+  "否": "No",
+  "第 {0} 组": "Series {0}",
+  "合计": "Total",
+  "柱状图": "Bar chart",
+  "折线图": "Line chart",
+  "环形图": "Donut chart",
+  "查看数据表": "View data table"
 }

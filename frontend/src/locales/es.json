@@ -2486,5 +2486,11 @@
   "请为「{0}」输入有限数值。": "Introduce un número finito en «{0}».",
   "生成参数无效，请检查数值和长度。": "Parámetros de generación no válidos. Revisa los valores y las longitudes.",
   "是": "Sí",
-  "否": "No"
+  "否": "No",
+  "第 {0} 组": "Serie {0}",
+  "合计": "Total",
+  "柱状图": "Gráfico de barras",
+  "折线图": "Gráfico de líneas",
+  "环形图": "Gráfico de anillo",
+  "查看数据表": "Ver tabla de datos"
 }
