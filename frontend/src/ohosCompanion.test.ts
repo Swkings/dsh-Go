@@ -6,6 +6,9 @@ const api = vi.hoisted(() => ({
   disconnect: vi.fn(),
   hasMobileEngine: async () => false,
   onChat: vi.fn(),
+  onReplyVersions: vi.fn(),
+  promptConnection: async () => "1",
+  replyVersions: vi.fn(async (_connection: string) => ({ forks: [], recent: [] })),
   sessions: async () => [],
   loadDrafts: async () => ({ scope: "" }),
   send: vi.fn(),
@@ -81,6 +84,7 @@ it("routes cold and warm card taps once through the regular connection UI withou
   link.form!.requestSubmit()
   await vi.waitFor(() => expect(states()).toHaveLength(1))
   expect(api.connect).toHaveBeenCalledExactlyOnceWith("local fixture")
+  expect(api.replyVersions).toHaveBeenCalledExactlyOnceWith("1")
   expect(title()).toBe("伙伴小屋")
   tap()
   expect(states()).toHaveLength(1)
