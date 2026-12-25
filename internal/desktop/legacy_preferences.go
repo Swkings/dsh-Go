@@ -1,0 +1,76 @@
+package desktop
+
+import (
+	"bytes"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"os"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// Only decode the selected list, including the JSON string stored in
+// SharedPreferences on desktop and the Android XML representation.
+func preferenceRows(data []byte, key string, invalid error) ([]json.RawMessage, error) {
+	data = bytes.TrimSpace(data)
+	if bytes.HasPrefix(data, []byte("<")) {
+		var prefs struct {
+			Items []struct {
+				Name string `xml:"name,attr"`
+				JSON string `xml:",chardata"`
+			} `xml:"string"`
+		}
+		if xml.Unmarshal(data, &prefs) != nil {
+			return nil, invalid
+		}
+		data = nil
+		for _, item := range prefs.Items {
+			if item.Name == "flutter."+key || item.Name == key {
+				data = []byte(item.JSON)
+				break
+			}
+		}
+	} else if bytes.HasPrefix(data, []byte("{")) {
+		var prefs map[string]json.RawMessage
+		if json.Unmarshal(data, &prefs) != nil {
+			return nil, invalid
+		}
+		data = prefs["flutter."+key]
+		if data == nil {
+			data = prefs[key]
+		}
+		var raw string
+		if json.Unmarshal(data, &raw) == nil {
+			data = []byte(raw)
+		}
+	}
+	var rows []json.RawMessage
+	if json.Unmarshal(data, &rows) != nil || rows == nil {
+		return nil, invalid
+	}
+	return rows, nil
+}
+
+func openPreferences(invalid error) ([]byte, error) {
+	path, err := application.Get().Dialog.OpenFile().CanChooseFiles(true).
+		AddFilter("JSON / XML", "*.json;*.xml").PromptForSingleSelection()
+	if err != nil {
+		return nil, errors.New("share/dialog")
+	}
+	if path == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if mobilePlatform {
+		// Wails imports a private copy for mobile file selections. Preferences
+		// can contain unrelated personal data, so release the copy immediately.
+		if os.Remove(path) != nil {
+			return nil, errors.New("preferences/import-cleanup")
+		}
+	}
+	if err != nil {
+		return nil, invalid
+	}
+	return data, nil
+}
