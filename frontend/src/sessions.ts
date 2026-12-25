@@ -2,6 +2,7 @@ import { tr } from "./i18n"
 import { Ellipsis, GitFork, History, MessageSquare, RefreshCw, Search, Trash2 } from "lucide"
 import { api, type Session } from "./api"
 import { reportFork } from "./fork"
+import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
 import { highlight, SessionSearch } from "./sessionSearch"
 import { button, el, errorText, icon, iconButton, setIconTitle, modal, notify } from "./ui"
@@ -26,6 +27,7 @@ export class SessionList {
   private list = el("div", "session-list")
   private refreshButton = iconButton(tr("刷新会话"), RefreshCw)
   private rows: Session[] = []
+  private replies?: ReplyIndex
   private version = 0
   private active = ""
   private editor?: HTMLDialogElement
@@ -129,12 +131,22 @@ export class SessionList {
     return this.rows.find(s => s.sessionId === this.active)
   }
 
+  get sessionIDs() {
+    return new Set(this.rows.map(row => row.sessionId))
+  }
+
+  setReplyIndex(index: ReplyIndex) {
+    this.replies = index
+    this.render()
+  }
+
   reset(connected: boolean) {
     this.editor?.close()
     this.editor = undefined
     this.connected = connected
     this.version++
     this.rows = []
+    this.replies = undefined
     this.active = ""
     this.problem = ""
     this.composing = false
@@ -170,7 +182,9 @@ export class SessionList {
 
   private render() {
     const terms = this.matches.terms
-    const rows = this.matches.results(this.rows)
+    // Search and management always address a real session, including a
+    // matching version that isn't the group's most recent representative.
+    const rows = this.matches.results(!terms.length && this.replies ? this.replies.collapse(this.rows) : this.rows)
     const focused = [...this.results].find(([, button]) => button === document.activeElement)?.[0]
     this.results.clear()
     const fragment = document.createDocumentFragment()

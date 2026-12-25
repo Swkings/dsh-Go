@@ -9,6 +9,8 @@ import { Composer, Draft } from "./composer"
 import { sendFiles } from "./promptFiles"
 import { DraftStore } from "./draftStore"
 import { NewChatOptions } from "./newChatOptions"
+import type { ReplyTarget } from "./replyVersions"
+import type { ReplyIndex } from "./replyIndex"
 import { reviewExport } from "./export"
 import { Compaction } from "./compaction"
 import { Timeline } from "./timeline"
@@ -36,6 +38,7 @@ export class Chat {
       if (send) this.composer.submitDraft()
     },
     text => (this.status.textContent = text),
+    target => this.openReply(target),
   )
   private timeline = new Timeline()
   private usage = new Usage()
@@ -133,6 +136,18 @@ export class Chat {
 
   get sessionID() {
     return this.active
+  }
+
+  setReplyIndex(index: ReplyIndex, available: ReadonlySet<string>) {
+    this.history.setReplyIndex(index, available)
+  }
+
+  private async openReply(target: ReplyTarget) {
+    this.open(target.sessionId)
+    const scope = await this.snapshot
+    if (!scope || this.scope !== scope || this.active !== target.sessionId || this.root.hidden) return
+    this.followBottom = false
+    await this.history.reveal(target)
   }
 
   setCloud(connected: boolean) {
@@ -244,6 +259,7 @@ export class Chat {
 
   reset() {
     this.composer.slash?.reset()
+    this.history.clearReplyIndex()
     this.bindDrafts(false)
     this.drafts.clear()
     this.show("")

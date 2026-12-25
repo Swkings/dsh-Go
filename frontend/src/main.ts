@@ -12,6 +12,7 @@ import { Chat } from "./chat"
 import { connectPage } from "./connect"
 import { Navigation } from "./navigation"
 import { SessionList } from "./sessions"
+import { ReplyStore } from "./replyStore"
 import type { ToolContext } from "./shell"
 import { tools } from "./tools/index"
 import { exportSession } from "./tools/archive"
@@ -40,7 +41,18 @@ let dispose: void | (() => void)
 let toolPage: HTMLElement | undefined
 let switching = false
 
-const history = new SessionList(openSession, id => chat.remove(id), updateTitle)
+const history = new SessionList(
+  openSession,
+  id => chat.remove(id),
+  () => {
+    chat.setReplyIndex(replies.index, history.sessionIDs)
+    updateTitle()
+  },
+)
+const replies = new ReplyStore(index => {
+  history.setReplyIndex(index)
+  chat.setReplyIndex(index, history.sessionIDs)
+})
 const recovery = new AutoResume(openSession, () => void history.refresh())
 history.root.prepend(recovery.root)
 
@@ -185,6 +197,7 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   if (!resume) chat.reset()
   else if (canChat) chat.resume()
   chat.bindDrafts(canChat)
+  replies.reset(canChat)
   chat.setCloud(!!transport)
   navigation.setHost(host, canChat)
   if (typeof target !== "string" && target.target) monitor(target.target)

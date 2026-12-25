@@ -8,6 +8,8 @@ import { Continuation } from "./continuation"
 import { reportFork } from "./fork"
 import { closeAttachment, renderAttachments } from "./attachment"
 import { latestReply, promptAction, type OpenBranch } from "./promptActions"
+import { ReplyVersions, replyAnchors, type ReplyTarget, type ReplySelection } from "./replyVersions"
+import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets, withoutAppNotes } from "./privacy"
 import { ReadAloud } from "./tools/speechRead"
 import { button, copyButton, el, errorText, icon, iconButton, markdown } from "./ui"
@@ -66,13 +68,35 @@ export class ChatHistory {
   private live?: ThinkingBlock
   private subagent = false
   private idle = false
+  private versions?: ReplyVersions
+  private index?: ReplyIndex
+  private available?: ReadonlySet<string>
   constructor(
     private scroll: HTMLElement,
     private exportButton: HTMLButtonElement,
     private forked: OpenBranch,
     private status: (text: string) => void,
+    openReply?: (target: ReplyTarget) => void,
   ) {
     this.root.setAttribute("role", "log")
+    if (openReply) this.versions = new ReplyVersions(this.root, openReply)
+  }
+
+  setReplyIndex(index: ReplyIndex, available: ReadonlySet<string>) {
+    this.index = index
+    this.available = available
+    this.updateVersions()
+  }
+
+  private updateVersions() {
+    if (!this.versions || !this.index || !this.scope || this.subagent) return this.versions?.reset()
+    const selections = new Map<number, ReplySelection>()
+    for (const row of this.records) {
+      if (row.role !== "user") continue
+      const result = this.index.selectionFor(this.active, row.seq, this.available)
+      if (result) selections.set(row.seq, result)
+    }
+    this.versions.update(this.records, selections)
   }
 
   streamThinking(text: string) {
@@ -96,6 +120,7 @@ export class ChatHistory {
   }
 
   suspend() {
+    this.versions?.reset()
     this.discardStream()
     this.discardHistory()
     this.reading.stop()
@@ -117,6 +142,12 @@ export class ChatHistory {
     this.records = []
     this.cursor = -1
     this.hasMore = false
+  }
+
+  clearReplyIndex() {
+    this.index = undefined
+    this.available = undefined
+    this.versions?.reset()
   }
 
   relabel() {
@@ -167,6 +198,7 @@ export class ChatHistory {
       }),
     )
     this.changes.rebuild(this.root, this.records, this.hasMore, running)
+    this.updateVersions()
     this.setIdle(this.idle)
     if (this.hasMore) this.olderButton(this.before)
     this.exportButton.hidden = !this.messages.length
@@ -190,6 +222,7 @@ export class ChatHistory {
     const row = this.render(message, live)
     this.root.append(row)
     this.changes.append(message, row)
+    if (message.role === "user" || message.forkSeq != null) this.updateVersions()
     if (live && !this.root.contains(live.root)) live.dispose()
     this.setIdle(this.idle)
   }
@@ -200,6 +233,7 @@ export class ChatHistory {
     if (row && index >= 0) {
       this.records[index] = { ...this.records[index], forkSeq: message.forkSeq }
       this.addFork(row, message)
+      this.updateVersions()
     }
   }
 
@@ -254,36 +288,53 @@ export class ChatHistory {
     row.querySelector(".message-actions")!.append(branch)
   }
 
+  async reveal({ promptSeq, afterReply }: ReplyTarget) {
+    // Branch markers shift the new prompt. Load by the durable seq recorded
+    // on this Host, even when the answer and the prompt span two pages.
+    while (this.hasMore && this.before > promptSeq) {
+      const more = this.root.querySelector<HTMLButtonElement>(".older")!
+      if (more.disabled || !(await this.loadOlder(more, this.before))) return
+    }
+    const seq = afterReply ? (replyAnchors(this.records).get(promptSeq) ?? promptSeq) : promptSeq
+    this.root.querySelector('[data-seq="' + seq + '"]')?.scrollIntoView({ block: "center" })
+  }
+
   private olderButton(beforeSeq: number) {
     const more = button(tr("加载更早消息"), History, "older")
     this.root.prepend(more)
-    more.onclick = async () => {
-      const id = this.active
-      more.disabled = true
-      try {
-        const page = await api.history(id, beforeSeq)
-        // A later snapshot replaces the whole history, even within one session.
-        if (!this.root.contains(more)) return
-        const anchor = this.root.children[1]
-        const top = anchor?.getBoundingClientRect().top
-        const older = page.messages ?? []
-        this.records.unshift(...older)
-        more.replaceWith(
-          ...older.flatMap(message =>
-            message.role === "command" ? (this.commands.record(message) ?? []) : this.render(message),
-          ),
-        )
-        this.exportButton.hidden = !this.messages.length
-        this.before = page.beforeSeq
-        this.hasMore = page.hasMore
-        this.changes.rebuild(this.root, this.records, this.hasMore)
-        this.setIdle(this.idle)
-        if (this.hasMore) this.olderButton(page.beforeSeq)
-        if (anchor) this.scroll.scrollTop += anchor.getBoundingClientRect().top - top
-      } catch (error) {
-        more.disabled = false
-        more.textContent = tr("{0} · 重试", errorText(error))
-      }
+    more.onclick = () => this.loadOlder(more, beforeSeq)
+  }
+
+  private async loadOlder(more: HTMLButtonElement, beforeSeq: number) {
+    const id = this.active
+    const scope = this.scope
+    more.disabled = true
+    try {
+      const page = await api.history(id, beforeSeq)
+      // A later snapshot replaces the whole history, even within one session.
+      if (!this.root.contains(more) || scope !== this.scope) return false
+      const anchor = this.root.children[1]
+      const top = anchor?.getBoundingClientRect().top
+      const older = page.messages ?? []
+      this.records.unshift(...older)
+      more.replaceWith(
+        ...older.flatMap(message =>
+          message.role === "command" ? (this.commands.record(message) ?? []) : this.render(message),
+        ),
+      )
+      this.exportButton.hidden = !this.messages.length
+      this.before = page.beforeSeq
+      this.hasMore = page.hasMore
+      this.changes.rebuild(this.root, this.records, this.hasMore)
+      this.updateVersions()
+      this.setIdle(this.idle)
+      if (this.hasMore) this.olderButton(page.beforeSeq)
+      if (anchor) this.scroll.scrollTop += anchor.getBoundingClientRect().top - top
+      return true
+    } catch (error) {
+      more.disabled = false
+      more.textContent = tr("{0} · 重试", errorText(error))
+      return false
     }
   }
 }

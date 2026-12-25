@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { SessionList } from "./sessions"
+import { ReplyIndex } from "./replyIndex"
 
 const api = vi.hoisted(() => ({ sessions: vi.fn(), searchSessions: vi.fn() }))
 vi.mock("./api", () => ({ api }))
@@ -48,6 +49,24 @@ afterEach(() => {
   list.reset(false)
   vi.useRealTimers()
   vi.resetAllMocks()
+})
+
+it("折叠最近选中的版本，搜索仍能打开原始会话，断开后同名 ID 不继承关系", async () => {
+  list.setReplyIndex(
+    new ReplyIndex({
+      forks: [{ parentSessionId: "old", parentPromptSeq: 2, childSessionId: "new", childPromptSeq: 4 }],
+      recent: ["new", "old"],
+    }),
+  )
+  expect(titles()).toEqual(["Ｆｉｌｅ PLAN", "Product", "设计文档"])
+  expect(list.sessionIDs).toEqual(new Set(rows.map(row => row.sessionId)))
+  type("plan")
+  expect(titles()).toEqual(["Plan", "Ｆｉｌｅ PLAN"])
+  list.root.querySelector<HTMLButtonElement>(".session-row button")!.click()
+  expect(open).toHaveBeenCalledExactlyOnceWith("new")
+  list.reset(true)
+  await step(0)
+  expect(titles()).toHaveLength(4)
 })
 
 it("filters immediately across title, working directory and ID with full-width and multi-word input", () => {
