@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import engine
+import pet
 import widget
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -99,7 +100,7 @@ def android_host(stage):
         raise SystemExit("Wails WebView template changed. Review microphone and document callbacks.")
     shutil.copyfile(ROOT / "build/mobile/VoiceChromeClient.java", activity.with_name("VoiceChromeClient.java"))
     shutil.copyfile(ROOT / "build/mobile/DocumentExport.java", activity.with_name("DocumentExport.java"))
-    text = text.replace(init, "DocumentExport.attach(this);\n        " + init)
+    text = text.replace(init, "PetOverlay.attach(this);\n        DocumentExport.attach(this);\n        " + init)
     text = text.replace(copy, "if (!isFileChooserUriSafe(uri)) continue;\n                " + copy)
     text = text.replace(chrome, "webView.setWebChromeClient(new VoiceChromeClient(this) {")
     activity.write_text(text.replace(parse, parse + """
@@ -129,6 +130,7 @@ def android_host(stage):
     app.remove(app.find("service"))
     app.remove(app.find("provider"))  # Wails camera captures
     widget.install(source, app, android)
+    pet.install(source, root, app, android)
     ET.indent(tree)
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
 

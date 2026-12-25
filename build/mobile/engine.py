@@ -153,8 +153,9 @@ def check_package(apk, abi, target, readelf):
         names = set(archive.namelist())
         # JNI uses name lookup. A successful link alone won't detect a missing
         # Java class or an export stripped from the final APK.
-        classes = ["com/wails/app/DocumentExport", "com/wails/app/CompanionWidget"]
-        exports = ["DocumentExport_bind", "DocumentExport_complete", "CompanionWidget_bind"]
+        classes = ["com/wails/app/DocumentExport", "com/wails/app/CompanionWidget",
+                   "com/wails/app/PetOverlay", "com/wails/app/PetOverlayService", "com/wails/app/PetSprite"]
+        exports = ["DocumentExport_bind", "DocumentExport_complete", "CompanionWidget_bind", "PetOverlay_bind"]
         if target != "android":
             classes.extend(["com/wails/app/EngineService", "com/wails/app/RuntimeBridge",
                             "io/github/ccch1mneyyy/dsh_app/phone/ForegroundPhone"])
@@ -217,7 +218,6 @@ android {
     tree = ET.parse(path)
     root = tree.getroot()
     ns = "{http://schemas.android.com/apk/res/android}"
-    ET.SubElement(root, "uses-permission", {ns + "name": "android.permission.FOREGROUND_SERVICE"})
     ET.SubElement(root.find("application"), "service", {
         ns + "name": "com.wails.app.EngineService", ns + "exported": "false",
     })
