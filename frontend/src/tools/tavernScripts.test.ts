@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import type { ToolContext } from "../shell"
+import { tavern } from "./tavern"
+
+const service = vi.hoisted(() => ({
+  TavernShelf: vi.fn(),
+  TavernChat: vi.fn(),
+  TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
+  TavernSend: vi.fn(),
+  TavernChatScripts: vi.fn(),
+  TavernRunScript: vi.fn(),
+  TavernGlobalScripts: vi.fn(),
+  TavernImportGlobalScripts: vi.fn(),
+  TavernExportGlobalScripts: vi.fn(),
+  TavernDeleteGlobalScript: vi.fn(),
+  TavernSetGlobalScriptOrder: vi.fn(),
+  TavernSetGlobalScriptEnabled: vi.fn(),
+}))
+vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
+vi.mock("../api", () => ({ api: {} }))
+vi.mock("./live2d", () => ({ live2d: () => undefined }))
+vi.mock("@wailsio/runtime", () => ({ Events: { On: () => vi.fn() } }))
+
+const room = { id: "room", user: "A", messages: [], updatedAt: 1 }
+const script = {
+  source: "global",
+  name: "<b>Sample</b>",
+  content: '<img src="x">\n**literal**\n<script>1</script>',
+  info: "<a>Read me</a>",
+  digest: "hash-1",
+  buttonsEnabled: true,
+  buttons: [
+    { name: "Read <i>", visible: true },
+    { name: "Hidden", visible: false },
+    { name: "", visible: true },
+  ],
+}
+const q = <T extends HTMLElement = HTMLButtonElement>(selector: string) => document.querySelector<T>(selector)!
+const dialog = () => q<HTMLDialogElement>("dialog")
+const draft = () => q<HTMLTextAreaElement>("[aria-label=酒馆消息]")
+const tick = () => vi.advanceTimersByTimeAsync(0)
+async function click(selector: string) {
+  q(selector).click()
+  await tick()
+}
+async function press(text: string) {
+  const b = [...dialog().querySelectorAll("button")].find(b => b.textContent === text)
+  expect(b, text).toBeDefined()
+  b!.click()
+  await tick()
+}
+
+let dispose: ReturnType<typeof tavern.mount>
+async function mount(empty = false) {
+  const root = document.createElement("section")
+  document.body.replaceChildren(root)
+  const card = { id: "card", name: "Bird" }
+  service.TavernShelf.mockResolvedValue(empty ? [] : [{ card, chats: [room] }])
+  service.TavernChat.mockResolvedValue(room)
+  dispose = tavern.mount(root, {} as ToolContext)
+  await tick()
+}
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+})
+beforeEach(() => {
+  vi.useFakeTimers()
+  service.TavernChatScripts.mockResolvedValue({ scripts: [script], issues: [] })
+})
+afterEach(() => {
+  dispose?.()
+  document.body.replaceChildren()
+  vi.useRealTimers()
+  vi.resetAllMocks()
+})
+
+it("reviews one source and one named event at a time, never interprets output or sends a draft", async () => {
+  await mount()
+  draft().value = "unfinished"
+  service.TavernChatScripts.mockResolvedValue({
+    scripts: [
+      { ...script, source: "character", digest: "third", buttonsEnabled: false },
+      { ...script, source: "preset", digest: "second", buttons: null },
+      script,
+    ],
+    issues: [{ source: "preset", code: "missingScriptId", path: "$[1]" }],
+  })
+  expect(service.TavernChatScripts).not.toHaveBeenCalled()
+  await click(".tavern-scripts-open")
+  expect(service.TavernChatScripts).toHaveBeenCalledExactlyOnceWith("card", "room")
+  expect([...dialog().querySelectorAll("h3")].map(e => e.textContent)).toEqual(["全局脚本", "当前预设", "当前角色"])
+  expect(dialog().textContent).toContain("缺少脚本标识")
+  expect(dialog().textContent).not.toContain("Hidden")
+  expect(dialog().querySelectorAll(".tavern-script-button")).toHaveLength(1)
+  await click("[data-source=preset] .tavern-script-run")
+  expect(q(".tavern-script-digest").textContent).toContain("second")
+  await press("取消")
+  await click(".tavern-script-button")
+  expect(dialog().textContent).toContain("当前分支的可见消息")
+  expect(dialog().textContent).toContain("读写局部变量")
+  expect(dialog().textContent).toContain("Read <i>")
+  expect(q(".tavern-script-source").textContent).toBe(script.content)
+  expect(dialog().querySelector("script,img,a,i,b")).toBeNull()
+  expect(service.TavernRunScript).not.toHaveBeenCalled()
+  service.TavernRunScript.mockResolvedValue({
+    echoes: ["<a>hello</a>", "**literal**"],
+    input: "<img>\n next ",
+    changed: true,
+  })
+  const confirm = q(".tavern-script-confirm")
+  confirm.click()
+  confirm.click()
+  await tick()
+  expect(service.TavernRunScript).toHaveBeenCalledExactlyOnceWith("card", "room", script.digest, "Read <i>")
+  expect(service.TavernChat).toHaveBeenCalledTimes(2)
+  expect(dialog().querySelectorAll(".tavern-script-echo")).toHaveLength(2)
+  expect(dialog().textContent).toContain("**literal**")
+  expect(dialog().querySelector("a,img")).toBeNull()
+  expect(q(".tavern-script-input").textContent).toBe("<img>\n next ")
+  expect(draft().value).toBe("unfinished")
+  await press("替换现有草稿")
+  expect(draft().value).toBe("<img>\n next ")
+  expect(document.activeElement).toBe(draft())
+  expect(service.TavernSend).not.toHaveBeenCalled()
+})
+
+it("consumes a failed review, refreshes a changed branch, and distinguishes an empty input from no input", async () => {
+  await mount()
+  draft().value = "private"
+  service.TavernRunScript.mockRejectedValueOnce(new Error("tavern/script-stale"))
+  await click(".tavern-scripts-open")
+  await click(".tavern-script-run")
+  await click(".tavern-script-confirm")
+  expect(service.TavernRunScript).toHaveBeenCalledExactlyOnceWith("card", "room", script.digest, "")
+  expect(dialog().textContent).toContain("脚本已变更")
+  expect(q(".tavern-script-confirm")).toBeNull()
+  service.TavernChatScripts.mockResolvedValue({ scripts: [{ ...script, digest: "revised" }] })
+  await press("刷新")
+  expect(service.TavernRunScript).toHaveBeenCalledOnce()
+  service.TavernRunScript.mockResolvedValueOnce({ changed: true, echoes: null })
+  await click(".tavern-script-run")
+  await click(".tavern-script-confirm")
+  expect(service.TavernRunScript).toHaveBeenLastCalledWith("card", "room", "revised", "")
+  expect(q(".tavern-script-apply")).toBeNull()
+  await press("返回列表")
+  expect(service.TavernChatScripts).toHaveBeenCalledTimes(3)
+  service.TavernRunScript.mockResolvedValueOnce({ changed: false, input: "", echoes: [] })
+  await click(".tavern-script-run")
+  await click(".tavern-script-confirm")
+  expect(draft().value).toBe("private")
+  await press("清空草稿")
+  expect(draft().value).toBe("")
+  expect(service.TavernSend).not.toHaveBeenCalled()
+})
+
+it("keeps late results out of another dialog and masks secrets in the source, outputs and draft", async () => {
+  await mount()
+  const text = 'password="sample-only"'
+  const masked = 'password="••••••"'
+  service.TavernChatScripts.mockResolvedValue({ scripts: [{ ...script, content: text, info: text }] })
+  let finish!: (result: unknown) => void
+  service.TavernRunScript.mockReturnValueOnce(new Promise(resolve => (finish = resolve)))
+  await click(".tavern-scripts-open")
+  expect(dialog().textContent).toContain(masked)
+  await click(".tavern-script-run")
+  expect(q(".tavern-script-source").textContent).toBe(masked)
+  expect(dialog().textContent).toContain("确认后将运行原始脚本")
+  await click(".tavern-script-confirm")
+  dialog().close()
+  await click(".tavern-scripts-open")
+  finish({ input: "late", echoes: ["late"] })
+  await tick()
+  expect(q(".tavern-script-result")).toBeNull()
+  expect(draft().value).toBe("")
+  service.TavernRunScript.mockResolvedValueOnce({ echoes: [text], input: text, changed: false })
+  await click(".tavern-script-run")
+  await click(".tavern-script-confirm")
+  expect(q(".tavern-script-echo").textContent).toBe(masked)
+  await press("填入草稿")
+  expect(draft().value).toBe(masked)
+})
+
+const first = { id: "a", name: "First", enabled: false, folder: false }
+const second = { ...first, id: "b", name: "Second" }
+const folder = { id: "f", name: "Folder", folder: true, enabled: true, children: [first, second] }
+it("manages folders and scripts without a chat and re-reads every write without ever running an import", async () => {
+  await mount(true)
+  service.TavernGlobalScripts.mockResolvedValueOnce(null).mockResolvedValue([folder])
+  service.TavernImportGlobalScripts.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  service.TavernExportGlobalScripts.mockResolvedValue(true)
+  await click(".tavern-script-library-open")
+  await click(".tavern-script-import")
+  expect(service.TavernGlobalScripts).toHaveBeenCalledOnce()
+  await click(".tavern-script-import")
+  expect(dialog().textContent).toContain(folder.name)
+  await click(".tavern-script-export-all")
+  expect(service.TavernExportGlobalScripts).toHaveBeenCalledExactlyOnceWith("")
+  await click(".tavern-script-folder")
+  await press("导出 JSON")
+  expect(service.TavernExportGlobalScripts).toHaveBeenLastCalledWith("a")
+  const enabled = { ...first, enabled: true }
+  service.TavernGlobalScripts.mockResolvedValue([{ ...folder, children: [enabled, second] }])
+  await press("启用")
+  expect(service.TavernSetGlobalScriptEnabled).toHaveBeenCalledExactlyOnceWith("a", true)
+  expect(q(".tavern-script-entry").textContent).toContain("已启用")
+  service.TavernGlobalScripts.mockResolvedValue([{ ...folder, children: [second, enabled] }])
+  await click("dialog [aria-label=下移]")
+  expect(service.TavernSetGlobalScriptOrder).toHaveBeenCalledExactlyOnceWith("f", ["b", "a"])
+  expect(q(".tavern-script-entry").textContent).toContain("Second")
+  await press("返回")
+  await press("删除")
+  expect(dialog().textContent).toContain("全部脚本")
+  await press("取消")
+  expect(service.TavernDeleteGlobalScript).not.toHaveBeenCalled()
+  service.TavernGlobalScripts.mockResolvedValue([])
+  await press("删除")
+  await press("确认删除")
+  expect(service.TavernDeleteGlobalScript).toHaveBeenCalledExactlyOnceWith("f")
+  expect(service.TavernGlobalScripts).toHaveBeenCalledTimes(5)
+  expect(dialog().textContent).not.toContain(folder.name)
+  expect(service.TavernRunScript).not.toHaveBeenCalled()
+})
+
+it("retries only the read after a library write whose result could not be checked", async () => {
+  await mount()
+  service.TavernGlobalScripts.mockResolvedValueOnce([first, second])
+    .mockRejectedValueOnce(new Error("tavern/storage"))
+    .mockResolvedValueOnce([second, first])
+  await click(".tavern-script-library-open")
+  await click("dialog [aria-label=下移]")
+  expect(dialog().textContent).toContain("无法读写")
+  await press("刷新")
+  expect(service.TavernSetGlobalScriptOrder).toHaveBeenCalledExactlyOnceWith("", ["b", "a"])
+  expect(q(".tavern-script-entry").textContent).toContain("Second")
+})

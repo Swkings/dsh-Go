@@ -3,6 +3,14 @@ import { errorText, notify } from "../ui"
 import { action } from "./common"
 
 const knownErrors = translatedLabels({
+  "tavern/script-failed": "脚本运行失败，请检查源码和使用的命令。",
+  "tavern/script-timeout": "脚本运行超时，已停止。",
+  "tavern/script-stale": "脚本已变更，请刷新后重新确认。",
+  "tavern/script-protected": "此对话含受保护的内容，无法运行脚本。",
+  "tavern/script-limit": "脚本或运行数据超出限制。",
+  "tavern/invalid-script": "脚本格式无效，请检查脚本 JSON。",
+  "tavern/unknown-script": "找不到脚本，请刷新。",
+  "tavern/invalid-script-order": "脚本顺序无效，请刷新后重试。",
   "tavern/invalid-parameters": "生成参数无效，请检查数值和长度。",
   "tavern/group-host-in-use": "请先删除该角色主持的群聊，再删除角色。",
   "tavern/chat-not-found": "找不到这段对话，请重新打开酒馆。",

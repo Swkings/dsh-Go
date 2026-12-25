@@ -1,0 +1,16 @@
+.tavern-scripts { width: min(580px, calc(100vw - 24px)); max-height: 90dvh }
+.tavern-scripts[open], .tavern-script-body, .tavern-script-group, .tavern-script-review,
+.tavern-script-entry, .tavern-script-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+.tavern-scripts :is(header, h3, p, pre) { margin: 0 }
+.tavern-scripts :is(p, h3) { font-size: 14px }
+.tavern-scripts p:empty, .tavern-script-result:empty { display: none }
+.tavern-scripts :is(button, .tool-row > *) { min-width: 0; max-width: 100%; overflow-wrap: anywhere }
+.tavern-script-entry { background: var(--panel); border-radius: 12px; padding: 12px; gap: 8px }
+.tavern-script-folder { flex: 1 1 140px; justify-content: start; text-align: start }
+.tavern-script-entry p { white-space: pre-wrap; max-height: 8em; overflow: auto }
+.tavern-scripts pre { padding: 12px; border-radius: 10px; background: var(--panel); max-height: 32vh; overflow: auto }
+.tavern-scripts :is(pre, .tavern-script-digest, .tavern-script-entry p) { user-select: text; unicode-bidi: plaintext }
+@media (max-width: 480px) {
+  .tavern-scripts { padding: 14px }
+  .tavern-scripts button { min-height: 38px }
+}

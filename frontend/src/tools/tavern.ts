@@ -22,6 +22,8 @@ import { searchTavern } from "./tavernSearch"
 import { showRecent } from "./tavernRecent"
 import { showUsage } from "./tavernUsage"
 import { showDirector } from "./tavernDirector"
+import { showScripts } from "./tavernScripts"
+import { scriptLibrary } from "./tavernScriptLibrary"
 import { showTree } from "./tavernTree"
 import { confirmShelfDeletion } from "./tavernDelete"
 import { importTavernDeepSeek } from "./tavernDeepSeek"
@@ -253,7 +255,14 @@ export const tavern: Tool = {
         refreshSavedChat(owner, id),
       )
     }
-    const more = row(local, narrate, suggest, director, undo)
+    const scripts = button(tr("脚本"), undefined, "tavern-scripts-open")
+    scripts.onclick = () => {
+      const owner = character
+      const id = chat?.id
+      if (!owner || !id || library.disabled || cancel || disposed) return
+      showScripts(dialog(tr("脚本")), owner.card.id, id, message, () => refreshSavedChat(owner, id))
+    }
+    const more = row(local, narrate, suggest, director, scripts, undo)
     controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts), more)
     const begin = action(
       tr("新建对话"),
@@ -324,6 +333,7 @@ export const tavern: Tool = {
           "tavern-deepseek-launch",
         ),
         action(tr("迁移旧版酒馆"), () => migrateTavern(dialog(tr("迁移旧版酒馆")), () => loadShelf())),
+        action(tr("全局脚本库"), () => scriptLibrary(dialog(tr("全局脚本库"))), "tavern-script-library-open"),
       ),
       details,
       settings,
