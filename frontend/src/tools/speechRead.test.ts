@@ -192,7 +192,7 @@ it("confirms only a masked final reply, a named host and the selected voice", as
   service.SpeechVoices.mockResolvedValue({ ...target, generation: "7/api-key", target: "api-key" })
   get(".read-aloud").click()
   await vi.waitFor(() => expect(get(".read-dialog").textContent).toContain("API 密钥"))
-  expect(document.querySelector("select")!.value).toBe("tide")
+  expect(get(".read-dialog").querySelector("select")!.value).toBe("tide")
   get(".read-dialog header button").click()
   expect(service.SpeechSynthesize).toHaveBeenCalledOnce()
 })
