@@ -211,3 +211,16 @@ func TestRecentConcurrentCardEdits(t *testing.T) {
 		t.Fatal("stale card name", rows, err)
 	}
 }
+
+func TestRecentRejectsInvalidRoot(t *testing.T) {
+	l, card, chat := searchChat(t, "{}\n"+`{"mes":"unselected"}`)
+	path, _ := l.path(card, chat.ID)
+	for _, header := range []node{{Row: fields{}, Next: -1}, {Deleted: true, Row: fields{}, Next: 1}, {Next: 1}} {
+		if err := save(path+".tree", encoded(tree{header, {Row: fields{"mes": encoded("unselected")}}})); err != nil {
+			t.Fatal(err)
+		}
+		if rows, err := l.Recent(t.Context(), ""); !errors.Is(err, errNode) {
+			t.Fatal("invalid root produced a preview", rows, err)
+		}
+	}
+}

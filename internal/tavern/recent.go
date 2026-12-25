@@ -162,6 +162,9 @@ func (c *Recent) read(ctx context.Context, path string) error {
 		if token, err := d.Token(); err != nil || token != json.Delim('[') || d.Decode(&header) != nil {
 			return errNode
 		}
+		if header.Deleted || header.Row == nil || header.Parent < 0 || header.Next < 0 {
+			return errNode
+		}
 		c.Title = header.Title
 		if header.Group != nil {
 			c.Name = header.Group.Title
