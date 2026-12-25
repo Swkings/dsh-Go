@@ -16,7 +16,7 @@ export function connectPage(ctx: ToolContext, mobile = false, mobileEngine = fal
     el(
       "p",
       "",
-      ohos
+      ohos && !mobileEngine
         ? tr("粘贴 dsh web 启动链接")
         : mobile && !mobileEngine
           ? tr("配对电脑，或连接正在运行的 DSH 主机。")

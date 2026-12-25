@@ -2137,5 +2137,11 @@
   "本机未能核对更改。请刷新后再操作。": "No se pudo comprobar el cambio local. Actualiza antes de continuar.",
   "编辑名片时可选择公开鲸屿身份。": "Al editar tu tarjeta, puedes elegir si muestras tu identidad de la isla.",
   "打开 3D 小屋": "Abrir casa 3D",
-  "查看鲸屿": "Ver isla"
+  "查看鲸屿": "Ver isla",
+  "启动鸿蒙引擎": "Iniciar el motor de HarmonyOS",
+  "请重新打开应用": "Vuelve a abrir la aplicación",
+  "鸿蒙内置 Node.js": "Node.js integrado en HarmonyOS",
+  "本机引擎仅监听回环地址。鸿蒙可能暂停后台任务。每次打开应用只能启动一次 Node.js，停止后请彻底退出并重新打开应用。": "El motor solo escucha en la interfaz local. HarmonyOS puede suspender tareas en segundo plano. Node.js solo se inicia una vez por proceso. Tras detenerlo, cierra y vuelve a abrir la aplicación.",
+  "鸿蒙引擎未就绪，请检查内置运行时。": "El motor de HarmonyOS no está listo. Revisa el entorno integrado.",
+  "未能确认鸿蒙引擎已停止，请检查本机任务后重试。": "No se pudo confirmar la detención del motor de HarmonyOS. Revisa las tareas locales y vuelve a intentarlo."
 }

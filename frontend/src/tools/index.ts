@@ -79,4 +79,4 @@ export const tools: Tool[] = ohos
     ? [workspaces, tavern, ssh, ...common]
     : [agents, workspaces, computer, hive, tavern, devices, ssh, remoteAccount, ...common]
 
-if (!ohos && System.IsMobile() && (await api.hasMobileEngine())) tools.unshift(mobileEngine)
+if (System.IsMobile() && (await api.hasMobileEngine())) tools.unshift(mobileEngine)

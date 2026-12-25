@@ -15,10 +15,14 @@ const errors = translatedLabels({
   "mobile/exited": "引擎意外退出，请重新启动。",
   "mobile/ios-lifecycle": "前后台状态同步失败，正在重试。",
   "mobile/ios-memory": "已达到内存上限，引擎已停止。",
+  "mobile/ohos-runtime": "鸿蒙引擎未就绪，请检查内置运行时。",
+  "mobile/ohos-stop": "未能确认鸿蒙引擎已停止，请检查本机任务后重试。",
+  "mobile/ohos-restart": "请重新打开应用",
   "mobile/ios-reset": "本机重置尚未完成，暂时无法启动。",
 })
 
 const phases = translatedLabels({
+  restart: "请重新打开应用",
   checking: "正在检查运行时…",
   installing: "正在安装",
   starting: "正在启动…",
@@ -58,12 +62,19 @@ export const mobileEngine: Tool = {
       clearTimeout(timer)
       const id = ++generation
       try {
+        if (command === "install" || command === "start") {
+          last = ""
+          info.replaceChildren(el("h3", "", command === "install" ? phases.installing : phases.starting))
+          if (command === "install") info.append(el("progress"))
+          controls.replaceChildren()
+          error.textContent = ""
+        }
         const state = await api.mobileEngine(command)
         if (closed || generation !== id) return
-        if (command === "stop") stopping = state.phase === "stopping" || state.phase === "idle"
-        if (stopping && state.phase === "idle") {
+        if (command === "stop") stopping = ["stopping", "idle", "restart"].includes(state.phase)
+        if (stopping && (state.phase === "idle" || state.phase === "restart")) {
           stopping = false
-          if (!state.error && ctx.connectedMobile) {
+          if ((!state.error || state.phase === "restart") && ctx.connectedMobile) {
             await ctx.disconnect()
             return
           }
@@ -76,19 +87,24 @@ export const mobileEngine: Tool = {
         last = revision
         const phase = state.phase
         const ios = state.method === "ios-embedded"
+        const ohos = state.method === "ohos-embedded"
         notice.hidden = phase === "unavailable"
         notice.replaceChildren(
           el("h3", "", tr("运行范围")),
           el(
             "p",
             "muted",
-            ios
+            ohos
               ? tr(
-                  "NodeMobile 仅监听本机回环地址。iOS 可能在后台暂停引擎。回到前台后，如引擎重启，请重新连接并检查任务结果。",
+                  "本机引擎仅监听回环地址。鸿蒙可能暂停后台任务。每次打开应用只能启动一次 Node.js，停止后请彻底退出并重新打开应用。",
                 )
-              : tr(
-                  "引擎在应用私有目录中运行，仅监听本机回环地址。切换页面或断开会话后，前台服务仍会运行，直到停止引擎或系统回收进程。",
-                ),
+              : ios
+                ? tr(
+                    "NodeMobile 仅监听本机回环地址。iOS 可能在后台暂停引擎。回到前台后，如引擎重启，请重新连接并检查任务结果。",
+                  )
+                : tr(
+                    "引擎在应用私有目录中运行，仅监听本机回环地址。切换页面或断开会话后，前台服务仍会运行，直到停止引擎或系统回收进程。",
+                  ),
           ),
         )
         const title = phase === "idle" ? (state.current ? tr("已安装") : tr("需要安装或更新")) : phases[phase]
@@ -105,7 +121,8 @@ export const mobileEngine: Tool = {
           controls.append(action(tr("安装内置运行时"), () => update("install"), "primary"))
         }
         if (phase === "idle" && state.current) {
-          controls.append(action(ios ? tr("启动 NodeMobile") : tr("启动 PRoot"), () => update("start"), "primary"))
+          const label = ohos ? tr("启动鸿蒙引擎") : ios ? tr("启动 NodeMobile") : tr("启动 PRoot")
+          controls.append(action(label, () => update("start"), "primary"))
           if (state.direct) {
             info.append(el("p", "muted", tr("直启可减少启动开销，文件不兼容时会自动回到 PRoot。")))
             controls.append(action(tr("直启"), () => update("direct")))
@@ -125,7 +142,16 @@ export const mobileEngine: Tool = {
             el(
               "p",
               "",
-              tr("启动方式 · {0}", ios ? "NodeMobile" : state.method === "direct" ? tr("直启") : "PRoot"),
+              tr(
+                "启动方式 · {0}",
+                ohos
+                  ? tr("鸿蒙内置 Node.js")
+                  : ios
+                    ? "NodeMobile"
+                    : state.method === "direct"
+                      ? tr("直启")
+                      : "PRoot",
+              ),
             ),
           )
           controls.append(action(tr("连接本机"), ctx.connectMobile, "primary"))

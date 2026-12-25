@@ -2137,5 +2137,11 @@
   "本机未能核对更改。请刷新后再操作。": "Could not verify the change on this device. Refresh before continuing.",
   "编辑名片时可选择公开鲸屿身份。": "Edit your card to choose whether to show your island identity.",
   "打开 3D 小屋": "Open 3D cabin",
-  "查看鲸屿": "View island"
+  "查看鲸屿": "View island",
+  "启动鸿蒙引擎": "Start the HarmonyOS engine",
+  "请重新打开应用": "Reopen the app",
+  "鸿蒙内置 Node.js": "Embedded Node.js on HarmonyOS",
+  "本机引擎仅监听回环地址。鸿蒙可能暂停后台任务。每次打开应用只能启动一次 Node.js，停止后请彻底退出并重新打开应用。": "The engine listens only on loopback. HarmonyOS may suspend background tasks. Node.js can start once per process. After stopping it, quit and reopen the app.",
+  "鸿蒙引擎未就绪，请检查内置运行时。": "The HarmonyOS engine is not ready. Check the bundled runtime.",
+  "未能确认鸿蒙引擎已停止，请检查本机任务后重试。": "Could not confirm that the HarmonyOS engine stopped. Check local tasks and try again."
 }

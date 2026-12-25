@@ -153,3 +153,47 @@ it("仅在原生支持时显示前台操作，并按原生授权结果更新", a
   expect(engine).toHaveBeenLastCalledWith("phone-stop")
   expect(root.textContent).toContain("申请启用")
 })
+
+it("鸿蒙引擎等待安装完成后才可启动，主动停止后要求重新打开应用", async () => {
+  const status = { method: "ohos-embedded", current: true }
+  let finish!: (value: unknown) => void
+  const pending = new Promise(resolve => {
+    finish = resolve
+  })
+  engine
+    .mockResolvedValueOnce({ ...status, current: false, phase: "idle" })
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce({ ...status, phase: "ready" })
+    .mockResolvedValueOnce({ ...status, phase: "restart" })
+  const root = await mount()
+  await click("安装内置运行时")
+  expect(root.querySelector("progress")).toBeTruthy()
+  expect(root.querySelector("button")).toBeNull()
+  finish({ ...status, phase: "idle" })
+  await vi.advanceTimersByTimeAsync(0)
+  await click("启动鸿蒙引擎")
+  expect(root.textContent).toContain("鸿蒙内置 Node.js")
+  expect(root.textContent).not.toMatch(/PRoot|NodeMobile|前台服务/)
+  await click("停止引擎")
+  await click("确定")
+  expect(root.textContent).toContain("请重新打开应用")
+  expect(root.querySelector("button")).toBeNull()
+})
+
+it("鸿蒙停机失败保留连接，确认进程不能重启后才断开", async () => {
+  const status = { method: "ohos-embedded", current: true, phase: "ready" }
+  engine
+    .mockResolvedValueOnce(status)
+    .mockResolvedValueOnce({ ...status, error: "mobile/ohos-stop" })
+    .mockResolvedValueOnce({ ...status, phase: "stopping" })
+    .mockResolvedValueOnce({ ...status, phase: "restart" })
+  const root = await mount(true)
+  await click("停止引擎")
+  await click("确定")
+  expect(root.textContent).toContain("未能确认鸿蒙引擎已停止")
+  expect(disconnect).not.toHaveBeenCalled()
+  await click("停止引擎")
+  await click("确定")
+  await vi.advanceTimersByTimeAsync(700)
+  expect(disconnect).toHaveBeenCalledOnce()
+})
