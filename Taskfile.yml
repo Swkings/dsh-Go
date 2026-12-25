@@ -1,0 +1,46 @@
+version: '3'
+vars:
+  BINARY: 'bin/dsh-go{{if eq OS "windows"}}.exe{{end}}'
+includes:
+  desktop: ./build/desktop.yml
+  mobile: ./build/mobile.yml
+  ohos: ./build/ohos.yml
+tasks:
+  bindings:
+    cmds:
+      - wails3 generate bindings -ts -i
+  install:
+    dir: frontend
+    sources: [package.json, package-lock.json]
+    generates: [node_modules/.package-lock.json]
+    cmds:
+      - npm ci --no-audit --no-fund
+  frontend:
+    deps: [install, bindings]
+    dir: frontend
+    cmds:
+      - npm run build
+  build:
+    deps: [frontend]
+    cmds:
+      - go build -tags production -trimpath -ldflags="-s -w{{if eq OS "windows"}} -H windowsgui{{end}}" -o {{.BINARY}} .
+  run:
+    cmds:
+      - ./{{.BINARY}}
+  dev:build:
+    deps: [install, bindings]
+    cmds:
+      - go build -o {{.BINARY}} .
+  dev:frontend:
+    dir: frontend
+    cmds:
+      - npm run dev
+  dev:
+    cmds:
+      - wails3 dev -config ./build/config.yml -port 9245
+  test:
+    deps: [frontend]
+    cmds:
+      - go test -p 2 ./...
+      - npm --prefix frontend test
+      - '{{if eq OS "windows"}}python{{else}}python3{{end}} tooling/check_docs_hygiene.py'
