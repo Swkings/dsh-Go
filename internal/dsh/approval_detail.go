@@ -16,6 +16,7 @@ type ApprovalDetail struct {
 type approvalCall struct {
 	id, name string
 	detail   *ApprovalDetail
+	pet      *petApproval
 }
 
 // Tool IDs can recur. Track only unfinished calls from this session's
@@ -23,20 +24,24 @@ type approvalCall struct {
 type approvalTrace struct {
 	calls   map[int64]approvalCall
 	pending map[string]Event
+	pet     *petApprovalTrace
 }
 
 func (a *approvalTrace) match(e Event) *ApprovalDetail {
-	var match *ApprovalDetail
+	var match approvalCall
 	for _, call := range a.calls {
 		if call.id != e.CallID {
 			continue
 		}
-		if match != nil || call.name != e.ToolName {
+		if match.detail != nil || call.name != e.ToolName {
 			return nil
 		}
-		match = call.detail
+		match = call
 	}
-	return match
+	if match.pet != nil {
+		a.pet.bind(e, match.pet)
+	}
+	return match.detail
 }
 
 func (a *approvalTrace) host(e Event, emit func(Event)) {
@@ -75,6 +80,9 @@ func (a *approvalTrace) observe(e object, seq int64) bool {
 	data := obj(e["data"])
 	switch e["type"] {
 	case "turn/start", "turn/end":
+		for _, call := range a.calls {
+			call.pet.retire()
+		}
 		clear(a.calls)
 	case "tool/call":
 		id := str(data["callId"])
@@ -100,7 +108,11 @@ func (a *approvalTrace) observe(e object, seq int64) bool {
 			detail.Path = cmp.Or(str(args["file_path"]), str(args["path"]))
 			detail.Description = str(args["description"])
 		}
-		a.calls[seq] = approvalCall{id, str(data["name"]), detail}
+		call := approvalCall{id: id, name: str(data["name"]), detail: detail}
+		if a.pet != nil {
+			call.pet = a.pet.observe(call, a.calls, data["arguments"])
+		}
+		a.calls[seq] = call
 	case "tool/result":
 		if obj(e["surfaceOp"])["op"] == "replace" {
 			return false
@@ -109,11 +121,13 @@ func (a *approvalTrace) observe(e object, seq int64) bool {
 		id := cmp.Or(str(msg["toolCallId"]), str(obj(msg["source"])["callId"]))
 		if source := list(e["sourceEventSeqs"]); len(source) == 1 {
 			if at, ok := integer(source[0]); ok && a.calls[at].id == id {
+				a.calls[at].pet.retire()
 				delete(a.calls, at)
 			}
 		} else {
 			for at, call := range a.calls {
 				if call.id == id {
+					call.pet.retire()
 					delete(a.calls, at)
 				}
 			}

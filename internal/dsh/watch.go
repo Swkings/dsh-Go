@@ -27,6 +27,10 @@ func (c *Client) WatchFrom(ctx context.Context, id string, cursor int64, emit fu
 			"turnWindow": object{"minMessages": 50, "minTurns": 2},
 		}
 		t := transcript{emit: send, subagent: obj(request["address"])["kind"] == "subagent"}
+		follow, stop := context.WithCancel(ctx)
+		if !t.subagent {
+			t.approvals.pet = &petApprovalTrace{client: c, ctx: follow, seen: make(map[string]bool)}
+		}
 		err := c.stream(ctx, "session/follow", object{"request": request}, nil, id, func(d delivery) error {
 			live := t.opened && d.host == nil
 			if !t.opened && cursor >= 0 && obj(d.item)["type"] == "snapshot" {
@@ -47,6 +51,7 @@ func (c *Client) WatchFrom(ctx context.Context, id string, cursor int64, emit fu
 			}
 			return nil
 		})
+		stop()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

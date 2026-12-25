@@ -14,6 +14,7 @@ type Answer struct {
 type pendingRequest struct {
 	Event
 	cancelReply context.CancelFunc
+	pet         *petApproval
 }
 
 func (m *mux) retireRequests() {
@@ -143,6 +144,10 @@ func (m *mux) publish(ctx context.Context, wireID string, e Event) {
 var errNotPending = errors.New("dsh/request-not-pending")
 
 func (c *Client) Respond(ctx context.Context, eventID, decision string, answers []Answer) error {
+	return c.respond(ctx, eventID, decision, answers, "", 0)
+}
+
+func (c *Client) respond(ctx context.Context, eventID, decision string, answers []Answer, petSession string, index int) error {
 	// Answering an old card must never establish a fresh connection.
 	c.mu.Lock()
 	m := c.mux
@@ -156,6 +161,17 @@ func (c *Client) Respond(ctx context.Context, eventID, decision string, answers 
 	m.mu.Lock()
 	for id, request := range m.pending {
 		if request.EventID == eventID && request.cancelReply == nil {
+			if petSession != "" {
+				if request.SessionID != petSession {
+					break
+				}
+				var err error
+				answers, err = request.petAnswers(decision, index)
+				if err != nil {
+					m.mu.Unlock()
+					return err
+				}
+			}
 			wireID, kind = id, request.Type
 			request.cancelReply = cancel
 			m.pending[id] = request
