@@ -569,6 +569,10 @@ if (target?.ssh) {
     const snapshot = await chat
     assert.equal(snapshot.type, "snapshot")
     assert.equal(snapshot.sessionId, id)
+    const message = ["steer", "local turn", "7781cfad-ff60-4341-a71e-d16797c96517", [], []]
+    await assert.rejects(call("SendDuringTurn", id, "stale", ...message), /dsh\/disconnected/)
+    // The previous turn has already ended. The Host must enqueue normally.
+    assert.equal(await call("SendDuringTurn", id, snapshot.scope, ...message), "queue")
     await call("Cancel", id)
     await call("Unwatch")
     await call("Disconnect")
