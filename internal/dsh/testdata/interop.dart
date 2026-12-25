@@ -12,6 +12,12 @@ Future<void> main() async {
   try {
     final previous = options['sessionId'] as String?;
     final id = previous ?? (await client.createSession()).sessionId;
+    if (options['decision'] != null) {
+      step = 'verify approval';
+      await verifyApproval(client, id, options['decision']);
+      stdout.write(jsonEncode({'sessionId': id}));
+      return;
+    }
     final snapshot = await client.watch(id).firstWhere((event) => event is SessionSnapshotEvent);
     if (previous == null) {
       step = 'upload';
@@ -44,4 +50,39 @@ Future<void> main() async {
   } finally {
     await client.close();
   }
+}
+
+// A pending request can arrive before its durable snapshot. Wait for both
+// before replying so that the audit decision must be a new event.
+Future<void> verifyApproval(DshClient client, String id, String decision) async {
+  ApprovalRequest? pending;
+  ApprovalAskedEvent? asked;
+  await for (final event in client.watch(id)) {
+    if (event is SessionSnapshotEvent) {
+      asked = event.events.whereType<ApprovalAskedEvent>().single;
+      if (asked.toolName != 'interop' || asked.callId != 'check-1') throw StateError('wrong tool');
+      if (decision == 'allowed-once') {
+        final result = event.events.whereType<ApprovalDecidedEvent>().single;
+        if (result.approvalId != asked.approvalId || result.outcome != ApprovalOutcome.allowedOnce) {
+          throw StateError('missing Go decision');
+        }
+        return;
+      }
+    } else if (event is ApprovalRequestedEvent) {
+      pending = event.request;
+    } else if (event is ApprovalDecidedEvent) {
+      if (event.approvalId != asked?.approvalId || event.outcome != ApprovalOutcome.rejected) {
+        throw StateError('wrong decision');
+      }
+      return;
+    }
+    if (decision == 'rejected' && asked != null && pending != null) {
+      if (pending.toolName != asked.toolName || pending.callId != asked.callId || pending.sessionId != id) {
+        throw StateError('wrong request');
+      }
+      await client.respondApproval(pending, ApprovalDecision.reject);
+      pending = null;
+    }
+  }
+  throw StateError('no decision');
 }
