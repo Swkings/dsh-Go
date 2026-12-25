@@ -2270,5 +2270,8 @@
   "前往会切换到该消息所在的分支。": "Al ir al mensaje se abrirá su rama.",
   "无法定位这条消息，请重新搜索。": "No se pudo localizar el mensaje. Vuelve a buscar.",
   "搜索失败，请重试。": "La búsqueda falló. Inténtalo de nuevo.",
-  "桌面卡片未能更新。": "No se pudo actualizar el widget de inicio."
+  "桌面卡片未能更新。": "No se pudo actualizar el widget de inicio.",
+  "请选择旧版酒馆导出的 ZIP 备份。": "Selecciona una copia de seguridad ZIP exportada desde la versión anterior de la Taberna.",
+  "无法保存文件，请检查可用空间和写入权限。": "No se pudo guardar el archivo. Comprueba el espacio disponible y los permisos de escritura.",
+  "酒馆操作失败，请检查数据后重试。": "La operación de la Taberna ha fallado. Revisa los datos e inténtalo de nuevo."
 }

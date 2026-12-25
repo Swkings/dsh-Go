@@ -2270,5 +2270,8 @@
   "前往会切换到该消息所在的分支。": "Going to the message switches to its branch.",
   "无法定位这条消息，请重新搜索。": "Couldn’t locate the message. Search again.",
   "搜索失败，请重试。": "Search failed. Try again.",
-  "桌面卡片未能更新。": "Couldn’t update the home screen widget."
+  "桌面卡片未能更新。": "Couldn’t update the home screen widget.",
+  "请选择旧版酒馆导出的 ZIP 备份。": "Select a ZIP backup exported from the previous Tavern.",
+  "无法保存文件，请检查可用空间和写入权限。": "Couldn’t save the file. Check available space and write permissions.",
+  "酒馆操作失败，请检查数据后重试。": "The Tavern operation failed. Check the data and try again."
 }

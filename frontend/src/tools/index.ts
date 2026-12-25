@@ -82,6 +82,7 @@ export const tools: Tool[] = ohos
       mcp,
       skills,
       companion,
+      tavern,
       guide,
     ]
   : System.IsMobile()

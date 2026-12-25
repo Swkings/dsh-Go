@@ -6,7 +6,8 @@ import type { Character, Chat } from "../../bindings/github.com/Swkings/dsh-Go/i
 import { requestID } from "../requestID"
 import type { Tool } from "../shell"
 import { button, el, errorText, markdown, modal, notify } from "../ui"
-import { action, field, row } from "./common"
+import { field, row } from "./common"
+import { tavernAction as action, tavernError } from "./tavernError"
 import { live2d } from "./live2d"
 import { stageLine } from "./live2dStage"
 import { branches, editCard } from "./tavernEditor"
@@ -244,7 +245,7 @@ export const tavern: Tool = {
         chat = loaded
         draw()
       } catch (e) {
-        if (current === loadID) error.textContent = errorText(e)
+        if (current === loadID) error.textContent = tavernError(e)
       }
     }
 
@@ -254,7 +255,7 @@ export const tavern: Tool = {
       if (previous !== character?.card.id) {
         stage?.dispose()
         stage?.element.remove()
-        stage = character ? live2d(character.card.id) : undefined
+        stage = character && import.meta.env.MODE !== "ohos" ? live2d(character.card.id) : undefined
         if (stage) library.after(stage.element)
       }
       settings.hidden = details.hidden = !character
@@ -310,7 +311,7 @@ export const tavern: Tool = {
         if (!characters.length) cards.add(new Option(tr("导入 JSON / PNG / CHARX 角色卡，或新建角色"), ""))
         await selectCharacter(chatID)
       } catch (e) {
-        error.textContent = errorText(e)
+        error.textContent = tavernError(e)
       } finally {
         library.disabled = false
       }
@@ -370,7 +371,7 @@ export const tavern: Tool = {
           ? tr("已停止生成")
           : reason.includes("tavern/prompt-budget")
             ? tr("固定提示词超出预设的上下文预算。请缩短提示词或更换预设。")
-            : reason
+            : tavernError(e)
       } finally {
         off()
         cancel = undefined

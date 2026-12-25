@@ -2,12 +2,16 @@ import { tr } from "../i18n"
 import { System } from "@wailsio/runtime"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { el, errorText, notify } from "../ui"
-import { action, card, row } from "./common"
+import { card, row } from "./common"
+import { tavernAction as action, tavernError } from "./tavernError"
 
 function explain(error: unknown) {
   const message = errorText(error)
   const errors: Record<string, string> = {
-    "tavern/invalid-backup": tr("未能校验备份或角色文件。请选择完整的酒馆备份或旧版数据目录。"),
+    "tavern/invalid-backup":
+      import.meta.env.MODE === "ohos"
+        ? tr("文件校验失败")
+        : tr("未能校验备份或角色文件。请选择完整的酒馆备份或旧版数据目录。"),
     "tavern/invalid-legacy-database": tr("数据库版本不兼容、聊天分支损坏或缺少关联角色。请检查源文件。"),
     "tavern/migration-changed": tr("预览后数据发生了变化，请重新选择并核对。"),
     "tavern/close-old-client-or-export-backup": tr(
@@ -15,7 +19,7 @@ function explain(error: unknown) {
     ),
     "tavern/invalid-lorebook": tr("无法解析世界书，请检查 JSON 文件。"),
   }
-  return Object.entries(errors).find(([code]) => message.includes(code))?.[1] ?? message
+  return Object.entries(errors).find(([code]) => message.includes(code))?.[1] ?? tavernError(error)
 }
 
 export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<void>) {
@@ -98,7 +102,13 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
   if (!System.IsMobile()) sources.append(select(false))
   choices.append(sources, preview)
   dialog.append(
-    el("p", "", tr("请选择旧版导出的备份，或退出旧客户端后选择含 tavern.sqlite3 的酒馆目录。")),
+    el(
+      "p",
+      "",
+      import.meta.env.MODE === "ohos"
+        ? tr("请选择旧版酒馆导出的 ZIP 备份。")
+        : tr("请选择旧版导出的备份，或退出旧客户端后选择含 tavern.sqlite3 的酒馆目录。"),
+    ),
     el(
       "p",
       "muted",

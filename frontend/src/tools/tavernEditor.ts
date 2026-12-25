@@ -1,7 +1,8 @@
 import { tr } from "../i18n"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { Branch, Card, Message } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
-import { el, errorText } from "../ui"
+import { el } from "../ui"
+import { tavernError } from "./tavernError"
 import { action, field, row } from "./common"
 
 function area(label: string, initial = "") {
@@ -63,7 +64,7 @@ export function editCard(dialog: HTMLDialogElement, done: (card: Card) => void, 
         }
         dialog.close()
       } catch (e) {
-        error.textContent = errorText(e)
+        error.textContent = tavernError(e)
       }
     },
     "primary",
@@ -112,7 +113,7 @@ export function branches(
           await change(branch.node, op, input.value)
           dialog.close()
         } catch (e) {
-          error.textContent = errorText(e)
+          error.textContent = tavernError(e)
         }
       },
       "primary",
@@ -143,7 +144,7 @@ export function branches(
         await change(Number(paths.value), "select", "")
       } catch (e) {
         paths.value = String(branch.node)
-        error.textContent = errorText(e)
+        error.textContent = tavernError(e)
       } finally {
         paths.disabled = false
       }

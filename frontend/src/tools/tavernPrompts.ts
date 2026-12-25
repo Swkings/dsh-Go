@@ -4,6 +4,7 @@ import { tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { el, errorText } from "../ui"
 import { action, field, row } from "./common"
+import { tavernError } from "./tavernError"
 
 export async function editPrompts(
   dialog: HTMLDialogElement,
@@ -22,7 +23,7 @@ export async function editPrompts(
     status.className = "problem"
     status.textContent = message.includes("tavern/invalid-preset")
       ? tr("无法解析预设，请选择 SillyTavern 聊天补全预设 JSON。")
-      : message
+      : tavernError(e)
   }
   const settings = await service.TavernPrompts(cardID, id).catch(failure)
   if (!settings || !dialog.open) return
