@@ -62,6 +62,8 @@ func (c *Client) Companion(ctx context.Context, operation string, body map[strin
 		return nil, errors.New(invalid)
 	}
 	switch operation {
+	case "rooms", "openRoom", "createRoom":
+		return c.companionRooms(ctx, operation, storeID, str(body["sessionId"]))
 	case "state":
 		return c.companion(ctx, http.MethodGet, "", "", nil)
 	case "memories":

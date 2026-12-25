@@ -99,10 +99,13 @@ func (c *Client) Create(ctx context.Context, cwd, workspaceID string) (string, e
 var ErrChatPresetUnconfirmed = errors.New("dsh/chat-preset-unconfirmed")
 
 func InternalPreset(id string) bool {
-	return id == "dsh-go-diagnostics" || id == "dsh-go-companion-full"
+	return id == "dsh-go-diagnostics" || id == fullCompanionPreset
 }
 
 func (c *Client) CreateWithPreset(ctx context.Context, cwd, preset string) (string, error) {
+	if InternalPreset(preset) {
+		return "", errors.New("dsh/chat-option-invalid")
+	}
 	if preset == "" {
 		preset = c.chatDefault(ctx)
 	}

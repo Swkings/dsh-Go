@@ -59,7 +59,7 @@ func TestCompanionConnection(t *testing.T) {
 	}
 	old, current := open(), open()
 	params := map[string]any{"connection": old, "storeId": "same", "expectedRevision": 1}
-	for _, op := range []string{"remember", "context", "clear", "forget", "memories", "interact"} {
+	for _, op := range []string{"remember", "context", "clear", "forget", "memories", "interact", "rooms", "createRoom", "openRoom"} {
 		if _, err := s.Companion(ctx, op, params); !errors.Is(err, companionChanged) {
 			t.Error("stale action accepted", op)
 		}
