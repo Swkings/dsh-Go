@@ -7,6 +7,7 @@ import { el, modal, notify } from "../ui"
 import { action, card, confirmAction, field, row } from "./common"
 import { live2d } from "./live2d"
 import { companionSignals } from "./companionSignals"
+import { companionRooms } from "./companionRooms"
 import {
   changes,
   editMemory,
@@ -100,7 +101,7 @@ export const companion: Tool = {
     return tr("生活")
   },
   requiresConnection: true,
-  mount(root) {
+  mount(root, ctx) {
     const state = card(tr("正在读取伙伴状态…"))
     const memories = el("div", "tool-list")
     const problem = el("p", "problem")
@@ -184,6 +185,11 @@ export const companion: Tool = {
           }
         }
         const tick = statusPanel(state, snapshot, interact)
+        state.append(
+          action(tr("伙伴对话"), () => {
+            popup = companionRooms(snapshot, ctx.openSession)
+          }),
+        )
         if (snapshot.widgetError === "companion/widget-failed") {
           const warning = el("small", "muted", tr("桌面卡片未能更新。"))
           warning.setAttribute("role", "status")

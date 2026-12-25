@@ -355,3 +355,68 @@ it.each(["添加记忆", "清空记忆", "导出 JSON"])(
     expect(service.ExportCompanion).not.toHaveBeenCalled()
   },
 )
+
+const room = { id: "harbor", title: "Harbor", updatedAt: hostTime, running: false }
+
+async function listRooms() {
+  const openSession = vi.fn()
+  dispose = companion.mount(root, { openSession } as unknown as ToolContext)
+  await settle()
+  expect(calls("rooms")).toHaveLength(0)
+  const query = deferred()
+  service.Companion.mockReturnValueOnce(query.request)
+  click("伙伴对话")
+  expect(calls("rooms")).toEqual([["rooms", identity]])
+  query.resolve({ rooms: [room] })
+  await settle()
+  return openSession
+}
+
+it("opens a host-confirmed companion room without sending or binding", async () => {
+  const open = await listRooms()
+  expect(dialog().textContent).toContain("主机记忆和工具")
+  service.Companion.mockResolvedValueOnce({ sessionId: "harbor" })
+  click("Harbor")
+  await settle()
+  expect(calls("openRoom")).toEqual([["openRoom", { ...identity, sessionId: "harbor" }]])
+  expect(calls("createRoom")).toHaveLength(0)
+  expect(open).toHaveBeenCalledExactlyOnceWith("harbor")
+  expect(document.querySelector("dialog[open]")).toBeNull()
+})
+
+it("creates one room and ignores a late reply after leaving the companion", async () => {
+  const open = await listRooms()
+  const create = deferred()
+  service.Companion.mockReturnValueOnce(create.request)
+  click("新建对话")
+  click("Harbor")
+  expect(calls("createRoom")).toEqual([["createRoom", identity]])
+  expect(calls("openRoom")).toHaveLength(0)
+  dispose?.()
+  dispose = undefined
+  create.resolve({ sessionId: "later" })
+  await settle()
+  expect(open).not.toHaveBeenCalled()
+})
+
+it("returns to the regular chat after explicit creation", async () => {
+  const open = await listRooms()
+  service.Companion.mockResolvedValueOnce({ sessionId: "new" })
+  click("新建对话")
+  await settle()
+  expect(open).toHaveBeenCalledExactlyOnceWith("new")
+})
+
+it.each([
+  ["phone-bound", "原设备"],
+  ["wrong-session", "重新打开列表"],
+  ["store-changed", "主机或记忆库已更换"],
+])("does not take over a %s room", async (code, label) => {
+  const open = await listRooms()
+  service.Companion.mockRejectedValueOnce(new Error("companion/" + code))
+  click("Harbor")
+  await settle()
+  expect(dialog().textContent).toContain(label)
+  expect(open).not.toHaveBeenCalled()
+  expect(calls("createRoom")).toHaveLength(0)
+})
