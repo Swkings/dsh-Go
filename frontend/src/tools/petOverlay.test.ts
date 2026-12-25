@@ -265,3 +265,78 @@ it("syncs the most recent mood once when a new pack is loading", async () => {
   expect(calls()).toEqual(["status", "sync"])
   expect(overlay).toHaveBeenLastCalledWith("sync", 86, false, "working")
 })
+
+it.each(["close", "hide", "replace", "remove"])("honours a stop queued behind sync on %s", async exit => {
+  status = active
+  mount()
+  open()
+  await wait()
+  overlay.mockClear()
+  let resolve!: (value: typeof active) => void
+  overlay.mockImplementationOnce(() => new Promise(done => (resolve = done)))
+  updatePet("working", false)
+  await wait()
+  click("停用")
+  if (exit === "close") close()
+  if (exit === "hide") {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+    document.dispatchEvent(new Event("visibilitychange"))
+  }
+  if (exit === "replace") mount(girl)
+  if (exit === "remove") setPet(undefined, vi.fn())
+  resolve(active)
+  await wait()
+  updatePet("idle", false, "reset")
+  await wait()
+  expect(calls()).toEqual(exit === "replace" ? ["sync", "disable", "status"] : ["sync", "disable"])
+  expect(status.enabled).toBe(false)
+  if (exit === "hide") expect(panel().textContent).toContain("未启用")
+})
+
+it("checks the native stop result even when the pet is removed during the call", async () => {
+  status = active
+  mount()
+  open()
+  await wait()
+  overlay.mockClear()
+  let resolve!: (value: typeof active) => void
+  overlay.mockImplementationOnce(() => new Promise(done => (resolve = done)))
+  click("停用")
+  await wait()
+  setPet(undefined, vi.fn())
+  resolve(active)
+  await wait()
+  expect(calls()).toEqual(["disable"])
+  expect(document.getElementById("notice")!.textContent).toContain("长按桌宠关闭")
+})
+
+it("warns on a rejected stop after closing and permits an explicit retry", async () => {
+  status = active
+  mount()
+  open()
+  await wait()
+  overlay.mockClear()
+  overlay.mockRejectedValueOnce(new Error("private path"))
+  click("停用")
+  close()
+  await wait()
+  expect(document.getElementById("notice")!.textContent).toContain("长按桌宠关闭")
+  open()
+  await wait()
+  click("停用")
+  await wait()
+  expect(calls()).toEqual(["disable", "status", "disable"])
+  expect(panel().textContent).toContain("未启用")
+})
+
+it("still cancels enable if the dialog closes before dispatch", async () => {
+  status = ready
+  mount()
+  open()
+  await wait()
+  overlay.mockClear()
+  click("启用")
+  close()
+  await wait()
+  expect(overlay).not.toHaveBeenCalled()
+})

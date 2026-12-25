@@ -24,16 +24,19 @@ export function petOverlay(signal: AbortSignal, read: () => { size: number; paus
 
   let enabled = false
   let syncQueued = false
+  let stopPending = false
   let render: ((status?: PetStatus) => void) | undefined
   function request(action: Command, dialog?: HTMLDialogElement) {
+    // A user stop survives dialog and pet teardown. Removal shares that stop until Android replies.
+    const stop = action === "disable"
+    if (stop && stopPending) return pending
+    if (stop) stopPending = true
     // A queued sync reads the latest state when dispatched. Only decode that sheet.
     if (action === "sync" && syncQueued) return pending
     if (action === "sync") syncQueued = true
     pending = pending.then(async () => {
       if (action === "sync") syncQueued = false
-      const removing = action === "disable" && !dialog
-      if (signal.aborted && !removing) return
-      if (dialog && (!dialog.open || document.hidden)) return
+      if (!stop && (signal.aborted || (dialog && (!dialog.open || document.hidden)))) return
       if (action === "sync" && !enabled) return
       const { size, paused, mood } = read()
       let status: PetStatus
@@ -41,18 +44,17 @@ export function petOverlay(signal: AbortSignal, read: () => { size: number; paus
         status = await PetOverlay(action, size, paused, mood)
       } catch {
         enabled = false
-        if (removing) notify(tr("无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠关闭。"))
-        else if (!signal.aborted) {
+        if (stop) notify(tr("无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠关闭。"))
+        if (!signal.aborted) {
           if (render) render()
           else if (action === "sync") notify(problems.unavailable)
         }
         return
+      } finally {
+        if (stop) stopPending = false
       }
-      if (removing) {
-        if (status.enabled || status.showing || status.issue)
-          notify(tr("无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠关闭。"))
-        return
-      }
+      if (stop && (!status.supported || status.enabled || status.showing || status.issue))
+        notify(tr("无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠关闭。"))
       if (signal.aborted) return
       enabled = status.supported && status.enabled && status.granted
       if (action === "sync" && status.issue && !render) notify(problems[status.issue] ?? problems.unavailable)
