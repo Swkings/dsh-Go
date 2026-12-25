@@ -12,10 +12,11 @@ import (
 // Node zero holds the document header. A parent remembers its own choice,
 // so switching back to a sibling restores the entire path beneath it.
 type node struct {
-	Revision    uint64 `json:",omitempty"` // Tree operations only, kept on the header.
-	Deleted     bool   `json:",omitempty"`
-	Group       *Group `json:",omitempty"`
-	SpeakerID   string `json:",omitempty"`
+	Usage       *ReportedUsage `json:",omitempty"`
+	Revision    uint64         `json:",omitempty"` // Tree operations only, kept on the header.
+	Deleted     bool           `json:",omitempty"`
+	Group       *Group         `json:",omitempty"`
+	SpeakerID   string         `json:",omitempty"`
 	Parent      int
 	Next        int
 	Row         fields

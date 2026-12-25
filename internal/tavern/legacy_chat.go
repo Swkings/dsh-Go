@@ -94,17 +94,20 @@ func (m *migration) readDatabase(ctx context.Context) error {
 func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, header fields) (tree, error) {
 	body := "text,reasoning"
 	filter := ""
+	pending, report := "0", "NULL"
 	if version >= 4 {
+		pending = "stream_text IS NOT NULL"
 		body = "COALESCE(stream_text,text),COALESCE(stream_reasoning,reasoning)"
 	}
 	if version >= 5 {
 		filter = " AND deleted_by IS NULL"
+		report = "reported_usage"
 	}
 	speakerColumn := "NULL"
 	if version >= 7 {
 		speakerColumn = "speaker_character_id"
 	}
-	rows, err := db.QueryContext(ctx, "SELECT id,parent_id,selected_child_id,depth,role,speaker,"+body+",at,hidden,extra,original,"+speakerColumn+" FROM nodes WHERE chat_id=?"+filter+" ORDER BY depth,seq", chat.id)
+	rows, err := db.QueryContext(ctx, "SELECT id,parent_id,selected_child_id,depth,role,speaker,"+body+",at,hidden,extra,original,"+speakerColumn+","+pending+","+report+" FROM nodes WHERE chat_id=?"+filter+" ORDER BY depth,seq", chat.id)
 	if err != nil {
 		return nil, errDatabase
 	}
@@ -115,10 +118,11 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 	selected := []sql.NullString{chat.root}
 	for rows.Next() {
 		var id, role, speaker, text, extra, original string
-		var parent, next, reason, speakerID sql.NullString
+		var parent, next, reason, speakerID, reported sql.NullString
+		var streaming bool
 		var at int64
 		var depth, hidden int
-		if rows.Scan(&id, &parent, &next, &depth, &role, &speaker, &text, &reason, &at, &hidden, &extra, &original, &speakerID) != nil ||
+		if rows.Scan(&id, &parent, &next, &depth, &role, &speaker, &text, &reason, &at, &hidden, &extra, &original, &speakerID, &streaming, &reported) != nil ||
 			id == "" || index[id] != 0 || !slices.Contains([]string{"user", "character", "narrator", "system"}, role) {
 			return nil, errDatabase
 		}
@@ -154,6 +158,9 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 		depths = append(depths, depth)
 		selected = append(selected, next)
 		n := node{Parent: p, Row: data, Swipe: text, Narrator: role == "narrator", System: role == "system"}
+		if role == "character" && !streaming {
+			n.Usage = legacyUsage(version, chat.id, id, at, attributes["dshgo"], reported.String)
+		}
 		// A former member's messages keep their identity even after the card is deleted.
 		if role == "character" && speakerID.Valid {
 			n.SpeakerID = legacyID("card", speakerID.String)

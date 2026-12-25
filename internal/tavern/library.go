@@ -18,6 +18,7 @@ type Library struct {
 	StoragePath func() string
 	mu          sync.Mutex
 	busy        map[string]bool
+	continuing  map[string]int
 	deletions   map[string]deletedBranch
 	selection   *legacySelection
 	dir         string

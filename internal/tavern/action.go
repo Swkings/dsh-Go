@@ -94,6 +94,7 @@ func (l *Library) ContinueReply(ctx context.Context, cardID, id string, target i
 	if err != nil {
 		return Chat{}, err
 	}
+	defer run.excludeContinuationUsage(target)()
 	// Stop the selected path at the target, retaining its children as choices.
 	// This private tree only replaces the saved selection on success.
 	run.parent = target
