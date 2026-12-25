@@ -1,0 +1,93 @@
+Unicode true
+!define ARG_WAILS_AMD64_BINARY "${PAYLOAD}\dsh-go.exe"
+!define WAILS_INSTALL_SCOPE "user"
+!include "wails_tools.nsh"
+!include "MUI2.nsh"
+
+; Keep the Wails development build separate from the Flutter Inno installation.
+!define LABEL "${INFO_PRODUCTNAME} (Wails)"
+Name "${LABEL}"
+OutFile "${PAYLOAD}-setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\DSH Go Wails"
+ManifestDPIAware true
+SetCompressor /SOLID lzma
+VIProductVersion "${INFO_PRODUCTVERSION}.0"
+VIAddVersionKey "ProductName" "${LABEL}"
+VIAddVersionKey "FileDescription" "${LABEL} Setup"
+VIAddVersionKey "FileVersion" "${INFO_PRODUCTVERSION}"
+VIAddVersionKey "LegalCopyright" "${INFO_COPYRIGHT}"
+
+!define MUI_ICON "icon.ico"
+!define MUI_UNICON "icon.ico"
+!define MUI_ABORTWARNING
+!define MUI_COMPONENTSPAGE_NODESC
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXECUTABLE}"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "Japanese"
+!insertmacro MUI_LANGUAGE "Spanish"
+!insertmacro MUI_LANGUAGE "Korean"
+!insertmacro MUI_LANGUAGE "Russian"
+
+!macro Labels LANGUAGE SHORTCUT STARTUP MISSING
+  LangString Shortcut ${LANGUAGE} "${SHORTCUT}"
+  LangString Startup ${LANGUAGE} "${STARTUP}"
+  LangString WebView ${LANGUAGE} "${MISSING}"
+!macroend
+!insertmacro Labels ${LANG_ENGLISH} "Desktop shortcut" "Start minimized at sign-in" "Install Microsoft Edge WebView2 Runtime before continuing."
+!insertmacro Labels ${LANG_SIMPCHINESE} "创建桌面快捷方式" "登录后最小化启动" "请先安装 Microsoft Edge WebView2 运行时。"
+!insertmacro Labels ${LANG_JAPANESE} "デスクトップにショートカットを作成" "ログイン時に最小化して起動" "先に Microsoft Edge WebView2 ランタイムをインストールしてください。"
+!insertmacro Labels ${LANG_SPANISH} "Acceso directo en el escritorio" "Iniciar minimizado al iniciar sesión" "Instala Microsoft Edge WebView2 Runtime antes de continuar."
+!insertmacro Labels ${LANG_KOREAN} "바탕 화면 바로 가기" "로그인 시 최소화하여 시작" "먼저 Microsoft Edge WebView2 런타임을 설치하세요."
+!insertmacro Labels ${LANG_RUSSIAN} "Ярлык на рабочем столе" "Запускать свёрнутым при входе" "Сначала установите Microsoft Edge WebView2 Runtime."
+
+Function .onInit
+  !insertmacro wails.checkArchitecture
+  ; Offline setup never runs a downloaded bootstrapper.
+  SetRegView 64
+  !define WV "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+  ReadRegStr $0 HKLM "Software\WOW6432Node\${WV}" "pv"
+  ${If} $0 == ""
+  ${OrIf} $0 == "0.0.0.0"
+    ReadRegStr $0 HKCU "Software\${WV}" "pv"
+    ${If} $0 == ""
+    ${OrIf} $0 == "0.0.0.0"
+      MessageBox MB_OK|MB_ICONSTOP "$(WebView)" /SD IDOK
+      SetErrorLevel 66
+      Abort
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Section "${LABEL}"
+  SectionIn RO
+  SetShellVarContext current
+  SetOutPath "$INSTDIR"
+  File /r "${PAYLOAD}\*"
+  CreateShortcut "$SMPROGRAMS\${LABEL}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+  !insertmacro wails.writeUninstaller
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${LABEL}"
+SectionEnd
+Section "$(Shortcut)"
+  CreateShortcut "$DESKTOP\${LABEL}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+SectionEnd
+Section /o "$(Startup)"
+  CreateShortcut "$SMSTARTUP\${LABEL}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}" "--minimized"
+SectionEnd
+
+Section "Uninstall"
+  SetShellVarContext current
+  Delete "$SMSTARTUP\${LABEL}.lnk"
+  Delete "$DESKTOP\${LABEL}.lnk"
+  Delete "$SMPROGRAMS\${LABEL}.lnk"
+  ; Exact files only. Never recursively remove a user profile or a chosen directory.
+  !include "remove.nsh"
+  !insertmacro wails.deleteUninstaller
+  RMDir "$INSTDIR"
+SectionEnd
