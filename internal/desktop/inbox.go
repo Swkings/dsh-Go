@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"sync"
-	"sync/atomic"
 
 	"github.com/Swkings/dsh-Go/internal/dsh"
 )
@@ -19,7 +18,7 @@ type chatScope struct {
 	ownPrompt    *int64
 	write        sync.Mutex
 	continuation continuationState
-	running      atomic.Bool
+	running      turnSignal
 	notice       timelineNotice
 }
 

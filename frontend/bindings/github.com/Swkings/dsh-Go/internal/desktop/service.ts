@@ -478,6 +478,10 @@ export function Send(id: string, text: string, requestID: string, images: dsh$0.
     return $Call.ByID(1906457763, id, text, requestID, images);
 }
 
+export function SendDuringTurn(id: string, scope: string, mode: string, text: string, requestID: string, images: dsh$0.Image[] | null, receipts: string[] | null): $CancellablePromise<string> {
+    return $Call.ByID(1531985993, id, scope, mode, text, requestID, images, receipts);
+}
+
 export function SendWithFiles(connection: string, id: string, text: string, requestID: string, images: dsh$0.Image[] | null, receipts: string[] | null): $CancellablePromise<void> {
     return $Call.ByID(1005147650, connection, id, text, requestID, images, receipts);
 }
