@@ -78,8 +78,14 @@ async function refreshAutostartBounded(script) {
 
 async function publish(id, dataRoot) {
   const hash = await contentHash(), state = await readInstalled(), target = join(versions, hash);
-  const present = name => stat(join(target, name)).then(info => info.isFile(), absent);
-  if (!await present('bin/dsh-go-agents.js') || !await present('lib/server.js') || !await present('package.json')) {
+  const present = (root, name) => stat(join(root, name)).then(info => info.isFile(), absent);
+  const required = ['bin/dsh-go-agents.js', 'lib/server.js', 'package.json'];
+  if (await present(PACKAGE, 'lib/speech.js')) {
+    const modules = await readdir(join(PACKAGE, 'lib/companion'));
+    required.push('lib/web-owner.js', 'lib/web-speech-plugin.js', 'lib/web-companion-plugin.js',
+      'lib/speech.js', ...modules.map(name => join('lib/companion', name)));
+  }
+  if (!(await Promise.all(required.map(name => present(target, name)))).every(Boolean)) {
     const copy = join(versions, `.${randomUUID()}`);
     try {
       for (const part of PARTS) await cp(join(PACKAGE, part), join(copy, part), { recursive: true });

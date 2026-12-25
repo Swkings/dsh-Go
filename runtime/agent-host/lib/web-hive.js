@@ -119,7 +119,15 @@ export function createWebHive(dataRoot) {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const installed = existsSync(patch);
     const plugin = fileURLToPath(new URL('./web-hive-plugin.js', import.meta.url)).replaceAll('\\', '/');
-    const overlay = [{ insert: [{ id: 'dsh-go-hive', name: plugin, config: { dataRoot } }] }];
+    const insert = [{ id: 'dsh-go-hive', name: plugin, config: { dataRoot } }];
+    // The Wails installer adds the original bridge modules to this version.
+    // Only the managed 'dsh web --patch' process consumes this overlay.
+    for (const [feature, module] of [['speech', './speech.js'], ['companion', './companion/store.js']]) {
+      if (!existsSync(new URL(module, import.meta.url))) continue;
+      const name = fileURLToPath(new URL(`./web-${feature}-plugin.js`, import.meta.url)).replaceAll('\\', '/');
+      insert.push({ id: 'dsh-go-' + feature, name });
+    }
+    const overlay = [{ insert }];
     await writeFile(patch, JSON.stringify(overlay) + '\n', { mode: 0o600 });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
