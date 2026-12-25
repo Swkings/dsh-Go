@@ -1,0 +1,128 @@
+:root {
+  color-scheme: light;
+  --bg: #fefeff;
+  --panel: #f4f6fb;
+  --ink: #1f2b40;
+  --muted: #637086;
+  --line: #dfe4ed;
+  --accent: #435fc7;
+  --solid: #4361cf;
+  --soft: #e5ebfc;
+  --hover: #0f265d0d;
+  --danger: #bd3848;
+  --good: #1b9370;
+  --shadow: 0 8px 32px #1d30560d, 0 2px 4px #1d305607;
+  font: 14px/1.55 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #181b23;
+  --panel: #13161d;
+  --ink: #e7edf7;
+  --muted: #99a6bc;
+  --line: #303745;
+  --accent: #a6bbff;
+  --solid: #4866d4;
+  --soft: #283656;
+  --hover: #b2cfff13;
+  --danger: #ff8a93;
+  --good: #40cc9f;
+  --shadow: 0 7px 25px #07091044;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 28%, transparent) transparent; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+svg { flex: none; vertical-align: middle; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button, input, textarea, select, summary { -webkit-tap-highlight-color: transparent; }
+button, input, textarea, select {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 9px;
+  padding: 7px 12px;
+}
+input, select, textarea { min-width: 0; accent-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .84; }
+button, summary { cursor: pointer; }
+button {
+  font-weight: 500;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+  transition: color .14s, background-color .14s, border-color .14s, transform .14s;
+}
+button:enabled:hover { background-color: var(--hover); }
+button:enabled:active { transform: scale(.979); }
+button:disabled { cursor: default; opacity: .5; }
+button.primary { background: var(--solid); color: #fff; border-color: transparent; }
+button.primary:enabled:hover { background-color: color-mix(in srgb, var(--solid) 91%, black); }
+button.danger { color: var(--danger); }
+button.danger:enabled:hover { background-color: color-mix(in srgb, var(--danger) 8%, transparent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.icon-button:enabled:hover { color: var(--ink); }
+code, pre, kbd { font-family: "SF Mono", "Cascadia Code", Consolas, monospace; font-size: .91em; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+kbd { font-size: 12px; white-space: nowrap; color: var(--muted); }
+small { font-size: 12px; color: var(--muted); }
+.truncate { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; min-width: 0; }
+.problem { color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
+.problem:empty { display: none; }
+.actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.actions button.danger { margin-right: auto; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.online { background: var(--good); }
+#notice {
+  position: fixed;
+  z-index: 10;
+  max-width: min(440px, 88vw);
+  inset: auto auto max(30px, env(safe-area-inset-bottom)) 50%;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+#notice:empty { display: none; }
+dialog {
+  width: min(420px, calc(100vw - 26px));
+  padding: 22px;
+  border-radius: 18px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+dialog::backdrop { background: #12192960; }
+dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+dialog > header h2 { font-size: 17px; margin: 0; }
+dialog p { color: var(--muted); }
+dialog .problem { color: var(--danger); }
+@media (pointer: coarse) {
+  /* Avoid iOS focus zoom while composing or pasting a connection link. */
+  #app :is(input, textarea:not(.xterm-helper-textarea), select) { font-size: 16px; }
+  .app-header .icon-button, .connect-content .icon-button, .compose-bar .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

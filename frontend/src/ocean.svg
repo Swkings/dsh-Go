@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 158" fill="none">
+  <defs>
+    <linearGradient id="foam">
+      <stop stop-color="#7da7f0" stop-opacity="0"/>
+      <stop offset=".28" stop-color="#7da7f0" stop-opacity=".45"/>
+      <stop offset=".5" stop-color="#7da7f0" stop-opacity=".18"/>
+      <stop offset=".72" stop-color="#7da7f0" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#7da7f0" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#foam)">
+    <path d="M2 86C82 39 119 113 195 113S308 39 388 86"/>
+    <path opacity=".65" d="M2 90C82 50 119 119 195 119S308 50 388 90"/>
+    <path opacity=".4" d="M2 94C82 61 119 125 195 125S308 61 388 94"/>
+    <path opacity=".35" d="M2 80C82 24 119 105 195 105S308 24 388 80"/>
+  </g>
+  <g fill="#83aff0" opacity=".6">
+    <circle cx="127" cy="55" r="4"/>
+    <circle cx="111" cy="40" r="2"/>
+    <circle cx="144" cy="34" r="2.5"/>
+    <circle cx="266" cy="60" r="3"/>
+    <circle cx="288" cy="39" r="2"/>
+  </g>
+</svg>
