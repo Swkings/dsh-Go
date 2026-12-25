@@ -2460,5 +2460,15 @@
   "此 ZIP 中没有可导入的对话。": "Este ZIP no contiene chats que se puedan importar.",
   "暂时无法打开这段对话，请重试或重新选择 ZIP。": "No se pudo abrir este chat. Vuelve a intentarlo o elige de nuevo el ZIP.",
   "无法确认导入结果，请重新选择 ZIP 核对。": "No se pudo verificar la importación. Vuelve a elegir el ZIP para comprobarla.",
-  "未能释放导入预览，请重新选择文件。": "No se pudo borrar la vista previa de la importación. Vuelve a elegir el archivo."
+  "未能释放导入预览，请重新选择文件。": "No se pudo borrar la vista previa de la importación. Vuelve a elegir el archivo.",
+  "总 Token 数": "Tokens totales",
+  "回复数": "Respuestas",
+  "全部对话": "Todos los chats",
+  "仅统计各对话当前分支中模型上报的回复用量，含隐藏回复。未上报的不估算。缓存命中已计入输入。": "Solo se cuenta el uso que informa el modelo para las respuestas de la rama actual de cada chat, incluidas las ocultas. No se estima el uso sin datos. La entrada incluye los aciertos de caché.",
+  "正在读取用量…": "Cargando el uso…",
+  "正在统计对话 {0} / {1}": "Leyendo el chat {0} de {1}",
+  "无法读取会话用量。": "No se pudo cargar el uso del chat.",
+  "暂无模型上报的用量。": "Los modelos aún no han informado del uso.",
+  "按模型统计": "Uso por modelo",
+  "对话用量排行": "Chats por consumo de tokens"
 }

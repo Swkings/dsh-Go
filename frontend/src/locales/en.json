@@ -2460,5 +2460,15 @@
   "此 ZIP 中没有可导入的对话。": "No chats in this ZIP can be imported.",
   "暂时无法打开这段对话，请重试或重新选择 ZIP。": "Could not open this chat. Try again or select the ZIP again.",
   "无法确认导入结果，请重新选择 ZIP 核对。": "Import could not be verified. Select the ZIP again to check.",
-  "未能释放导入预览，请重新选择文件。": "Could not clear the import preview. Select the file again."
+  "未能释放导入预览，请重新选择文件。": "Could not clear the import preview. Select the file again.",
+  "总 Token 数": "Total tokens",
+  "回复数": "Replies",
+  "全部对话": "All chats",
+  "仅统计各对话当前分支中模型上报的回复用量，含隐藏回复。未上报的不估算。缓存命中已计入输入。": "Counts only usage reported by models for replies on each chat’s current branch, including hidden replies. Missing usage is never estimated. Input includes cache hits.",
+  "正在读取用量…": "Loading usage…",
+  "正在统计对话 {0} / {1}": "Reading chat {0} of {1}",
+  "无法读取会话用量。": "Couldn’t load chat usage.",
+  "暂无模型上报的用量。": "No usage reported by models yet.",
+  "按模型统计": "Usage by model",
+  "对话用量排行": "Chats by token usage"
 }

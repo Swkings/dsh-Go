@@ -1,5 +1,5 @@
 import { tr, locale } from "../i18n"
-import { BookOpenText, GitBranch, Search, Send, Square } from "lucide"
+import { BookOpenText, ChartColumn, GitBranch, Search, Send, Square } from "lucide"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type {
   Character,
@@ -18,6 +18,7 @@ import { maskSecrets } from "../privacy"
 import { proposeLine, writeNarration } from "./tavernActions"
 import { editPrompts, editPersonaLibrary } from "./tavernPrompts"
 import { searchTavern } from "./tavernSearch"
+import { showUsage } from "./tavernUsage"
 import { showTree } from "./tavernTree"
 import { confirmShelfDeletion } from "./tavernDelete"
 import { importTavernDeepSeek } from "./tavernDeepSeek"
@@ -61,7 +62,12 @@ export const tavern: Tool = {
     sessions.setAttribute("aria-label", tr("选择酒馆对话"))
     const search = button(tr("在对话里搜索"), Search, "tavern-search-open")
     const tree = button(tr("分支树"), GitBranch, "tavern-tree-open")
-    const sessionPicker = row(sessions, search, tree)
+    const usage = button(tr("会话用量"), ChartColumn, "tavern-usage-open")
+    const sessionPicker = row(sessions, search, tree, usage)
+    usage.onclick = () => {
+      if (!character || !chat || library.disabled || cancel || disposed) return
+      showUsage(dialog(tr("会话用量")), character.card.id, chat.id)
+    }
     function jump(target: number) {
       const node = transcript.querySelector<HTMLElement>(`[data-node="${target}"]`)!
       node.classList.add("tavern-jump")
@@ -278,7 +284,7 @@ export const tavern: Tool = {
     root.append(library, channels.root, error, transcript, controls)
 
     function draw() {
-      deleteChat.hidden = tree.hidden = search.hidden = controls.hidden = !chat
+      deleteChat.hidden = usage.hidden = tree.hidden = search.hidden = controls.hidden = !chat
       channels.root.hidden = !chat
       undo.hidden = !undoToken
       suggest.hidden = !!chat?.group
@@ -375,7 +381,7 @@ export const tavern: Tool = {
 
     function setReadOnly(value: boolean) {
       controls.inert = transcript.inert = value
-      for (const item of [sender, search, tree, deleteChat, deleteCharacter]) item.disabled = value
+      for (const item of [sender, search, tree, usage, deleteChat, deleteCharacter]) item.disabled = value
     }
 
     async function open(id: string, ready?: Chat) {

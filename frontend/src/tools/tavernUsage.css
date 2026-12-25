@@ -1,0 +1,23 @@
+.tavern-usage { width: min(580px, calc(100vw - 24px)); max-height: 90dvh }
+.tavern-usage[open] { display: flex; flex-direction: column }
+.tavern-usage > p { font-size: 13px; line-height: 1.5 }
+.tavern-usage button[aria-pressed=true] { color: var(--accent); background: var(--soft); opacity: 1 }
+.tavern-usage-body { overflow-y: auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums }
+.tavern-usage-body dl {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 12px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.tavern-usage-body dt { color: var(--muted); font-size: 12px }
+.tavern-usage-body dd { font-weight: 600; margin: 4px 0 0; user-select: text }
+.tavern-usage-body h3 { margin: 18px 0 6px; font-size: 14px }
+.tavern-usage-body details { border-top: 1px solid var(--line) }
+.tavern-usage-body summary { padding: 12px 0; cursor: pointer; font-size: 13px }
+.tavern-usage-body summary strong { display: inline-block; margin-inline-start: 10px; color: var(--accent) }
+@media (max-width: 460px) {
+  .tavern-usage-body dl { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
