@@ -1,0 +1,10 @@
+.tavern-director { width: min(550px, calc(100vw - 24px)); overflow-wrap: anywhere }
+.tavern-director[open], .tavern-director-result { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) }
+.tavern-director > header, .tavern-director p { margin: 0 }
+.tavern-director .muted { font-size: 13px }
+.tavern-director .problem:empty, .tavern-director-result:empty { display: none }
+.tavern-director label > input[type=number] { max-width: 6em; min-width: 0 }
+.tavern-director .tavern-notes p { margin-top: 8px }
+.tavern-beat { white-space: pre-wrap; user-select: text }
+.tavern-suggestion { display: block; white-space: pre-wrap; text-align: start; padding: 12px }
+.tavern-suggestion small { display: block; margin-top: 4px; font-weight: 400 }

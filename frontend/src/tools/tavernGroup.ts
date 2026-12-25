@@ -15,6 +15,7 @@ const modes = translatedLabels({
   listOrder: "按名单顺序",
   randomPool: "随机池",
   manual: "手动点名",
+  director: "导演选角",
 })
 
 function labeled(name: string, control: HTMLElement) {
@@ -53,6 +54,13 @@ export function editGroup(
   const activation = el("select")
   for (const [id, name] of Object.entries(modes)) activation.add(new Option(name, id))
   activation.value = group?.activation ?? "natural"
+  const casting = el(
+    "p",
+    "muted",
+    tr("按已有导演建议安排发言，每条建议只用一次。没有可用建议时，请先运行导演或手动点名。"),
+  )
+  casting.hidden = activation.value !== "director"
+  activation.onchange = () => (casting.hidden = activation.value !== "director")
   const limit = field(tr("每轮最多发言人数"), "number", String(group?.maxSpeakersPerTurn ?? 3))
   limit.min = "1"
   limit.required = true
@@ -159,6 +167,7 @@ export function editGroup(
     el("p", "muted", tr("主持角色为「{0}」。移出名单后仍由该角色保存群聊。", host.card.name)),
     labeled(tr("群名"), title),
     labeled(tr("轮流方式"), activation),
+    casting,
     labeled(tr("每轮最多发言人数"), limit),
     toggle(tr("允许角色接着自己说"), self, on => (self = on)),
   )

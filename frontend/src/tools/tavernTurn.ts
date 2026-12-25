@@ -35,6 +35,7 @@ export function modelChannels() {
   helperBox.append(
     el("small", "", tr("辅助模型名称留空时使用主模型。另选模型时请单独填写地址和密钥。")),
     helper.row,
+    el("small", "", tr("导演也使用辅助模型。切换角色时会清空辅助连接。")),
   )
   const channel = el("details", "tavern-channel tool-card")
   channel.open = true
@@ -52,18 +53,22 @@ export function modelChannels() {
   )
   return {
     root: channel,
-    helper: helperBox,
+    director: () => (helper.model.value.trim() ? helper : main).read(),
+    resetHelper() {
+      helper.endpoint.value = helper.model.value = ""
+      helper.clear()
+    },
     clear() {
       main.clear()
       helper.clear()
     },
-    read(chat: Chat, target: number | undefined, speaker: string) {
+    read(chat: Chat, target: number | undefined, speaker: string, direct = chat.directorEnabled) {
       const named = target ? chat.branches?.find(b => b.node === target)?.speakerId : speaker
       const group = chat.group
       const candidates = (group?.members ?? []).filter(m =>
         named ? m.characterId === named : group?.activation !== "manual" && !m.muted,
       )
-      const useHelper = !!helper.model.value.trim() && candidates.some(m => m.modelRole === "helper")
+      const useHelper = !!helper.model.value.trim() && (direct || candidates.some(m => m.modelRole === "helper"))
       const useMain = !group || candidates.some(m => m.modelRole === "main" || !useHelper)
       const required = useMain ? [main.endpoint, main.model] : []
       if (useHelper) required.push(helper.endpoint)
@@ -143,8 +148,8 @@ export function startTurn(
           ? service.TavernGroupRegenerate(card.id, chat.id, target, request, main, helper)
           : service.TavernGroupSend(card.id, chat.id, text, speaker, request, main, helper)
         : target
-          ? service.TavernRegenerate(card.id, chat.id, target, request, main)
-          : service.TavernSend(card.id, chat.id, text, request, main)
+          ? service.TavernRegenerate(card.id, chat.id, target, request, main, helper)
+          : service.TavernSend(card.id, chat.id, text, request, main, helper)
   return {
     call,
     off,

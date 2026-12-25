@@ -12,6 +12,8 @@ const bridge = vi.hoisted(() => ({
   TavernSetGroup: vi.fn(),
   TavernGroupSend: vi.fn(),
   TavernGroupRegenerate: vi.fn(),
+  TavernDirector: vi.fn(),
+  TavernRunDirector: vi.fn(),
 }))
 const listen = vi.hoisted(() => vi.fn())
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => bridge)
@@ -93,7 +95,13 @@ it("creates with card defaults and ordered roles, edits an empty roster while re
   bridge.TavernNewGroup.mockResolvedValue(room)
   click("新建群聊")
   const activation = q<HTMLSelectElement>("dialog > label select")
-  expect([...activation.options].map(o => o.value)).toEqual(["natural", "listOrder", "randomPool", "manual"])
+  expect([...activation.options].map(o => o.value)).toEqual([
+    "natural",
+    "listOrder",
+    "randomPool",
+    "manual",
+    "director",
+  ])
   activation.value = "randomPool"
   q("dialog [aria-label=群名]").value = "Dawn"
   q("dialog [aria-label=每轮最多发言人数]").value = "2"
@@ -185,6 +193,41 @@ it("overrides mute once, isolates helper credentials, and preserves the draft on
   dispose?.()
   dispose = undefined
   expect(helperKey.value + key.value).toBe("")
+})
+
+it("lets a group use an existing director plan or explicitly request a new one", async () => {
+  connection()
+  const casting = { ...group, activation: "director" }
+  const next = { ...room, group: casting }
+  bridge.TavernSetGroup.mockResolvedValue(next)
+  bridge.TavernGroupSend.mockResolvedValue(next)
+  draft().value = "Not sent"
+  click("群聊设置")
+  const activation = q<HTMLSelectElement>("dialog > label select")
+  activation.value = "director"
+  activation.dispatchEvent(new Event("change"))
+  expect(q<HTMLParagraphElement>("dialog > label:has(select) + p").hidden).toBe(false)
+  click("保存", "dialog")
+  await vi.waitFor(() => expect(speaker().options[0].text).toContain("导演选角"))
+  expect(bridge.TavernSetGroup).toHaveBeenCalledExactlyOnceWith("a", "room", casting)
+  q("[aria-label=辅助模型名称]").value = "secondary"
+  q("[aria-label=辅助模型地址]").value = "https://helper.invalid"
+  click("下一轮")
+  await vi.waitFor(() => expect(document.body.textContent).toContain("没有可用的选角建议"))
+  expect(bridge.TavernRunDirector).not.toHaveBeenCalled()
+  expect(bridge.TavernGroupSend.mock.calls[0][6].model).toBe("")
+  const state = { enabled: false, running: false, every: 1, stale: false, updatedAt: 0 }
+  bridge.TavernDirector.mockResolvedValue(state)
+  bridge.TavernRunDirector.mockResolvedValue(state)
+  click("导演")
+  await vi.waitFor(() => expect(button("生成建议", "dialog").disabled).toBe(false))
+  click("生成建议", "dialog")
+  expect(bridge.TavernRunDirector).toHaveBeenCalledExactlyOnceWith("a", "room", {
+    endpoint: "https://helper.invalid",
+    model: "secondary",
+    key: "",
+  })
+  expect(draft().value).toBe("Not sent")
 })
 
 it("streams a separate literal bubble per speaker and reopens the committed path after cancellation", async () => {

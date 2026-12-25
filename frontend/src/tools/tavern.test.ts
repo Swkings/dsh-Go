@@ -109,6 +109,7 @@ test("Tavern selects a remembered path, regenerates its reply, and keeps an unse
     2,
     expect.any(String),
     expect.objectContaining({ model: "local" }),
+    { endpoint: "", model: "", key: "" },
   )
   expect(draft.value).toBe("Draft")
   if (dispose) dispose()

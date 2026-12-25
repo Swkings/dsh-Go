@@ -17,7 +17,12 @@ const knownErrors = translatedLabels({
   "tavern/group-activation": "请选择轮流方式。",
   "tavern/group-model": "请检查成员的模型设置。",
   "tavern/group-speaker": "该角色不可用，请重新点名。",
-  "tavern/group-director-unavailable": "暂不支持导演模式，请更换轮流方式。",
+  "tavern/director-failed": "导演生成失败，请重试。",
+  "tavern/director-cadence": "请输入 1 到 1000 之间的整数。",
+  "tavern/director-protected": "角色设定含受保护的内容，无法发送给导演模型。",
+  "tavern/director-input-limit": "导演输入超过 1 MiB，请缩短角色设定或可见历史。",
+  "tavern/invalid-director-input": "导演输入无效，请检查角色设定和当前人设。",
+  "tavern/invalid-director-output": "导演模型返回的格式无效，请重试或更换模型。",
   "tavern/group-not-found": "找不到群聊，请重新打开对话。",
 })
 

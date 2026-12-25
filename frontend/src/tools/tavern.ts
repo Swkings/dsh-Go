@@ -21,6 +21,7 @@ import { editPrompts, editPersonaLibrary } from "./tavernPrompts"
 import { searchTavern } from "./tavernSearch"
 import { showRecent } from "./tavernRecent"
 import { showUsage } from "./tavernUsage"
+import { showDirector } from "./tavernDirector"
 import { showTree } from "./tavernTree"
 import { confirmShelfDeletion } from "./tavernDelete"
 import { importTavernDeepSeek } from "./tavernDeepSeek"
@@ -240,10 +241,19 @@ export const tavern: Tool = {
     const narrate = action(tr("旁白"), () => writeNarration(dialog(tr("插入旁白")), message.value, appendLine))
     const suggest = action(tr("代写"), () => {
       if (!character || !chat || chat.group) return
-      const models = channels.read(chat, undefined, "")
+      const models = channels.read(chat, undefined, "", false)
       if (models) return proposeLine(dialog(tr("代写")), character.card.id, chat.id, models.main, message)
     })
-    const more = row(local, narrate, suggest, undo)
+    const director = button(tr("导演"), undefined, "tavern-director-open")
+    director.onclick = () => {
+      const owner = character
+      const id = chat?.id
+      if (!owner || !id || library.disabled || cancel || disposed) return
+      showDirector(dialog(tr("导演")), owner.card.id, id, channels.director(), message, () =>
+        refreshSavedChat(owner, id),
+      )
+    }
+    const more = row(local, narrate, suggest, director, undo)
     controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts), more)
     const begin = action(
       tr("新建对话"),
@@ -356,7 +366,7 @@ export const tavern: Tool = {
       undo.hidden = !undoToken
       suggest.hidden = !!chat?.group
       groupBar.hidden = nextTurn.hidden = !chat?.group
-      channels.helper.hidden = !chat?.group?.members?.some(m => m.modelRole === "helper")
+      director.textContent = chat?.directorEnabled ? tr("导演 · 自动") : tr("导演")
       if (chat?.group) groupSpeakers(speaker, chat.group, characters)
       transcript.replaceChildren()
       if (!chat || !character) {
@@ -475,6 +485,7 @@ export const tavern: Tool = {
       const previous = character?.card.id
       character = characters.find(c => c.card.id === cards.value)
       if (previous !== character?.card.id) {
+        channels.resetHelper()
         stage?.dispose()
         stage?.element.remove()
         stage = character && import.meta.env.MODE !== "ohos" ? live2d(character.card.id) : undefined
@@ -597,7 +608,10 @@ export const tavern: Tool = {
           !target &&
           (chat.messages?.length ?? 0) === (selected.messages?.length ?? 0) + (text ? 1 : 0)
         ) {
-          error.textContent = tr("本轮没有角色接话，可点名后点击「下一轮」。")
+          error.textContent =
+            selected.group.activation === "director" && !speaker.value
+              ? tr("没有可用的选角建议，请运行导演或手动点名后点击「下一轮」。")
+              : tr("本轮没有角色接话，可点名后点击「下一轮」。")
         }
       } catch (e) {
         const reason = errorText(e)
