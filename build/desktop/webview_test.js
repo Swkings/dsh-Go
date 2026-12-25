@@ -285,6 +285,18 @@
   await wait(".tavern-library select option:checked", "Voyage")
   ;(await wait(".tavern-library button:enabled", "新建对话")).click()
   await wait(".tavern-bubble", "At anchor")
+  await step()
+  ;(await wait(".tavern-scripts-open:enabled")).click()
+  ;(await wait('[data-source="character"] .tavern-script-button', "Board")).click()
+  await wait(".tavern-script-source", "eventOnButton")
+  if (document.querySelector(".tavern-script-result")) return
+  inputLine.value = "Keep until approved"
+  ;(await wait(".tavern-script-confirm:enabled")).click()
+  await wait(".tavern-script-echo", "At anchor")
+  await wait(".tavern-script-input", "Set sail")
+  if (inputLine.value !== "Keep until approved") return
+  ;(await wait(".tavern-script-apply")).click()
+  if (inputLine.value !== "Set sail" || document.querySelector(".tavern-pending")) return
   ;(await wait(".tavern-director-open:enabled")).click()
   await wait(director + ".tavern-story b", "Departure")
   await wait(director + ".tavern-story p", "Sail together")
@@ -295,7 +307,7 @@
   await step()
   ;(await wait(".tavern-channel input[type=url]")).value = modelURL
   ;(await wait(".tavern-channel input[placeholder=模型名称]")).value = "voyage"
-  inputLine.value = "Set sail"
+  if (inputLine.value !== "Set sail") return
   ;(await wait(".tool-page button.primary:enabled", "发送")).click()
   await wait(".tavern-bubble .markdown", "Land ahead")
   ;(await wait(".tavern-director-open:enabled")).click()

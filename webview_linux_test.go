@@ -210,7 +210,11 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 		t.Fatal(err)
 	}
 	card := filepath.Join(t.TempDir(), "voyage.json")
-	if err = os.WriteFile(card, []byte(`{"spec":"chara_card_v3","data":{"name":"Voyage","first_mes":"At anchor","extensions":{"dshgo":{"story":{"acts":[{"id":"out","title":"Departure","goal":"Sail together","maxTurns":1},{"id":"in","title":"Arrival"}],"endings":[{"id":"port","title":"Safe port","when":true}]}}}}}`), 0600); err != nil {
+	if err = os.WriteFile(card, []byte(`{"spec":"chara_card_v3","data":{"name":"Voyage","first_mes":"At anchor","extensions":{
+"tavern_helper":{"scripts":[{"id":"aboard","name":"Crew","enabled":true,
+"button":{"buttons":[{"name":"Board"}]},
+"content":"eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"}]},
+"dshgo":{"story":{"acts":[{"id":"out","title":"Departure","goal":"Sail together","maxTurns":1},{"id":"in","title":"Arrival"}],"endings":[{"id":"port","title":"Safe port","when":true}]}}}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	return func(_ context.Context, kind string) (string, string, func(), error) {
@@ -288,7 +292,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern story progress", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern story progress", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
