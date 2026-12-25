@@ -9,6 +9,7 @@ import type {
 } from "../bindings/github.com/Swkings/dsh-Go/internal/dsh/models"
 
 export type { Session, Image, Message }
+export type { ChatSetup } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/models"
 export type Answer = WireAnswer & { selected: string[] }
 export interface SessionUsage {
   uncachedInput?: number
@@ -96,6 +97,8 @@ export const api = {
   disconnect: service.Disconnect,
   sessions: async (): Promise<Session[]> => (await service.Sessions()) ?? [],
   create: (cwd = "", workspaceID = "") => service.Create(cwd, workspaceID),
+  createWithPreset: service.CreateWithPreset,
+  applyChatOption: service.ApplyChatOption,
   rename: service.Rename,
   fork: service.Fork,
   forkPrompt: service.ForkPrompt,

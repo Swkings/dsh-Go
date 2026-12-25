@@ -42,6 +42,11 @@ export function notify(text: string) {
 }
 
 const transportErrors = translatedLabels({
+  "dsh/chat-option-invalid": "请重新选择新对话选项。",
+  "dsh/chat-create-failed": "主机未确认创建结果。请先检查会话列表。",
+  "dsh/chat-preset-unconfirmed": "会话已创建，但主机未确认预设。请先检查新会话。",
+  "dsh/chat-permission-failed": "主机未确认权限，草稿未发送。请核对后重试。",
+  "dsh/chat-model-failed": "主机未确认模型，草稿未发送。请核对后重试。",
   "dsh/invalid-login": "启动链接无效。请粘贴 dsh web 输出的完整链接。",
   "ohos/bridge-unavailable": "无法连接到鸿蒙应用。请重新打开应用。",
   "ohos/invalid-response": "鸿蒙应用返回了无效的响应。",

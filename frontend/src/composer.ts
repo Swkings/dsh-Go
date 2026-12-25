@@ -1,6 +1,6 @@
 import { locale, tr } from "./i18n"
 import { ArrowUp, FileText, FolderOpen, ImagePlus, Mic, Paperclip, Square, X } from "lucide"
-import { api, type Image } from "./api"
+import { api, type ChatSetup, type Image } from "./api"
 import { addFiles, formats, type PendingFile } from "./promptFiles"
 import { maskSecrets } from "./privacy"
 import { References } from "./references"
@@ -9,6 +9,7 @@ import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
 import { requestID } from "./requestID"
 
 export class Draft {
+  declare setup?: ChatSetup
   text = ""
   cwd = ""
   images: Image[] = []

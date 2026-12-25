@@ -1,0 +1,44 @@
+.new-chat-options {
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 0 8px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.new-chat-options svg { color: var(--accent); width: 16px; }
+.new-chat-settings {
+  width: min(460px, calc(100vw - 26px));
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: auto;
+}
+.new-chat-settings .setup-fields { display: grid; gap: 8px; }
+.setup-fields > label:not(.setup-ack) {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  font-weight: 500;
+  margin-top: 5px;
+}
+.setup-fields select { width: 100%; font-weight: normal; }
+.setup-fields small:empty { display: none; }
+.setup-ack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.setup-ack input { flex: none; width: 16px; height: 16px; margin: 0; }
+.new-chat-settings .actions { margin-top: 18px; }
+.new-chat-settings .setup-reset { margin-right: auto; }
+@media (max-width: 480px), (pointer: coarse) {
+  .new-chat-options { min-height: 40px; }
+  .new-chat-settings { padding: 16px; }
+  .new-chat-settings select { font-size: 16px; }
+  .new-chat-settings .actions button { min-height: 42px; }
+}
