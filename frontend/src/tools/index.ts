@@ -61,6 +61,10 @@ const common = [
 const ohos = import.meta.env.MODE === "ohos"
 export const tools: Tool[] = ohos
   ? [
+      pair,
+      ssh,
+      pairedAgents,
+      pairedHive,
       workspaces,
       files,
       replay,

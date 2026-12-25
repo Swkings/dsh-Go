@@ -16,11 +16,9 @@ export function connectPage(ctx: ToolContext, mobile = false, mobileEngine = fal
     el(
       "p",
       "",
-      ohos && !mobileEngine
-        ? tr("粘贴 dsh web 启动链接")
-        : mobile && !mobileEngine
-          ? tr("配对电脑，或连接正在运行的 DSH 主机。")
-          : tr("启动本机引擎，或连接正在运行的 DSH 主机。"),
+      mobile && !mobileEngine
+        ? tr("配对电脑，或连接正在运行的 DSH 主机。")
+        : tr("启动本机引擎，或连接正在运行的 DSH 主机。"),
     ),
   )
 
@@ -52,7 +50,7 @@ export function connectPage(ctx: ToolContext, mobile = false, mobileEngine = fal
   const privacy = el("div", "privacy")
   privacy.append(icon(ShieldCheck, 15), tr("启动链接仅用于本次连接"))
   content.append(intro)
-  if (!ohos) content.append(mobile ? pair : local, el("div", "separator", tr("或使用启动链接")))
+  content.append(mobile ? pair : local, el("div", "separator", tr("或使用启动链接")))
   content.append(form, privacy, status)
   if (!mobile) content.append(pair)
   if (!ohos) content.append(cloud)

@@ -39,6 +39,7 @@ export const ssh: Tool = {
     return tr("连接")
   },
   mount(root, ctx) {
+    const ohos = import.meta.env.MODE === "ohos"
     const phone = System.IsMobile()
     const info = card(
       tr("连接 SSH 主机"),
@@ -54,7 +55,7 @@ export const ssh: Tool = {
     const mode = el("select")
     mode.setAttribute("aria-label", tr("SSH 连接方式"))
     mode.add(new Option(tr("连接已运行的 dsh web"), "attach"))
-    mode.add(new Option(tr("由远端 Agent 主机启动 DSH"), "managed"))
+    if (!ohos) mode.add(new Option(tr("由远端 Agent 主机启动 DSH"), "managed"))
     const link = row(launch)
     mode.onchange = () => {
       edited()
@@ -233,9 +234,12 @@ export const ssh: Tool = {
         state.textContent = problem(e)
       }
     })
-    info.append(row(name), row(address, user), row(password), row(mode), link, row(start, save), state)
+    info.append(row(name), row(address, user), row(password))
+    if (!ohos) info.append(row(mode))
+    info.append(link, row(start, save), state)
     const book = card(tr("已保存的 SSH 主机"), tr("保存名称、地址和用户名。选择记录后仍须提供本次登录信息。"))
-    book.append(row(action(tr("导入旧版 SSH 主机"), preview)), unavailable, saved)
+    if (!ohos) book.append(row(action(tr("导入旧版 SSH 主机"), preview)))
+    book.append(unavailable, saved)
     root.append(info, book)
     void reload()
     return () => {

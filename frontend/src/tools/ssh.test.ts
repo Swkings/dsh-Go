@@ -45,7 +45,24 @@ beforeEach(() => {
 
 afterEach(() => {
   dispose?.()
+  vi.unstubAllEnvs()
   document.body.replaceChildren()
+})
+
+it("ArkWeb allows only existing loopback sessions and saved SSH metadata", async () => {
+  vi.stubEnv("MODE", "ohos")
+  service.SSHProfiles.mockResolvedValue([home])
+  const [, address, user, password, link] = mount(true)
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Home · demo@example.test:22"))
+  expect(document.body.textContent).not.toMatch(/导入旧版|主机启动 DSH|known_hosts|SSH Agent/)
+  expect(document.querySelector("select")).toBeNull()
+  click("Home · demo@example.test:22")
+  expect([address.value, user.value]).toEqual([home.address, home.user])
+  password.value = "temporary"
+  link.value = "once"
+  click("连接主机")
+  expect(connectSSH).toHaveBeenCalledExactlyOnceWith("once", home.address, home.user, "temporary")
+  expect([password.value, link.value]).toEqual(["", ""])
 })
 
 it("previews legacy SSH entries without saving secrets or connecting", async () => {
@@ -66,7 +83,9 @@ it("previews legacy SSH entries without saving secrets or connecting", async () 
   expect(service.SaveSSHProfile).not.toHaveBeenCalled()
   expect(connectSSH).not.toHaveBeenCalled()
   click("保存")
-  await vi.waitFor(() => expect(service.SaveSSHProfile).toHaveBeenCalledWith("Home", home.address, "demo", ""))
+  await vi.waitFor(() =>
+    expect(service.SaveSSHProfile).toHaveBeenCalledWith("Home", home.address, "demo", ""),
+  )
 })
 
 it("requires explicit mobile fingerprint approval and does not replay a password", async () => {
@@ -79,7 +98,9 @@ it("requires explicit mobile fingerprint approval and does not replay a password
   connectSSH.mockRejectedValueOnce(new Error("ssh/verify-host"))
   service.PendingSSHKey.mockResolvedValue("sample-fingerprint")
   click("连接主机")
-  await vi.waitFor(() => expect(document.querySelector("dialog")?.textContent).toContain("sample-fingerprint"))
+  await vi.waitFor(() =>
+    expect(document.querySelector("dialog")?.textContent).toContain("sample-fingerprint"),
+  )
   expect(service.SaveSSHProfile).not.toHaveBeenCalled()
   expect([password.value, link.value]).toEqual(["", ""])
   click("确定")

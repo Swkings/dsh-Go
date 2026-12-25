@@ -2,6 +2,7 @@
 import QRCode from "qrcode"
 import { expect, test, vi } from "vitest"
 import { pair, readPairCode } from "./pair"
+import { connectPage } from "../connect"
 import type { ToolContext } from "../shell"
 
 const api = vi.hoisted(() => ({
@@ -10,6 +11,31 @@ const api = vi.hoisted(() => ({
   previewLegacyComputers: vi.fn(),
 }))
 vi.mock("../api", () => ({ api }))
+
+test("ArkWeb offers pairing and local QR images without desktop controls, camera or config import", () => {
+  vi.stubEnv("MODE", "ohos")
+  try {
+    const ctx = { open: vi.fn(), connectPair: vi.fn() }
+    const page = connectPage(ctx as unknown as ToolContext, true)
+    expect(page.textContent).not.toMatch(/连接这台电脑|管理本机引擎|云端主机/)
+    ;[...page.querySelectorAll("button")].find(b => b.textContent === "配对电脑")!.click()
+    expect(ctx.open).toHaveBeenCalledExactlyOnceWith("pair")
+    const root = document.createElement("div")
+    const dispose = pair.mount(root, ctx as unknown as ToolContext)
+    expect(root.textContent).not.toMatch(/核对旧版电脑/)
+    expect(root.textContent).toContain("从图片识别")
+    const image = root.querySelector<HTMLInputElement>("input[type=file]")!
+    expect(image.accept).toBe("image/png,image/jpeg,image/webp")
+    expect(image.hasAttribute("capture")).toBe(false)
+    const link = root.querySelector<HTMLInputElement>("input[type=password]")!
+    link.value = "dshgo://pair?v=1&n=test"
+    ;[...root.querySelectorAll("button")].find(b => b.textContent === "配对并连接")!.click()
+    expect(ctx.connectPair).toHaveBeenCalledExactlyOnceWith("dshgo://pair?v=1&n=test", "DSH Go", "", false)
+    dispose?.()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
 
 test("the generated QR can be read offline without opening arbitrary links", async () => {
   function qr(text: string): ImageData {
@@ -56,7 +82,8 @@ test("remember is opt-in, and saved computers reconnect by id without a link", a
   api.savedComputers.mockResolvedValueOnce([{ id: "remote", name: "办公室" }])
   pair.mount(root, { connectPair, connectSaved } as unknown as ToolContext)
   await vi.waitFor(() => expect(root.textContent).toContain("办公室"))
-  const click = (label: string) => [...root.querySelectorAll("button")].find(b => b.textContent === label)!.click()
+  const click = (label: string) =>
+    [...root.querySelectorAll("button")].find(b => b.textContent === label)!.click()
   click("连接")
   expect(connectSaved).toHaveBeenCalledWith("remote", false)
   click("局域网查找并连接")
@@ -94,7 +121,13 @@ test("a legacy computer requires a new link and clears secrets on identity chang
   expect(connectPair).not.toHaveBeenCalled()
   link.value = "dshgo://pair?v=1&n=new"
   button("配对并连接").click()
-  expect(connectPair).toHaveBeenCalledExactlyOnceWith("dshgo://pair?v=1&n=new", "DSH Go", "", false, fingerprint)
+  expect(connectPair).toHaveBeenCalledExactlyOnceWith(
+    "dshgo://pair?v=1&n=new",
+    "DSH Go",
+    "",
+    false,
+    fingerprint,
+  )
   await vi.waitFor(() => expect(root.textContent).toContain("公钥不符"))
   link.value = token.value = "stale"
   button("取消核对").click()
