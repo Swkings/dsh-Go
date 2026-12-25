@@ -266,6 +266,42 @@ if (target?.ssh) {
     assert.deepEqual((await next.call("TavernChat", ...ids)).messages, continued.messages)
   })
 
+  test("Tavern reopens hidden alternatives and removes only the selected chat or character", {timeout: 10000}, async t => {
+    const {document} = await drafts(t)
+    const picker = {filesDir: fs.mkdtempSync(path.join(process.env.HOME, "branches-"))}
+    const first = document(null, picker)
+    const {call} = first
+    const owner = await call("TavernCreateCard", "Keeper", "", "Harbor")
+    const other = await call("TavernCreateCard", "Keeper", "", "Island")
+    const saved = await call("TavernNewChat", other.id, "Sky")
+    const room = await call("TavernNewChat", owner.id, "Sky")
+    const ids = [owner.id, room.id]
+    const original = room.branches[0].node
+    await call("TavernChange", ...ids, original, "branch", "At sea")
+    const hidden = await call("TavernSetHidden", ...ids, original, true)
+    assert.deepEqual(hidden.messages.map(m => m.content), ["At sea"])
+    first.channel.close()
+
+    const next = document(null, picker)
+    const tree = await next.call("TavernTree", ...ids)
+    assert.deepEqual(tree.map(n => [n.parent, n.preview, n.current, n.hidden]), [
+      [0, "Harbor", false, true], [0, "At sea", true, false],
+    ])
+    await next.call("TavernSetHidden", ...ids, original, false)
+    const opened = await next.call("TavernChange", ...ids, original, "select", "")
+    assert.equal(opened.messages[0].content, "Harbor")
+    await next.call("TavernDeleteChat", ...ids)
+    const shelf = await next.call("TavernShelf")
+    assert.deepEqual(shelf.find(c => c.card.id === owner.id).chats, [])
+    await assert.rejects(next.call("TavernDeleteChat", ...ids), /tavern\/chat-not-found/)
+    await next.call("TavernDeleteCharacter", owner.id)
+    next.channel.close()
+
+    const final = document(null, picker)
+    assert.deepEqual((await final.call("TavernShelf")).map(c => c.card.id), [other.id])
+    assert.equal((await final.call("TavernChat", other.id, saved.id)).messages[0].content, "Island")
+  })
+
   test("Tavern group turns use the ordered model roles and keep each speaker after reopening", {timeout: 10000}, async t => {
     const {document} = await drafts(t)
     const picker = {filesDir: fs.mkdtempSync(path.join(process.env.HOME, "group-"))}
