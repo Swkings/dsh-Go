@@ -125,6 +125,7 @@ Windows 安装包面向已有 Microsoft Edge WebView2 运行时的 Windows 10 �
 - **朗读**从助手回复下方选择朗读，核对文字、主机、音色和计费账号类型。确认后由主机分段提交给 DeepSeek。可暂停或停止，切换主机和隐藏窗口会结束播放。
 - **语音通话**在支持麦克风和语音桥的前台窗口按回合交谈。确认本次识别和朗读服务后，停顿会触发识别并自动发送。只有主机确认本次消息且回合已结束，才朗读对应回复。每次通话可单独开启「允许在朗读时插话」。开启后，播放期间仍会收音和识别，听到插话先降低音量。说「停」可打断朗读。扬声器的回声可能被当成消息发送，建议使用耳机。静音丢弃正在录制的语音。遇到审批、提问、断线或会话变化时结束通话，已提交的主机任务仍会运行。
 - **伙伴小屋**使用主机时钟显示活动及记忆有效期。记忆由当前主机保存，查询只发给该主机。编辑与清空按打开时的记忆库和版本提交。发生冲突时重新核对，客户端不自动重放。导出的 JSON 含状态和全部明文记忆，请妥善保管。
+- **留意别的对话**只在支持运行结果的直连主机上显示。点击「开始留意」后，小屋在前台接收新产生的测试、构建和命令结果，只保留最近 8 条，每条显示 10 分钟。界面不接收命令内容、原始输出、会话标识或调用标识。停止、离开小屋、切到后台或更换连接会清除结果并取消订阅，恢复前台后须手动开启。
 - **Live2D 舞台**在伙伴小屋或酒馆中选择本地 ZIP。完整包的运行库须匹配原版固定摘要。纯模型包可复用已安装并通过校验的运行库。应用不附带或下载第三方运行库与模型，制作方法见[素材指南](../live2d/README.md)。伙伴和每张角色卡分别管理素材。只读舞台限定在本次启动的回环地址和随机路径，页面只允许脚本执行。状态、表情和说话字数通过独立消息端口传递，不传对话正文。收起舞台会释放服务。
 - **门廊**使用本机独立身份，无需连接主机。打开页面只读本机记录。核对名片并确认后，签名名片会上传到 `go.chimneys.ai`。深潜隐身会请求撤下公开名片，已发送的内容无法收回。参与同频统计默认关闭，开启后只在门廊前台可见且公开时发送匿名心跳。
 - **鲸屿**沿用工坊的 GitHub 设备登录。点选申领并确认后，先检查仓库 Star，再向 `go.chimneys.ai` 提交 GitHub 登录凭据与门廊标识。统计查询不发送登录凭据。申领结果默认留在本机。公开名片时需另行确认并获得与当前门廊、账号及编号匹配的签名。撤下身份会保留申领记录。离线三维场景只接收编号和外观字段。
@@ -229,13 +230,17 @@ Go 1.26 没有独立的 `ohos` 目标。构建脚本使用 `linux/arm64` 内核 
 
 ### 真实引擎验证
 
-在 Linux 桌面会话中运行以下命令。测试在临时 HOME 内启动引擎和主机，不需要模型密钥。省略 `DSH_PREFIX` 时，依赖真实 DSH 的用例会跳过。
+在 Linux 桌面会话中运行以下命令。测试在临时 HOME 内启动引擎和主机，不需要模型密钥。省略 `DSH_PREFIX` 时，依赖真实 DSH 的用例会跳过。伙伴运行结果测试还需要一份打过补丁的独立副本，单独设置 `COMPANION_DSH_PREFIX`。
 
 ```sh
 export DSH_PREFIX="$PWD/.harness-tmp/engine"
 mkdir -p "$DSH_PREFIX"
 cp runtime/locks/dsh-0.3.0-rc.2/package*.json "$DSH_PREFIX/"
 npm ci --prefix "$DSH_PREFIX" --ignore-scripts --no-fund --no-audit --replace-registry-host=always --registry=https://registry.npmjs.org
+export COMPANION_DSH_PREFIX="$(mktemp -d)"
+cp -a "$DSH_PREFIX/." "$COMPANION_DSH_PREFIX/"
+python3 -I runtime/lib/rtbuild.py patch-dsh --prefix "$COMPANION_DSH_PREFIX" --dsh-version 0.3.0-rc.2 --target android
+DSH_PREFIX="$COMPANION_DSH_PREFIX" node --test runtime/tests/companion-signals-host.test.mjs
 wails3 task test
 wails3 task ohos:check
 go test -race -p 2 -count=1 ./...

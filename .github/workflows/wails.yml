@@ -59,11 +59,11 @@ on:
       - 'runtime/agent-host/**'
       - 'runtime/bridge/dsh-go-bridge/embed.go'
       - 'runtime/bridge/dsh-go-bridge/lib/speech.js'
-      - 'runtime/bridge/dsh-go-bridge/lib/companion/request-admission.js'
-      - 'runtime/bridge/dsh-go-bridge/lib/companion/recall-selector.js'
-      - 'runtime/bridge/dsh-go-bridge/lib/companion/schema.js'
-      - 'runtime/bridge/dsh-go-bridge/lib/companion/state.js'
-      - 'runtime/bridge/dsh-go-bridge/lib/companion/store.js'
+      - 'runtime/bridge/dsh-go-bridge/lib/companion/**'
+      - 'runtime/lib/rtbuild.py'
+      - 'runtime/patches/**'
+      - 'runtime/tests/companion-signals-host.test.mjs'
+      - 'runtime/tests/fixtures/companion*.mjs'
       - 'runtime/tests/agent-host-companion.test.mjs'
       - 'runtime/tests/support/managed-web.mjs'
       - 'runtime/tests/companion-store.test.mjs'
@@ -73,6 +73,7 @@ on:
       - 'runtime/locks/**'
       - 'packages/dsh_remote/lib/**'
       - 'packages/dsh_client/test/fixtures/settings_describe.json'
+      - 'packages/dsh_client/test/fixtures/companion_signal_results.json'
       - 'packages/dsh_tavern/test/fixtures/**'
       - '.github/workflows/wails.yml'
   workflow_dispatch:
@@ -86,6 +87,7 @@ jobs:
     timeout-minutes: 30
     env:
       DSH_PREFIX: ${{ github.workspace }}/.harness-tmp/engine
+      COMPANION_DSH_PREFIX: ${{ github.workspace }}/.harness-tmp/companion-dsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -110,6 +112,11 @@ jobs:
           mkdir -p "$DSH_PREFIX"
           cp runtime/locks/dsh-0.3.0-rc.2/package*.json "$DSH_PREFIX/"
           npm ci --prefix "$DSH_PREFIX" --ignore-scripts --no-fund --no-audit --replace-registry-host=always --registry=https://registry.npmjs.org
+      - name: Prepare an independent patched host for companion signals
+        run: |
+          cp -a "$DSH_PREFIX" "$COMPANION_DSH_PREFIX"
+          python3 -I runtime/lib/rtbuild.py patch-dsh --prefix "$COMPANION_DSH_PREFIX" --dsh-version 0.3.0-rc.2 --target android
+          DSH_PREFIX="$COMPANION_DSH_PREFIX" node --test runtime/tests/companion-signals-host.test.mjs
       - name: Build and verify bindings
         run: |
           wails3 task build
