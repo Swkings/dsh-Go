@@ -281,6 +281,28 @@
   await wait(".tavern-bubble.mine", "Back at the lighthouse")
   if (rooms.selectedIndex !== 0 || rooms.value !== older.value) return
   await step()
+  ;(await wait(".tavern-library button:enabled", "导入角色卡")).click()
+  await wait(".tavern-library select option:checked", "Voyage")
+  ;(await wait(".tavern-library button:enabled", "新建对话")).click()
+  await wait(".tavern-bubble", "At anchor")
+  ;(await wait(".tavern-director-open:enabled")).click()
+  await wait(director + ".tavern-story b", "Departure")
+  await wait(director + ".tavern-story p", "Sail together")
+  ;(await wait(director + "input[type=number]:enabled")).value = "4"
+  ;(await wait(director + "input[type=checkbox]:enabled")).click()
+  await wait(director + "input[type=checkbox]:checked:enabled")
+  document.querySelector("dialog[open].tavern-director").close()
+  await step()
+  ;(await wait(".tavern-channel input[type=url]")).value = modelURL
+  ;(await wait(".tavern-channel input[placeholder=模型名称]")).value = "voyage"
+  inputLine.value = "Set sail"
+  ;(await wait(".tool-page button.primary:enabled", "发送")).click()
+  await wait(".tavern-bubble .markdown", "Land ahead")
+  ;(await wait(".tavern-director-open:enabled")).click()
+  await wait(director + ".tavern-story b", "Arrival")
+  await wait(director + ".tavern-story", "Safe port")
+  document.querySelector("dialog[open].tavern-director").close()
+  await step()
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
   ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()

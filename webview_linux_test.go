@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -90,6 +91,20 @@ func TestWebView(t *testing.T) {
 		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil {
 			t.Error("invalid local model request")
 			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if body.Model == "voyage" {
+			if !body.Stream || len(body.Messages) == 0 || body.Messages[len(body.Messages)-1].Content != "Set sail" || strings.Contains(body.Messages[0].Content, "Sail together") {
+				t.Error("unexpected story request")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Write([]byte(`data: {"choices":[{"delta":{"content":"Land ahead"},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+`))
 			return
 		}
 		if body.Model == "planner" {
@@ -194,7 +209,14 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 	if err = f.Close(); err != nil {
 		t.Fatal(err)
 	}
+	card := filepath.Join(t.TempDir(), "voyage.json")
+	if err = os.WriteFile(card, []byte(`{"spec":"chara_card_v3","data":{"name":"Voyage","first_mes":"At anchor","extensions":{"dshgo":{"story":{"acts":[{"id":"out","title":"Departure","goal":"Sail together","maxTurns":1},{"id":"in","title":"Arrival"}],"endings":[{"id":"port","title":"Safe port","when":true}]}}}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	return func(_ context.Context, kind string) (string, string, func(), error) {
+		if kind == "card" {
+			return card, filepath.Base(card), func() {}, nil
+		}
 		if kind != "backup" {
 			return "", "", nil, errors.New("unexpected file type")
 		}
@@ -259,14 +281,14 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 		Title: "DSH Go UI test", Width: 1100, Height: 720, URL: "/",
 		JS: exerciseWebview,
 	})
-	timer := time.AfterFunc(40*time.Second, app.Quit)
+	timer := time.AfterFunc(55*time.Second, app.Quit)
 	defer timer.Stop()
 	if err := app.Run(); err != nil {
 		return err
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern story progress", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
