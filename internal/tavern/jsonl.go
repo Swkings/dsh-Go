@@ -100,6 +100,29 @@ func parseTree(raw []byte) (tree, error) {
 	return t, t.bindHeaderVars(parent)
 }
 
+// Older trees copied the whole ST variables array to each sibling. Before
+// removing or moving rows, bind each slot to its own node. Unused source
+// entries after the last swipe stay at the end of the exported array.
+func (t tree) splitSwipeVars() {
+	for _, family := range t.children() {
+		for index, i := range family {
+			n := &t[i]
+			var values []json.RawMessage
+			if raw := n.Row["variables"]; raw == nil || json.Unmarshal(raw, &values) != nil || values == nil {
+				continue
+			}
+			delete(n.Row, "variables")
+			n.SwipeVars = []json.RawMessage{nil}
+			if index < len(values) {
+				n.SwipeVars[0] = values[index]
+			}
+			if len(values) > len(family) {
+				n.SwipeVars = append(n.SwipeVars, values[len(family):]...)
+			}
+		}
+	}
+}
+
 func (t tree) jsonl() []byte {
 	children := t.children()
 	out := append(encoded(t.worldHeader()), '\n')
@@ -107,6 +130,21 @@ func (t tree) jsonl() []byte {
 		n := t[i]
 		row := maps.Clone(n.Row)
 		ways := children[n.Parent]
+		var variables []json.RawMessage
+		for index, option := range ways {
+			if vars := t[option].SwipeVars; len(vars) > 0 {
+				if variables == nil {
+					variables = make([]json.RawMessage, len(ways))
+				}
+				variables[index] = vars[0]
+			}
+		}
+		if variables != nil {
+			if len(n.SwipeVars) > 1 {
+				variables = append(variables, n.SwipeVars[1:]...)
+			}
+			row["variables"] = encoded(variables)
+		}
 		if len(ways) > 1 || n.Info != nil || n.text("mes") != n.Swipe {
 			var swipes []string
 			var info []fields

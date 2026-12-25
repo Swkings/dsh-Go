@@ -12,6 +12,8 @@ import (
 // Node zero holds the document header. A parent remembers its own choice,
 // so switching back to a sibling restores the entire path beneath it.
 type node struct {
+	Revision    uint64 `json:",omitempty"` // Tree operations only, kept on the header.
+	Deleted     bool   `json:",omitempty"`
 	Group       *Group `json:",omitempty"`
 	SpeakerID   string `json:",omitempty"`
 	Parent      int
@@ -19,13 +21,14 @@ type node struct {
 	Row         fields
 	Swipe       string
 	Info        fields
-	Title       string        `json:",omitempty"`
-	Books       *[]string     `json:",omitempty"`
-	World       *worldState   `json:",omitempty"`
-	WorldConfig *worldConfig  `json:",omitempty"`
-	Prompts     *PromptChoice `json:",omitempty"`
-	Regex       *regexProfile `json:",omitempty"`
-	Narrator    bool          `json:",omitempty"`
+	SwipeVars   []json.RawMessage `json:",omitempty"`
+	Title       string            `json:",omitempty"`
+	Books       *[]string         `json:",omitempty"`
+	World       *worldState       `json:",omitempty"`
+	WorldConfig *worldConfig      `json:",omitempty"`
+	Prompts     *PromptChoice     `json:",omitempty"`
+	Regex       *regexProfile     `json:",omitempty"`
+	Narrator    bool              `json:",omitempty"`
 }
 
 type tree []node
@@ -37,6 +40,7 @@ type Choice struct {
 }
 
 type Branch struct {
+	Narrator  bool     `json:"narrator,omitempty"`
 	SpeakerID string   `json:"speakerId,omitempty"`
 	Display   *string  `json:"display,omitempty"`
 	Node      int      `json:"node"`
@@ -52,7 +56,7 @@ func (n node) text(key string) string {
 	return value
 }
 
-func (n node) visible() bool { return string(n.Row["is_system"]) != "true" }
+func (n node) visible() bool { return !n.Deleted && string(n.Row["is_system"]) != "true" }
 
 func (n node) role() string {
 	if string(n.Row["is_user"]) == "true" {
@@ -94,6 +98,9 @@ func (n node) rename(label string) error {
 func (t tree) children() [][]int {
 	groups := make([][]int, len(t))
 	for i := 1; i < len(t); i++ {
+		if t[i].Deleted {
+			continue
+		}
 		p := t[i].Parent
 		groups[p] = append(groups[p], i)
 	}
@@ -111,7 +118,7 @@ func (t tree) chat(id string) Chat {
 			continue
 		}
 		out.Messages = append(out.Messages, Message{n.role(), n.text("mes")})
-		branch := Branch{Node: i, SpeakerID: n.SpeakerID, Speaker: n.text("name")}
+		branch := Branch{Node: i, SpeakerID: n.SpeakerID, Speaker: n.text("name"), Narrator: n.isNarrator()}
 		for _, sibling := range children[n.Parent] {
 			alt := t[sibling]
 			if alt.visible() {
@@ -132,6 +139,7 @@ func (t tree) chat(id string) Chat {
 
 func (t *tree) append(parent int, row fields) int {
 	current := len(*t)
+	(*t)[0].Revision++
 	(*t)[parent].Next = current
 	n := node{Row: row, Parent: parent}
 	n.Swipe = n.text("mes")
@@ -167,8 +175,11 @@ func readTree(path string) (tree, error) {
 		return nil, errNode
 	}
 	for i, n := range t {
-		if n.Row == nil || n.Parent < 0 || i > 0 && n.Parent >= i ||
-			n.Next != 0 && (n.Next <= i || n.Next >= len(t) || t[n.Next].Parent != i) {
+		if n.Deleted && i > 0 {
+			continue
+		}
+		if n.Deleted || n.Row == nil || n.Parent < 0 || i > 0 && (n.Parent >= i || t[n.Parent].Deleted) ||
+			n.Next != 0 && (n.Next <= i || n.Next >= len(t) || t[n.Next].Deleted || t[n.Next].Parent != i) {
 			return nil, errNode
 		}
 	}
@@ -260,6 +271,9 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 		for i := target; i != 0; i = t[i].Parent {
 			t[t[i].Parent].Next = i
 		}
+	}
+	if op != "branch" {
+		t[0].Revision++
 	}
 	if err = l.saveTurn(path+".tree", encoded(t), before, after); err != nil {
 		return Chat{}, err

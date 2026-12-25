@@ -18,6 +18,7 @@ type Library struct {
 	StoragePath func() string
 	mu          sync.Mutex
 	busy        map[string]bool
+	deletions   map[string]deletedBranch
 	selection   *legacySelection
 	dir         string
 }
@@ -34,6 +35,7 @@ type Character struct {
 }
 
 type Chat struct {
+	UndoToken     string    `json:"undoToken,omitempty"`
 	Group         *Group    `json:"group,omitempty"`
 	RegexSkipped  int       `json:"regexSkipped"`
 	Title         string    `json:"title"`
@@ -266,5 +268,9 @@ func (l *Library) Open(cardID, id string) (Chat, error) {
 	if err != nil {
 		return Chat{}, err
 	}
-	return l.displayChat(cardID, id, t, nil)
+	chat, err := l.displayChat(cardID, id, t, nil)
+	if err == nil {
+		chat.UndoToken = l.pendingDeletion(path, t)
+	}
+	return chat, err
 }
