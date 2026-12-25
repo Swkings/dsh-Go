@@ -22,6 +22,7 @@ import {
   ProtocolError, remoteClientVersion, toBase64Url, uuidV7,
 } from './protocol.js';
 import { controlSocketUrl, RemoteApiError } from './server-api.js';
+import { attachment, missingFollow, TerminalFollow } from './terminal.js';
 
 const REMOTE_DATA_CHANNEL_LABEL = 'dsh';
 const MAX_STREAMS_PER_CONN = 32;
@@ -1065,6 +1066,10 @@ export class HostTunnel extends EventEmitter {
   }
 
   async #dispatchUnary(conn, endpoint, args) {
+    if (endpoint === 'terminal/write' || endpoint === 'terminal/resize') {
+      const terminal = attachment(conn.streams, args);
+      if (terminal) return terminal.input(endpoint, args);
+    }
     if (endpoint === 'agentBackends/call') {
       const request = args?.request ?? {};
       try {
@@ -1268,12 +1273,13 @@ export class HostTunnel extends EventEmitter {
       await reject('DSH_PROXY_ERROR', err?.message || 'Failed to open local DSH stream');
       return;
     }
-    let opened = false;
+    let opened = false, localId = streamId, first = true;
     const prevClose = entry.close;
     entry.close = () => {
+      entry.terminal?.close();
       prevClose?.();
       try {
-        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'cancel', streamId }));
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'cancel', streamId: localId }));
       } catch { /* ignore */ }
       safeCloseWs(ws, 1000);
     };
@@ -1289,8 +1295,31 @@ export class HostTunnel extends EventEmitter {
       if (conn.closed || entry.abort.signal.aborted || typeof ev.data !== 'string') return;
       let frame;
       try { frame = JSON.parse(ev.data); } catch { return; }
-      if (frame.streamId !== streamId) return;
-      if (frame.type === 'item') void emitFrame(frame.value);
+      if (frame.streamId !== localId) return;
+      const adapt = first && missingFollow(endpoint, frame);
+      first = false;
+      if (adapt) {
+        const { agentId, id, attachmentId } = args;
+        if (![agentId, id, attachmentId].every(v => typeof v === 'string' && v)
+          || attachment(conn.streams, args)) {
+          return void emitClosed('failed', { code: 'bad-request', message: 'Invalid terminal attachment.' });
+        }
+        localId = uuidV7();
+        entry.terminal = new TerminalFollow(args, value => {
+          ws.send(JSON.stringify({ type: 'item', streamId: localId, value }));
+        });
+        ws.send(JSON.stringify({ type: 'open', streamId: localId, endpoint: 'terminal/attach', payload: { args: { agentId, id } } }));
+        return;
+      }
+      if (frame.type === 'item') {
+        if (!entry.terminal) return void emitFrame(frame.value);
+        try {
+          const value = entry.terminal.frame(frame.value);
+          if (value) void emitFrame(value);
+        } catch {
+          void emitClosed('failed', { code: 'terminal/unavailable', message: 'Invalid terminal frame.' });
+        }
+      }
       else if (frame.type === 'end') { void emitClosed('completed'); safeCloseWs(ws, 1000); }
       else if (frame.type === 'error') { void emitClosed('failed', frame.error ?? { code: 'internal', message: 'DSH stream failed', details: {} }); safeCloseWs(ws, 1000); }
     });
