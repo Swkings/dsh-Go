@@ -97,7 +97,7 @@ wails3 task run
 | `wails3 task mobile:ios` | 需要 macOS 与 Xcode。默认构建 arm64 模拟器应用，传入 `IOS_PLATFORM=device` 构建未签名设备应用 |
 | `bash tooling/ios/prepare-engine.sh` 后执行 `wails3 task mobile:ios-engine` | 生成 `bin/dsh-go-engine-simulator.app`。传入 `IOS_PLATFORM=device` 构建未签名的 `bin/dsh-go-engine-device.app`，安装前需签名框架与应用 |
 | `wails3 task ohos:check` | Linux 下构建 ArkWeb 单页和 N-API 模块，检查 Wails 调用、导航生命周期及 HAP 资源布局。需要 C++17 和 Node 头文件，可用 `NODE_INCLUDE_DIR` 指定位置 |
-| `wails3 task ohos:hap` | 使用 API 26 SDK 和 hvigor，目标是 `bin/.ohos/hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。原生构建和加载仍待设备验证 |
+| `wails3 task ohos:hap` | 使用 API 26 SDK 和 hvigor，目标是 `bin/.ohos/hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。安装前需要签名 |
 | `wails3 task ohos:engine` | 同一 SDK 加上原生库和运行时，输出 `bin/.ohos/engine-hap/entry/build/default/outputs/default/entry-default-unsigned.hap` |
 
 Linux 便携包解压到固定目录后运行 `./install-linux.sh`，安装当前用户的桌面入口。用户目录中的同名入口会优先于系统入口，更新旧便携包或换用 DEB 时，先在旧目录运行 `./install-linux.sh --uninstall`，再安装新版。
@@ -198,9 +198,11 @@ Android 和 iOS 保存对话、回放、会话日志、工作区文件、酒馆�
 
 支持直连 DSH、配对电脑和通过 SSH 访问已启动的远端 DSH。SSH 首次连接与指纹变更须先核对主机。配对端可以使用远端 Agent 和蜂巢。本机桌面主机管理、远程 CLI 启动和桌面 SSH 代理均不开放。
 
-草稿、记住的电脑和 SSH 配置在 SecretVault 中各有固定记录。原生回执独立于网页调用，网页无法指定保险库键名或文件路径。文件导入和附件使用 ArkWeb [默认文件选择器](https://raw.githubusercontent.com/openharmony/docs/master/en/application-dev/web/web-file-upload.md)。保存对话文本、离线回放、会话 ZIP 或工作区文件时，Go 先在应用缓存中准备文件，ArkTS 通过系统对话框获取用户所选位置。关闭文档会使未完成的选择失效。语音、系统卡片与后台保活仍需接入。
+草稿、记住的电脑和 SSH 配置在 SecretVault 中各有固定记录。原生回执独立于网页调用，网页无法指定保险库键名或文件路径。文件导入和附件使用 ArkWeb [默认文件选择器](https://raw.githubusercontent.com/openharmony/docs/master/en/application-dev/web/web-file-upload.md)。保存对话文本、离线回放、会话 ZIP 或工作区文件时，Go 先在应用缓存中准备文件，ArkTS 通过系统对话框获取用户所选位置。关闭文档会使未完成的选择失效。系统卡片与后台保活仍需接入。
 
-远程版只内置 Go 绑定与 ArkWeb 模块。引擎版额外复用 `RuntimeController`，可安装、启动、连接和停止内嵌 Node。登录凭据只通过私有 N-API 回执交给 Go，网页只能查询公开状态。关闭页面不停止引擎，停止后须彻底退出应用才能再次启动。两种包都只申请网络访问权限。
+远程版只内置 Go 绑定与 ArkWeb 模块。引擎版额外复用 `RuntimeController`，可安装、启动、连接和停止内嵌 Node。登录凭据只通过私有 N-API 回执交给 Go，网页只能查询公开状态。关闭页面不停止引擎，停止后须彻底退出应用才能再次启动。两种包都声明网络访问和仅限前台的麦克风权限。
+
+在「语音输入」中选择本次识别服务，点击「开始录音」才会请求麦克风权限。录音至少 0.3 秒。停止后，网页仅得到音频长度。确认目标后，Go 才从原生内存取出 WAV 并提交。取消、关闭页面和切到后台会丢弃未提交录音。拒绝麦克风权限仍可手动选择 WAV 文件。朗读依赖 ArkWeb 支持音频播放，实时通话暂未开放。
 
 引擎版需要三个本地输入，按[鸿蒙构建说明](../../app/ohos/README.md)准备。
 
@@ -210,7 +212,9 @@ Android 和 iOS 保存对话、回放、会话日志、工作区文件、酒馆�
 | `DSH_OHOS_RUNTIME` | `compose-runtime.py` 生成的 `dsh-runtime-rawfile.zip`，保留未二次压缩的内层运行时 |
 | `DSH_NODE_HEADERS` | 与该引擎匹配的 Node 24.22.1 的 `src` 或 `include/node` 目录 |
 
-Go 1.26 没有独立的 `ohos` 目标。构建脚本使用 `linux/arm64` 内核 ABI 和鸿蒙 NDK 的 musl、Clang 与 N-API，检查库依赖、架构和运行时搜索路径。DevEco 使用 `DEVECO_SDK_HOME`，OpenHarmony 使用 `OHOS_BASE_SDK_HOME` 指向包含 `26.0.0/native/` 的 SDK 根目录。Linux 测试加载独立的 Node 模块，原生编译、ArkWeb 权限、动态库加载、系统证书和文件选择都需要再验证。
+Go 1.26 没有独立的 `ohos` 目标。构建脚本使用 `linux/arm64` 内核 ABI 和鸿蒙 NDK 的 musl、Clang 与 N-API，检查库依赖、架构和运行时搜索路径。DevEco 使用 `DEVECO_SDK_HOME`，OpenHarmony 使用 `OHOS_BASE_SDK_HOME` 指向包含 `26.0.0/native/` 的 SDK 根目录。OpenHarmony 选择与项目构建脚本一致的 SDK 26.0.0.38 和 Hvigor 6.26.9。Linux 测试加载独立的 Node 模块。ArkWeb 权限、动态库加载、系统证书和文件选择需要真机验证。
+
+iOS 和鸿蒙的内置引擎沿用原生配方锁定的 Node 24.22.1。DSH 0.3.0-rc.2 声明支持 `^24.22.3 || >=26.13.1`，组装依赖时会报告版本警告。升级须同步原生库、头文件和运行时清单。发布前应核对实际引擎启动、插件加载与对话。
 
 ### 主机运行参数
 
@@ -259,7 +263,7 @@ node --test runtime/tests/agent-host*.test.mjs runtime/tests/bridge-speech.test.
 xvfb-run -a go test -tags 'production webviewtest' -count=1 -timeout 70s -run TestWebView .
 ```
 
-[Wails CI](../../.github/workflows/wails.yml) 在独立显示会话和临时系统密钥环中检查生产前端、绑定一致性、离线名片编辑、鲸屿三维场景、伙伴和酒馆缺少 Live2D 素材时的入口、指南提问与草稿保留、导入一项主机设置后重新预览、修改并恢复并发上限、切换语言、内置主题与桌宠、酒馆角色和人设读回、语音插件启用、伙伴记忆写入和检索、任务树导入与回读、工作区引用、`/plan` 与 `/plan off` 的执行和重连后去重、图片与文件混发、重连后的附件回读与图片预览、中文搜索、断开后恢复草稿、工作区文件变更、离线回放、分享记录、上传前取消、直连、云端登录、主机信任、会话回读及注销。只有在专用的临时 HOME 和 D-Bus 会话中才设置 `DSH_TEST_ISOLATED_KEYRING=1`。Linux 任务在隔离的 dpkg 根目录验证升级与卸载，`build/desktop/linux_test.py` 从 DEB 解包，验证无托盘时的窗口可见性和重复启动。Windows 和两种架构的 macOS 任务使用 `build/desktop/native_test.py` 检查解包、随包 Node 和原生窗口。原 Flutter 各端验收仍按[代码地图](../architecture.md)执行。
+[Wails CI](../../.github/workflows/wails.yml) 在独立显示会话和临时系统密钥环中检查生产前端、绑定一致性、离线名片编辑、鲸屿三维场景、伙伴和酒馆缺少 Live2D 素材时的入口、指南提问与草稿保留、导入一项主机设置后重新预览、修改并恢复并发上限、切换语言、内置主题与桌宠、酒馆角色和人设读回、从新分支查找原开场白并显式跳转、语音插件启用、伙伴记忆写入和检索、任务树导入与回读、工作区引用、`/plan` 与 `/plan off` 的执行和重连后去重、图片与文件混发、重连后的附件回读与图片预览、中文搜索、断开后恢复草稿、工作区文件变更、离线回放、分享记录、上传前取消、直连、云端登录、主机信任、会话回读及注销。只有在专用的临时 HOME 和 D-Bus 会话中才设置 `DSH_TEST_ISOLATED_KEYRING=1`。Linux 任务在隔离的 dpkg 根目录验证升级与卸载，`build/desktop/linux_test.py` 从 DEB 解包，验证无托盘时的窗口可见性和重复启动。Windows 和两种架构的 macOS 任务使用 `build/desktop/native_test.py` 检查解包、随包 Node 和原生窗口。原 Flutter 各端验收仍按[代码地图](../architecture.md)执行。
 
 ## 发布边界
 
@@ -270,7 +274,7 @@ Go 版仍使用独立构建入口。桌面包用于开发验证。原版发布�
 | 桌面 | Windows 实机完成安装、更新、托盘唤起与卸载。macOS 在两种架构上原生构建，检查签名、公证、麦克风权限和更新。Linux 验证真实桌面托盘与系统升级 |
 | Android | 真机核对 PRoot、直启、引擎升级、前台服务、授权撤销、文件选择和切后台恢复。手机操控目前限于已授权的拨号盘、新建日程与地图文字搜索 |
 | iOS | 用 Xcode 链接 NodeMobile、签名并安装，真机核对前后台切换、文件选择、引擎恢复及重新连接 |
-| 鸿蒙 | 用 API 26 SDK 编译、安装 HAP，真机验收 ArkWeb、原生库和生命周期。核对 HUKS、配对、SSH、文件导入导出、内置版安装、启停与重连，接入语音、系统卡片与后台服务，范围见[鸿蒙直连](#鸿蒙直连) |
+| 鸿蒙 | 签名并安装两种 HAP，真机验收 ArkWeb、原生库和生命周期。核对 HUKS、配对、SSH、文件导入导出、内置版安装、启停与重连，验证前台麦克风授权、录音与朗读，接入系统卡片与后台服务，范围见[鸿蒙直连](#鸿蒙直连) |
 | 远程与在线服务 | 回环测试覆盖账号、信令、Node HostTunnel 和隔离 DSH。异步压缩按协议验证。实际账号、公网 TURN、跨设备恢复、远端备份和上传、论坛授权与发布、分享和工坊投稿还需联调 |
 | 对话扩展 | 录音、云端识别、语音合成与插话需设备和服务联调。门廊自动串门、鲸屿申领与公开需线上和跨设备验证。Live2D 需用获授权的真实运行库和模型验收渲染。后台通话、跨应用悬浮窗和酒馆脚本扩展尚未接入 |
 
