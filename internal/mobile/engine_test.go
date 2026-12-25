@@ -45,3 +45,28 @@ func TestNativeDriverKeepsCredentialsPrivate(t *testing.T) {
 		t.Fatal("private command reached driver")
 	}
 }
+
+func TestBackgroundProtectionIsEmbeddedOnly(t *testing.T) {
+	for _, action := range []string{"background", "background-enable", "background-disable"} {
+		if _, err := Driver(nil).Command(t.Context(), action); err == nil || err.Error() != "mobile/invalid-action" {
+			t.Fatal("background commands must not reach the process-wide mobile driver")
+		}
+		driver := Driver(func(ctx context.Context, got string) (string, error) {
+			if got != action {
+				t.Fatal("unexpected native action")
+			}
+			return `{"supported":true,"permissionStatus":"eligible","taskEnabled":true,"taskActive":false,"cleanupPending":true,"error":"private","extra":"private"}`, ctx.Err()
+		})
+		result, err := driver.Command(t.Context(), action)
+		if err != nil || result["permissionStatus"] != "eligible" || result["supported"] != true ||
+			result["taskEnabled"] != true || result["taskActive"] != false || result["cleanupPending"] != true ||
+			result["error"] != "mobile/ohos-background" || len(result) != 6 {
+			t.Fatal("invalid public background state")
+		}
+	}
+	for _, bad := range []string{`{}`, `{"permissionStatus":"private"}`, `{"permissionStatus":"eligible","taskActive":1}`} {
+		if _, err := protection(bad); err == nil || err.Error() != "mobile/invalid-state" {
+			t.Fatal("invalid protection state accepted")
+		}
+	}
+}

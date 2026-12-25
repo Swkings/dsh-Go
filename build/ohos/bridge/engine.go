@@ -18,7 +18,7 @@ type command struct {
 
 func (b *bridge) engine(ctx context.Context, action string) (string, error) {
 	switch action {
-	case "status", "install", "start", "stop", "credentials":
+	case "status", "install", "start", "stop", "credentials", "background", "background-enable", "background-disable":
 	default:
 		return "", errors.New("mobile/invalid-action")
 	}

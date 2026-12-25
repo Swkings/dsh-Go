@@ -59,6 +59,16 @@ func (d Driver) request(ctx context.Context, action string) (snapshot, error) {
 func (d Driver) Command(ctx context.Context, action string) (map[string]any, error) {
 	switch action {
 	case "status", "install", "start", "direct", "stop", "phone-enable", "phone-stop":
+	case "background", "background-enable", "background-disable":
+		// Only the embedded ArkWeb host installs a document-scoped driver.
+		if d == nil {
+			return nil, errors.New("mobile/invalid-action")
+		}
+		data, err := d(ctx, action)
+		if err != nil {
+			return nil, err
+		}
+		return protection(data)
 	default:
 		return nil, errors.New("mobile/invalid-action")
 	}
@@ -70,6 +80,28 @@ func (d Driver) Command(ctx context.Context, action string) (map[string]any, err
 		return nil, err
 	}
 	return state.public(), nil
+}
+
+func protection(data string) (map[string]any, error) {
+	var s struct {
+		Supported, TaskEnabled, TaskActive, CleanupPending bool
+		PermissionStatus, Error                            string
+	}
+	if json.Unmarshal([]byte(data), &s) != nil {
+		return nil, errors.New("mobile/invalid-state")
+	}
+	switch s.PermissionStatus {
+	case "eligible", "permission_required", "eligibility_required", "unsupported", "mode_unsupported", "unknown":
+	default:
+		return nil, errors.New("mobile/invalid-state")
+	}
+	if s.Error != "" && s.Error != "mobile/ohos-background-storage" {
+		s.Error = "mobile/ohos-background"
+	}
+	return map[string]any{
+		"supported": s.Supported, "permissionStatus": s.PermissionStatus, "error": s.Error,
+		"taskEnabled": s.TaskEnabled, "taskActive": s.TaskActive, "cleanupPending": s.CleanupPending,
+	}, nil
 }
 
 func (d Driver) Credentials(ctx context.Context) (string, string, error) {
