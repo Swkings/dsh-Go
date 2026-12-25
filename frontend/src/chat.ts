@@ -8,6 +8,7 @@ import type { SlashChoice } from "./slash"
 import { Composer, Draft } from "./composer"
 import { sendFiles } from "./promptFiles"
 import { DraftStore } from "./draftStore"
+import { NewChatOptions } from "./newChatOptions"
 import { reviewExport } from "./export"
 import { Compaction } from "./compaction"
 import { Timeline } from "./timeline"
@@ -48,6 +49,11 @@ export class Chat {
   private jump = iconButton(tr("回到底部"), ArrowDown)
   private requests = new Map<string, HTMLElement>()
   private drafts = new Map<string, Draft>()
+  private welcome = el("div", "new-chat")
+  private options = new NewChatOptions(draft => {
+    this.store?.change(this.active, draft.text, draft.setup)
+    void this.flushDrafts()
+  })
   private store?: DraftStore
   private composer: Composer
   private cloud = false
@@ -59,6 +65,7 @@ export class Chat {
   private running = false
   private watching = Promise.resolve()
   private followBottom = true
+  private snapshot = Promise.resolve("")
   private firstSnapshot?: (scope: string) => void
 
   constructor(
@@ -68,9 +75,8 @@ export class Chat {
     private appCommand?: (name: string) => void,
   ) {
     this.exportButton.hidden = true
-    const welcome = el("div", "new-chat")
-    welcome.append(el("div", "brand-mark"), el("h2", "", tr("想从哪里开始？")))
-    this.scroll.append(welcome, this.history.root, this.draft)
+    this.welcome.append(el("div", "brand-mark"), el("h2", "", tr("想从哪里开始？")))
+    this.scroll.append(this.welcome, this.history.root, this.draft)
     this.pending.setAttribute("aria-live", "polite")
     this.status.setAttribute("role", "status")
     this.callButton.classList.add("start-call")
@@ -93,7 +99,7 @@ export class Chat {
           this.stopReading()
           return openSpeechInput(insert)
         },
-        edited: text => this.store?.change(this.active, text),
+        edited: text => this.store?.change(this.active, text, this.drafts.get(this.active)?.setup),
       },
     )
     const dock = el("div", "dock")
@@ -122,7 +128,7 @@ export class Chat {
   }
 
   get hasDrafts() {
-    return [...this.drafts.values()].some(d => d.text || d.images.length || d.files.length || d.loading)
+    return [...this.drafts.values()].some(d => d.text || d.setup || d.images.length || d.files.length || d.loading)
   }
 
   get sessionID() {
@@ -153,6 +159,7 @@ export class Chat {
 
   private beginCall() {
     if (this.call || this.root.hidden || this.callButton.hidden) return
+    if (this.drafts.get(this.active)?.setup) return notify(tr("请先发送草稿或清除待应用的设置，再开始语音通话。"))
     if (this.running || this.requests.size || this.drafts.get(this.active)?.sending)
       return notify(tr("请先完成当前回合并处理待办请求。"))
     if (this.active && !this.scope) return notify(tr("正在同步对话…"))
@@ -193,6 +200,7 @@ export class Chat {
     setIconTitle(this.jump, tr("回到底部"))
     this.root.querySelector(".new-chat h2")!.textContent = tr("想从哪里开始？")
     this.composer.relabel()
+    this.options.relabel()
     for (const card of this.requests.values()) relabelRequest(card)
     this.waiting(this.requests.size)
     this.history.relabel()
@@ -220,12 +228,16 @@ export class Chat {
   bindDrafts(connected: boolean) {
     this.store?.close()
     this.store = connected
-      ? new DraftStore((id, text) => {
+      ? new DraftStore((id, text, setup) => {
           const draft = this.drafts.get(id) ?? new Draft()
-          if (draft.sending || draft.text) return
+          if (draft.sending || draft.text || draft.setup) return
           draft.text = text
+          draft.setup = setup
           this.drafts.set(id, draft)
-          if (this.active === id) this.composer.fill(draft, !id)
+          if (this.active === id) {
+            this.composer.fill(draft, !id)
+            this.options.bind(draft, !!id)
+          }
         })
       : undefined
   }
@@ -278,12 +290,19 @@ export class Chat {
     this.clearRequests()
     this.setRunning(false)
     if (!this.drafts.has(id)) this.drafts.set(id, new Draft())
+    if (id) this.composer.root.before(this.options.root)
+    else this.welcome.append(this.options.root)
+    this.options.bind(this.drafts.get(id)!, !!id)
     this.composer.fill(this.drafts.get(id)!, !id)
     this.selected(id)
     this.bottom(true)
   }
 
   private watch(id: string) {
+    // A new session may finish (or fail) its first follow while its options are
+    // still being applied. Keep that result for the command waiting on it.
+    this.settleSnapshot("")
+    if (id) this.snapshot = new Promise(resolve => (this.firstSnapshot = resolve))
     this.status.textContent = id ? tr("正在同步对话…") : ""
     this.watching = this.watching
       .then(async () => {
@@ -297,18 +316,58 @@ export class Chat {
     return this.watching
   }
 
-  private async createFor(input: Draft) {
-    const id = await api.create(input.cwd, "")
+  private async createFor(input: Draft, connection: string) {
+    const id = input.setup
+      ? await api.createWithPreset(connection, input.cwd, input.setup.preset || "")
+      : await api.create(input.cwd, "")
     if (this.drafts.get("") !== input) return
+    if (input.setup) {
+      const { permission, provider, model, reasoningEffort } = input.setup
+      input.setup = permission || model ? { permission, provider, model, reasoningEffort } : undefined
+    }
     this.drafts.delete("")
     this.drafts.set(id, input)
     this.store?.change("", "")
-    this.store?.change(id, input.text)
+    this.store?.change(id, input.text, input.setup)
     if (!this.active) {
       this.show(id)
       void this.watch(id)
     }
     return id
+  }
+
+  private async prepare(input: Draft, connection: string) {
+    const configured = !!input.setup
+    const id = this.active || (await this.createFor(input, connection))
+    if (!id || !configured) return id
+    const current = () =>
+      this.active === id && this.drafts.get(id) === input && !this.root.hidden && !document.hidden
+    const save = async () => {
+      if (this.drafts.get(id) !== input) return
+      this.store?.change(id, input.text, input.setup)
+      if (this.active === id) this.options.bind(input, true)
+      await this.flushDrafts()
+    }
+    // Move the draft to the new session before applying either setting. A
+    // retry must resume at the first unconfirmed option, never recreate it.
+    await this.flushDrafts()
+    try {
+      if (current() && input.setup?.permission) {
+        const { permission, ...remaining } = input.setup
+        await api.applyChatOption(connection, id, { permission })
+        input.setup = remaining.model ? remaining : undefined
+        await save()
+      }
+      if (current() && input.setup?.model) {
+        await api.applyChatOption(connection, id, input.setup)
+        input.setup = undefined
+        await save()
+      }
+      if (!current()) throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
+      return id
+    } finally {
+      this.refresh()
+    }
   }
 
   private settleSnapshot(scope: string) {
@@ -334,13 +393,16 @@ export class Chat {
         document.hidden
       )
         return false
-      if (!id) {
-        const created = await this.createFor(input)
-        this.refresh()
+      if (!id || input.setup) {
+        const configured = !!input.setup
+        const connection = configured ? await api.promptConnection() : ""
+        if (this.drafts.get(id) !== input || this.active !== id) return false
+        const created = await this.prepare(input, connection)
+        if (!configured) this.refresh()
         if (!created || created !== this.active || this.root.hidden || document.hidden) return false
         id = created
         // session/create returns before the initial session/follow snapshot.
-        scope = this.scope || (await new Promise<string>(resolve => (this.firstSnapshot = resolve)))
+        scope = this.scope || (await this.snapshot)
       }
       if (!scope || this.scope !== scope || this.active !== id || document.hidden) return false
       const compact = this.cloud && line.trim() === "/compact" ? await this.compaction.start() : "unsupported"
@@ -359,7 +421,7 @@ export class Chat {
       this.refresh()
     }
     if (this.drafts.get(id) === input) {
-      this.store?.change(id, "")
+      this.store?.change(id, "", input.setup)
       void this.flushDrafts()
     }
     return true
@@ -369,9 +431,10 @@ export class Chat {
     this.stopCall()
     this.stopReading()
     const current = this.active
-    const connection = input.files.length ? await api.promptConnection() : ""
-    if (this.drafts.get(current) !== input) return
-    const id = current || (await this.createFor(input))
+    const connection = input.files.length || input.setup ? await api.promptConnection() : ""
+    if (this.drafts.get(current) !== input || this.active !== current)
+      throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
+    const id = await this.prepare(input, connection)
     if (!id) return
     try {
       const text = input.originalPrompt || input.text

@@ -1,4 +1,4 @@
-import { api } from "./api"
+import { api, type ChatSetup } from "./api"
 import { tr } from "./i18n"
 import { maskSecrets } from "./privacy"
 import { notify } from "./ui"
@@ -14,7 +14,7 @@ function storable(text: string) {
 }
 
 export class DraftStore {
-  private pending = new Map<string, { id: string; text: string }>()
+  private pending = new Map<string, { id: string; text: string; setup?: ChatSetup }>()
   private timer?: number
   // An empty scope is a temporary connection. Only a failed read can be retried.
   private scope?: string
@@ -24,7 +24,7 @@ export class DraftStore {
   private loading: Promise<void>
   private resuming?: Promise<void>
 
-  constructor(private readonly restore: (id: string, text: string) => void) {
+  constructor(private readonly restore: (id: string, text: string, setup?: ChatSetup) => void) {
     this.loading = this.load()
   }
 
@@ -41,9 +41,11 @@ export class DraftStore {
         this.pending.clear()
         return
       }
-      for (const { id, text } of page.texts ?? []) {
+      for (const { id, text, setup } of page.texts ?? []) {
         // A clear or deletion made while the keyring was locked also wins.
-        if (!this.pending.has(id)) this.restore(id, text)
+        if (this.pending.has(id)) continue
+        if (setup) this.restore(id, text, setup)
+        else this.restore(id, text)
       }
     } catch {
       this.warn()
@@ -56,10 +58,10 @@ export class DraftStore {
     notify(tr("无法访问安全存储，草稿可能无法在重启后恢复。"))
   }
 
-  change(id: string, text: string) {
+  change(id: string, text: string, setup?: ChatSetup) {
     if (this.closed || this.scope === "") return
     this.pending.delete(id)
-    this.pending.set(id, { id, text })
+    this.pending.set(id, setup ? { id, text, setup } : { id, text })
     clearTimeout(this.timer)
     this.timer = window.setTimeout(() => void this.flush(), 400)
   }
@@ -70,7 +72,7 @@ export class DraftStore {
     try {
       await api.saveDrafts(
         this.scope,
-        batch.map(({ id, text }) => ({ id, text: storable(text) })),
+        batch.map(edit => ({ ...edit, text: storable(edit.text) })),
       )
       // Keep newer edits, including a deletion made during this write. A
       // failed batch stays in edit order until the next explicit flush.

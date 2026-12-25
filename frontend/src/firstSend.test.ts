@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+import { beforeEach, expect, it, vi } from "vitest"
+import type { ChatEvent, ChatSetup } from "./api"
+import { Chat } from "./chat"
+
+const api = vi.hoisted(() => ({
+  onChat: vi.fn(),
+  watch: vi.fn(),
+  inbox: vi.fn(async () => ({ items: [] })),
+  loadDrafts: vi.fn(),
+  saveDrafts: vi.fn(),
+  promptConnection: vi.fn(),
+  create: vi.fn(),
+  createWithPreset: vi.fn(),
+  applyChatOption: vi.fn(),
+  executeCommand: vi.fn(),
+  send: vi.fn(),
+  sendWithFiles: vi.fn(),
+}))
+vi.mock("./api", () => ({ api }))
+vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
+
+const text = "请检查变更"
+const model = { provider: "test", model: "basic", reasoningEffort: "low" }
+const permission = { permission: "workspace-write" }
+const setup = { preset: "minimal", ...permission, ...model }
+const initial = { id: "", text, setup }
+const refresh = vi.fn()
+let chat: Chat
+let input: HTMLTextAreaElement
+let emit: (event: ChatEvent) => void
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+    },
+  )
+  api.onChat.mockImplementation(fn => (emit = fn))
+  api.promptConnection.mockResolvedValue("generation")
+  api.createWithPreset.mockResolvedValue("new")
+  api.create.mockResolvedValue("default")
+  api.executeCommand.mockResolvedValue({ kind: "success", commandId: "plan-1" })
+})
+
+async function start(draft: { id: string; text: string; setup?: ChatSetup } = initial) {
+  api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [draft] })
+  document.body.innerHTML = '<div id="notice"></div>'
+  chat = new Chat(vi.fn(), refresh, vi.fn())
+  document.body.append(chat.root)
+  chat.bindDrafts(true)
+  if (draft.id) chat.open(draft.id)
+  await chat.resumeDrafts()
+  input = chat.root.querySelector("textarea")!
+  expect(input.value).toBe(draft.text)
+  noDelivery()
+  input.form!.requestSubmit()
+}
+
+function noDelivery() {
+  expect(api.send).not.toHaveBeenCalled()
+  expect(api.sendWithFiles).not.toHaveBeenCalled()
+  expect(api.executeCommand).not.toHaveBeenCalled()
+}
+
+it("权限成功后模型失败，重启仅恢复模型，确认前不投递，纯文本仍绑定本次连接", async () => {
+  api.applyChatOption.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("dsh/chat-model-failed"))
+  await start()
+  await vi.waitFor(() => expect(input.readOnly).toBe(false))
+  expect(input.value).toBe(text)
+  expect(chat.sessionID).toBe("new")
+  expect(chat.root.querySelector(".composer .problem")!.textContent).toContain("主机未确认模型")
+  expect(api.saveDrafts).toHaveBeenNthCalledWith(1, "owner", [
+    { id: "", text: "" },
+    { id: "new", text, setup: { ...permission, ...model } },
+  ])
+  const [pending] = api.saveDrafts.mock.lastCall![1]
+  expect(pending).toEqual({ id: "new", text, setup: model })
+  noDelivery()
+
+  chat.reset()
+  api.promptConnection.mockResolvedValue("reopened")
+  let confirm!: () => void
+  api.applyChatOption.mockReturnValueOnce(new Promise<void>(resolve => (confirm = resolve)))
+  await start(pending)
+  await vi.waitFor(() => expect(api.applyChatOption).toHaveBeenCalledTimes(3))
+  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "minimal")
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.applyChatOption.mock.calls).toEqual([
+    ["generation", "new", permission],
+    ["generation", "new", model],
+    ["reopened", "new", model],
+  ])
+  noDelivery()
+  confirm()
+  await vi.waitFor(() => expect(input.value).toBe(""))
+  expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith("reopened", "new", text, expect.any(String), [], [])
+  expect(api.send).not.toHaveBeenCalled()
+  await chat.flushDrafts()
+  expect(api.saveDrafts).toHaveBeenLastCalledWith("owner", [{ id: "new", text: "" }])
+})
+
+it("主机未确认权限时，保留已创建会话的文字和待办设置，模型与消息都不送出", async () => {
+  api.applyChatOption.mockRejectedValueOnce(new Error("dsh/chat-permission-failed"))
+  await start()
+  await vi.waitFor(() => expect(input.readOnly).toBe(false))
+  expect(chat.root.querySelector(".composer .problem")!.textContent).toContain("主机未确认权限")
+  expect(api.applyChatOption).toHaveBeenCalledExactlyOnceWith("generation", "new", permission)
+  expect(input.value).toBe(text)
+  expect(api.saveDrafts.mock.lastCall![1]).toContainEqual({ id: "new", text, setup: { ...permission, ...model } })
+  noDelivery()
+})
+
+it("仅选预设时创建后仍通过原连接代次发送纯文本", async () => {
+  await start({ id: "", text, setup: { preset: "minimal" } })
+  await vi.waitFor(() => expect(input.value).toBe(""))
+  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "minimal")
+  expect(api.applyChatOption).not.toHaveBeenCalled()
+  expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith("generation", "new", text, expect.any(String), [], [])
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it("新建返回前离开，原文与剩余设置跟随创建结果，不抢切会话", async () => {
+  let created!: (id: string) => void
+  api.createWithPreset.mockReturnValueOnce(new Promise<string>(resolve => (created = resolve)))
+  await start()
+  await vi.waitFor(() => expect(api.createWithPreset).toHaveBeenCalledOnce())
+  chat.open("other")
+  created("new")
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
+  expect(chat.sessionID).toBe("other")
+  expect(input.value).toBe("")
+  expect(api.applyChatOption).not.toHaveBeenCalled()
+  expect(api.saveDrafts.mock.lastCall![1]).toContainEqual({ id: "new", text, setup: { ...permission, ...model } })
+  chat.open("new")
+  expect(input.value).toBe(text)
+  noDelivery()
+})
+
+it.each(["主机", "会话"])("权限回执前切换%s，迟到结果不继续应用模型或发送", async target => {
+  let confirm!: () => void
+  api.applyChatOption.mockReturnValueOnce(new Promise<void>(resolve => (confirm = resolve)))
+  await start()
+  await vi.waitFor(() => expect(api.applyChatOption).toHaveBeenCalledOnce())
+  if (target === "主机") chat.reset()
+  chat.open(target === "主机" ? "new" : "other")
+  input.value = "另一条草稿"
+  input.dispatchEvent(new Event("input"))
+  refresh.mockClear()
+  confirm()
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
+  expect(api.applyChatOption).toHaveBeenCalledOnce()
+  expect(input.value).toBe("另一条草稿")
+  noDelivery()
+  await chat.flushDrafts()
+})
+
+it.each([true, false])("首条主机指令等待所属快照，定制选项 %s", async configured => {
+  const sessionId = configured ? "new" : "default"
+  await start({ id: "", text: "/plan off", setup: configured ? setup : undefined })
+  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith(sessionId, -1))
+  noDelivery()
+  expect(api.applyChatOption).toHaveBeenCalledTimes(configured ? 2 : 0)
+  emit({ type: "snapshot", sessionId, scope: "current", messages: [] })
+  await vi.waitFor(() => expect(input.value).toBe(""))
+  expect(api.executeCommand).toHaveBeenCalledExactlyOnceWith(sessionId, "current", "/plan off")
+  expect(api.send).not.toHaveBeenCalled()
+  expect(api.sendWithFiles).not.toHaveBeenCalled()
+})
+
+it("首次订阅在权限回执前已失败，指令不再等待快照并保留原文", async () => {
+  api.watch.mockRejectedValueOnce(new Error("dsh/disconnected"))
+  let confirm!: () => void
+  api.applyChatOption.mockReturnValueOnce(new Promise<void>(resolve => (confirm = resolve)))
+  await start({ id: "", text: "/plan off", setup: permission })
+  await vi.waitFor(() => expect(chat.root.querySelector(".chat-status button")).toBeTruthy())
+  confirm()
+  await vi.waitFor(() => expect(input.readOnly).toBe(false))
+  noDelivery()
+  expect(input.value).toBe("/plan off")
+  expect(api.saveDrafts).toHaveBeenLastCalledWith("owner", [{ id: "new", text: "/plan off" }])
+})
+
+it("默认首条消息沿用普通创建和文本投递", async () => {
+  await start({ id: "", text })
+  await vi.waitFor(() => expect(input.value).toBe(""))
+  expect(api.create).toHaveBeenCalledExactlyOnceWith("", "")
+  expect(api.send).toHaveBeenCalledExactlyOnceWith("default", text, expect.any(String), [])
+  expect(api.promptConnection).not.toHaveBeenCalled()
+  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.applyChatOption).not.toHaveBeenCalled()
+  expect(api.sendWithFiles).not.toHaveBeenCalled()
+})
