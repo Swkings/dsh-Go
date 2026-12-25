@@ -127,6 +127,10 @@ func TestLocalImport(t *testing.T) {
 	if len(obj(data["pet"])["assets"].(map[string]string)) == 0 {
 		t.Fatal("missing pet sheets")
 	}
+	spec, sheet, err := reloaded.OverlayAnimation(dir, "idle", 120, false)
+	if err != nil || len(sheet) == 0 || bytes.Contains(spec, []byte("local-only")) || bytes.Contains(spec, []byte("sheet")) {
+		t.Fatal("overlay did not isolate the active animation", err)
+	}
 	dest := filepath.Join(dir, "save.zip")
 	if err = l.Export(t.Context(), dir, cmd, dest); err != nil {
 		t.Fatal(err)
