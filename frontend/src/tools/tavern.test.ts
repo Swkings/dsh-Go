@@ -154,6 +154,7 @@ test("legacy import waits for confirmation and reloads the shelf only after appl
     books: 1,
     presets: 1,
     personas: 2,
+    regexes: 3,
     globals: 0,
     chats: 1,
     messages: 12,
@@ -168,6 +169,7 @@ test("legacy import waits for confirmation and reloads the shelf only after appl
   await vi.waitFor(() => expect(document.querySelector("dialog")?.textContent).toContain("含 2 条候选"))
   expect(service.TavernPreviewMigration).toHaveBeenCalledWith(true)
   expect(document.querySelector("dialog")?.textContent).toContain("新增 1 个预设、2 个人设")
+  expect(document.querySelector("dialog")?.textContent).toContain("新增 3 条正则规则")
   expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
   click("确认导入")
   await vi.waitFor(() => expect(root.textContent).toContain("Bell"))
@@ -272,10 +274,20 @@ test("a preset can be inspected before applying it to one chat and editing a per
   })
   expect(name.value).toBe("Rin")
   expect(root.querySelector(".mine strong")?.textContent).toBe("Original")
+  service.TavernChat.mockResolvedValueOnce({
+    ...chat,
+    user: "Rin",
+    regexSkipped: 2,
+    branches: [{ ...chat.branches[0], display: "**Welcome**" }],
+  })
   click("保存")
   await vi.waitFor(() => expect(dialog.isConnected).toBe(false))
   expect(root.querySelector(".mine strong")?.textContent).toBe("Original")
   expect(draft.value).toBe("A wave")
+  expect(root.querySelector(".mine .markdown strong")?.textContent).toBe("Welcome")
+  expect(root.textContent).toContain("跳过了 2 条")
+  click("编辑")
+  expect(document.querySelector<HTMLTextAreaElement>("dialog textarea")?.value).toBe("Hello")
   dispose?.()
   root.remove()
 })

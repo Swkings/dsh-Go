@@ -79,6 +79,8 @@ export const tavern: Tool = {
       ),
     )
     const controls = el("section", "tool-card")
+    const rules = el("p", "muted")
+    rules.setAttribute("role", "status")
     const exportChat = (original: boolean) =>
       action(original ? tr("导出初始记录") : tr("导出当前分支"), async () => {
         if (character && chat && (await service.TavernExportChat(character.card.id, chat.id, original)))
@@ -93,16 +95,24 @@ export const tavern: Tool = {
     })
     const prompts = action(tr("预设与人设"), () => {
       const selected = chat
-      if (character && selected)
-        return editPrompts(dialog(tr("预设与人设")), character.card.id, selected.id, user => {
+      if (!character || !selected) return
+      const cardID = character.card.id
+      return editPrompts(dialog(tr("预设与人设")), cardID, selected.id, async () => {
+        if (chat !== selected || disposed) return
+        try {
+          const updated = await service.TavernChat(cardID, selected.id)
           if (chat !== selected || disposed) return
-          selected.user = user
           const offset = transcript.scrollTop
+          chat = updated
           draw()
           transcript.scrollTop = offset
-        })
+        } catch {
+          if (chat === selected && !disposed)
+            error.textContent = tr("设置已保存，暂时无法刷新消息。请重新打开对话。")
+        }
+      })
     })
-    controls.append(message, row(sender, stop, books, prompts))
+    controls.append(rules, message, row(sender, stop, books, prompts))
     const begin = action(
       tr("新建对话"),
       async () => {
@@ -141,11 +151,19 @@ export const tavern: Tool = {
       channel.hidden = !chat
       transcript.replaceChildren()
       if (!chat || !character) return
+      rules.hidden = !chat.regexSkipped
+      rules.textContent = chat.regexSkipped
+        ? tr("本次跳过了 {0} 条不兼容或超出处理限制的正则规则。", chat.regexSkipped)
+        : ""
       if (chat.title) sessions.selectedOptions[0].text = chat.title
       for (const [index, item] of (chat.messages ?? []).entries()) {
         const mine = item.role === "user"
         const branch = chat.branches?.[index]
-        const node = bubble(branch?.speaker || (mine ? chat.user : character.card.name), item.content, mine)
+        const node = bubble(
+          branch?.speaker || (mine ? chat.user : character.card.name),
+          branch?.display ?? item.content,
+          mine,
+        )
         if (branch) node.append(branches(dialog, branch, item, change, generate))
         transcript.append(node)
       }

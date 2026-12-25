@@ -9,7 +9,7 @@ export async function editPrompts(
   dialog: HTMLDialogElement,
   cardID: string,
   id: string,
-  apply: (user: string) => void,
+  apply: () => Promise<void>,
 ) {
   const form = el("fieldset", "tavern-library tavern-prompts")
   const status = el("p", "muted", tr("正在加载…"))
@@ -111,11 +111,11 @@ export async function editPrompts(
       if (!dialog.open) return
       form.disabled = true
       try {
-        const result = await service.TavernSetPrompts(cardID, id, {
+        await service.TavernSetPrompts(cardID, id, {
           presetId: preset.value,
           persona: { ...read(), name: name.value.trim() },
         })
-        apply(result.user)
+        await apply()
         dialog.close()
       } catch (e) {
         failure(e)
