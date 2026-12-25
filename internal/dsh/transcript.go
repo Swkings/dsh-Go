@@ -9,6 +9,7 @@ import (
 
 type Event struct {
 	Usage            map[string]int64  `json:"usage,omitempty"`
+	OwnForkPrompt    *int64            `json:"-"`
 	Timeline         map[string]any    `json:"timeline,omitempty"`
 	TimelineEditable bool              `json:"timelineEditable,omitempty"`
 	Scope            string            `json:"scope,omitempty"`
@@ -137,14 +138,15 @@ func durableMessage(e object, seq int64) *Message {
 var errGap = errors.New("dsh/follow-discontinuity")
 
 type transcript struct {
-	emit          func(Event)
-	opened        bool
-	seq, revision int64
-	draft         draft
-	fork          forkCandidate
-	approvals     approvalTrace
-	files         fileTrace
-	subagent      bool
+	awaitForkPrompt bool
+	emit            func(Event)
+	opened          bool
+	seq, revision   int64
+	draft           draft
+	fork            forkCandidate
+	approvals       approvalTrace
+	files           fileTrace
+	subagent        bool
 }
 
 func (t *transcript) apply(d delivery) error {
@@ -193,8 +195,16 @@ func (t *transcript) apply(d delivery) error {
 		case "turn/start", "turn/end":
 			t.emit(Event{Type: "status", Running: e["type"] == "turn/start", Message: finished})
 		}
+		var own *int64
+		if forkBoundary(e) {
+			t.awaitForkPrompt = !t.subagent
+		} else if t.awaitForkPrompt && ownForkPrompt(e) {
+			own, t.awaitForkPrompt = &seq, false
+		}
 		if m != nil {
-			t.emit(Event{Type: "append", Message: m})
+			t.emit(Event{Type: "append", Message: m, OwnForkPrompt: own})
+		} else if own != nil {
+			t.emit(Event{Type: "fork-prompt", OwnForkPrompt: own})
 		}
 	case "assistant-stream":
 		return t.chunk(obj(item["frame"]))
@@ -275,7 +285,11 @@ func (t *transcript) snapshot(item object) error {
 	}
 	active := obj(stream["activeAttempt"])
 	t.opened = true
-	t.emit(Event{Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Messages: page.Messages, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore, Running: running || active != nil})
+	var own *int64
+	if !t.subagent {
+		own, t.awaitForkPrompt = forkPromptTail(list(item["records"]), cursor)
+	}
+	t.emit(Event{Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Messages: page.Messages, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore, Running: running || active != nil, OwnForkPrompt: own})
 	t.approvals.refresh(t.emit)
 	if active != nil {
 		t.draft.id = str(active["attemptId"])
