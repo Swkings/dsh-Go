@@ -275,6 +275,10 @@ func TestEngineCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
+	// DSH scans from the nearest Git root, including ancestors of TMPDIR.
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	folder := filepath.Join(root, ".agents", "skills", "recipe")
 	if err := os.MkdirAll(folder, 0700); err != nil {
 		t.Fatal(err)
