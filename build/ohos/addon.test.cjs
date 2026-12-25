@@ -189,12 +189,25 @@ if (target?.ssh) {
     assert.equal((await initial.call("TavernImportPreset")).name, "Harbor")
     assert.deepEqual(fs.readdirSync(cacheDir), [])
 
+    const overrides = {temperature: 0, top_p: 0.75, openai_max_context: 12000, openai_max_tokens: 555}
+    const prompt = await initial.call("TavernPrompts", id, chat.id)
+    const updated = await initial.call("TavernSetPrompts", id, chat.id, {...prompt.choice, overrides})
+    assert.deepEqual(updated.choice.overrides, overrides)
+    assert.equal(updated.effective.temperature, 0)
+    await assert.rejects(initial.call("TavernSetPrompts", id, chat.id, {
+      ...prompt.choice, overrides: {openai_max_tokens: 0},
+    }), /tavern\/invalid-parameters/)
+
     const server = require("node:http").createServer(async (req, res) => {
       assert.equal(req.url, "/v1/chat/completions")
       let body = ""
       for await (const chunk of req) body += chunk
-      const {messages, stream} = JSON.parse(body)
-      assert.ok(stream && messages.some(item => item.content === "boarding"))
+      const request = JSON.parse(body)
+      assert.equal(request.temperature, 0)
+      assert.equal(request.top_p, 0.75)
+      assert.equal(request.max_tokens, 555)
+      assert.equal("openai_max_context" in request, false)
+      assert.ok(request.stream && request.messages.some(item => item.content === "boarding"))
       res.writeHead(200, {"content-type": "text/event-stream"})
       res.end('data: {"choices":[{"delta":{"content":"出发"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
     })
@@ -212,7 +225,11 @@ if (target?.ssh) {
     assert.equal((await call("TavernChat", id, chat.id)).messages.at(-1).content, "出发")
     assert.equal((await call("TavernSearch", id, chat.id, "出发")).length, 1)
     assert.equal((await call("TavernBooks", id, chat.id))[0].active, true)
-    assert.equal((await call("TavernPrompts", id, chat.id)).presets[0].name, "Harbor")
+    const settings = await call("TavernPrompts", id, chat.id)
+    assert.equal(settings.presets[0].name, "Harbor")
+    assert.deepEqual(settings.choice.overrides, overrides)
+    const cleared = await call("TavernSetPrompts", id, chat.id, {...settings.choice, overrides: {}})
+    assert.deepEqual(cleared.effective, {})
     assert.ok(await call("TavernExportCard", id, true))
     assert.ok(await call("TavernExportChat", id, chat.id, true))
     assert.ok(await call("TavernExportBook", id, book))
