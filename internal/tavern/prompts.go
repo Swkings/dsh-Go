@@ -25,16 +25,19 @@ type Preset struct {
 }
 
 type PromptChoice struct {
-	PresetID string  `json:"presetId"`
-	Persona  Persona `json:"persona"`
+	// Absent for older callers. An explicit empty object clears the overrides.
+	Overrides *GenerationParams `json:"overrides,omitempty"`
+	PresetID  string            `json:"presetId"`
+	Persona   Persona           `json:"persona"`
 }
 
 type PromptSettings struct {
-	User             string       `json:"user"`
-	Choice           PromptChoice `json:"choice"`
-	Presets          []Preset     `json:"presets"`
-	Personas         []Persona    `json:"personas"`
-	DefaultPersonaID string       `json:"defaultPersonaId"`
+	Effective        GenerationParams `json:"effective"`
+	User             string           `json:"user"`
+	Choice           PromptChoice     `json:"choice"`
+	Presets          []Preset         `json:"presets"`
+	Personas         []Persona        `json:"personas"`
+	DefaultPersonaID string           `json:"defaultPersonaId"`
 }
 
 var (
@@ -143,6 +146,11 @@ func (l *Library) promptSettings(cardID, id string, next *PromptChoice) (PromptS
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return PromptSettings{}, err
 	}
+	selected := t[0].prompts().PresetID
+	if next != nil {
+		selected = next.PresetID
+	}
+	var preset *promptPreset
 	for _, item := range items {
 		key, ok := strings.CutSuffix(item.Name(), ".json")
 		if !ok || !idPattern.MatchString(key) {
@@ -152,11 +160,14 @@ func (l *Library) promptSettings(cardID, id string, next *PromptChoice) (PromptS
 		if err != nil {
 			return PromptSettings{}, err
 		}
+		if key == selected {
+			preset = p
+		}
 		out.Presets = append(out.Presets, p.preview(key))
 	}
 	slices.SortStableFunc(out.Presets, func(a, b Preset) int { return strings.Compare(a.Name, b.Name) })
 	if next != nil {
-		if next.PresetID != "" && !slices.ContainsFunc(out.Presets, func(p Preset) bool { return p.ID == next.PresetID }) {
+		if selected != "" && preset == nil {
 			return PromptSettings{}, errUnknownPreset
 		}
 		profile := &next.Persona
@@ -172,6 +183,14 @@ func (l *Library) promptSettings(cardID, id string, next *PromptChoice) (PromptS
 				profile.ID = ""
 			}
 		}
+		if next.Overrides != nil {
+			v := next.Overrides
+			if v.Context != nil && *v.Context <= 0 || v.Response != nil && *v.Response <= 0 {
+				return PromptSettings{}, errors.New("tavern/invalid-parameters")
+			}
+			t[0].Overrides = *v
+			next.Overrides = nil
+		}
 		t[0].Prompts = next
 		if err = save(path+".tree", encoded(t)); err != nil {
 			return PromptSettings{}, err
@@ -179,6 +198,11 @@ func (l *Library) promptSettings(cardID, id string, next *PromptChoice) (PromptS
 	}
 	out.User = t[0].user()
 	out.Choice = t[0].prompts()
+	if t[0].Overrides != (GenerationParams{}) {
+		settings := t[0].Overrides
+		out.Choice.Overrides = &settings
+	}
+	out.Effective = t[0].effectiveParams(preset)
 	// A changed or removed profile is now a chat-local snapshot.
 	if out.Choice.Persona.ID != "" && !slices.Contains(out.Personas, out.Choice.Persona) {
 		out.Choice.Persona.ID = ""

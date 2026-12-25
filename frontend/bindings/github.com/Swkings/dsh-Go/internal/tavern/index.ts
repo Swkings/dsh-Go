@@ -11,6 +11,7 @@ export type {
     Choice,
     DeepSeekImported,
     Deletion,
+    GenerationParams,
     Group,
     GroupMember,
     Message,

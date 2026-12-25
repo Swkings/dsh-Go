@@ -73,6 +73,18 @@ export interface Deletion {
     "token": string;
 }
 
+/**
+ * A nil field inherits its value. Explicit zeroes are valid overrides.
+ */
+export interface GenerationParams {
+    "temperature"?: number | null;
+    "top_p"?: number | null;
+    "presence_penalty"?: number | null;
+    "frequency_penalty"?: number | null;
+    "openai_max_context"?: number | null;
+    "openai_max_tokens"?: number | null;
+}
+
 export interface Group {
     "title": string;
     "activation": string;
@@ -137,11 +149,16 @@ export interface Preset {
 }
 
 export interface PromptChoice {
+    /**
+     * Absent for older callers. An explicit empty object clears the overrides.
+     */
+    "overrides"?: GenerationParams | null;
     "presetId": string;
     "persona": Persona;
 }
 
 export interface PromptSettings {
+    "effective": GenerationParams;
     "user": string;
     "choice": PromptChoice;
     "presets": Preset[] | null;
