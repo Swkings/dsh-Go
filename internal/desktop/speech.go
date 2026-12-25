@@ -114,8 +114,11 @@ func (s *Service) SpeechTranscribe(ctx context.Context, generation, provider, lo
 // Neither upstream errors nor a provider echo of an audio request should
 // appear in Wails errors or logs.
 func speechError(err error) error {
-	if err == nil || errors.Is(err, dsh.ErrSpeechChanged) {
-		return err
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, dsh.ErrSpeechChanged) {
+		return dsh.ErrSpeechChanged
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return errors.New("speech/timeout")
@@ -131,6 +134,8 @@ func speechError(err error) error {
 		code = e.Code
 	}
 	switch code {
+	case "speech/permission-denied", "speech/interrupted", "speech/timeout":
+		return errors.New(code)
 	case "speech/invalid-audio", "speech/too-large", "speech/no-credential", "speech/sign-in-required",
 		"speech/unauthorized", "speech/insufficient-balance", "speech/rate-limited", "speech/busy",
 		"speech/unavailable", "speech/transcription-failed", "speech/rejected", "speech/upstream-unreachable":

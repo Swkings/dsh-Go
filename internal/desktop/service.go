@@ -32,6 +32,7 @@ type Service struct {
 	emit       func(string, any)
 	engine     mobile.Driver
 	exportFile mobile.Exporter
+	recorder   Recorder
 	switchMu   sync.Mutex
 	mu         sync.Mutex
 	client     *dsh.Client
@@ -71,6 +72,7 @@ type Platform struct {
 	Drafts, Computers, SSH vault.Store
 	PhoneSSH               bool
 	ExportFile             mobile.Exporter
+	Recorder               Recorder
 }
 
 func New(emit func(string, any)) *Service {
@@ -87,6 +89,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		emit:       emit,
 		engine:     engine,
 		exportFile: platform.ExportFile,
+		recorder:   platform.Recorder,
 		porch:      newPorch(),
 		drafts:     drafts{store: platform.Drafts},
 		compaction: compactions{store: vault.Record("chat-compactions-v1")},
