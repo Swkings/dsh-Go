@@ -171,6 +171,25 @@
   ;(await wait("dialog[open] .tavern-delete-confirm:enabled")).click()
   await wait(".tavern-library:enabled select:not(:has(option[value='" + activeRoom + "']))", "群聊 · Harbor watch")
   await step()
+  const pickHistory = async () => {
+    ;(await wait(".tavern-deepseek-launch:enabled")).click()
+    ;(await wait("dialog[open] .tavern-deepseek-pick:enabled")).click()
+  }
+  await pickHistory()
+  const choose = await wait(".tavern-deepseek-list input[type=checkbox]:enabled")
+  if (choose.checked) return
+  choose.click()
+  ;(await wait(".tavern-deepseek-import:enabled")).click()
+  await wait(".tavern-bubble .markdown", "Before sunrise")
+  await wait(".tavern-branches option:checked", "Before sunrise")
+  await wait(".tavern-branches option:not(:checked)", "Other choice")
+  await step()
+  const importedRoom = rooms.value
+  await pickHistory()
+  ;(await wait(".tavern-deepseek-existing:enabled", "Bay history")).click()
+  await wait("body:not(:has(dialog[open])) .tavern-bubble .markdown", "Before sunrise")
+  if (!importedRoom || rooms.value !== importedRoom) return
+  await step()
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
   ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()

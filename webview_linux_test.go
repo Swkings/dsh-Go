@@ -3,6 +3,8 @@
 package main
 
 import (
+	"archive/zip"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -18,6 +20,7 @@ import (
 	"github.com/Swkings/dsh-Go/internal/remote/wire/wiretest"
 	"github.com/Swkings/dsh-Go/internal/share"
 	"github.com/Swkings/dsh-Go/internal/testengine"
+	"github.com/Swkings/dsh-Go/internal/vault"
 	agenthost "github.com/Swkings/dsh-Go/runtime/agent-host"
 	bridge "github.com/Swkings/dsh-Go/runtime/bridge/dsh-go-bridge"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -63,7 +66,8 @@ func TestWebView(t *testing.T) {
 		keyring.MockInit()
 	}
 	done := make(chan error, 1)
-	mainLoop <- func() { done <- runWindow(base, secret, workspace, login) }
+	picker := webviewHistory(t)
+	mainLoop <- func() { done <- runWindow(base, secret, workspace, login, picker) }
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -99,10 +103,46 @@ func webviewPatch(t *testing.T) string {
 	return path
 }
 
-func runWindow(base, secret, workspace string, login map[string]string) error {
+// Substitute only the native file selection. The archive and the frontend's
+// preview, confirmation and read-back all use production code.
+func webviewHistory(t *testing.T) desktop.TavernPicker {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "export.zip")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(f)
+	entry, err := w.Create("chat_sessions/bay.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = entry.Write([]byte(`{"title":"Bay history","current_message_id":2,"messages":[
+ {"id":1,"role":"USER","fragments":[{"type":"REQUEST","content":"Time?"}]},
+ {"id":2,"parent_id":1,"fragments":[{"type":"RESPONSE","content":"Before sunrise"}]},
+ {"id":3,"parent_id":1,"fragments":[{"type":"RESPONSE","content":"Other choice"}]}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return func(_ context.Context, kind string) (string, string, func(), error) {
+		if kind != "backup" {
+			return "", "", nil, errors.New("unexpected file type")
+		}
+		return path, filepath.Base(path), func() {}, nil
+	}
+}
+
+func runWindow(base, secret, workspace string, login map[string]string, picker desktop.TavernPicker) error {
 	var passed atomic.Bool
 	var step atomic.Int32
-	service := desktop.New(func(name string, data any) { application.Get().Event.Emit(name, data) })
+	service := desktop.NewWithPlatform(func(name string, data any) { application.Get().Event.Emit(name, data) }, nil, desktop.Platform{
+		Drafts: vault.Record("chat-drafts-v1"), Computers: vault.Record("computers-v1"), SSH: vault.Record("ssh-profiles-v1"), TavernPicker: picker,
+	})
 	app := application.New(application.Options{
 		Name:     "DSH Go UI test",
 		Services: []application.Service{application.NewService(service)},
@@ -158,7 +198,7 @@ func runWindow(base, secret, workspace string, login map[string]string) error {
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
