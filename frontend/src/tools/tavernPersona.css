@@ -1,0 +1,3 @@
+.tavern-personas + [role=status] { min-height: 1.5em; margin: 8px 0 0; overflow-wrap: anywhere }
+.tavern-personas .danger { margin-inline-start: auto }
+.tavern-personas :is(select, textarea, input[type=text]) { width: 100%; min-width: 0 }
