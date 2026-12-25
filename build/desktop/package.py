@@ -184,7 +184,8 @@ def package(platform, arch, installer=False):
     info = product_info()
     name = f"dsh-go-{info['version']}-{platform}-{arch}"
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=OUTPUT) as temp:
+    # Keep the staged Windows main and Wails templates out of Go's wildcard package scans.
+    with tempfile.TemporaryDirectory(dir=OUTPUT, prefix=".stage-") as temp:
         stage = Path(temp)
         bundle = stage / (info["productName"] + ".app" if platform == "darwin" else name)
         resources = bundle / "Contents/Resources" if platform == "darwin" else bundle
