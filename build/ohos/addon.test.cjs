@@ -203,6 +203,19 @@ if (target?.ssh) {
       let body = ""
       for await (const chunk of req) body += chunk
       const request = JSON.parse(body)
+      if (request.tools) {
+        assert.equal(request.tool_choice.function.name, "direct")
+        assert.equal(JSON.parse(request.messages[1].content).recent.at(-1).text, "出发")
+        const output = {
+          notes: "harbor plan", beat: "land ahead", prefetch: [], events: [],
+          suggestions: ["dock", "moor", "sail"].map(text => ({text, risk: ""})),
+        }
+        const direct = {name: "direct", arguments: JSON.stringify(output)}
+        const message = {tool_calls: [{id: "plan", type: "function", function: direct}]}
+        res.writeHead(200, {"content-type": "application/json"})
+        res.end(JSON.stringify({choices: [{message, finish_reason: "tool_calls"}]}))
+        return
+      }
       assert.equal(request.temperature, 0)
       assert.equal(request.top_p, 0.75)
       assert.equal(request.max_tokens, 555)
@@ -214,15 +227,24 @@ if (target?.ssh) {
     t.after(() => { server.close(); server.closeAllConnections() })
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
     const delta = initial.event("tavern:trip")
-    await initial.call("TavernSend", id, chat.id, "sail", "trip", {
+    const channel = {
       endpoint: "http://127.0.0.1:" + server.address().port + "/v1", model: "local", key: crypto.randomUUID(),
-    })
+    }
+    await initial.call("TavernSend", id, chat.id, "sail", "trip", channel, {})
     assert.equal(await delta, "出发")
+    assert.equal((await initial.call("TavernDirector", id, chat.id)).enabled, false)
+    await assert.rejects(initial.call("TavernSetDirector", id, chat.id, true, 0), /tavern\/director-cadence/)
+    assert.equal((await initial.call("TavernSetDirector", id, chat.id, true, 3)).enabled, true)
+    const plan = await initial.call("TavernRunDirector", id, chat.id, channel)
+    assert.equal(plan.output.beat, "land ahead")
     initial.channel.close()
 
     const {call} = document(null, picker)
     assert.equal((await call("TavernShelf"))[0].card.id, id)
     assert.equal((await call("TavernChat", id, chat.id)).messages.at(-1).content, "出发")
+    const director = await call("TavernDirector", id, chat.id)
+    assert.equal(director.every, 3)
+    assert.equal(director.output.suggestions[1].text, "moor")
     assert.equal((await call("TavernSearch", id, chat.id, "出发")).length, 1)
     assert.equal((await call("TavernBooks", id, chat.id))[0].active, true)
     const settings = await call("TavernPrompts", id, chat.id)
@@ -358,7 +380,7 @@ if (target?.ssh) {
     const endpoint = "http://127.0.0.1:" + server.address().port + "/v1"
     const main = {endpoint, model: "captain"}
     const helper = {endpoint, model: "pilot"}
-    await assert.rejects(call("TavernSend", host.id, chat.id, "sail", "solo", main), /tavern\/group-requires-send/)
+    await assert.rejects(call("TavernSend", host.id, chat.id, "sail", "solo", main, {}), /tavern\/group-requires-send/)
     const progress = initial.event("tavern:crew")
     const turn = await call("TavernGroupSend", host.id, chat.id, "sail", "", "crew", main, helper)
     assert.deepEqual(await progress, {
