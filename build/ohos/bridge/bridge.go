@@ -75,6 +75,7 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 		SSH:        nativeStore{ctx, b, "ssh"},
 		PhoneSSH:   true,
 		ExportFile: b.exporter(ctx),
+		Recorder:   b.recorder(ctx),
 	})
 	if err := b.bindings.Add(application.NewService(b.service)); err != nil {
 		retire()
@@ -100,6 +101,8 @@ func permitted(name string, args []json.RawMessage) bool {
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
 		"ReadRuntimeSettings", "EditRuntimeSetting",
+		"SpeechCatalog", "SpeechFollow", "SpeechPrepare", "SpeechCancelPreparation", "SpeechConfigure",
+		"SpeechRecording", "SpeechTranscribeRecording", "SpeechTranscribe", "SpeechVoices", "SpeechSynthesize",
 		"SaveConversation", "SaveReplay", "DownloadFile", "ExportSession",
 		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay", "PreviewProfile", "ApplyProfile":
 		return true

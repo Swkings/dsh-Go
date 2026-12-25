@@ -68,8 +68,8 @@ async function drafts(t) {
   const text = fs.readFileSync(path.join(__dirname, "app/entry/src/main/ets/DraftChannel.ets"), "utf8")
   const source = stripTypeScriptTypes(text)
   const {DraftChannel} = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))
-  const document = (engine = null, picker = undefined) => page(t, listener => new DraftChannel(vault,
-    (receive, hasEngine) => addon.open(listener, receive, hasEngine), engine, picker))
+  const document = (engine = null, picker = undefined, recorder = undefined) => page(t, listener => new DraftChannel(vault,
+    (receive, hasEngine) => addon.open(listener, receive, hasEngine), engine, picker, recorder))
   return {fixture, vault, DraftChannel, document}
 }
 
@@ -161,6 +161,9 @@ if (target?.ssh) {
     for (const invalid of [null, "{}", "bad json", '{"id":1}']) assert.equal(channel.send(invalid), false)
     await Promise.all([
       assert.rejects(call("Sessions"), /dsh\/disconnected/),
+      assert.rejects(call("SpeechCatalog"), /dsh\/disconnected/),
+      assert.rejects(call("SpeechCreate", "1"), /ohos\/unsupported/),
+      assert.rejects(call("SpeechSend", "1", "", "", "", ""), /ohos\/unsupported/),
       assert.rejects(call("Connect", {}), /ohos\/invalid-arguments/),
       assert.rejects(call("Engine", "start"), /ohos\/unsupported/),
       assert.rejects(call("Credential", "", ""), /ohos\/unsupported/),
@@ -263,6 +266,40 @@ if (target?.ssh) {
     assert.equal(fs.existsSync(fixture.vaultPath), false)
   })
 } else {
+  test("only explicit transcription consumes a private recording from the current host", {timeout: 10000}, async t => {
+    const {document} = await drafts(t)
+    const events = []
+    const record = {
+      async execute(action, raw) {
+        events.push({action, ...JSON.parse(raw)})
+        if (action === "record.take") return {error: "speech/invalid-audio", length: 0}
+        return {error: "", length: action === "record.stop" ? 9644 : 0, audio: "private"}
+      },
+      close() {},
+    }
+    const {call} = document(null, undefined, record)
+    await call("Connect", launch)
+    const {generation} = await call("SpeechCatalog")
+    const id = crypto.randomUUID()
+    const control = (action, seconds = 0) => call("SpeechRecording", generation, id, action, seconds)
+    assert.equal(await control("start", 12), 0)
+    assert.equal(await control("stop"), 9644)
+    await assert.rejects(control("take"), /speech\/rejected/)
+    const key = generation + ":" + id
+    assert.deepEqual(events, [
+      {action: "record.start", id: key, seconds: 12},
+      {action: "record.stop", id: key, seconds: 0},
+    ])
+    const transcribe = () => call("SpeechTranscribeRecording", generation, "test", "host-local", "auto", id)
+    await assert.rejects(transcribe(), /speech\/invalid-audio/)
+    assert.equal(events.at(-1).action, "record.take")
+    await call("Connect", launch)
+    await assert.rejects(transcribe(), /speech\/target-changed/)
+    assert.deepEqual(events.slice(3), [{action: "record.cancel", id: key, seconds: 0}])
+    await control("cancel")
+    assert.deepEqual(events.at(-1), {action: "record.cancel", id: key, seconds: 0})
+  })
+
   test("direct and local draft scopes survive new documents without leaking through native receipts", {timeout: 20000}, async t => {
     const {document, fixture} = await drafts(t)
     const remote = document()
