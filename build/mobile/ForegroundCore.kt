@@ -10,12 +10,15 @@ internal class DraftDestination private constructor(val action: String, val uri:
                 DraftDestination(android.content.Intent.ACTION_DIAL, "tel:$it")
             }
             is IntentSpec.Calendar -> DraftDestination(android.content.Intent.ACTION_INSERT, "content://com.android.calendar/events")
+            // Only the generic text query, never a vendor route or a caller-supplied URI.
+            is IntentSpec.Navigate -> if (spec.destination != null && spec.lat == null && spec.lng == null && spec.map == null)
+                DraftDestination(android.content.Intent.ACTION_VIEW, NavUris.geo(spec)) else null
             else -> null
         }
     }
 }
 
-/** The platform can resolve and open a dial or calendar draft. No generic URI or command entry. */
+/** The platform can resolve and open one reviewed system intent. No generic URI or command entry. */
 internal interface ForegroundSurface {
     val packageName: String
     val enableText: String
@@ -32,16 +35,29 @@ internal data class DraftPlan(
     val component: String,
 ) : SystemLaunch {
     override val packageName: String get() = target.app.packageName
+
+    fun receipt(started: Boolean): SysResult {
+        val message = when {
+            spec is IntentSpec.Navigate && started -> "Requested map search only. No route or result confirmed. Do not retry."
+            spec is IntentSpec.Navigate -> "Opening the map search is unconfirmed. Check the phone and do not retry."
+            started -> "Requested editor only. The user must finish in Android. Do not retry."
+            else -> "Opening the editor is unconfirmed. Check the phone and do not retry."
+        }
+        return SysResult(started, message, target)
+    }
 }
 
 private val dialFields = setOf("kind", "number")
 private val calendarFields = setOf("kind", "title", "begin", "end")
+private val mapFields = setOf("kind", "destination")
 private val restrictedIntent = PhoneToolCatalog.Tool(
     PhoneToolCatalog.INTENT,
-    "Request the foreground Android dial pad (number) or calendar event editor (title, begin, optional end). " +
+    "Request the foreground Android dial pad (number), calendar event editor (title, begin, optional end), " +
+        "or navigate (destination, map search only, no route). " +
         "Local native confirmation required. Never places a call or saves an event. Do not retry.",
     mapOf(
-        "kind" to mapOf("type" to "string", "enum" to listOf("dial", "calendar")),
+        "kind" to mapOf("type" to "string", "enum" to listOf("dial", "calendar", "navigate")),
+        "destination" to mapOf("type" to "string", "description" to "Place name or address for map search"),
         "number" to mapOf("type" to "string"),
         "title" to mapOf("type" to "string"),
         "begin" to mapOf("type" to "string", "description" to "Local YYYY-MM-DDThh:mm or YYYY-MM-DD"),
@@ -57,6 +73,7 @@ private fun validFields(args: Map<String, Any?>): Boolean {
     val allowed = when (args["kind"]) {
         "dial" -> dialFields
         "calendar" -> calendarFields
+        "navigate" -> mapFields
         else -> return false
     }
     return args.all { (key, value) ->
@@ -202,7 +219,7 @@ internal class ForegroundCore(
         override fun clipboardSet(text: String) = SysResult(false, UNAVAILABLE)
 
         override fun prepareIntent(spec: IntentSpec, selectedApp: AppEntry?): Either<String, SystemLaunch> {
-            if (!enabled() || selectedApp != null || (spec !is IntentSpec.Calendar && spec !is IntentSpec.Dial))
+            if (!enabled() || selectedApp != null || DraftDestination.from(spec) == null)
                 return Either.Left(UNAVAILABLE)
             val plan = surface.resolve(spec) ?: return Either.Left(UNAVAILABLE)
             if (plan.packageName in SafetyRules.SYSTEM_PACKAGES) return Either.Left(UNAVAILABLE)

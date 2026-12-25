@@ -140,6 +140,7 @@ it("仅在原生支持时显示前台操作，并按原生授权结果更新", a
     engine.mockResolvedValueOnce({ ...status, phone })
   }
   const root = await mount()
+  expect(root.textContent).toContain("地图搜索")
   expect(root.textContent).toContain("每次操作须在手机上确认")
   await click("申请启用")
   expect(engine).toHaveBeenLastCalledWith("phone-enable")

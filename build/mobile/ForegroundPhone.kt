@@ -168,6 +168,7 @@ internal class ForegroundPhone private constructor(private val app: Context, pri
     override fun describe(plan: DraftPlan, caller: PhoneCaller): String {
         val description = when (val spec = plan.spec) {
             is IntentSpec.Dial -> app.getString(R.string.foreground_dial, spec.number)
+            is IntentSpec.Navigate -> app.getString(R.string.foreground_map, spec.destination)
             is IntentSpec.Calendar -> {
                 val fmt = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.systemDefault())
                 app.getString(R.string.foreground_calendar, spec.title, fmt.format(Instant.ofEpochMilli(spec.beginMs)),
@@ -189,8 +190,6 @@ internal class ForegroundPhone private constructor(private val app: Context, pri
             runCatching { host.startActivity(draft) }.isSuccess
         }
         main.post(request::run)
-        return if (request.await(3000) == true)
-            SysResult(true, "Requested editor only. The user must finish in Android. Do not retry.", plan.target)
-        else SysResult(false, "Opening the editor is unconfirmed. Check the phone and do not retry.", plan.target)
+        return plan.receipt(request.await(3000) == true)
     }
 }

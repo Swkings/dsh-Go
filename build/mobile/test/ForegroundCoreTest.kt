@@ -11,6 +11,7 @@ internal class ForegroundCoreTest : ForegroundSurface {
     private var visible = true
     private var target = "example.dial"
     private var uid = 87
+    private var startFails = false
     private var beforeCommit: () -> Unit = {}
     private var onDraft: (PromptPresentation) -> Unit = { it.choose(PromptChoice.ALLOW_ONCE) }
     private val shown = mutableListOf<PromptPresentation>()
@@ -25,19 +26,22 @@ internal class ForegroundCoreTest : ForegroundSurface {
         assertEquals(listOf(PromptChoice.ALLOW_ONCE, PromptChoice.REJECT), ticket.content.choices)
         if (ticket.content.sessionId != null) onDraft(p)
     }
-    override fun resolve(spec: IntentSpec): DraftPlan {
+    override fun resolve(spec: IntentSpec): DraftPlan? {
+        if (target.isEmpty()) return null
         val app = AppEntry(target, PhoneAppIdentity(target, uid))
         return DraftPlan(spec, SystemTarget.Known(app), "ExampleActivity")
     }
-    override fun describe(plan: DraftPlan, caller: PhoneCaller) = "${caller.sessionId} / ${plan.spec}"
+    override fun describe(plan: DraftPlan, caller: PhoneCaller) = "${caller.sessionId} / ${plan.packageName} / ${plan.spec}"
     override fun open(plan: DraftPlan, commit: () -> Boolean): SysResult {
         beforeCommit()
-        if (commit()) attempts.add(plan.spec)
+        val committed = commit()
+        if (committed) attempts.add(plan.spec)
         assertFalse(commit())
-        return SysResult(attempts.isNotEmpty(), "draft")
+        return plan.receipt(committed && !startFails)
     }
 
     private val dial = """{"kind":"dial","number":"+123456"}"""
+    private val mapSearch = """{"kind":"navigate","destination":"A & B+站/1?q=#x"}"""
     private val valid = """{"v":1,"sessionId":"origin","runId":"run","callId":"call","runLifecycle":1}"""
     private fun call(args: String = dial, caller: String = valid, name: String = "intent"): McpServer.Dispatch {
         val meta = if (caller.isEmpty()) "" else ""","_meta":{"dsh-go/phone-caller":$caller}"""
@@ -56,7 +60,7 @@ internal class ForegroundCoreTest : ForegroundSurface {
 
     @After fun close() = controller.close()
 
-    @Test fun androidDestinationsAreFixedEditorsOnly() {
+    @Test fun androidDestinationsAreFixedSystemRequestsOnly() {
         val pad = DraftDestination.from(IntentSpec.Dial("+123 456"))!!
         assertEquals("android.intent.action.DIAL", pad.action)
         assertEquals("tel:+123456", pad.uri)
@@ -91,7 +95,7 @@ internal class ForegroundCoreTest : ForegroundSurface {
             assertTrue(p.choose(PromptChoice.ALLOW_ONCE))
         }
         val result = submit()
-        assertTrue(result, result.contains("draft"))
+        assertTrue(result, result.contains("Requested editor only"))
         assertEquals(listOf(IntentSpec.Dial("+123456")), attempts)
         assertEquals("off", controller.state())
         enable()
@@ -128,6 +132,68 @@ internal class ForegroundCoreTest : ForegroundSurface {
         assertEquals(3_600_000L, spec.endMs - spec.beginMs)
         assertNull(spec.location)
         assertNull(spec.description)
+    }
+
+    @Test fun mapSearchExposesOnlyAReviewedEncodedTextQuery() {
+        fun catalog() = (controller.server.dispatch("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")
+            as McpServer.Dispatch.Reply).line
+        assertFalse(catalog().contains("navigate"))
+        enable()
+        assertTrue(catalog().contains("navigate"))
+        assertTrue(catalog().contains("destination"))
+        target = "example.maps"
+        onDraft = { p ->
+            assertEquals("origin", p.ticket.content.sessionId)
+            assertTrue(p.ticket.content.text.contains(target))
+            assertTrue(p.ticket.content.text.contains("A & B+站/1?q=#x"))
+            assertTrue(attempts.isEmpty())
+            assertTrue(p.choose(PromptChoice.ALLOW_ONCE))
+        }
+        val result = submit(mapSearch)
+        assertTrue(result, result.contains("Requested map search only"))
+        val destination = DraftDestination.from(attempts.single())!!
+        assertEquals("android.intent.action.VIEW", destination.action)
+        assertEquals("geo:0,0?q=A%20%26%20B%2B%E7%AB%99%2F1%3Fq%3D%23x", destination.uri)
+        assertFalse(catalog().contains("navigate"))
+        assertEquals("off", controller.state())
+    }
+
+    @Test fun mapSearchCannotSupplyRoutesIdentifiersOrUndisclosedExtras() {
+        enable()
+        val query = mapOf("kind" to "navigate", "destination" to "A")
+        for (extra in listOf(
+            mapOf("lat" to 1, "lng" to 2), mapOf("map" to "amap"), mapOf("mode" to "drive"),
+            mapOf("uri" to "intent://other"), mapOf("component" to "other"), mapOf("flags" to 1),
+        )) {
+            val result = submit(Json.write(query + extra))
+            assertTrue(result, result.contains("Do not retry automatically"))
+        }
+        submit("""{"kind":"navigate","destination":"A\u202eB"}""")
+        assertEquals("ready", controller.state())
+        assertEquals(1, shown.size)
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun mapSearchFailsClosedOnMissingHandlerRejectionAndFailedLaunch() {
+        target = ""
+        enable()
+        val missing = submit(mapSearch)
+        assertTrue(missing, missing.contains("No eligible foreground handler"))
+        assertEquals(1, shown.size)
+        target = "example.maps"
+        enable()
+        onDraft = { it.choose(PromptChoice.REJECT) }
+        val rejected = submit(mapSearch, valid.replace("\"run\"", "\"denied\""))
+        assertTrue(rejected, rejected.contains("Do not retry automatically"))
+        assertTrue(attempts.isEmpty())
+        enable()
+        onDraft = { it.choose(PromptChoice.ALLOW_ONCE) }
+        startFails = true
+        val failed = submit(mapSearch, valid.replace("\"run\"", "\"failed\""))
+        assertTrue(failed, failed.contains("Opening the map search is unconfirmed"))
+        assertTrue(failed, failed.contains("\"isError\":true"))
+        assertEquals(1, attempts.size)
+        assertEquals("off", controller.state())
     }
 
     @Test fun rechecksResolvedUidAndHardRules() {

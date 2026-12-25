@@ -1,5 +1,6 @@
 <resources>
-    <string name="foreground_enable">このアプリが前面にある間、ローカルエンジンにダイヤル画面または予定の下書きの表示を 1 回リクエストする許可を与えますか？ 実行前に詳細を確認できます。30 分後、アプリを離れたとき、または端末をロックしたときに失効します。</string>
+    <string name="foreground_enable">このアプリが前面にある間、ローカルエンジンがダイヤル画面、予定の下書き、地図検索のいずれかを 1 回リクエストすることを許可しますか？ 実行前に詳細を確認できます。30 分後、アプリを離れたとき、または端末をロックしたときに失効します。</string>
+    <string name="foreground_map">この検索内容を地図アプリに送信しますか？ ナビを開始するかどうかは自分で選択できます。\n%1$s</string>
     <string name="foreground_target">ローカルエンジン · セッション %1$s\n対象アプリ · %2$s\n\n%3$s</string>
     <string name="foreground_dial">ダイヤル画面に %1$s を入力しますか？ 発信は手動で行ってください。</string>
     <string name="foreground_calendar">予定の編集画面に次の下書きを入力しますか？ 保存は手動で行ってください。\n%1$s\n%2$s ～ %3$s\n%4$s</string>

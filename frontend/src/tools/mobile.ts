@@ -136,7 +136,7 @@ export const mobileEngine: Tool = {
               el(
                 "p",
                 "muted",
-                tr("仅可打开拨号盘和新建日程页面。每次操作须在手机上确认，切到后台或锁屏即撤销授权。"),
+                tr("仅可打开拨号盘、新建日程页面或地图搜索。每次操作须在手机上确认，切到后台或锁屏即撤销授权。"),
               ),
               state.phone === "off"
                 ? action(tr("申请启用"), () => update("phone-enable"))
