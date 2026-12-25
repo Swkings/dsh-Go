@@ -68,8 +68,9 @@ async function drafts(t) {
   const text = fs.readFileSync(path.join(__dirname, "app/entry/src/main/ets/DraftChannel.ets"), "utf8")
   const source = stripTypeScriptTypes(text)
   const {DraftChannel} = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))
-  const document = (engine = null, picker = undefined, recorder = undefined) => page(t, listener => new DraftChannel(vault,
-    (receive, hasEngine) => addon.open(listener, receive, hasEngine), engine, picker, recorder))
+  const document = (engine = null, picker = undefined, recorder = undefined, widget = undefined) =>
+    page(t, listener => new DraftChannel(vault,
+      (receive, hasEngine) => addon.open(listener, receive, hasEngine), engine, picker, recorder, widget))
   return {fixture, vault, DraftChannel, document}
 }
 
@@ -151,6 +152,56 @@ if (target?.ssh) {
     await assert.rejects(next.call("ConnectSaved", key, false), /gateway\/not-paired/)
   })
 } else if (!launch) {
+  test("only host activity reaches the form and a reviewed export uses the native picker", {timeout: 10000}, async t => {
+    const {createCompanionRoutes} = await import("../../runtime/bridge/dsh-go-bridge/lib/companion/routes.js")
+    const routes = createCompanionRoutes({send(res, status, data) {
+      res.writeHead(status, {"content-type": "application/json"})
+      res.end(JSON.stringify(data))
+    }})
+    const credential = crypto.randomUUID()
+    const server = require("node:http").createServer(async (req, res) => {
+      if (req.url === "/?token=" + credential) {
+        res.writeHead(303, {"set-cookie": "dsh-auth-test=" + credential, location: "/"})
+        res.end()
+        return
+      }
+      if (req.headers.cookie !== "dsh-auth-test=" + credential || !await routes.handle(req, res, req.url)) {
+        res.writeHead(404)
+        res.end()
+      }
+    })
+    t.after(() => { server.close(); server.closeAllConnections(); routes.dispose() })
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+    const {document} = await drafts(t)
+    const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "companion-"))
+    let exported
+    const picker = {cacheDir, async save(name, current) {
+      assert.ok(current())
+      assert.equal(name, "DSH Go Companion.json")
+      exported = JSON.parse(fs.readFileSync(path.join(cacheDir, "dsh-document-export", name)))
+      return "saved"
+    }}
+    const updates = []
+    const {call} = document(null, picker, undefined, {async update(value) {
+      updates.push(JSON.parse(value))
+      return updates.length !== 2
+    }})
+    await call("Connect", "http://127.0.0.1:" + server.address().port + "/?token=" + credential)
+    const initial = await call("Companion", "state", null)
+    assert.deepEqual(updates, [{activity: "idle", remainingMs: 0}])
+    const {connection, storeId, revision} = initial
+    await call("Companion", "interact", {connection, storeId, expectedRevision: revision, type: "snack"})
+    const active = await call("Companion", "state", null)
+    assert.equal(active.widgetError, "companion/widget-failed")
+    assert.equal(active.state.activity, "snack")
+    assert.deepEqual(updates[1], {activity: "snack", remainingMs: active.state.activityUntil - active.asOf})
+    await assert.rejects(call("ExportCompanion", connection, storeId, revision), /companion\/conflict/)
+    assert.equal(exported, undefined)
+    assert.ok(await call("ExportCompanion", connection, storeId, active.revision))
+    assert.equal(exported.storeId, storeId)
+    assert.equal(updates.length, 2)
+  })
+
   test("ArkWeb bindings admit only client methods and stop at close", {timeout: 5000}, async t => {
     assert.throws(() => addon.open(null), /ohos\/listener/)
     assert.throws(() => addon.open(() => {}, null), /ohos\/listener/)
