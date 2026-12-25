@@ -4,6 +4,7 @@ import { api } from "../api"
 import type { Tool } from "../shell"
 import { el, errorText } from "../ui"
 import { action, card, confirmAction, row } from "./common"
+import { MobileProtection } from "./mobileProtection"
 
 const errors = translatedLabels({
   "mobile/missing-asset": "此安装包缺少运行时资源，请使用包含引擎的安装包。",
@@ -57,6 +58,17 @@ export const mobileEngine: Tool = {
     let last = ""
     let generation = 0
     let stopping = false
+    let protection: MobileProtection | undefined
+
+    function showProtection(visible: boolean) {
+      if (visible && !protection) {
+        protection = new MobileProtection()
+        notice.before(protection.root)
+      } else if (!visible && protection) {
+        protection.close()
+        protection = undefined
+      }
+    }
 
     async function update(command = "status") {
       clearTimeout(timer)
@@ -71,6 +83,10 @@ export const mobileEngine: Tool = {
         }
         const state = await api.mobileEngine(command)
         if (closed || generation !== id) return
+        showProtection(
+          state.method === "ohos-embedded" &&
+            (state.phase === "ready" || (state.phase === "idle" && state.current)),
+        )
         if (command === "stop") stopping = ["stopping", "idle", "restart"].includes(state.phase)
         if (stopping && (state.phase === "idle" || state.phase === "restart")) {
           stopping = false
@@ -184,6 +200,7 @@ export const mobileEngine: Tool = {
         }
       } catch (e) {
         if (closed || generation !== id) return
+        showProtection(false)
         last = ""
         error.textContent = errorText(e)
         phone.hidden = true
@@ -193,6 +210,7 @@ export const mobileEngine: Tool = {
     void update()
     return () => {
       closed = true
+      showProtection(false)
       clearTimeout(timer)
     }
   },

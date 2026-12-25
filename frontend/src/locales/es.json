@@ -2315,5 +2315,13 @@
   "回答版本关系未保存，重启后可能无法切换。": "No se guardó la relación entre las respuestas. Es posible que no puedas cambiar de versión después de reiniciar.",
   "上一版回答": "Respuesta anterior",
   "下一版回答": "Respuesta siguiente",
-  "回答版本 {0}/{1}": "Versión de respuesta {0}/{1}"
+  "回答版本 {0}/{1}": "Versión de respuesta {0}/{1}",
+  "连续任务保护": "Protección en segundo plano",
+  "仅在本机任务期间申请系统长时任务，能否生效视版本和系统许可而定。": "Solo las tareas locales solicitan más tiempo en segundo plano. La disponibilidad depende de la versión y de los permisos del sistema.",
+  "已启用，切到后台时按需申请。": "Habilitada. Se solicitará tiempo en segundo plano cuando se necesite.",
+  "系统连续任务保护正在运行": "La protección en segundo plano está activa",
+  "当前版本或设备不支持系统连续任务。长任务建议留在前台或使用远程主机。": "Esta versión o dispositivo no admite tareas largas en segundo plano. Mantén la aplicación en primer plano o usa un host remoto.",
+  "后台保护暂不可用，请稍后重试。": "La protección en segundo plano no está disponible temporalmente. Inténtalo más tarde.",
+  "上次后台保护正在收尾，稍等片刻。": "La tarea anterior está finalizando. Espera un momento.",
+  "后台保护更新失败，请查看状态后重试。": "No se pudo actualizar la protección en segundo plano. Comprueba el estado y vuelve a intentarlo."
 }

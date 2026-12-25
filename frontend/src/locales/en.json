@@ -2315,5 +2315,13 @@
   "回答版本关系未保存，重启后可能无法切换。": "Reply versions could not be linked on disk. Switching may be unavailable after a restart.",
   "上一版回答": "Previous reply",
   "下一版回答": "Next reply",
-  "回答版本 {0}/{1}": "Reply version {0}/{1}"
+  "回答版本 {0}/{1}": "Reply version {0}/{1}",
+  "连续任务保护": "Background task protection",
+  "仅在本机任务期间申请系统长时任务，能否生效视版本和系统许可而定。": "Request extended background time only for local tasks. Availability depends on the build and system permissions.",
+  "已启用，切到后台时按需申请。": "Enabled. Requests extra time in the background when needed.",
+  "系统连续任务保护正在运行": "Background task protection is active",
+  "当前版本或设备不支持系统连续任务。长任务建议留在前台或使用远程主机。": "Extended background tasks are unavailable on this build or device. Keep long tasks in the foreground or use a remote host.",
+  "后台保护暂不可用，请稍后重试。": "Background protection is temporarily unavailable. Try again later.",
+  "上次后台保护正在收尾，稍等片刻。": "The previous background task is finishing. Please wait.",
+  "后台保护更新失败，请查看状态后重试。": "Could not update background protection. Check the status and try again."
 }

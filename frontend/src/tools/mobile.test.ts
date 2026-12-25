@@ -163,6 +163,7 @@ it("鸿蒙引擎等待安装完成后才可启动，主动停止后要求重新�
   engine
     .mockResolvedValueOnce({ ...status, current: false, phase: "idle" })
     .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce({ permissionStatus: "permission_required" })
     .mockResolvedValueOnce({ ...status, phase: "ready" })
     .mockResolvedValueOnce({ ...status, phase: "restart" })
   const root = await mount()
@@ -184,6 +185,7 @@ it("鸿蒙停机失败保留连接，确认进程不能重启后才断开", asyn
   const status = { method: "ohos-embedded", current: true, phase: "ready" }
   engine
     .mockResolvedValueOnce(status)
+    .mockResolvedValueOnce({ permissionStatus: "permission_required" })
     .mockResolvedValueOnce({ ...status, error: "mobile/ohos-stop" })
     .mockResolvedValueOnce({ ...status, phase: "stopping" })
     .mockResolvedValueOnce({ ...status, phase: "restart" })
@@ -196,4 +198,115 @@ it("鸿蒙停机失败保留连接，确认进程不能重启后才断开", asyn
   await click("确定")
   await vi.advanceTimersByTimeAsync(700)
   expect(disconnect).toHaveBeenCalledOnce()
+})
+
+const embedded = { phase: "idle", method: "ohos-embedded", current: true }
+const eligible = {
+  supported: true,
+  permissionStatus: "eligible",
+  taskEnabled: false,
+  taskActive: false,
+  cleanupPending: false,
+  error: "",
+}
+const enabled = { ...eligible, taskEnabled: true }
+
+it.each(["permission_required", "eligibility_required", "mode_unsupported", "unsupported"])(
+  "未取得连续任务资格 %s 时只显示限制，已开偏好仍可关闭",
+  async permissionStatus => {
+    const denied = { ...eligible, permissionStatus }
+    engine
+      .mockResolvedValueOnce(embedded)
+      .mockResolvedValueOnce({ ...denied, taskEnabled: true })
+      .mockResolvedValue(denied)
+    const root = await mount()
+    expect(root.textContent).toContain("不支持系统连续任务")
+    await click("停用")
+    expect(engine.mock.calls.map(([action]) => action)).toEqual([
+      "status",
+      "background",
+      "background-disable",
+      "background",
+    ])
+    expect(root.querySelector('button:not([hidden])[aria-label*="连续任务保护"]')).toBeNull()
+    expect(root.textContent).not.toContain("更新失败")
+  },
+)
+
+it("开关以回读为准，返回前台时区分待命、实际运行和清理中", async () => {
+  engine
+    .mockResolvedValueOnce(embedded)
+    .mockResolvedValueOnce(eligible)
+    .mockResolvedValueOnce(enabled)
+    .mockResolvedValueOnce(eligible)
+    .mockResolvedValueOnce(enabled)
+    .mockResolvedValueOnce(enabled)
+    .mockResolvedValueOnce({ ...enabled, taskActive: true })
+    .mockResolvedValueOnce(eligible)
+    .mockResolvedValueOnce({ ...eligible, taskActive: true, cleanupPending: true })
+  const root = await mount()
+  await click("启用")
+  expect(root.textContent).toContain("后台保护更新失败")
+  expect(root.textContent).toContain("未启用")
+  await click("启用")
+  expect(root.textContent).toContain("按需申请")
+  expect(root.textContent).not.toContain("保护正在运行")
+  document.dispatchEvent(new Event("visibilitychange"))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(root.textContent).toContain("保护正在运行")
+  await click("停用")
+  expect(root.textContent).toContain("正在收尾")
+  expect(root.textContent).not.toMatch(/保护正在运行|更新失败|未启用/)
+})
+
+it("申请或存储失败也要重新读取，异常原文不出现在页面上", async () => {
+  engine
+    .mockResolvedValueOnce(embedded)
+    .mockResolvedValueOnce(eligible)
+    .mockRejectedValueOnce(new Error("native failure"))
+    .mockResolvedValueOnce({ ...eligible, error: "mobile/ohos-background-storage" })
+    .mockRejectedValueOnce(new Error("native failure"))
+  const root = await mount()
+  await click("启用")
+  expect(engine).toHaveBeenLastCalledWith("background")
+  expect(root.textContent).toContain("更新失败")
+  await click("刷新状态")
+  expect(root.textContent).toContain("后台保护暂不可用")
+  expect(root.textContent).not.toContain("native failure")
+  expect(root.querySelector('button:not([hidden])[aria-label*="连续任务保护"]')).toBeNull()
+})
+
+it("开关更新期间隔离点击和过期回执，销毁后不再回读", async () => {
+  let complete!: (state: typeof enabled) => void
+  engine
+    .mockResolvedValueOnce(embedded)
+    .mockResolvedValueOnce(eligible)
+    .mockReturnValueOnce(new Promise(resolve => (complete = resolve)))
+  await mount()
+  await click("启用")
+  await click("启用")
+  await click("刷新状态")
+  dispose?.()
+  dispose = undefined
+  complete(enabled)
+  document.dispatchEvent(new Event("visibilitychange"))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(engine.mock.calls.map(([action]) => action)).toEqual(["status", "background", "background-enable"])
+})
+
+it("停用偏好写入失败，即使内存已关也允许手动重试停用", async () => {
+  const failed = { ...eligible, error: "mobile/ohos-background-storage" }
+  engine
+    .mockResolvedValueOnce(embedded)
+    .mockResolvedValueOnce(enabled)
+    .mockResolvedValueOnce(failed)
+    .mockResolvedValueOnce(failed)
+    .mockResolvedValue(eligible)
+  const root = await mount()
+  await click("停用")
+  expect(root.textContent).toContain("更新失败")
+  await click("停用")
+  expect(engine.mock.calls.filter(([action]) => action === "background-disable")).toHaveLength(2)
+  expect(root.textContent).not.toContain("更新失败")
+  expect(root.textContent).toContain("未启用")
 })
