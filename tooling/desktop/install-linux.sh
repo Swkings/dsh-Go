@@ -36,24 +36,12 @@ refresh_desktop_caches() {
   fi
 }
 
-if ((uninstall)); then
-  rm -f "$DESKTOP_DEST" "$ICON_DEST"
-  refresh_desktop_caches
-  printf 'removed %s\n' "$DESKTOP_DEST"
-  printf 'removed %s\n' "$ICON_DEST"
-  exit 0
-fi
-
 BUNDLE_DIR=$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 [[ "$BUNDLE_DIR" != *$'\n'* && "$BUNDLE_DIR" != *$'\r'* ]] || die "bundle path cannot contain newlines"
 
 BIN_PATH="$BUNDLE_DIR/dsh_go"
 ICON_SRC="$BUNDLE_DIR/data/flutter_assets/desktop/app_icon.png"
 DESKTOP_SRC="$BUNDLE_DIR/dsh-go.desktop"
-
-[[ -x "$BIN_PATH" ]] || die "missing executable: $BIN_PATH"
-[[ -f "$ICON_SRC" ]] || die "missing icon: $ICON_SRC"
-[[ -f "$DESKTOP_SRC" ]] || die "missing desktop template: $DESKTOP_SRC"
 
 # Freedesktop Desktop Entry Exec double-quoted argument escaping:
 # string-level unescaping precedes Exec argument unquoting and % field expansion.
@@ -75,6 +63,24 @@ escape_desktop_exec_arg() {
 }
 
 exec_val=$(escape_desktop_exec_arg "$BIN_PATH")
+
+if ((uninstall)); then
+  # Different unpacked versions share one launcher. A newer installation wins.
+  [[ -f "$DESKTOP_DEST" ]] || exit 0
+  [[ "$(grep '^Exec=' -- "$DESKTOP_DEST")" == "Exec=$exec_val" ]] || exit 0
+  if grep -Fxq -- "Icon=$ICON_DEST" "$DESKTOP_DEST" && cmp -s "$ICON_SRC" "$ICON_DEST"; then
+    rm -f -- "$ICON_DEST"
+    printf 'removed %s\n' "$ICON_DEST"
+  fi
+  rm -f -- "$DESKTOP_DEST"
+  printf 'removed %s\n' "$DESKTOP_DEST"
+  refresh_desktop_caches
+  exit 0
+fi
+
+[[ -x "$BIN_PATH" ]] || die "missing executable: $BIN_PATH"
+[[ -f "$ICON_SRC" ]] || die "missing icon: $ICON_SRC"
+[[ -f "$DESKTOP_SRC" ]] || die "missing desktop template: $DESKTOP_SRC"
 
 mkdir -p "$APPS_DIR" "$ICONS_DIR"
 install -Dm644 "$ICON_SRC" "$ICON_DEST"

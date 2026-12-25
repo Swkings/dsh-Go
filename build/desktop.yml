@@ -1,0 +1,18 @@
+version: '3'
+tasks:
+  package:
+    desc: Package DSH Go and Node for PLATFORM/ARCH (defaults to the current platform)
+    deps: [':frontend']
+    cmds:
+      - '{{if eq OS "windows"}}python{{else}}python3{{end}} build/desktop/package.py {{.PLATFORM | default OS}} {{.ARCH | default ARCH}}'
+  deb:
+    desc: Build a Linux amd64 Debian package from the portable distribution
+    cmds:
+      - task: package
+        vars: { PLATFORM: linux, ARCH: amd64 }
+      - python3 build/desktop/deb.py amd64
+  installer:
+    desc: Build the Windows amd64 portable archive and per-user NSIS setup
+    deps: [':frontend']
+    cmds:
+      - '{{if eq OS "windows"}}python{{else}}python3{{end}} build/desktop/package.py windows amd64 --installer'
