@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 
-	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -58,8 +57,8 @@ func (s *Service) ExportCompanion(ctx context.Context, connection, storeID strin
 		return false, companionChanged
 	}
 	const name = "DSH Go Companion.json"
-	if mobilePlatform {
-		return mobile.SaveDocument(name, data)
+	if s.exportFile != nil {
+		return s.exportFile.SaveDocument(name, data)
 	}
 	app := application.Get()
 	path, err := app.Dialog.SaveFile().SetFilename(name).AddFilter("JSON", "*.json").

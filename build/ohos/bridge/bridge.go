@@ -103,6 +103,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"ReadRuntimeSettings", "EditRuntimeSetting",
 		"SpeechCatalog", "SpeechFollow", "SpeechPrepare", "SpeechCancelPreparation", "SpeechConfigure",
 		"SpeechRecording", "SpeechTranscribeRecording", "SpeechTranscribe", "SpeechVoices", "SpeechSynthesize",
+		"Companion", "ExportCompanion",
 		"SaveConversation", "SaveReplay", "DownloadFile", "ExportSession",
 		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay", "PreviewProfile", "ApplyProfile":
 		return true
@@ -177,6 +178,11 @@ func (b *bridge) invoke(ctx context.Context, r request) response {
 			reply.Error = "ohos/invalid-arguments"
 		}
 		return reply
+	}
+	if method.Name == "Companion" {
+		if reply.Error = b.companionWidget(ctx, r.Args, value); reply.Error != "" {
+			return reply
+		}
 	}
 	reply.Result = value
 	return reply
