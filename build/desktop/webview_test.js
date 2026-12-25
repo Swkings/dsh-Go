@@ -124,6 +124,15 @@
   await wait(".host-picker .online")
   if ((await wait(".composer textarea")).value !== "所有工具 {0}") return
   await language("zh", "所有工具")
+  ;(await wait(".new-chat-options:not([hidden])")).click()
+  const preset = await wait(".new-chat-settings[open] select[name=preset]")
+  if ([...preset.options].some(option => ["dsh-go-companion-full", "dsh-go-diagnostics"].includes(option.value))) return
+  preset.value = "minimal"
+  preset.dispatchEvent(new Event("change"))
+  ;(await wait(".new-chat-settings[open] button.primary:enabled")).click()
+  ;(await wait(".new-chat-options", "minimal")).click()
+  ;(await wait(".new-chat-settings[open] .setup-reset")).click()
+  if ((await wait(".new-chat-options")).textContent.includes("minimal")) return
   composer.value = ""
   composer.dispatchEvent(new Event("input"))
   await step()
