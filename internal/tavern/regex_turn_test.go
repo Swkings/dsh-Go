@@ -30,7 +30,7 @@ func TestRegexTurn(t *testing.T) {
 		t.Fatalf("greeting %+v, %v", chat, err)
 	}
 	ch, prompts := promptModel(t)
-	out, err := lib.Generate(t.Context(), card.ID, chat.ID, "ask", ch, func(string) {})
+	out, err := lib.Generate(t.Context(), card.ID, chat.ID, "ask", ch, Channel{}, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}

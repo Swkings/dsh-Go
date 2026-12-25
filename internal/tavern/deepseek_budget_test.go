@@ -56,7 +56,7 @@ func TestDeepSeekImportedRequestBudget(t *testing.T) {
 		t.Helper()
 		fresh := Library{dir: lib.dir}
 		channel := Channel{Endpoint: model.URL, Model: "deepseek-chat"}
-		if _, err := fresh.Generate(t.Context(), card, chat, "我回来了 {{maxContext}}/{{maxResponse}}/{{maxPrompt}}", channel, func(string) {}); err != nil {
+		if _, err := fresh.Generate(t.Context(), card, chat, "我回来了 {{maxContext}}/{{maxResponse}}/{{maxPrompt}}", channel, Channel{}, func(string) {}); err != nil {
 			t.Fatal(err)
 		}
 		return <-requests

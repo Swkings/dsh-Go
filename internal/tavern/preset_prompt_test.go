@@ -104,7 +104,7 @@ func TestPersonaWorldScanSeparateFromMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	model, requests := promptModel(t)
-	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "hi", model, func(string) {}); err != nil {
+	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "hi", model, Channel{}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 	got := <-requests
@@ -116,7 +116,7 @@ func TestPersonaWorldScanSeparateFromMarker(t *testing.T) {
 	if _, err = lib.SetPrompts(card.ID, chat.ID, choice); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "{{persona}}", model, func(string) {}); err != nil {
+	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "{{persona}}", model, Channel{}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 	got = <-requests

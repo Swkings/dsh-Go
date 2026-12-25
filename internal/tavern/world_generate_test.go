@@ -60,7 +60,7 @@ func TestWorldGenerateBranchTimers(t *testing.T) {
 		t.Helper()
 		// Reopen the library between calls to check on-disk branch state.
 		fresh := Library{dir: lib.dir}
-		out, err := fresh.Generate(t.Context(), card.ID, chat.ID, text, model, func(string) {})
+		out, err := fresh.Generate(t.Context(), card.ID, chat.ID, text, model, Channel{}, func(string) {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func TestWorldGenerateBranchTimers(t *testing.T) {
 		t.Fatal("missing terminal metadata")
 	}
 	broken.Store(true)
-	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "failure", model, func(string) {}); err == nil {
+	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "failure", model, Channel{}, func(string) {}); err == nil {
 		t.Fatal("failed response committed")
 	}
 	<-prompts
@@ -95,7 +95,7 @@ func TestWorldGenerateBranchTimers(t *testing.T) {
 	if !bytes.Equal(before, export()) {
 		t.Fatal("failed turn advanced timers")
 	}
-	if _, err = lib.Regenerate(t.Context(), card.ID, chat.ID, reply, model, func(string) {}); err != nil {
+	if _, err = lib.Regenerate(t.Context(), card.ID, chat.ID, reply, model, Channel{}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 	if prompt := <-prompts; strings.Contains(prompt, "LIGHT") || !strings.Contains(prompt, "RETRY") {
@@ -153,7 +153,7 @@ func TestWorldLegacyStateAndRecursion(t *testing.T) {
 	model, prompts, _ := worldModel(t)
 	run := func(active bool) {
 		t.Helper()
-		if _, err := lib.Generate(t.Context(), card, id, "go", model, func(string) {}); err != nil {
+		if _, err := lib.Generate(t.Context(), card, id, "go", model, Channel{}, func(string) {}); err != nil {
 			t.Fatal(err)
 		}
 		prompt := <-prompts

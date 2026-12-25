@@ -46,9 +46,7 @@ func TestGroupPlans(t *testing.T) {
 	check("only me", "", "", 18)
 	check("", "D", "D", 18)
 	g.Activation = "director"
-	if _, err := r.plan(history, leaf, "input", "", nil); err == nil || err.Error() != "tavern/group-director-unavailable" {
-		t.Fatal(err)
-	}
+	check("input", "", "", 18)
 	check("", "A", "A", 18)
 	g.Activation = "randomPool"
 	for i, id := range []string{"C", "B", "A", "C", "C"} {
@@ -101,7 +99,7 @@ func TestGroupTurnHTTP(t *testing.T) {
 	}))
 	defer server.Close()
 	main, helper := Channel{Model: "main", Endpoint: server.URL + "/main", Key: "test"}, Channel{Model: "helper", Endpoint: server.URL + "/helper"}
-	if _, err = lib.Generate(ctx, host, id, "bad", main, nil); err == nil || err.Error() != "tavern/group-requires-send" {
+	if _, err = lib.Generate(ctx, host, id, "bad", main, Channel{}, nil); err == nil || err.Error() != "tavern/group-requires-send" {
 		t.Fatal(err)
 	}
 	var progress []GroupProgress
@@ -154,7 +152,7 @@ func TestGroupTurnHTTP(t *testing.T) {
 			t.Fatal(req.Messages)
 		}
 	}
-	if _, err = lib.Regenerate(ctx, host, id, result.Branches[2].Node, main, nil); err == nil || err.Error() != "tavern/group-requires-send" {
+	if _, err = lib.Regenerate(ctx, host, id, result.Branches[2].Node, main, Channel{}, nil); err == nil || err.Error() != "tavern/group-requires-send" {
 		t.Fatal(err)
 	}
 	retry, err := lib.GroupRegenerate(ctx, host, id, result.Branches[2].Node, main, helper, func(string) {})

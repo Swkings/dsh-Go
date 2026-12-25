@@ -23,7 +23,7 @@ type Channel struct {
 	Key      string `json:"key"`
 }
 
-func (l *Library) Generate(ctx context.Context, cardID, id, text string, channel Channel, emit func(string)) (Chat, error) {
+func (l *Library) Generate(ctx context.Context, cardID, id, text string, channel, helper Channel, emit func(string)) (Chat, error) {
 	if strings.TrimSpace(text) == "" || strings.TrimSpace(channel.Model) == "" {
 		return Chat{}, errors.New("tavern/missing-input")
 	}
@@ -35,11 +35,12 @@ func (l *Library) Generate(ctx context.Context, cardID, id, text string, channel
 	if run.group != nil {
 		return Chat{}, errors.New("tavern/group-requires-send")
 	}
+	run.captureDirector(channel, helper, "normal")
 	return run.generate(ctx, cardID, text, "normal", channel, emit)
 }
 
-func (l *Library) Regenerate(ctx context.Context, cardID, id string, node int, channel Channel, emit func(string)) (Chat, error) {
-	return l.regenerate(ctx, cardID, id, node, channel, Channel{}, false, emit)
+func (l *Library) Regenerate(ctx context.Context, cardID, id string, node int, channel, helper Channel, emit func(string)) (Chat, error) {
+	return l.regenerate(ctx, cardID, id, node, channel, helper, false, emit)
 }
 
 func (l *Library) regenerate(ctx context.Context, cardID, id string, target int, channel, helper Channel, groupOnly bool, emit func(string)) (Chat, error) {
@@ -64,13 +65,14 @@ func (l *Library) regenerate(ctx context.Context, cardID, id string, target int,
 	if run.parent == 0 || !t[target].visible() || t[target].placement() != regexAI {
 		return Chat{}, errNode
 	}
-	actor, channel, err := run.speaker(target, channel, helper)
+	actor, speaker, err := run.speaker(target, channel, helper)
 	if err != nil {
 		return Chat{}, err
 	}
 	run.parent = t[target].Parent
 	t[run.parent].Next = 0
-	return run.generate(ctx, actor, "", "regenerate", channel, emit)
+	run.captureDirector(channel, helper, "regenerate")
+	return run.generate(ctx, actor, "", "regenerate", speaker, emit)
 }
 
 // A group holds a single busy slot across its user write and every actor.
@@ -81,6 +83,9 @@ type modelTurn struct {
 	parent         int
 	group          *groupRoster
 	books          []worldBook
+	director       *directorPlan
+	auxiliary      Channel
+	more           bool
 }
 
 func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
@@ -154,6 +159,7 @@ type modelAnswer struct {
 	state  *worldState
 	text   string
 	usage  *ReportedUsage
+	finish string
 }
 
 func (run *modelTurn) request(ctx context.Context, actor, text, generation string, channel Channel, emit func(string)) (*modelAnswer, error) {
@@ -168,6 +174,9 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 		return nil, err
 	}
 	turn.model, turn.generation = channel.Model, generation
+	if plan := run.director; plan != nil && (plan.Source != 0 || run.parent == 0) {
+		turn.applyDirector(plan.Output, plan.Allowed)
+	}
 	chat := run.t.chat(run.id)
 	messages, state, err := turn.worldPrompt(ctx, run.t, chat, text, run.books)
 	if err != nil {
@@ -200,7 +209,7 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 	if err != nil {
 		return nil, err
 	}
-	return &modelAnswer{turn, globals, state, prefix + postfix + reply, usage.last}, nil
+	return &modelAnswer{turn, globals, state, prefix + postfix + reply, usage.last, usage.finish}, nil
 }
 
 func (run *modelTurn) reply(ctx context.Context, actor, text, generation string, channel Channel, emit func(string)) (regexSet, error) {
@@ -234,6 +243,7 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 		child = run.t.append(run.parent, messageRow(name, reply, false))
 		if run.group != nil {
 			run.t[child].SpeakerID = actor
+			run.t[child].DirectorEvent = run.group.directorEvents[actor]
 		}
 	}
 	// Continuations replace the previous call's report, including when
@@ -243,10 +253,14 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 	if err = run.t[child].putMacroState(turn.snapshot()); err != nil {
 		return nil, err
 	}
+	schedule := run.directorTick(turn.finish)
 	if err = run.commit(ctx, turn.before, turn.global); err != nil {
 		return nil, err
 	}
 	run.parent = child
+	if schedule {
+		run.queueDirector()
+	}
 	return turn.regex, nil
 }
 

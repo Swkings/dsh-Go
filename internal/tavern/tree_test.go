@@ -184,7 +184,7 @@ func TestTreeWhileGenerating(t *testing.T) {
 		io.WriteString(w, `{"choices":[{"message":{"content":"response"}}]}`)
 	}))
 	defer model.Close()
-	got, err := lib.Generate(t.Context(), card, c.ID, "new", Channel{Model: "local", Endpoint: model.URL}, func(string) {})
+	got, err := lib.Generate(t.Context(), card, c.ID, "new", Channel{Model: "local", Endpoint: model.URL}, Channel{}, func(string) {})
 	if err != nil || !slices.Equal(selectedNodes(got), []int{2, 4, 5}) {
 		t.Fatal(err, got)
 	}

@@ -283,7 +283,7 @@ func TestDeleteFromBusyAndAppend(t *testing.T) {
 		io.WriteString(w, `{"choices":[{"message":{"content":"response"}}]}`)
 	}))
 	defer model.Close()
-	if _, err = lib.Generate(t.Context(), card, c.ID, "new", Channel{Endpoint: model.URL, Model: "local"}, func(string) {}); err != nil {
+	if _, err = lib.Generate(t.Context(), card, c.ID, "new", Channel{Endpoint: model.URL, Model: "local"}, Channel{}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := lib.UndoDeleteFrom(card, c.ID, d.Token)

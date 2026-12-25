@@ -10,12 +10,19 @@ import (
 // trailing chunk with choices: []. Only the latest usage object is authoritative.
 type wireUsage struct {
 	requested   string
+	finish      string
 	startedAtMs int64
 	last        *ReportedUsage
 }
 
 func (u *wireUsage) observe(frame response) {
-	if u == nil || len(frame.Usage) == 0 {
+	if u == nil {
+		return
+	}
+	if len(frame.Choices) != 0 && frame.Choices[0].Finish != "" {
+		u.finish = frame.Choices[0].Finish
+	}
+	if len(frame.Usage) == 0 {
 		return
 	}
 	var values map[string]any

@@ -69,7 +69,7 @@ func TestOrdinaryPresetFixture(t *testing.T) {
 				t.Fatal(err)
 			}
 			channel, requests := promptModel(t)
-			_, err = lib.Generate(t.Context(), card.ID, chat.ID, ex.Messages[1].Mes, channel, func(string) {})
+			_, err = lib.Generate(t.Context(), card.ID, chat.ID, ex.Messages[1].Mes, channel, Channel{}, func(string) {})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -148,7 +148,7 @@ func TestPromptPersonaAndRegeneration(t *testing.T) {
 		t.Fatal(loaded, err)
 	}
 	model, requests := promptModel(t)
-	out, err := fresh.Generate(t.Context(), card.ID, chat.ID, "{{user}} speaks", model, func(string) {})
+	out, err := fresh.Generate(t.Context(), card.ID, chat.ID, "{{user}} speaks", model, Channel{}, func(string) {})
 	if err != nil || out.User != "First" {
 		t.Fatal(out, err)
 	}
@@ -163,7 +163,7 @@ func TestPromptPersonaAndRegeneration(t *testing.T) {
 		if _, err = fresh.SetPrompts(card.ID, chat.ID, choice); err != nil {
 			t.Fatal(err)
 		}
-		out, err = fresh.Regenerate(t.Context(), card.ID, chat.ID, out.Branches[2].Node, model, func(string) {})
+		out, err = fresh.Regenerate(t.Context(), card.ID, chat.ID, out.Branches[2].Node, model, Channel{}, func(string) {})
 		if err != nil || out.User != "Second" {
 			t.Fatal(out, err)
 		}
@@ -178,7 +178,7 @@ func TestPromptPersonaAndRegeneration(t *testing.T) {
 	if names := speakers(out); !slices.Equal(names, []string{"Guide", "First", "Guide"}) {
 		t.Fatal("regeneration relabelled a speaker", names)
 	}
-	out, err = fresh.Generate(t.Context(), card.ID, chat.ID, "new turn", model, func(string) {})
+	out, err = fresh.Generate(t.Context(), card.ID, chat.ID, "new turn", model, Channel{}, func(string) {})
 	if err != nil || !slices.Equal(speakers(out), []string{"Guide", "First", "Guide", "Second", "Guide"}) {
 		t.Fatal("persona change relabelled earlier messages", speakers(out), err)
 	}

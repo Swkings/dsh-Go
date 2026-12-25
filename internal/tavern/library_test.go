@@ -145,7 +145,7 @@ func TestGenerate(t *testing.T) {
 	defer model.Close()
 	var visible strings.Builder
 	run := func(text string) error {
-		_, err := lib.Generate(t.Context(), card.ID, chat.ID, text, Channel{model.URL + "/v1", "integration", credential}, func(s string) { visible.WriteString(s) })
+		_, err := lib.Generate(t.Context(), card.ID, chat.ID, text, Channel{model.URL + "/v1", "integration", credential}, Channel{}, func(s string) { visible.WriteString(s) })
 		return err
 	}
 	if err := run("起航"); err != nil || visible.String() != "来了" {

@@ -37,6 +37,7 @@ func (l *Library) GroupSend(ctx context.Context, cardID, id, text, speakerID str
 	if run.group == nil {
 		return Chat{}, errNoGroup
 	}
+	run.captureDirector(channel, helper, "normal")
 	plan, err := run.group.plan(run.t, run.parent, text, speakerID, rand.Float64)
 	if err != nil {
 		return Chat{}, err
@@ -66,6 +67,7 @@ func (l *Library) GroupSend(ctx context.Context, cardID, id, text, speakerID str
 				return Chat{}, err
 			}
 		}
+		run.more = i+1 < len(plan)
 		regex, err = run.reply(ctx, card.ID, "", "normal", m.channel(channel, helper), func(delta string) {
 			chunk := progress
 			chunk.Delta = delta

@@ -25,7 +25,7 @@ func (r *groupRoster) plan(t tree, leaf int, text, speaker string, random func()
 	case "manual":
 		return nil, nil
 	case "director":
-		return nil, errors.New("tavern/group-director-unavailable")
+		members = r.directorSelection(t, leaf, members)
 	case "randomPool":
 		spoken := map[string]bool{}
 		if text == "" {

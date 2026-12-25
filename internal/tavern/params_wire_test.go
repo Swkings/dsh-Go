@@ -92,7 +92,7 @@ func TestParamsWireHTTP(t *testing.T) {
 			t.Fatal(err)
 		}
 		fresh := Library{dir: lib.dir}
-		if _, err := fresh.Generate(t.Context(), card, chat.ID, "budget={{maxContext}}/{{maxResponse}}/{{maxPrompt}}", channel, func(string) {}); err != nil {
+		if _, err := fresh.Generate(t.Context(), card, chat.ID, "budget={{maxContext}}/{{maxResponse}}/{{maxPrompt}}", channel, Channel{}, func(string) {}); err != nil {
 			t.Fatal(err)
 		}
 		body := <-requests

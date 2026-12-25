@@ -90,7 +90,7 @@ func (l *Library) ContinueReply(ctx context.Context, cardID, id string, target i
 	if target < 1 || target >= len(t) || !t[target].visible() || t[target].placement() != regexAI {
 		return Chat{}, errNode
 	}
-	actor, channel, err := run.speaker(target, channel, helper)
+	actor, speaker, err := run.speaker(target, channel, helper)
 	if err != nil {
 		return Chat{}, err
 	}
@@ -102,7 +102,8 @@ func (l *Library) ContinueReply(ctx context.Context, cardID, id string, target i
 	for i := target; i != 0; i = t[i].Parent {
 		t[t[i].Parent].Next = i
 	}
-	return run.generate(ctx, actor, "", "continue", channel, emit)
+	run.captureDirector(channel, helper, "continue")
+	return run.generate(ctx, actor, "", "continue", speaker, emit)
 }
 
 func (l *Library) Impersonate(ctx context.Context, cardID, id string, channel Channel, emit func(string)) (string, error) {

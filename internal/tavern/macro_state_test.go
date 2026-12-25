@@ -31,7 +31,7 @@ func TestVariableTurnAbort(t *testing.T) {
 	model := Channel{Endpoint: server.URL, Model: "local"}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	if _, err := lib.Generate(ctx, card.ID, chat.ID, "{{.x=1}}{{$y=1}}cancel", model, func(string) { cancel() }); err == nil || ctx.Err() == nil {
+	if _, err := lib.Generate(ctx, card.ID, chat.ID, "{{.x=1}}{{$y=1}}cancel", model, Channel{}, func(string) { cancel() }); err == nil || ctx.Err() == nil {
 		t.Fatal("cancelled generation committed")
 	}
 	if got, err := lib.globalVars(); err != nil || len(got) != 1 || got.get("g") != "old" || len(savedLocal(t, &lib, card.ID, chat.ID)) != 0 {
@@ -88,9 +88,9 @@ func TestVariableChatBranches(t *testing.T) {
 		var out Chat
 		var err error
 		if target != 0 {
-			out, err = fresh.Regenerate(t.Context(), card.ID, chat.ID, target, model, func(string) {})
+			out, err = fresh.Regenerate(t.Context(), card.ID, chat.ID, target, model, Channel{}, func(string) {})
 		} else {
-			out, err = fresh.Generate(t.Context(), card.ID, chat.ID, text, model, func(string) {})
+			out, err = fresh.Generate(t.Context(), card.ID, chat.ID, text, model, Channel{}, func(string) {})
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -108,7 +108,7 @@ func TestVariableChatBranches(t *testing.T) {
 	}
 	before, _ := lib.Export(card.ID, chat.ID)
 	broken.Store(true)
-	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "{{.n=fail}}failed", model, func(string) {}); err == nil {
+	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "{{.n=fail}}failed", model, Channel{}, func(string) {}); err == nil {
 		t.Fatal("failed model accepted")
 	}
 	if got := <-requests; got != "Q=fail turn=3 total=3" {
@@ -190,7 +190,7 @@ func TestVariableGreetingAndPick(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		out, err := fresh.Generate(t.Context(), eager.ID, reset.ID, "{{.n++}} question", model, func(string) {})
+		out, err := fresh.Generate(t.Context(), eager.ID, reset.ID, "{{.n++}} question", model, Channel{}, func(string) {})
 		if err != nil || out.Messages[len(out.Messages)-2].Content != "1 question" || savedLocal(t, &fresh, eager.ID, reset.ID).get("n") != "0" {
 			t.Fatal("eager greeting write", out.Messages, err)
 		}
@@ -209,7 +209,7 @@ func TestVariableGreetingAndPick(t *testing.T) {
 			t.Fatal(err)
 		}
 		for range 2 {
-			if _, err = fresh.Generate(t.Context(), plain.ID, imported.ID, "test", model, func(string) {}); err != nil {
+			if _, err = fresh.Generate(t.Context(), plain.ID, imported.ID, "test", model, Channel{}, func(string) {}); err != nil {
 				t.Fatal(err)
 			}
 			if got := <-requests; got != tc.expected {
@@ -242,7 +242,7 @@ func TestVariableImportedFirstMessage(t *testing.T) {
 	}
 	model, requests, broken := worldModel(t)
 	broken.Store(true)
-	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "{{.stage=failed}}go", model, func(string) {}); err == nil {
+	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "{{.stage=failed}}go", model, Channel{}, func(string) {}); err == nil {
 		t.Fatal("model expected to fail")
 	}
 	if got := <-requests; got != "FIRST=GREET=failed" {
@@ -252,7 +252,7 @@ func TestVariableImportedFirstMessage(t *testing.T) {
 		t.Fatal("failed request mutated greeting")
 	}
 	broken.Store(false)
-	out, err := lib.Generate(t.Context(), card.ID, chat.ID, "{{lastCharMessage}}{{.stage=new}}", model, func(string) {})
+	out, err := lib.Generate(t.Context(), card.ID, chat.ID, "{{lastCharMessage}}{{.stage=new}}", model, Channel{}, func(string) {})
 	if err != nil || out.Messages[0].Content != "GREET=new" || out.Messages[1].Content != "GREET={{getvar::stage}}" {
 		t.Fatal(out.Messages, err)
 	}
@@ -290,7 +290,7 @@ func TestVariableExcludedFirstMessage(t *testing.T) {
 				}
 			}
 			model, requests := promptModel(t)
-			if _, err = lib.Generate(t.Context(), card.ID, c.ID, "go", model, func(string) {}); err != nil {
+			if _, err = lib.Generate(t.Context(), card.ID, c.ID, "go", model, Channel{}, func(string) {}); err != nil {
 				t.Fatal(err)
 			}
 			if got := <-requests; len(got) != 2 || got[0] != (Message{"system", "HAS=false/false"}) || got[1] != (Message{"user", "go"}) {

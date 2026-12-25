@@ -97,14 +97,14 @@ func (s *Service) saveTavernFile(data []byte, name, ext string) (bool, error) {
 	return true, nil
 }
 
-func (s *Service) TavernSend(ctx context.Context, cardID, id, text, requestID string, channel tavern.Channel) (tavern.Chat, error) {
-	return s.tavern.Generate(ctx, cardID, id, text, channel, func(delta string) { s.emit("tavern:"+requestID, delta) })
+func (s *Service) TavernSend(ctx context.Context, cardID, id, text, requestID string, channel, helper tavern.Channel) (tavern.Chat, error) {
+	return s.tavern.Generate(ctx, cardID, id, text, channel, helper, func(delta string) { s.emit("tavern:"+requestID, delta) })
 }
 
 func (s *Service) TavernChange(cardID, id string, target int, action, text string) (tavern.Chat, error) {
 	return s.tavern.Change(cardID, id, target, action, text)
 }
 
-func (s *Service) TavernRegenerate(ctx context.Context, cardID, id string, node int, requestID string, channel tavern.Channel) (tavern.Chat, error) {
-	return s.tavern.Regenerate(ctx, cardID, id, node, channel, func(delta string) { s.emit("tavern:"+requestID, delta) })
+func (s *Service) TavernRegenerate(ctx context.Context, cardID, id string, node int, requestID string, channel, helper tavern.Channel) (tavern.Chat, error) {
+	return s.tavern.Regenerate(ctx, cardID, id, node, channel, helper, func(delta string) { s.emit("tavern:"+requestID, delta) })
 }

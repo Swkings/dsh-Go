@@ -127,11 +127,11 @@ func TestRegenerate(t *testing.T) {
 	defer model.Close()
 	channel := Channel{Endpoint: model.URL, Model: "local"}
 	reply := chat.Branches[1].Node
-	next, err := lib.Regenerate(t.Context(), card.ID, chat.ID, reply, channel, func(string) {})
+	next, err := lib.Regenerate(t.Context(), card.ID, chat.ID, reply, channel, Channel{}, func(string) {})
 	if err != nil || len(next.Messages) != 2 || next.Messages[1].Content != "Alternative" || len(next.Branches[1].Choices) != 2 {
 		t.Fatal("new candidate missing", err)
 	}
-	if _, err = lib.Regenerate(t.Context(), card.ID, chat.ID, reply, channel, func(string) {}); !errors.Is(err, errNode) {
+	if _, err = lib.Regenerate(t.Context(), card.ID, chat.ID, reply, channel, Channel{}, func(string) {}); !errors.Is(err, errNode) {
 		t.Fatal("stale target accepted")
 	}
 	previous, err := lib.Change(card.ID, chat.ID, reply, "select", "")

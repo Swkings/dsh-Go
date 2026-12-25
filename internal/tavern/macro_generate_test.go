@@ -52,7 +52,7 @@ func TestMacroGenerate(t *testing.T) {
 	}))
 	defer model.Close()
 	channel := Channel{Model: "local", Endpoint: model.URL}
-	turn, err := lib.Generate(t.Context(), card.ID, chat.ID, "signal {{user}} {{lastMessage}}:{{maxPrompt}}", channel, func(string) {})
+	turn, err := lib.Generate(t.Context(), card.ID, chat.ID, "signal {{user}} {{lastMessage}}:{{maxPrompt}}", channel, Channel{}, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,11 +79,11 @@ func TestMacroGenerate(t *testing.T) {
 		}
 	}
 	check("normal")
-	if _, err = lib.Regenerate(t.Context(), card.ID, chat.ID, turn.Branches[2].Node, channel, func(string) {}); err != nil {
+	if _, err = lib.Regenerate(t.Context(), card.ID, chat.ID, turn.Branches[2].Node, channel, Channel{}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 	check("regenerate")
-	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "swipes={{currentSwipeId}}/{{lastSwipeId}} {{lastMessage}}", channel, func(string) {}); err != nil {
+	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "swipes={{currentSwipeId}}/{{lastSwipeId}} {{lastMessage}}", channel, Channel{}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 	if body := <-prompts; !slices.Contains(body, Message{"user", "swipes=2/2 A {{user}}"}) {
@@ -109,7 +109,7 @@ func TestMacroHistoryVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	model, prompts, _ := worldModel(t)
-	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "{{lastMessage}}", model, func(string) {}); err != nil {
+	if _, err = lib.Generate(t.Context(), card.ID, chat.ID, "{{lastMessage}}", model, Channel{}, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-prompts; got != "Visible:Visible:Visible" {

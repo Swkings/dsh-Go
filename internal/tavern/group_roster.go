@@ -14,8 +14,10 @@ var (
 
 type groupRoster struct {
 	*Group
-	cards       map[string]macroCard
-	all, active string
+	director       *directorPlan
+	directorEvents map[string]string
+	cards          map[string]macroCard
+	all, active    string
 }
 
 func (l *Library) roster(g *Group) (*groupRoster, error) {

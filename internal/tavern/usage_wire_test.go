@@ -89,7 +89,7 @@ data: [DONE]
 	}
 	start := time.Now().UnixMilli()
 	var deltas []string
-	got, err := lib.Generate(t.Context(), card, c.ID, "question", channel(""), func(text string) { deltas = append(deltas, text) })
+	got, err := lib.Generate(t.Context(), card, c.ID, "question", channel(""), Channel{}, func(text string) { deltas = append(deltas, text) })
 	if err != nil || !slices.Equal(deltas, []string{"左", "岸"}) || got.Messages[1].Content != "左岸" {
 		t.Fatal(err, deltas)
 	}
@@ -107,7 +107,7 @@ data: [DONE]
 		t.Fatal("unexpected wire data persisted", err)
 	}
 
-	next, err := lib.Regenerate(t.Context(), card, c.ID, original, channel("/alt"), func(string) {})
+	next, err := lib.Regenerate(t.Context(), card, c.ID, original, channel("/alt"), Channel{}, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestUsageWireFailedCall(t *testing.T) {
 			defer server.Close()
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			_, err := lib.Generate(ctx, card, c.ID, "input", Channel{Endpoint: server.URL, Model: "m"}, func(string) {
+			_, err := lib.Generate(ctx, card, c.ID, "input", Channel{Endpoint: server.URL, Model: "m"}, Channel{}, func(string) {
 				if tc.name == "cancel" {
 					cancel()
 				}
