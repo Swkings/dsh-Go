@@ -1,3 +1,6 @@
 # Nested patches are applied to upstream sources byte for byte; never convert their line endings.
 tooling/ios/phone-self-runner/*.patch -text
 runtime/tawcroot/*.diff -text
+
+# Wails 3.2 emits an empty line after the event registration import.
+frontend/bindings/events/index.ts text eol=lf whitespace=-blank-at-eof
