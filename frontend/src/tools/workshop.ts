@@ -6,7 +6,7 @@ import { button, el, icon, notify } from "../ui"
 import { field, row } from "./common"
 import { type Detail, type Entry, explain, raster, targetOf, titleOf, workshopCall } from "./workshopModel"
 import { showDetails } from "./workshopDetails"
-import { setPet, watchPetActivity } from "./workshopPet"
+import { setPet } from "./workshopPet"
 import { applyTheme, themeSample } from "./workshopTheme"
 import { openSubmissions } from "./workshopAuthor"
 import "./workshop.css"
@@ -36,7 +36,6 @@ export async function startWorkshop(open: (id: string) => void) {
     managingPet = true
     open("workshop")
   }
-  watchPetActivity()
   try {
     await appearance()
   } catch (e) {

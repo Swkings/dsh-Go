@@ -49,6 +49,7 @@ export interface ChatEvent {
     | "question"
     | "resolved"
     | "status"
+    | "activity"
     | "inbox"
     | "commands"
     | "error"
@@ -77,6 +78,8 @@ export interface ChatEvent {
   toolName?: string
   questions?: Question[]
   running?: boolean
+  toolActive?: boolean
+  turnEnd?: "done" | "failed" | "stopped"
   text?: string
 }
 

@@ -1,4 +1,5 @@
 import { tr } from "../i18n"
+import { followPet, type PetTimings } from "../petMood"
 import { button, el, modal } from "../ui"
 import { action, row } from "./common"
 import { type Detail, raster, titleOf } from "./workshopModel"
@@ -6,7 +7,10 @@ import { type Detail, raster, titleOf } from "./workshopModel"
 interface Pet {
   canvas: { w: number; h: number }
   pixelArt?: boolean
+  timings?: PetTimings
   states: Record<string, string[]>
+  bonus?: Record<string, { anims: string[]; chance: number }>
+  tiers?: Record<string, { min: number; anim: string }[]>
   reactions?: Record<string, string | string[]>
   animations: Record<
     string,
@@ -76,11 +80,20 @@ export function sprite(detail: Detail, lifetime: AbortSignal) {
       show()
     }, frame.ms)
   }
-  function play(name: string, once = false) {
-    const reaction = pack.reactions?.[name]
-    const value = pack.states[name]?.[0] || (typeof reaction === "string" ? reaction : reaction?.[0])
-    current = value || pack.states.idle[0]
-    if (!once) home = current
+  function play(name: string, mode: "state" | "once" | "mood" = "state") {
+    const states = pack.states[name]
+    const tier = name === "working" ? pack.tiers?.working?.find(tier => tier.min === 1) : undefined
+    const reaction = mode === "mood" ? undefined : pack.reactions?.[name]
+    const action = typeof reaction === "string" ? reaction : reaction?.[0]
+    current = tier?.anim ?? states?.[0] ?? action ?? pack.states.idle[0]
+    if (mode !== "once") home = current
+    // Pink Fish enters a state through a one-pass animation before its loop.
+    if (mode === "mood" && name !== "idle" && !paused && !reduced.matches) {
+      const bonus = pack.bonus?.[name]
+      const choices = bonus?.anims ?? states?.slice(1)
+      if (choices?.length && Math.random() < (bonus?.chance ?? 1 / 3))
+        current = choices[Math.floor(Math.random() * choices.length)]
+    }
     index = 0
     show()
   }
@@ -147,12 +160,6 @@ export function petPreview(detail: Detail, dialog: HTMLDialogElement) {
 }
 
 let pet: AbortController | undefined
-let busy = false
-export function watchPetActivity() {
-  document.addEventListener("workshop:busy", event => {
-    busy = (event as CustomEvent<boolean>).detail
-  })
-}
 
 export function setPet(detail: Detail | undefined, manage: () => void) {
   pet?.abort()
@@ -205,12 +212,12 @@ export function setPet(detail: Detail | undefined, manage: () => void) {
   resize()
   pause(still)
   window.addEventListener("resize", resize, { signal })
-  const activity = () => play(busy ? "working" : "idle")
-  document.addEventListener("workshop:busy", activity, { signal })
-  activity()
 
   let drag: { x: number; y: number; left: number; top: number } | undefined
   let moved = false
+  const activity = followPet(signal, pack.timings, name => {
+    if (!drag || !moved) play(name, "mood")
+  })
   floating.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return
     moved = false
@@ -236,13 +243,13 @@ export function setPet(detail: Detail | undefined, manage: () => void) {
     drag = undefined
     if (moved && position) {
       localStorage.setItem("dsh-go.pet.position", position.join(","))
-      activity()
+      play(activity())
     }
   }
 
   floating.onclick = e => {
     if (moved && e.detail) return
-    play("tapLeft", true)
+    play("tapLeft", "once")
     const dialog = modal(titleOf(detail.entry))
     const controls = row()
     for (const [value, text] of [

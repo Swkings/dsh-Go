@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ToolContext } from "../shell"
+import { updatePet } from "../petMood"
 import themes from "../../../internal/workshop/themes.json"
 import whale from "../../../app/assets/pets/deepy-whale/pack.json"
 import { startWorkshop, workshop } from "./workshop"
@@ -286,9 +287,10 @@ it("当前对话忙闲事件只改变桌宠动作，不发送内容", async () =
   invoke.mockResolvedValueOnce({ pet: fish })
   await startWorkshop(vi.fn())
   const image = document.querySelector<HTMLImageElement>(".ws-friend img")!
-  document.dispatchEvent(new CustomEvent("workshop:busy", { detail: true }))
+  updatePet("working", false)
   expect(image.dataset.sheet).toBe(whale.animations.typing.sheet)
-  document.dispatchEvent(new CustomEvent("workshop:busy", { detail: false }))
+  updatePet("idle", false)
+  await vi.advanceTimersByTimeAsync(1000)
   expect(image.dataset.sheet).toBe(whale.animations.idle.sheet)
   expect(invoke).toHaveBeenCalledTimes(1)
 })

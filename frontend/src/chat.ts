@@ -1,4 +1,5 @@
 import { tr } from "./i18n"
+import { updatePet } from "./petMood"
 import { openSpeechInput } from "./tools/speechInput"
 import { VoiceCall } from "./tools/voiceCall"
 import { ArrowDown, FileDown, Phone, RefreshCw } from "lucide"
@@ -72,6 +73,7 @@ export class Chat {
   private call?: VoiceCall
   private scope = ""
   private running = false
+  private working = false
   private watching = Promise.resolve()
   private followBottom = true
   private snapshot = Promise.resolve("")
@@ -506,6 +508,7 @@ export class Chat {
     this.requests.clear()
     this.pending.replaceChildren()
     this.waiting(0)
+    updatePet("idle", false, "reset")
   }
 
   private synchronizing() {
@@ -561,7 +564,7 @@ export class Chat {
         this.todos.update(event.todos, !!event.running)
         this.inbox.open(this.active, !!event.running)
         this.draft.replaceChildren()
-        this.setRunning(!!event.running)
+        this.setRunning(!!event.running, event.toolActive)
         this.bottom()
         break
       case "todos":
@@ -586,13 +589,22 @@ export class Chat {
       case "inbox":
         this.inbox.refresh()
         break
+      case "activity":
+        this.activity(!!event.toolActive)
+        break
       case "append":
-        if (event.message?.role !== "command") this.draft.replaceChildren()
+        if (event.message?.role !== "command") {
+          this.activity(!!event.toolActive)
+          this.draft.replaceChildren()
+        }
         if (event.message) this.history.append(event.message)
         this.bottom()
         break
       case "draft":
-        if (event.message) this.stream(event.message)
+        if (event.message) {
+          this.activity(!!event.message.text.trimStart())
+          this.stream(event.message)
+        }
         this.bottom()
         break
       case "approval":
@@ -607,6 +619,7 @@ export class Chat {
         this.requests.set(event.eventId, card)
         this.pending.append(card)
         this.waiting(this.requests.size)
+        this.activity()
         break
       }
       case "resolved":
@@ -614,6 +627,7 @@ export class Chat {
           this.requests.get(event.eventId)?.remove()
           this.requests.delete(event.eventId)
           this.waiting(this.requests.size)
+          this.activity()
         }
         break
       case "status":
@@ -622,7 +636,7 @@ export class Chat {
         if (event.message?.forkSeq != null) this.history.finish(event.message)
         this.inbox.refresh(!!event.running)
         if (this.running && !event.running) this.refresh()
-        this.setRunning(!!event.running)
+        this.setRunning(!!event.running, this.running && this.working, event.turnEnd)
         break
       case "error":
         this.status.textContent = maskSecrets(event.text || tr("无法同步对话"))
@@ -654,12 +668,17 @@ export class Chat {
     details.nextElementSibling!.textContent = maskSecrets(message.text)
   }
 
-  private setRunning(value: boolean) {
-    if (this.running !== value) document.dispatchEvent(new CustomEvent("workshop:busy", { detail: value }))
+  private activity(working = this.working, end?: ChatEvent["turnEnd"]) {
+    this.working = working
+    updatePet(!this.running ? "idle" : working ? "working" : "thinking", this.requests.size > 0, end)
+  }
+
+  private setRunning(value: boolean, working = false, end?: ChatEvent["turnEnd"]) {
     this.history.changes.setRunning(value)
     if (this.running && !value) this.bottom()
     this.timeline.setRunning(value)
     this.running = value
+    this.activity(value && working, end)
     this.composer.running(value)
     this.status.textContent = value ? tr("正在运行…") : ""
   }
