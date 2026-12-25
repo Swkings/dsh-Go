@@ -1,0 +1,47 @@
+.whale-scene {
+  width: min(94vw, 900px);
+  padding: clamp(12px, 2vw, 20px);
+  overflow-wrap: anywhere;
+}
+.whale-stage {
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: var(--panel);
+  border-radius: 16px;
+  overflow: hidden;
+  height: min(60dvh, 660px);
+}
+.whale-stage > p { padding-inline: 14px; }
+.whale-stage iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.whale-stage iframe.ready { opacity: 1; pointer-events: auto; }
+.whale-controls {
+  margin-top: 12px;
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.whale-controls button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.whale-controls button[aria-pressed=true] {
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  .whale-controls button { min-height: 42px; padding-inline: 9px; }
+}
+@media (max-width: 500px) {
+  .whale-controls .tool-row { width: 100%; gap: 6px; }
+  .whale-controls button { flex: 1 1 55px; }
+  .whale-stage { height: min(55dvh, 130vw); }
+}

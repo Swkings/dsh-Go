@@ -6,6 +6,7 @@ import type { Tool } from "../shell"
 import { el, modal } from "../ui"
 import { field, row } from "./common"
 import { whalePanel, cardIdentity, publicationScope } from "./whale"
+import { whaleScene } from "./whaleScene"
 import { editCard, modelForm, prepareVisit, publication, settings, visitDetails, type Result } from "./porchForms"
 import {
   act,
@@ -21,6 +22,7 @@ import {
   title,
   transcript,
   type Card,
+  type Island,
   type Postcard,
   type Visit,
 } from "./porchView"
@@ -65,6 +67,12 @@ export const porch: Tool = {
     let pending: ReturnType<typeof Porch> | undefined
     let stop: (() => void) | undefined
     let popup: HTMLDialogElement | undefined
+    let closeScene: (() => void) | undefined
+
+    function viewIsland(island?: Island) {
+      closeScene?.()
+      closeScene = whaleScene(island)
+    }
 
     function open(label: string) {
       popup?.close()
@@ -261,9 +269,15 @@ export const porch: Tool = {
       prepareVisit(open(tr("收拾行囊")), model, state.card!, peer)
     }
 
-    function neighbor(action: "pin" | "remove" | "block" | "dismiss" | "visit", peer: Card, on?: boolean) {
+    function neighbor(
+      action: "pin" | "remove" | "block" | "dismiss" | "visit" | "island",
+      peer: Card,
+      on?: boolean,
+    ) {
       const fishId = peer.fishId
       switch (action) {
+        case "island":
+          return viewIsland(peer.island)
         case "visit":
           return start(peer)
         case "pin":
@@ -328,6 +342,8 @@ export const porch: Tool = {
     function postcard(item: Postcard) {
       const sheet = open(title(item))
       const controls = row()
+      const other = item.kind === "received" ? item.guest : item.host
+      if (other.island) controls.append(act(tr("查看鲸屿"), () => viewIsland(other.island)))
       const peer = state.neighbors?.find(n => n.card.fishId === item.guest.fishId)
       if (!item.kept) controls.append(act(tr("收进手账本"), () => run("keep", { id: item.id })))
       else controls.append(el("small", "", tr("已在手账本里")))
@@ -335,7 +351,7 @@ export const porch: Tool = {
         controls.append(act(tr("派她回访"), () => start(peer.card), "primary"))
       sheet.show(
         hint(date(item.at)),
-        ...islandStamp(item.kind === "received" ? item.guest : item.host),
+        ...islandStamp(other),
         el("div", "porch-report", maskSecrets(item.report)),
         hint([tr("互换伴手礼"), giftName(item.guestGift), giftName(item.hostGift)].filter(Boolean).join(" · ")),
         transcript(item.transcript, item.guest, item.host),
@@ -401,7 +417,7 @@ export const porch: Tool = {
       prefs.replaceChildren(el("summary", "", tr("节奏与隐私")), settings(state, setting, run))
       page.replaceChildren(
         current,
-        whalePanel(state, () => open(tr("鲸屿")), run),
+        whalePanel(state, () => open(tr("鲸屿")), run, viewIsland),
         ...(state.visits ?? []).map(visit),
         area,
         prefs,
@@ -452,6 +468,7 @@ export const porch: Tool = {
       active = false
       document.removeEventListener("visibilitychange", updatePulse)
       updatePulse()
+      closeScene?.()
       popup?.close()
       stop?.()
       model.clear()

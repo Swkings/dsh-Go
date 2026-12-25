@@ -215,7 +215,7 @@ export function mail(posts: Postcard[], journal: boolean, open: (p: Postcard) =>
 export function neighbors(
   state: State,
   search: HTMLInputElement,
-  command: (action: "pin" | "remove" | "block" | "dismiss" | "visit", card: Card, on?: boolean) => void,
+  command: (action: "pin" | "remove" | "block" | "dismiss" | "visit" | "island", card: Card, on?: boolean) => void,
 ) {
   const container = el("div", "tool-list")
   const list = el("div", "tool-grid")
@@ -247,6 +247,7 @@ export function neighbors(
       node.append(hint(tr("{0} 结契", date(pairedAt))))
       if (lastVisitAt) node.append(hint(tr("上次去串门：{0}", date(lastVisitAt))))
       const controls = row()
+      if (card.island) controls.append(act(tr("查看鲸屿"), () => command("island", card)))
       if (!state.hidden && state.card) {
         const full = state.perNeighborDailyCap != null && visitsToday >= state.perNeighborDailyCap
         if (full) node.append(hint(failures.dailyCapReached))

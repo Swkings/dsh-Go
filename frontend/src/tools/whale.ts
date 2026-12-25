@@ -5,7 +5,7 @@ import { maskSecrets } from "../privacy"
 import { el } from "../ui"
 import { row } from "./common"
 import type { Run, Sheet } from "./porchForms"
-import { act, date, hint, type Claim, type State } from "./porchView"
+import { act, date, hint, type Claim, type State, type Island } from "./porchView"
 import { whaleAccount, type Account } from "./whaleAccount"
 import "./whale.css"
 
@@ -48,11 +48,12 @@ function banner(state: State) {
   return section
 }
 
-export function whalePanel(state: State, open: () => Sheet, run: Run) {
+export function whalePanel(state: State, open: () => Sheet, run: Run, viewIsland: (island?: Island) => void) {
   const panel = banner(state)
   panel.append(
     row(
       act(state.claimedIsland ? tr("我的鲸屿") : tr("申领鲸屿"), () => manage(open(), state, run), "", Sparkles),
+      act(state.claimedIsland ? tr("打开 3D 小屋") : tr("先逛 3D 小屋"), () => viewIsland(state.claimedIsland)),
     ),
   )
   return panel
