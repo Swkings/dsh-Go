@@ -86,6 +86,11 @@ func legacyV5(t *testing.T) string {
 
 func zipFixture(t *testing.T, source string, damage bool) string {
 	t.Helper()
+	return zipFixtureVersion(t, source, damage, 5)
+}
+
+func zipFixtureVersion(t *testing.T, source string, damage bool, version int) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "backup.zip")
 	f, err := os.Create(path)
 	if err != nil {
@@ -128,7 +133,7 @@ func zipFixture(t *testing.T, source string, damage bool) string {
 		t.Fatal(err)
 	}
 	data, err := json.Marshal(map[string]any{
-		"format": "dshgo-tavern-backup", "version": 1, "createdAt": "2026-12-25T18:00:00.000Z", "sqliteUserVersion": 5, "directories": dirs, "files": files,
+		"format": "dshgo-tavern-backup", "version": 1, "createdAt": "2026-12-25T18:00:00.000Z", "sqliteUserVersion": version, "directories": dirs, "files": files,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +184,7 @@ func TestMigration(t *testing.T) {
 		t.Fatal("resource", err)
 	}
 	chat, err := lib.Open(c.ID, id)
-	if err != nil || chat.Title != "出航" || chat.User != "游客" || len(chat.Messages) != 3 || chat.Messages[2].Content != "启程" || len(chat.Branches[1].Choices) != 2 || chat.Branches[1].Choices[0].Label != "西" {
+	if err != nil || chat.Group != nil || chat.Title != "出航" || chat.User != "游客" || len(chat.Messages) != 3 || chat.Messages[2].Content != "启程" || len(chat.Branches[1].Choices) != 2 || chat.Branches[1].Choices[0].Label != "西" {
 		t.Fatal(chat, err)
 	}
 	books, err := lib.Books(c.ID, id)

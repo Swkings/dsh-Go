@@ -100,7 +100,11 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 	if version >= 5 {
 		filter = " AND deleted_by IS NULL"
 	}
-	rows, err := db.QueryContext(ctx, "SELECT id,parent_id,selected_child_id,depth,role,speaker,"+body+",at,hidden,extra,original FROM nodes WHERE chat_id=?"+filter+" ORDER BY depth,seq", chat.id)
+	speakerColumn := "NULL"
+	if version >= 7 {
+		speakerColumn = "speaker_character_id"
+	}
+	rows, err := db.QueryContext(ctx, "SELECT id,parent_id,selected_child_id,depth,role,speaker,"+body+",at,hidden,extra,original,"+speakerColumn+" FROM nodes WHERE chat_id=?"+filter+" ORDER BY depth,seq", chat.id)
 	if err != nil {
 		return nil, errDatabase
 	}
@@ -111,10 +115,10 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 	selected := []sql.NullString{chat.root}
 	for rows.Next() {
 		var id, role, speaker, text, extra, original string
-		var parent, next, reason sql.NullString
+		var parent, next, reason, speakerID sql.NullString
 		var at int64
 		var depth, hidden int
-		if rows.Scan(&id, &parent, &next, &depth, &role, &speaker, &text, &reason, &at, &hidden, &extra, &original) != nil ||
+		if rows.Scan(&id, &parent, &next, &depth, &role, &speaker, &text, &reason, &at, &hidden, &extra, &original, &speakerID) != nil ||
 			id == "" || index[id] != 0 || !slices.Contains([]string{"user", "character", "narrator", "system"}, role) {
 			return nil, errDatabase
 		}
@@ -149,7 +153,12 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 		index[id] = len(t)
 		depths = append(depths, depth)
 		selected = append(selected, next)
-		t = append(t, node{Parent: p, Row: data, Swipe: text, Narrator: role == "narrator"})
+		n := node{Parent: p, Row: data, Swipe: text, Narrator: role == "narrator"}
+		// A former member's messages keep their identity even after the card is deleted.
+		if role == "character" && speakerID.Valid {
+			n.SpeakerID = legacyID("card", speakerID.String)
+		}
+		t = append(t, n)
 	}
 	if rows.Err() != nil {
 		return nil, errDatabase
@@ -201,6 +210,11 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 	t, err := readNodes(ctx, db, m.preview.Version, chat, header)
 	if err != nil {
 		return err
+	}
+	if m.preview.Version >= 7 {
+		if err := readLegacyGroup(ctx, db, chat, &t[0], meta); err != nil {
+			return err
+		}
 	}
 	id := legacyID("chat", chat.id)
 	base := filepath.Join(card.destination, id)
