@@ -108,6 +108,16 @@ export interface MigrationPreview {
     "skipped": number;
 }
 
+export interface PathUsage {
+    "model": string;
+    "utcWeekday": number;
+    "utcHour": number;
+    "promptTokens": number;
+    "cacheHitTokens": number;
+    "completionTokens": number;
+    "replyCount": number;
+}
+
 export interface Persona {
     "id": string;
     "name": string;

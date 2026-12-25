@@ -15,6 +15,7 @@ export type {
     GroupMember,
     Message,
     MigrationPreview,
+    PathUsage,
     Persona,
     PersonaLibrary,
     Preset,

@@ -684,6 +684,10 @@ export function TavernNewGroup(cardID: string, user: string, group: tavern$0.Gro
     return $Call.ByID(4044167694, cardID, user, group, greetings);
 }
 
+export function TavernPathUsage(cardID: string, id: string): $CancellablePromise<tavern$0.PathUsage[] | null> {
+    return $Call.ByID(1165699383, cardID, id);
+}
+
 export function TavernPersonas(): $CancellablePromise<tavern$0.PersonaLibrary> {
     return $Call.ByID(4113918790);
 }
