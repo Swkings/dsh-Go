@@ -1,0 +1,224 @@
+// @vitest-environment jsdom
+import { beforeEach, expect, it, vi } from "vitest"
+import { DraftStore } from "./draftStore"
+import { Chat } from "./chat"
+
+const api = vi.hoisted(() => ({
+  loadDrafts: vi.fn(),
+  saveDrafts: vi.fn(),
+  watch: vi.fn(),
+  onChat: vi.fn(),
+  send: vi.fn(),
+  create: vi.fn(),
+}))
+vi.mock("./api", () => ({ api }))
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+    },
+  )
+  document.body.innerHTML = '<div id="notice"></div>'
+  api.saveDrafts.mockResolvedValue(undefined)
+  api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [] })
+})
+
+it("edits, clears and deletion win during unlock and persist in edit order", async () => {
+  let resolve!: (value: unknown) => void
+  api.loadDrafts.mockReturnValue(new Promise(done => (resolve = done)))
+  const restore = vi.fn()
+  const drafts = new DraftStore(restore)
+  drafts.change("a", "before")
+  drafts.change("b", "")
+  drafts.change("a", "after")
+  const saved = drafts.flush()
+  expect(api.saveDrafts).not.toHaveBeenCalled()
+  resolve({
+    scope: "current",
+    texts: [
+      { id: "a", text: "old" },
+      { id: "b", text: "deleted" },
+      { id: "c", text: "saved" },
+    ],
+  })
+  await saved
+  expect(restore).toHaveBeenCalledExactlyOnceWith("c", "saved")
+  expect(api.saveDrafts).toHaveBeenCalledExactlyOnceWith("current", [
+    { id: "b", text: "" },
+    { id: "a", text: "after" },
+  ])
+})
+
+it("does not forward pasted binary data or recognized credentials to the store", async () => {
+  const drafts = new DraftStore(vi.fn())
+  drafts.change("a", "文字 \ufffdPNG\0bytes")
+  drafts.change("b", "password=" + "example".repeat(3))
+  await drafts.flush()
+  expect(api.saveDrafts).toHaveBeenCalledExactlyOnceWith("owner", [
+    { id: "a", text: "文字" },
+    { id: "b", text: "" },
+  ])
+})
+
+it("keeps the typed invitation in the editor but clears the draft persisted for that slot", async () => {
+  const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  document.body.append(chat.root)
+  chat.bindDrafts(true)
+  const input = chat.root.querySelector("textarea")!
+  const text = "来串门 https://go.chimneys.ai/f#v1.example.part"
+  input.value = text
+  input.dispatchEvent(new Event("input"))
+  await chat.flushDrafts()
+  expect(api.saveDrafts).toHaveBeenCalledExactlyOnceWith("owner", [{ id: "", text: "" }])
+  expect(input.value).toBe(text)
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it("does not revive a closed connection or write a temporary pairing", async () => {
+  api.loadDrafts
+    .mockResolvedValueOnce({ scope: "old", texts: [{ id: "", text: "do not show" }] })
+    .mockResolvedValueOnce({ scope: "", texts: [] })
+  const restore = vi.fn()
+  const previous = new DraftStore(restore)
+  previous.change("", "detached")
+  previous.close()
+  const guest = new DraftStore(restore)
+  guest.change("", "guest draft")
+  await guest.flush()
+  expect(api.saveDrafts).not.toHaveBeenCalled()
+  expect(restore).not.toHaveBeenCalled()
+})
+
+it("restores text only into its conversation, clearing the new-chat slot and sent draft on success", async () => {
+  api.loadDrafts.mockResolvedValue({
+    scope: "a",
+    texts: [
+      { id: "", text: "new draft" },
+      { id: "old", text: "other" },
+    ],
+  })
+  api.create.mockResolvedValue("created")
+  const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  document.body.append(chat.root)
+  chat.bindDrafts(true)
+  const input = chat.root.querySelector("textarea")!
+  await vi.waitFor(() => expect(input.value).toBe("new draft"))
+  input.form!.requestSubmit()
+  await vi.waitFor(() =>
+    expect(api.saveDrafts).toHaveBeenCalledWith("a", [
+      { id: "", text: "" },
+      { id: "created", text: "" },
+    ]),
+  )
+  chat.open("old")
+  expect(input.value).toBe("other")
+  chat.remove("old")
+  await chat.flushDrafts()
+  expect(api.saveDrafts).toHaveBeenLastCalledWith("a", [{ id: "old", text: "" }])
+  expect(input.value).toBe("")
+})
+
+it("appends a community prompt after the restored draft, including its final newline, without submitting", async () => {
+  api.loadDrafts.mockResolvedValue({ scope: "a", texts: [{ id: "", text: "Existing" }] })
+  const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  document.body.append(chat.root)
+  chat.bindDrafts(true)
+  await chat.usePrompt("Prompt\n")
+  expect(chat.root.querySelector("textarea")!.value).toBe("Existing\nPrompt\n")
+  expect(api.send).not.toHaveBeenCalled()
+  await chat.flushDrafts()
+})
+
+it("retries a failed read only on foreground and preserves edits, deletion and edit order", async () => {
+  vi.useFakeTimers()
+  try {
+    api.loadDrafts.mockRejectedValueOnce(new Error("locked")).mockResolvedValueOnce({
+      scope: "owner",
+      texts: [
+        { id: "a", text: "stale" },
+        { id: "b", text: "deleted" },
+        { id: "c", text: "recover" },
+      ],
+    })
+    const restore = vi.fn()
+    const drafts = new DraftStore(restore)
+    drafts.change("a", "first")
+    drafts.change("b", "")
+    drafts.change("a", "new")
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(api.loadDrafts).toHaveBeenCalledTimes(1)
+    expect(api.saveDrafts).not.toHaveBeenCalled()
+    await Promise.all([drafts.resume(), drafts.resume()])
+    expect(api.loadDrafts).toHaveBeenCalledTimes(2)
+    expect(restore).toHaveBeenCalledExactlyOnceWith("c", "recover")
+    expect(api.saveDrafts).toHaveBeenCalledExactlyOnceWith("owner", [
+      { id: "b", text: "" },
+      { id: "a", text: "new" },
+    ])
+    await drafts.resume()
+    expect(api.saveDrafts).toHaveBeenCalledOnce()
+    expect(api.loadDrafts).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("retains a failed batch, giving newer edits priority and never acquiring a new scope for writes", async () => {
+  let reject!: (error: Error) => void
+  api.saveDrafts.mockReturnValueOnce(new Promise((_, fail) => (reject = fail)))
+  const drafts = new DraftStore(vi.fn())
+  drafts.change("a", "old A")
+  drafts.change("b", "keep")
+  drafts.change("c", "old C")
+  const saving = drafts.flush()
+  await vi.waitFor(() => expect(api.saveDrafts).toHaveBeenCalledOnce())
+  drafts.change("c", "")
+  drafts.change("a", "new A")
+  reject(new Error("locked"))
+  await saving
+  expect(api.saveDrafts).toHaveBeenCalledOnce()
+  await drafts.resume()
+  expect(api.loadDrafts).toHaveBeenCalledOnce()
+  expect(api.saveDrafts).toHaveBeenLastCalledWith("owner", [
+    { id: "b", text: "keep" },
+    { id: "c", text: "" },
+    { id: "a", text: "new A" },
+  ])
+  await drafts.flush()
+  expect(api.saveDrafts).toHaveBeenCalledTimes(2)
+})
+
+it("never retries temporary connections or sends a guest edit after another connection appears", async () => {
+  api.loadDrafts.mockResolvedValueOnce({ scope: "", texts: [] })
+  const guest = new DraftStore(vi.fn())
+  guest.change("", "temporary")
+  await guest.ready
+  guest.change("a", "still temporary")
+  await guest.resume()
+  await guest.flush()
+  expect(api.loadDrafts).toHaveBeenCalledOnce()
+  expect(api.saveDrafts).not.toHaveBeenCalled()
+})
+
+it("discards a late recovery and its pending edits after disconnect", async () => {
+  let resolve!: (value: unknown) => void
+  api.loadDrafts.mockRejectedValueOnce(new Error("locked")).mockReturnValueOnce(new Promise(ok => (resolve = ok)))
+  const restore = vi.fn()
+  const drafts = new DraftStore(restore)
+  await drafts.ready
+  drafts.change("", "old host only")
+  const pending = drafts.resume()
+  await vi.waitFor(() => expect(api.loadDrafts).toHaveBeenCalledTimes(2))
+  drafts.close()
+  resolve({ scope: "another", texts: [{ id: "x", text: "late" }] })
+  await pending
+  drafts.change("", "stale")
+  await drafts.resume()
+  await drafts.flush()
+  expect(restore).not.toHaveBeenCalled()
+  expect(api.loadDrafts).toHaveBeenCalledTimes(2)
+  expect(api.saveDrafts).not.toHaveBeenCalled()
+})

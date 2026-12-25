@@ -1,0 +1,114 @@
+import { api } from "./api"
+import { tr } from "./i18n"
+import { maskSecrets } from "./privacy"
+import { notify } from "./ui"
+
+// Android may expose pasted image bytes as text. Keep only the typed prefix.
+function storable(text: string) {
+  if (text.includes("\0"))
+    text = text
+      .split(/[\ufffd\0]/, 1)[0]
+      .replace(/[\x00-\x1f]+$/, "")
+      .trimEnd()
+  return maskSecrets(text) === text ? text : ""
+}
+
+export class DraftStore {
+  private pending = new Map<string, { id: string; text: string }>()
+  private timer?: number
+  // An empty scope is a temporary connection. Only a failed read can be retried.
+  private scope?: string
+  private closed = false
+  private warned = false
+  private saving = Promise.resolve()
+  private loading: Promise<void>
+  private resuming?: Promise<void>
+
+  constructor(private readonly restore: (id: string, text: string) => void) {
+    this.loading = this.load()
+  }
+
+  get ready() {
+    return this.loading
+  }
+
+  private async load() {
+    try {
+      const page = await api.loadDrafts()
+      if (this.closed) return
+      this.scope = page.scope
+      if (!this.scope) {
+        this.pending.clear()
+        return
+      }
+      for (const { id, text } of page.texts ?? []) {
+        // A clear or deletion made while the keyring was locked also wins.
+        if (!this.pending.has(id)) this.restore(id, text)
+      }
+    } catch {
+      this.warn()
+    }
+  }
+
+  private warn() {
+    if (this.closed || this.warned) return
+    this.warned = true
+    notify(tr("无法访问安全存储，草稿可能无法在重启后恢复。"))
+  }
+
+  change(id: string, text: string) {
+    if (this.closed || this.scope === "") return
+    this.pending.delete(id)
+    this.pending.set(id, { id, text })
+    clearTimeout(this.timer)
+    this.timer = window.setTimeout(() => void this.flush(), 400)
+  }
+
+  private async save() {
+    if (this.closed || !this.scope || !this.pending.size) return
+    const batch = [...this.pending.values()]
+    try {
+      await api.saveDrafts(
+        this.scope,
+        batch.map(({ id, text }) => ({ id, text: storable(text) })),
+      )
+      // Keep newer edits, including a deletion made during this write. A
+      // failed batch stays in edit order until the next explicit flush.
+      for (const edit of batch) {
+        if (this.pending.get(edit.id) === edit) this.pending.delete(edit.id)
+      }
+    } catch {
+      this.warn()
+    }
+  }
+
+  async flush() {
+    clearTimeout(this.timer)
+    if (this.pending.size) {
+      await this.ready
+      if (this.closed || !this.scope) return
+      this.saving = this.saving.then(() => this.save())
+    }
+    await this.saving
+  }
+
+  resume() {
+    return (this.resuming ??= this.recover().finally(() => (this.resuming = undefined)))
+  }
+
+  private async recover() {
+    await this.ready
+    if (this.closed || this.scope === "") return
+    if (this.scope === undefined) {
+      this.loading = this.load()
+      await this.ready
+    }
+    await this.flush()
+  }
+
+  close() {
+    this.closed = true
+    this.pending.clear()
+    clearTimeout(this.timer)
+  }
+}

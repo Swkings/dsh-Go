@@ -1,0 +1,331 @@
+import { locale, tr } from "./i18n"
+import { ArrowUp, FileText, FolderOpen, ImagePlus, Mic, Paperclip, Square, X } from "lucide"
+import { api, type Image } from "./api"
+import { addFiles, formats, type PendingFile } from "./promptFiles"
+import { maskSecrets } from "./privacy"
+import { References } from "./references"
+import { SlashPicker, type SlashChoice } from "./slash"
+import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
+import { requestID } from "./requestID"
+
+export class Draft {
+  text = ""
+  cwd = ""
+  images: Image[] = []
+  files: PendingFile[] = []
+  originalPrompt = ""
+  requestID = ""
+  sending = false
+  loading = false
+  problem = ""
+}
+
+export class Composer {
+  readonly root = el("div", "composer")
+  private message = el("textarea")
+  private directory = el("input")
+  private previews = el("div", "previews")
+  private uploading = el("small", "muted")
+  private problem = el("p", "problem")
+  private submit = iconButton(tr("发送"), ArrowUp)
+  private cancel = iconButton(tr("停止生成"), Square)
+  private attach = iconButton(tr("添加图片"), ImagePlus)
+  private picker = el("input")
+  private allowFiles = false
+  readonly references?: References
+  readonly slash?: SlashPicker
+  private microphone = iconButton(tr("语音输入"), Mic)
+  private synchronizing = false
+  private closeSpeech?: () => void
+  private draft = new Draft()
+
+  constructor(
+    send: (draft: Draft) => Promise<void>,
+    stop: () => Promise<void>,
+    options: {
+      edited?: (text: string) => void
+      placeholder?: string
+      images?: boolean
+      session?: boolean
+      command?: (draft: Draft, choice: SlashChoice, line: string) => Promise<boolean>
+      call?: HTMLButtonElement
+      speech?: (insert: (text: string) => void) => () => void
+    } = {},
+  ) {
+    const form = el("form")
+    if (options.session) this.references = new References(this.message)
+    const command = options.command
+    if (command)
+      this.slash = new SlashPicker(
+        this.message,
+        (id, scope) => api.commands(id, scope),
+        (choice, line) => void this.perform(draft => command(draft, choice, line)),
+        () => !!(this.draft.images.length || this.draft.files.length || this.draft.originalPrompt),
+      )
+    this.message.placeholder = options.placeholder ?? tr("给 DSH 发送消息…")
+    this.attach.hidden = options.images === false
+    this.message.setAttribute("aria-label", tr("消息"))
+    this.message.rows = 2
+    this.message.oninput = () => {
+      this.draft.originalPrompt = ""
+      this.draft.text = this.message.value
+      options.edited?.(this.draft.text)
+      this.changed()
+      this.resize()
+    }
+    this.message.onkeydown = e => {
+      if (this.references?.keydown(e) || this.slash?.keydown(e)) return
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault()
+        form.requestSubmit()
+      }
+    }
+    this.message.onpaste = e => {
+      if (!this.attach.hidden && e.clipboardData?.files.length) {
+        e.preventDefault()
+        void this.add(e.clipboardData.files)
+      }
+    }
+    form.ondragover = e => e.preventDefault()
+    form.ondrop = e => {
+      e.preventDefault()
+      if (e.dataTransfer?.files.length) void this.add(e.dataTransfer.files)
+    }
+    const picker = this.picker
+    picker.type = "file"
+    picker.accept = formats.join(",")
+    picker.multiple = picker.hidden = true
+    this.attach.onclick = () => picker.click()
+    picker.onchange = () => {
+      if (picker.files) void this.add(picker.files)
+      picker.value = ""
+    }
+    this.directory.placeholder = tr("默认工作目录")
+    this.directory.setAttribute("aria-label", tr("主机工作目录"))
+    this.directory.oninput = () => (this.draft.cwd = this.directory.value.trim())
+    const folder = el("label", "directory")
+    folder.append(icon(FolderOpen, 16), this.directory)
+
+    this.cancel.hidden = true
+    this.cancel.onclick = async () => {
+      this.cancel.disabled = true
+      try {
+        await stop()
+      } catch (e) {
+        notify(errorText(e))
+      } finally {
+        this.cancel.disabled = false
+      }
+    }
+    this.submit.type = "submit"
+    this.submit.classList.add("primary")
+    const bar = el("div", "compose-bar")
+    bar.append(this.attach)
+    const openSpeechInput = options.speech
+    if (openSpeechInput) {
+      bar.append(this.microphone)
+      this.microphone.onclick = () => {
+        const draft = this.draft
+        this.closeSpeech?.()
+        this.closeSpeech = openSpeechInput(text => {
+          if (draft !== this.draft || draft.sending) return
+          this.message.setRangeText(text, this.message.selectionStart, this.message.selectionEnd, "end")
+          this.message.dispatchEvent(new Event("input"))
+          this.message.focus()
+        })
+      }
+    }
+    if (options.call) bar.append(options.call)
+    bar.append(folder, el("span", "enter-hint", tr("Shift + Enter 换行")), this.cancel, this.submit)
+    if (this.references) form.append(this.references.root)
+    if (this.slash) form.append(this.slash.root)
+    this.uploading.setAttribute("role", "status")
+    form.append(this.previews, this.uploading, this.message, picker, bar)
+    this.problem.setAttribute("role", "alert")
+    this.root.append(this.problem, form)
+
+    form.onsubmit = async e => {
+      e.preventDefault()
+      if (this.submit.disabled || this.references?.pickHighlighted()) return
+      const draft = this.draft
+      const text = draft.text
+      if (this.slash && !draft.originalPrompt && text.trimStart().startsWith("/")) {
+        if ((await this.slash.submit()) || draft !== this.draft || text !== draft.text) return
+      }
+      await this.perform(async draft => {
+        // A retry of unchanged input must use the original receipt ID.
+        draft.requestID ||= requestID()
+        await send(draft)
+        return true
+      })
+    }
+  }
+
+  private async perform(run: (draft: Draft) => Promise<boolean>) {
+    if (this.submit.disabled) return
+    this.closeSuggestions()
+    const draft = this.draft
+    draft.sending = true
+    draft.problem = ""
+    this.update()
+    try {
+      if (await run(draft)) Object.assign(draft, new Draft())
+    } catch (e) {
+      draft.problem = errorText(e)
+    } finally {
+      draft.sending = false
+      if (this.draft === draft) {
+        this.fill(draft, !this.directory.parentElement!.hidden)
+        this.message.focus()
+      }
+    }
+  }
+
+  closeSuggestions() {
+    this.references?.close()
+    this.slash?.close()
+  }
+
+  fill(draft: Draft, isNew: boolean) {
+    this.closeSpeech?.()
+    this.closeSpeech = undefined
+    this.draft = draft
+    this.message.value = draft.text
+    this.directory.value = draft.cwd
+    this.directory.parentElement!.hidden = !isNew
+    this.update()
+    this.renderAttachments()
+    this.resize()
+  }
+
+  submitDraft() {
+    this.submit.form!.requestSubmit()
+  }
+
+  bindSession(id: string, scope: string, subagent = false) {
+    this.references?.bind(id, scope)
+    this.slash?.bind(id, scope, subagent)
+    this.allowFiles = !subagent
+    this.picker.accept = this.allowFiles ? "" : formats.join(",")
+    this.attach.replaceChildren(icon(this.allowFiles ? Paperclip : ImagePlus))
+    setIconTitle(this.attach, this.allowFiles ? tr("添加图片或文件") : tr("添加图片"))
+  }
+
+  syncing(value: boolean) {
+    this.synchronizing = value
+    this.update()
+  }
+
+  restoreText(text: string) {
+    if (this.draft.sending || this.draft.loading) return false
+    this.message.value += (this.message.value ? "\n" : "") + text
+    this.message.dispatchEvent(new Event("input"))
+    this.focus()
+    return true
+  }
+
+  relabel() {
+    this.message.placeholder = tr("给 DSH 发送消息…")
+    this.message.setAttribute("aria-label", tr("消息"))
+    this.directory.placeholder = tr("默认工作目录")
+    this.directory.setAttribute("aria-label", tr("主机工作目录"))
+    this.root.querySelector(".enter-hint")!.textContent = tr("Shift + Enter 换行")
+    setIconTitle(this.cancel, tr("停止生成"))
+    setIconTitle(this.microphone, tr("语音输入"))
+    setIconTitle(this.attach, this.allowFiles ? tr("添加图片或文件") : tr("添加图片"))
+    this.running(!this.cancel.hidden)
+    this.update()
+    this.renderAttachments()
+  }
+
+  running(value: boolean) {
+    this.cancel.hidden = !value
+    this.submit.title = value ? tr("排队发送") : tr("发送")
+    this.submit.setAttribute("aria-label", this.submit.title)
+  }
+
+  focus() {
+    this.message.focus()
+    this.resize()
+  }
+
+  private resize() {
+    this.message.style.height = "auto"
+    if (this.message.scrollHeight) this.message.style.height = this.message.scrollHeight + "px"
+  }
+
+  private changed() {
+    this.draft.requestID = ""
+    this.draft.problem = ""
+    this.update()
+  }
+
+  private update() {
+    const draft = this.draft
+    this.problem.textContent = draft.problem
+    this.uploading.hidden = !draft.sending || !draft.files.length
+    this.uploading.textContent = this.uploading.hidden ? "" : tr("正在发送附件…")
+    this.message.readOnly = this.directory.readOnly = draft.sending
+    this.attach.disabled = draft.loading || draft.sending
+    this.microphone.disabled = draft.sending
+    this.cancel.inert = this.synchronizing
+    this.submit.disabled =
+      this.synchronizing ||
+      this.attach.disabled ||
+      (!draft.text.trim() && !draft.images.length && !draft.files.length)
+  }
+
+  private async add(files: FileList) {
+    if (this.attach.hidden || this.attach.disabled) return
+    this.closeSuggestions()
+    const draft = this.draft
+    draft.loading = true
+    this.update()
+    try {
+      const count = draft.images.length + draft.files.length
+      draft.problem = await addFiles(files, draft.images, draft.files, this.allowFiles)
+      if (count !== draft.images.length + draft.files.length) draft.requestID = ""
+    } finally {
+      draft.loading = false
+      if (draft === this.draft) {
+        this.renderAttachments()
+        this.update()
+      }
+    }
+  }
+
+  private renderAttachments() {
+    this.previews.replaceChildren()
+    const remove = (name: string, drop: () => void) => {
+      const button = iconButton(tr("移除 {0}", maskSecrets(name)), X)
+      button.onclick = () => {
+        if (this.draft.sending || this.draft.loading) return
+        drop()
+        this.changed()
+        this.renderAttachments()
+      }
+      return button
+    }
+    this.draft.images.forEach((image, index) => {
+      const tile = el("div")
+      const preview = el("img")
+      preview.alt = maskSecrets(image.name)
+      preview.src = "data:" + image.mediaType + ";base64," + image.data
+      tile.append(
+        preview,
+        remove(image.name, () => this.draft.images.splice(index, 1)),
+      )
+      this.previews.append(tile)
+    })
+    this.draft.files.forEach(({ file }, index) => {
+      const tile = el("div", "file-preview")
+      tile.append(
+        icon(FileText, 18),
+        el("span", "", maskSecrets(file.name)),
+        el("small", "muted", file.size.toLocaleString(locale()) + " B"),
+        remove(file.name, () => this.draft.files.splice(index, 1)),
+      )
+      this.previews.append(tile)
+    })
+  }
+}
