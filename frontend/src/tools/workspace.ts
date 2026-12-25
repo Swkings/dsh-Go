@@ -50,13 +50,28 @@ function directoryPicker() {
       await browse(await rpc("directoryPicker/createDirectory", { path: path.value, name }))
     }),
   )
+  function resetListing() {
+    problem.textContent = ""
+    mkdir.hidden = true
+    add.disabled = !path.value.trim()
+    breadcrumbs.replaceChildren()
+    items.replaceChildren()
+    hidden.onchange = null
+  }
+  path.oninput = () => {
+    // The user can enter a path while the host is still listing its default.
+    current++
+    resetListing()
+  }
   async function browse(target?: string) {
     const request = ++current
-    problem.textContent = ""
+    if (target !== undefined) path.value = target
+    resetListing()
     try {
       const level = await rpc<Level>("directoryPicker/list", target ? { path: target } : {})
       if (request !== current) return
       path.value = level.path
+      add.disabled = false
       mkdir.hidden = !level.canCreateDirectory
       breadcrumbs.replaceChildren(...level.crumbs.map(c => action(c.name, () => browse(c.path))))
       const render = () => {

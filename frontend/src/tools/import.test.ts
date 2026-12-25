@@ -186,3 +186,30 @@ it("renders the import outcome and opens new sessions only after the workspace s
   dispose?.()
   expect(stop).toHaveBeenCalledOnce()
 })
+
+it.each(["success", "error"])("preserves a typed directory after a late default listing (%s)", async reply => {
+  const root = document.createElement("div")
+  document.body.append(root)
+  const pending = CancellablePromise.withResolvers<unknown>()
+  host.sessions.mockResolvedValue([])
+  host.rpc.mockResolvedValueOnce(null).mockReturnValueOnce(pending.promise)
+  host.subscribe.mockReturnValue(vi.fn())
+  const dispose = workspaces.mount(root, {} as ToolContext)
+  button("添加文件夹").click()
+  const path = dialog().querySelector<HTMLInputElement>('input[type="text"]')!
+  expect(host.rpc).toHaveBeenLastCalledWith("directoryPicker/list", {})
+  path.value = "/project"
+  path.dispatchEvent(new Event("input"))
+  if (reply === "success") {
+    pending.resolve({ path: "/default", crumbs: [], entries: [{ name: "old" }], canCreateDirectory: true })
+  } else {
+    pending.reject(new Error("stale directory"))
+  }
+  await settle()
+  expect(path.value).toBe("/project")
+  expect(dialog().textContent).not.toMatch(/stale directory|old/)
+  expect(button("新建文件夹").hidden).toBe(true)
+  button("添加").click()
+  expect(host.rpc).toHaveBeenLastCalledWith("workspace/create", { request: { path: "/project" } })
+  dispose?.()
+})
