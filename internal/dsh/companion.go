@@ -54,6 +54,9 @@ func (c *Client) companion(ctx context.Context, method, path, storeID string, bo
 // Only the Host applies writes. Never replay a conflict against a newer revision.
 func (c *Client) Companion(ctx context.Context, operation string, body map[string]any) (map[string]any, error) {
 	const invalid = "companion/invalid-request"
+	if operation == "signals" {
+		return c.companionSignals(ctx)
+	}
 	storeID := str(body["storeId"])
 	if operation != "state" && storeID == "" {
 		return nil, errors.New(invalid)
