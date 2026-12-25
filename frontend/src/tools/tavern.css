@@ -1,0 +1,41 @@
+.tavern-library {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tavern-editor textarea, .tavern-editor input { width: 100%; margin-bottom: 12px }
+.tavern-editor textarea { min-height: 90px; resize: vertical }
+.tavern-notes summary, .tavern-channel summary { font-weight: 600 }
+.tavern-notes p { white-space: pre-wrap; max-height: 35vh; overflow: auto; user-select: text }
+.tavern-channel .tool-row > input[type=url] { flex-grow: 2 }
+.tavern-log {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-height: 49vh;
+  overflow-y: auto;
+  user-select: text;
+}
+.tavern-bubble {
+  align-self: flex-start;
+  background: var(--panel);
+  padding: 12px 16px;
+  max-width: min(90%, 72ch);
+  border-radius: 4px 16px 16px;
+}
+.tavern-bubble.mine { align-self: flex-end; background: var(--soft); border-radius: 16px 4px 16px 16px }
+.tavern-bubble > strong { display: block; font-size: 12px; margin-bottom: 5px; color: var(--muted) }
+.tavern-pending { white-space: pre-wrap }
+.tavern-pending:empty::after { content: attr(data-pending); color: var(--muted) }
+.tavern-branches { margin-top: 8px; font-size: 12px }
+.tavern-branches > select { width: 100%; margin-top: 10px }
+.tavern-branches .tool-row { margin-top: 10px }
+.tavern-branches button { font-size: 12px; padding: 4px 9px }
+.tavern-editor .tool-row textarea { flex: 1; min-width: 140px }
+.tavern-editor .tool-row { margin-bottom: 8px }
+.tavern-prompts select { min-width: 0; max-width: 100% }
+.tavern-prompts textarea { resize: vertical; min-height: 92px }
+.tavern-prompts .tavern-notes p { overflow-wrap: anywhere }

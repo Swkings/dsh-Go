@@ -1,0 +1,168 @@
+import { tr } from "../i18n"
+import { System } from "@wailsio/runtime"
+import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { el, errorText, notify } from "../ui"
+import { action, card, row } from "./common"
+
+function explain(error: unknown) {
+  const message = errorText(error)
+  const errors: Record<string, string> = {
+    "tavern/invalid-backup": tr("未能校验备份或角色文件。请选择完整的酒馆备份或旧版数据目录。"),
+    "tavern/invalid-legacy-database": tr("数据库版本不兼容、聊天分支损坏或缺少关联角色。请检查源文件。"),
+    "tavern/migration-changed": tr("预览后数据发生了变化，请重新选择并核对。"),
+    "tavern/close-old-client-or-export-backup": tr(
+      "旧数据库仍有未合并的写入。请退出旧客户端或用旧版导出的 ZIP 迁移。",
+    ),
+    "tavern/invalid-lorebook": tr("无法解析世界书，请检查 JSON 文件。"),
+  }
+  return Object.entries(errors).find(([code]) => message.includes(code))?.[1] ?? message
+}
+
+export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<void>) {
+  const choices = el("fieldset", "tavern-library")
+  const preview = el("div", "tool-list")
+  preview.setAttribute("aria-live", "polite")
+  const error = el("p", "problem")
+  async function run(work: () => Promise<void>) {
+    if (!dialog.open) return
+    choices.disabled = true
+    error.textContent = ""
+    try {
+      await work()
+    } catch (e) {
+      preview.replaceChildren()
+      error.textContent = explain(e)
+    } finally {
+      choices.disabled = false
+    }
+  }
+  const select = (archive: boolean) =>
+    action(archive ? tr("选择备份 ZIP") : tr("选择旧目录"), () =>
+      run(async () => {
+        preview.replaceChildren(el("p", "muted", tr("正在校验文件和聊天分支…")))
+        const p = await service.TavernPreviewMigration(archive)
+        preview.replaceChildren()
+        if (!p || !dialog.open) return
+        const counts = card(
+          tr("导入预览 · 数据库 v{0}", p.version),
+          tr(
+            "新增 {0} 个角色、{1} 本世界书、{2} 段对话。共 {3} 条消息，含 {4} 条候选。跳过 {5} 个已有项目。",
+            p.cards,
+            p.books,
+            p.chats,
+            p.messages,
+            p.alternatives,
+            p.skipped,
+          ),
+        )
+        preview.append(counts)
+        counts.append(el("p", "muted", tr("新增 {0} 个预设、{1} 个人设。", p.presets, p.personas)))
+        counts.append(el("p", "muted", tr("新增 {0} 个全局变量。同名变量保留本机值。", p.globals)))
+        if (p.globals > 0)
+          counts.append(
+            el("p", "", tr("所有酒馆对话中的宏都能读取全局变量。发送消息时，变量值可能随提示词发给模型。")),
+          )
+        if (p.cards + p.books + p.chats + p.presets + p.personas + p.globals === 0) {
+          counts.append(el("p", "", tr("没有新内容可导入。")))
+          return
+        }
+        preview.append(
+          action(
+            tr("确认导入"),
+            () =>
+              run(async () => {
+                dialog.oncancel = e => e.preventDefault()
+                const close = dialog.querySelector("header button") as HTMLButtonElement
+                close.disabled = true
+                try {
+                  await service.TavernConfirmMigration(p.id)
+                } finally {
+                  dialog.oncancel = null
+                  close.disabled = false
+                }
+                if (!dialog.open) return
+                dialog.close()
+                await reload()
+                notify(tr("旧版酒馆数据已导入"))
+              }),
+            "primary",
+          ),
+        )
+      }),
+    )
+  const sources = row(select(true))
+  if (!System.IsMobile()) sources.append(select(false))
+  choices.append(sources, preview)
+  dialog.append(
+    el("p", "", tr("请选择旧版导出的备份，或退出旧客户端后选择含 tavern.sqlite3 的酒馆目录。")),
+    el(
+      "p",
+      "muted",
+      tr(
+        "导入角色、对话及分支、世界书、预设、人设和全局变量。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
+      ),
+    ),
+    choices,
+    error,
+  )
+  dialog.showModal()
+}
+
+export async function worldBooks(dialog: HTMLDialogElement, cardID: string, chatID: string) {
+  const list = el("div", "tool-list")
+  const error = el("p", "problem")
+  const controls = el("fieldset", "tavern-library")
+  async function refresh(work?: () => Promise<unknown>) {
+    if (!dialog.open) return
+    controls.disabled = true
+    error.textContent = ""
+    try {
+      if (work) await work()
+      if (!dialog.open) return
+      const books = await service.TavernBooks(cardID, chatID)
+      if (!dialog.open) return
+      list.replaceChildren()
+      if (!books?.length) list.append(el("p", "muted", tr("当前没有世界书。可导入 SillyTavern 世界书 JSON。")))
+      for (const book of books ?? []) {
+        const item = card(
+          book.name,
+          tr(
+            "{0} · {1} 条 · {2}",
+            book.embedded ? tr("角色内置") : tr("本地"),
+            book.entries,
+            book.active ? tr("已启用") : tr("未启用"),
+          ),
+        )
+        item.append(
+          row(
+            action(
+              book.active ? tr("停用") : tr("启用"),
+              () => refresh(() => service.TavernUseBook(cardID, chatID, book.id, !book.active)),
+              book.active ? "" : "primary",
+            ),
+            action(tr("导出 JSON"), async () => {
+              if (dialog.open && (await service.TavernExportBook(cardID, book.id))) notify(tr("已导出世界书"))
+            }),
+          ),
+        )
+        list.append(item)
+      }
+    } catch (e) {
+      error.textContent = explain(e)
+    } finally {
+      controls.disabled = false
+    }
+  }
+  controls.append(row(action(tr("导入世界书"), () => refresh(() => service.TavernImportBook()))), list)
+  dialog.append(
+    el(
+      "p",
+      "muted",
+      tr("开关仅作用于当前对话。发送时，模型会收到启用的常驻条目和关键词命中的内容。不会执行脚本。"),
+    ),
+    error,
+    controls,
+  )
+  dialog.showModal()
+  await refresh()
+}
