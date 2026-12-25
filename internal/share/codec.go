@@ -58,6 +58,10 @@ func encodeCode(body []byte) (string, error) {
 }
 
 func decodeCode(code string) ([]byte, error) {
+	return decodeCodeLimit(code, maxBody)
+}
+
+func decodeCodeLimit(code string, limit int) ([]byte, error) {
 	data, sum, ok := strings.Cut(strings.TrimSpace(code), ".")
 	if !ok || data == "" || len(sum) != 8 || strings.ContainsAny(data, "\n\r") {
 		return nil, invalid
@@ -69,8 +73,8 @@ func decodeCode(code string) ([]byte, error) {
 	source := bytes.NewReader(raw)
 	z := flate.NewReader(source)
 	defer z.Close()
-	body, err := io.ReadAll(io.LimitReader(z, maxBody+1))
-	if len(body) > maxBody {
+	body, err := io.ReadAll(io.LimitReader(z, int64(limit)+1))
+	if len(body) > limit {
 		return nil, tooLarge
 	}
 	if err != nil || source.Len() != 0 || !utf8.Valid(body) || sum != checksum(body, 6) {
