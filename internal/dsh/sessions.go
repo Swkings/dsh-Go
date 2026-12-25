@@ -84,6 +84,47 @@ func (c *Client) address(id string) object {
 }
 
 func (c *Client) Create(ctx context.Context, cwd, workspaceID string) (string, error) {
+	return c.createSession(ctx, cwd, workspaceID, "")
+}
+
+var ErrChatPresetUnconfirmed = errors.New("dsh/chat-preset-unconfirmed")
+
+func InternalPreset(id string) bool {
+	return id == "dsh-go-diagnostics" || id == "dsh-go-companion-full"
+}
+
+func (c *Client) CreateWithPreset(ctx context.Context, cwd, preset string) (string, error) {
+	if preset == "" {
+		preset = c.chatDefault(ctx)
+	}
+	return c.createSession(ctx, cwd, "", preset)
+}
+
+// An unloaded plugin or an internal default can leave ordinary chats without
+// a usable starting preset, even if the picker was never opened.
+func (c *Client) chatDefault(ctx context.Context) string {
+	catalog, err := c.Call(ctx, "agentPresets/list", nil)
+	if err != nil {
+		return "" // Older Hosts may not expose the catalog.
+	}
+	first := ""
+	for _, raw := range list(obj(catalog)["presets"]) {
+		item := obj(raw)
+		id := str(item["id"])
+		if id == "" || InternalPreset(id) || item["broken"] != nil {
+			continue
+		}
+		if item["isDefault"] == true {
+			return ""
+		}
+		if first == "" {
+			first = id
+		}
+	}
+	return first
+}
+
+func (c *Client) createSession(ctx context.Context, cwd, workspaceID, preset string) (string, error) {
 	request := object{}
 	if cwd != "" {
 		request["cwd"] = cwd
@@ -91,15 +132,39 @@ func (c *Client) Create(ctx context.Context, cwd, workspaceID string) (string, e
 	if workspaceID != "" {
 		request["workspaceId"] = workspaceID
 	}
+	if preset != "" {
+		request["agentPreset"] = preset
+	}
 	result, err := c.Call(ctx, "session/create", object{"request": request})
 	if err != nil {
 		return "", err
 	}
 	id := str(obj(result)["sessionId"])
-	if id == "" {
+	if strings.TrimSpace(id) == "" {
 		return "", errProtocol
 	}
+	if preset != "" && str(obj(result)["agentPreset"]) != preset {
+		return "", ErrChatPresetUnconfirmed
+	}
 	return id, nil
+}
+
+func (c *Client) SelectModel(ctx context.Context, id, provider, model, effort string) error {
+	request := object{"sessionId": id, "provider": provider, "model": model}
+	if effort != "" {
+		request["reasoningEffort"] = effort
+	}
+	value, err := c.Call(ctx, "session/selectModel", object{"request": request})
+	if err != nil {
+		return err
+	}
+	// The default for future sessions is saved independently by the Host.
+	selected := obj(obj(value)["selected"])
+	if str(selected["provider"]) != provider || str(selected["model"]) != model ||
+		effort != "" && str(selected["reasoningEffort"]) != effort {
+		return errProtocol
+	}
+	return nil
 }
 
 func (c *Client) Rename(ctx context.Context, id, title string) error {
