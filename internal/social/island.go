@@ -38,6 +38,21 @@ var islandTraits = [...]struct {
 
 func verifyIsland(raw any, fishID, issuer string) *Island {
 	stamp, _ := raw.(map[string]any)
+	island := readIsland(stamp, fishID)
+	if island == nil {
+		return nil
+	}
+	signature, _ := stamp["workerSignature"].(string)
+	key := decode(issuer, ed25519.PublicKeySize)
+	message := fmt.Sprintf("dsh.island.v2\n%d\n%d\n%s\n%s", island.SerialNo, stamp["githubId"], stamp["dnaHash"], fishID)
+	if key == nil || !ed25519.Verify(key, []byte(message), decode(signature, ed25519.SignatureSize)) {
+		return nil
+	}
+	return island
+}
+
+// An unsigned registry response is usable locally but cannot attest a card.
+func readIsland(stamp map[string]any, fishID string) *Island {
 	if stamp["fishId"] != fishID {
 		return nil
 	}
@@ -61,12 +76,6 @@ func verifyIsland(raw any, fishID, issuer string) *Island {
 	digest := sha256.Sum256([]byte(strings.Join(spec, "|")))
 	hash := hex.EncodeToString(digest[:])
 	if stamp["dnaHash"] != hash {
-		return nil
-	}
-	signature, _ := stamp["workerSignature"].(string)
-	key := decode(issuer, ed25519.PublicKeySize)
-	message := fmt.Sprintf("dsh.island.v2\n%d\n%d\n%s\n%s", serial, githubID, hash, fishID)
-	if key == nil || !ed25519.Verify(key, []byte(message), decode(signature, ed25519.SignatureSize)) {
 		return nil
 	}
 	return &Island{SerialNo: serial, DNA: dna}

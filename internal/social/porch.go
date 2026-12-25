@@ -30,11 +30,13 @@ type Porch struct {
 	preview  *preview
 	now      func() time.Time
 	pulseDue time.Time
+	islands  islandClient
 }
 
 type record struct {
 	Identity                                          json.RawMessage
 	Card                                              *SignedCard
+	Claimed                                           *claimedIsland `json:",omitempty"`
 	Hidden, HostingPending, SharePulse, ReceiveGuests bool
 	HostDailyCap, PerNeighborDailyCap                 *int
 	LastPulse                                         int64
@@ -51,15 +53,18 @@ type record struct {
 
 type session struct {
 	*record
-	porch *Porch
-	ctx   context.Context
-	self  *Identity
-	extra map[string]any
+	porch  *Porch
+	ctx    context.Context
+	self   *Identity
+	extra  map[string]any
+	author func(func(int64, string, string) error) error
 }
 
 type input struct {
 	Card                         Card
 	FishID, ID, Gift, Note, Lang string
+	AccountID, Login             string
+	Consent                      bool
 	Channel                      tavern.Channel
 	On                           *bool
 	Cap                          *int
@@ -71,6 +76,9 @@ func (p *Porch) open(ctx context.Context) (*session, error) {
 	}
 	if p.now == nil {
 		p.now = time.Now
+	}
+	if p.islands.issuer == "" {
+		p.islands.issuer = islandPublicKey
 	}
 	data, err := p.Store.Read()
 	if err != nil {
@@ -118,6 +126,10 @@ func (s *session) save() error {
 func (s *session) now() int64 { return s.porch.now().UnixMilli() }
 
 func (p *Porch) Run(ctx context.Context, action string, fields map[string]any) (map[string]any, error) {
+	return p.RunWithAuthor(ctx, action, fields, nil)
+}
+
+func (p *Porch) RunWithAuthor(ctx context.Context, action string, fields map[string]any, author func(func(int64, string, string) error) error) (map[string]any, error) {
 	var in input
 	data, err := json.Marshal(fields)
 	if err != nil || json.Unmarshal(data, &in) != nil {
@@ -134,6 +146,7 @@ func (p *Porch) Run(ctx context.Context, action string, fields map[string]any) (
 	if err != nil {
 		return nil, err
 	}
+	s.author = author
 	if s.expirePairs() {
 		if err := s.save(); err != nil {
 			return nil, err
@@ -152,23 +165,36 @@ func (s *session) run(action string, in input) error {
 		return nil
 	case "sync":
 		return s.sync()
-	case "publish":
-		in.Card.FishID = s.self.FishID
-		stamp := s.now()
-		if s.Card != nil {
-			stamp = max(stamp, s.Card.UpdatedAtMs+1)
-		}
-		card, err := SignCard(s.self, in.Card, stamp)
+	case "islandStats":
+		stats, err := s.porch.islands.request(s.ctx, islandStatsURL, "", nil)
 		if err != nil {
 			return err
 		}
-		s.Card = &card
-		s.porch.preview = nil
-		if s.Hidden {
-			return s.save()
+		s.extra["totalClaimed"] = stats["totalClaimed"]
+		return nil
+	case "islandClaim":
+		return s.claimIsland(in, false)
+	case "islandUnpublish":
+		if in.FishID != s.self.FishID || s.Card == nil || s.Card.Card.GitHubLogin == "" {
+			return errStale
 		}
-		s.HostingPending = true
-		return s.publish()
+		in.Card = s.Card.Card
+		in.Card.GitHubLogin = ""
+		in.Card.Island = nil
+		in.On = nil
+		fallthrough
+	case "publish":
+		in.Card.FishID = s.self.FishID
+		var err error
+		if in.On != nil && *in.On {
+			err = s.claimIsland(in, true)
+		} else {
+			err = s.saveCard(in.Card, nil)
+		}
+		if err != nil || s.Hidden {
+			return err
+		}
+		return s.sendPublication()
 	case "hidden", "sharePulse", "receiveGuests", "pin":
 		if in.On == nil {
 			return errInvalid
@@ -179,7 +205,10 @@ func (s *session) run(action string, in input) error {
 				s.Hidden = *in.On
 				s.HostingPending = s.Card != nil
 				s.porch.preview = nil
-				return s.publish()
+				if err := s.savePublication(); err != nil {
+					return err
+				}
+				return s.sendPublication()
 			}
 		case "sharePulse":
 			s.SharePulse = *in.On

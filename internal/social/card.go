@@ -52,6 +52,10 @@ func (c Card) Validate() error {
 }
 
 func SignCard(self *Identity, card Card, updatedAtMs int64) (SignedCard, error) {
+	return signCard(self, card, updatedAtMs, nil, islandPublicKey)
+}
+
+func signCard(self *Identity, card Card, updatedAtMs int64, proof map[string]any, issuer string) (SignedCard, error) {
 	if card.FishID != self.FishID {
 		return SignedCard{}, errCard
 	}
@@ -71,8 +75,11 @@ func SignCard(self *Identity, card Card, updatedAtMs int64) (SignedCard, error) 
 	if card.GitHubLogin != "" {
 		wire["githubLogin"] = card.GitHubLogin
 	}
+	if proof != nil {
+		wire["whaleIsland"] = proof
+	}
 	wire["signature"] = self.sign([]byte(canonical(wire)))
-	return VerifyCard(canonical(wire))
+	return verifyCard(canonical(wire), issuer)
 }
 
 func VerifyCard(text string) (SignedCard, error) {

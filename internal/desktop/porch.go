@@ -17,5 +17,5 @@ func newPorch() social.Porch {
 }
 
 func (s *Service) Porch(ctx context.Context, action string, input map[string]any) (map[string]any, error) {
-	return s.porch.Run(ctx, action, input)
+	return s.porch.RunWithAuthor(ctx, action, input, s.workshop.WithAuthor)
 }

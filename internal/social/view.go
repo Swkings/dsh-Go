@@ -38,6 +38,9 @@ func (s *session) view() map[string]any {
 	if s.Card != nil {
 		out["card"] = publicCard(s.Card.Card)
 	}
+	if s.Claimed != nil {
+		out["claimedIsland"] = s.Claimed
+	}
 	now := s.porch.now()
 	peers := make([]*neighbor, 0, len(s.Neighbors))
 	for _, n := range s.Neighbors {

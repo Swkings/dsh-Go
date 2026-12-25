@@ -33,7 +33,25 @@ func (s *session) updateCard(peer SignedCard) error {
 	return s.enqueue(*s.Card, peer, "card", map[string]any{}, "card", "")
 }
 
-func (s *session) publish() error {
+func (s *session) saveCard(next Card, proof map[string]any) error {
+	stamp := s.now()
+	if s.Card != nil {
+		stamp = max(stamp, s.Card.UpdatedAtMs+1)
+	}
+	card, err := signCard(s.self, next, stamp, proof, s.porch.islands.issuer)
+	if err != nil {
+		return err
+	}
+	s.Card = &card
+	s.porch.preview = nil
+	if s.Hidden {
+		return s.save()
+	}
+	s.HostingPending = true
+	return s.savePublication()
+}
+
+func (s *session) savePublication() error {
 	s.Outbox = slices.DeleteFunc(s.Outbox, func(m outgoing) bool { return m.Replace == "card" })
 	if !s.Hidden {
 		for _, n := range s.Neighbors {
@@ -42,9 +60,10 @@ func (s *session) publish() error {
 			}
 		}
 	}
-	if err := s.save(); err != nil {
-		return err
-	}
+	return s.save()
+}
+
+func (s *session) sendPublication() error {
 	if err := s.host(); err != nil {
 		return err
 	}
