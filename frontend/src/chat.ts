@@ -524,6 +524,8 @@ export class Chat {
 
   private setRunning(value: boolean) {
     if (this.running !== value) document.dispatchEvent(new CustomEvent("workshop:busy", { detail: value }))
+    this.history.changes.setRunning(value)
+    if (this.running && !value) this.bottom()
     this.timeline.setRunning(value)
     this.running = value
     this.composer.running(value)

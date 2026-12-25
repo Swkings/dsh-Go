@@ -3,6 +3,7 @@ import { api, type Message, type ChatEvent } from "./api"
 import { tr } from "./i18n"
 import { ThinkingBlock } from "./translation"
 import { CommandLog } from "./commandLog"
+import { FileChanges } from "./fileChanges"
 import { Continuation } from "./continuation"
 import { reportFork } from "./fork"
 import { closeAttachment, renderAttachments } from "./attachment"
@@ -16,6 +17,10 @@ function renderMessage(message: Message, id: string, scope: string, reading: Rea
   const row = el("article", "message " + message.role)
   row.dataset.seq = String(message.seq)
   if (message.role === "tool") {
+    if (message.fileChange && !text && !message.attachments?.length) {
+      row.hidden = true
+      return row
+    }
     const log = el("details")
     const label = el("summary", "", tr("工具输出"))
     label.prepend(icon(Terminal, 15))
@@ -50,6 +55,7 @@ export class ChatHistory {
   readonly continuation = new Continuation()
   readonly root = el("div", "history")
   readonly commands = new CommandLog()
+  readonly changes = new FileChanges()
   private records: Message[] = []
 
   get messages() {
@@ -99,6 +105,7 @@ export class ChatHistory {
     this.discardHistory()
     this.reading.stop()
     this.continuation.reset()
+    this.changes.reset()
     closeAttachment()
     this.root.inert = true
     this.idle = false
@@ -141,10 +148,10 @@ export class ChatHistory {
     }
     this.cursor = event.cursor ?? -1
     this.root.inert = false
-    this.paint()
+    this.paint(!!event.running)
   }
 
-  private paint() {
+  private paint(running?: boolean) {
     this.discardHistory()
     this.reading.stop()
     closeAttachment()
@@ -164,6 +171,7 @@ export class ChatHistory {
         return row
       }),
     )
+    this.changes.rebuild(this.root, this.records, this.hasMore, running)
     this.setIdle(this.idle)
     if (this.hasMore) this.olderButton(this.before)
     this.exportButton.hidden = !this.messages.length
@@ -184,7 +192,9 @@ export class ChatHistory {
     this.exportButton.hidden = false
     const live = this.live
     this.live = undefined
-    this.root.append(this.render(message, live))
+    const row = this.render(message, live)
+    this.root.append(row)
+    this.changes.append(message, row)
     if (live && !this.root.contains(live.root)) live.dispose()
     this.setIdle(this.idle)
   }
@@ -271,6 +281,7 @@ export class ChatHistory {
         this.exportButton.hidden = !this.messages.length
         this.before = page.beforeSeq
         this.hasMore = page.hasMore
+        this.changes.rebuild(this.root, this.records, this.hasMore)
         this.setIdle(this.idle)
         if (this.hasMore) this.olderButton(page.beforeSeq)
         if (anchor) this.scroll.scrollTop += anchor.getBoundingClientRect().top - top

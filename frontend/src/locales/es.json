@@ -2219,5 +2219,21 @@
   "停止留意": "Dejar de recibir",
   "只在小屋前台显示当前主机的新运行结果，不含命令内容或输出，不发送给模型。离开或切到后台会停止并清空。": "Solo se muestran los nuevos resultados de este host con la sala en primer plano. Se excluyen el texto y la salida de los comandos. No se envía nada al modelo. Al salir o pasar a segundo plano, se detiene la recepción y se vacía la lista.",
   "正在留意新结果，最多保留 8 条，每条 10 分钟。": "Esperando nuevos resultados. Se conservan hasta 8 durante 10 minutos cada uno.",
-  "因频率限制，本次有 {0} 条结果未显示。": "El límite de frecuencia ocultó {0} resultados en esta sesión."
+  "因频率限制，本次有 {0} 条结果未显示。": "El límite de frecuencia ocultó {0} resultados en esta sesión.",
+  "本轮改动": "Cambios del turno",
+  "已复制补丁": "Parche copiado",
+  "自动换行": "Ajustar líneas",
+  "复制补丁": "Copiar parche",
+  "空文件，没有可显示的改动": "Archivo vacío, sin cambios que mostrar",
+  "新建文件": "Archivo nuevo",
+  "行号未知": "Números de línea desconocidos",
+  "第 {0} 次修改": "Edición {0}",
+  "改动文件": "Archivos modificados",
+  "对话改动": "Cambios del chat",
+  "只统计已加载的记录里，用写入和编辑工具做的改动": "Solo cuenta cambios hechos con herramientas de escritura y edición en el historial cargado",
+  "{0} 个文件": "Archivos · {0}",
+  "复制前请核对隐私和行号。多次修改按顺序列出，补丁可能无法直接应用。": "Revisa los datos privados y los números de línea antes de copiar. Las ediciones se muestran en orden y podría ser necesario ajustar el parche.",
+  "已遮挡疑似敏感内容，复制的补丁也会保留遮挡。": "El posible contenido sensible seguirá oculto en el parche copiado.",
+  "最近修改 · 第 {0} 轮": "Última edición · Turno {0}",
+  "未知行号按第 1 行写入补丁。": "El parche usa la línea 1 cuando se desconoce la línea inicial."
 }

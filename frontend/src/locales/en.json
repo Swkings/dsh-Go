@@ -2219,5 +2219,21 @@
   "停止留意": "Stop watching",
   "只在小屋前台显示当前主机的新运行结果，不含命令内容或输出，不发送给模型。离开或切到后台会停止并清空。": "Only new results from this host appear while the room is in the foreground. Command text and output are excluded. Nothing goes to a model. Leaving or switching to the background stops the stream and clears the list.",
   "正在留意新结果，最多保留 8 条，每条 10 分钟。": "Watching for new results. Up to 8 are kept for 10 minutes each.",
-  "因频率限制，本次有 {0} 条结果未显示。": "Rate limits hid {0} results in this session."
+  "因频率限制，本次有 {0} 条结果未显示。": "Rate limits hid {0} results in this session.",
+  "本轮改动": "Turn changes",
+  "已复制补丁": "Patch copied",
+  "自动换行": "Wrap lines",
+  "复制补丁": "Copy patch",
+  "空文件，没有可显示的改动": "Empty file, no changes to show",
+  "新建文件": "New file",
+  "行号未知": "Line numbers unknown",
+  "第 {0} 次修改": "Edit {0}",
+  "改动文件": "Files changed",
+  "对话改动": "Chat changes",
+  "只统计已加载的记录里，用写入和编辑工具做的改动": "Only changes made with write and edit tools in loaded history are included",
+  "{0} 个文件": "Files · {0}",
+  "复制前请核对隐私和行号。多次修改按顺序列出，补丁可能无法直接应用。": "Check for private data and verify line numbers before copying. Edits are listed in order, so the patch may not apply as is.",
+  "已遮挡疑似敏感内容，复制的补丁也会保留遮挡。": "Potentially sensitive content stays masked in the copied patch.",
+  "最近修改 · 第 {0} 轮": "Last edited in turn {0}",
+  "未知行号按第 1 行写入补丁。": "The patch uses line 1 when a starting line is unknown."
 }
