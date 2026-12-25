@@ -44,7 +44,7 @@ export function petOverlay(signal: AbortSignal, read: () => { size: number; paus
         status = await PetOverlay(action, size, paused, mood)
       } catch {
         enabled = false
-        if (stop) notify(tr("无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠关闭。"))
+        if (stop) notify(tr("无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠并选择「停用桌宠」。"))
         if (!signal.aborted) {
           if (render) render()
           else if (action === "sync") notify(problems.unavailable)
@@ -54,7 +54,7 @@ export function petOverlay(signal: AbortSignal, read: () => { size: number; paus
         if (stop) stopPending = false
       }
       if (stop && (!status.supported || status.enabled || status.showing || status.issue))
-        notify(tr("无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠关闭。"))
+        notify(tr("无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠并选择「停用桌宠」。"))
       if (signal.aborted) return
       enabled = status.supported && status.enabled && status.granted
       if (action === "sync" && status.issue && !render) notify(problems[status.issue] ?? problems.unavailable)
@@ -79,8 +79,12 @@ export function petOverlay(signal: AbortSignal, read: () => { size: number; paus
     const refresh = button(tr("刷新状态"))
     section.append(
       row(el("strong", "", tr("跨应用桌宠")), state),
-      el("p", "", tr("仅在应用转到后台时悬浮。启用时使用前台服务。只同步桌宠外观和状态，不传聊天内容。")),
-      el("p", "", tr("拖动可移动桌宠，轻点可返回应用。长按桌宠即可关闭。系统显示通知时也可从通知关闭。")),
+      el(
+        "p",
+        "",
+        tr("应用进入后台后，前台服务会显示桌宠。长按打开「问一句」可查看目标对话和待处理请求。草稿保存在本机。"),
+      ),
+      el("p", "", tr("拖动可移动桌宠，轻点可返回应用。长按后可选择「停用桌宠」，也可从系统通知关闭。")),
       issue,
       row(toggle, refresh),
     )
