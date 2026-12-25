@@ -119,7 +119,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"Companion", "ExportCompanion",
 		"TavernShelf", "TavernImportCard", "TavernCreateCard", "TavernUpdateCard", "TavernExportCard",
 		"TavernPreviewDeepSeek", "TavernDiscardDeepSeek", "TavernImportDeepSeek",
-		"TavernTree", "TavernSetHidden", "TavernDeleteChat", "TavernDeleteCharacter",
+		"TavernPathUsage", "TavernTree", "TavernSetHidden", "TavernDeleteChat", "TavernDeleteCharacter",
 		"TavernDeleteMessage", "TavernDeleteFrom", "TavernUndoDeleteFrom",
 		"TavernSendOnly", "TavernNarrate", "TavernContinueReply", "TavernImpersonate",
 		"TavernSavePersona", "TavernDeletePersona", "TavernSetDefaultPersona", "TavernPersonas",

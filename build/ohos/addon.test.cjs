@@ -329,7 +329,9 @@ if (target?.ssh) {
       requests.push({model, messages, stream})
       const content = ["出发", "向东", "向南"][requests.length - 1]
       res.writeHead(200, {"content-type": "text/event-stream"})
-      res.end("data: " + JSON.stringify({choices: [{delta: {content}}]}) + "\n\ndata: [DONE]\n\n")
+      const usage = {prompt_tokens: requests.length * 10, prompt_cache_hit_tokens: 2, completion_tokens: requests.length}
+      res.write("data: " + JSON.stringify({choices: [{delta: {content}}]}) + "\n\n")
+      res.end("data: " + JSON.stringify({choices: [], model, usage}) + "\n\ndata: [DONE]\n\n")
     })
     t.after(() => { server.close(); server.closeAllConnections() })
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
@@ -359,8 +361,12 @@ if (target?.ssh) {
     assert.equal(saved.messages.at(-1).content, "向南")
     assert.equal(saved.branches.at(-1).speakerId, actor.id)
     assert.equal(saved.branches.at(-1).choices.length, 2)
+    const usageByActor = async () => (await next.call("TavernPathUsage", host.id, chat.id))
+      .map(r => [r.model, r.promptTokens, r.cacheHitTokens, r.completionTokens, r.replyCount])
+    assert.deepEqual(await usageByActor(), [["captain", 10, 2, 1, 1], ["pilot", 30, 2, 3, 1]])
     const original = await next.call("TavernChange", host.id, chat.id, target, "select", "")
     assert.equal(original.messages.at(-1).content, "向东")
+    assert.deepEqual(await usageByActor(), [["captain", 10, 2, 1, 1], ["pilot", 20, 2, 2, 1]])
     assert.equal(original.branches.at(-1).speakerId, actor.id)
   })
 
