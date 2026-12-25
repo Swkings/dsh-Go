@@ -1,4 +1,4 @@
-// Actual 0.3 Cordis/Loader/LlmRuntime/PiAiAdapter + pi-ai 1.9.1 + loopback HTTP.
+// Actual 0.3 Cordis/Loader/LlmRuntime/PiAiAdapter + pi-ai 1.10.0 + loopback HTTP.
 // Configured models, credentials, provider responses and explicit gates are fixtures.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -68,7 +68,7 @@ async function fixture(t, api = 'anthropic-messages', options = {}) {
       expected, 'fixed core SDK ' + relative);
   }
   assert.equal(JSON.parse(await readFile(join(prefix, 'node_modules/@deepseek-ai/dsh-llm-pi-ai/package.json'), 'utf8')).version, '0.3.0-rc.2');
-  assert.equal(JSON.parse(await readFile(join(prefix, 'node_modules/@earendil-works/pi-ai/package.json'), 'utf8')).version, '1.9.1');
+  assert.equal(JSON.parse(await readFile(join(prefix, 'node_modules/@earendil-works/pi-ai/package.json'), 'utf8')).version, '1.10.0');
   const { Context } = await load('cordis'), ctx = new Context();
   const directory = await mkdtemp(join(tmpdir(), 'dsh-piai-runtime-'));
   const requests = [], fetches = [], receipts = [], credentialReads = [];
