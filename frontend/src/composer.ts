@@ -49,6 +49,7 @@ export class Composer {
       session?: boolean
       command?: (draft: Draft, choice: SlashChoice, line: string) => Promise<boolean>
       call?: HTMLButtonElement
+      usage?: HTMLButtonElement
       speech?: (insert: (text: string) => void) => () => void
     } = {},
   ) {
@@ -136,7 +137,9 @@ export class Composer {
       }
     }
     if (options.call) bar.append(options.call)
-    bar.append(folder, el("span", "enter-hint", tr("Shift + Enter 换行")), this.cancel, this.submit)
+    bar.append(folder, el("span", "enter-hint", tr("Shift + Enter 换行")))
+    if (options.usage) bar.append(options.usage)
+    bar.append(this.cancel, this.submit)
     if (this.references) form.append(this.references.root)
     if (this.slash) form.append(this.slash.root)
     this.uploading.setAttribute("role", "status")

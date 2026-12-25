@@ -10,6 +10,21 @@ import type {
 
 export type { Session, Image, Message }
 export type Answer = WireAnswer & { selected: string[] }
+export interface SessionUsage {
+  uncachedInput?: number
+  output?: number
+  cacheRead?: number
+  cacheWrite?: number
+  pressureTokens?: number
+  projectedTokens?: number
+  contextWindow?: number
+  systemTokens?: number
+  toolsTokens?: number
+  messageTokens?: number
+  turns?: number
+  llmMs?: number
+  toolMs?: number
+}
 export interface Question {
   id: string
   question: string
@@ -34,11 +49,13 @@ export interface ChatEvent {
     | "error"
     | "disconnected"
     | "timeline"
+    | "usage"
     | "continuation"
   messages?: Message[]
   scope?: string
   timeline?: unknown
   timelineEditable?: boolean
+  usage?: SessionUsage
   continuation?: number
   subagent?: boolean
   cursor?: number

@@ -12,6 +12,7 @@ import { reviewExport } from "./export"
 import { Compaction } from "./compaction"
 import { Timeline } from "./timeline"
 import { ChatHistory } from "./chatHistory"
+import { Usage } from "./usage"
 import { Inbox } from "./inbox"
 import { maskSecrets } from "./privacy"
 import { requestCard, updateApproval, relabelRequest } from "./requests"
@@ -36,6 +37,7 @@ export class Chat {
     text => (this.status.textContent = text),
   )
   private timeline = new Timeline()
+  private usage = new Usage()
   private inbox = new Inbox(
     text => this.composer.restoreText(text),
     idle => this.history.setIdle(idle),
@@ -78,6 +80,7 @@ export class Chat {
       () => api.cancel(this.active),
       {
         session: true,
+        usage: this.usage.root,
         command: (draft, choice, line) => this.command(draft, choice, line),
         call:
           import.meta.env.MODE !== "ohos" &&
@@ -193,6 +196,7 @@ export class Chat {
     for (const card of this.requests.values()) relabelRequest(card)
     this.waiting(this.requests.size)
     this.history.relabel()
+    this.usage.relabel()
     this.timeline.relabel()
     this.inbox.relabel()
     if (this.running) this.status.textContent = tr("正在运行…")
@@ -264,6 +268,7 @@ export class Chat {
     this.active = id
     this.root.classList.toggle("is-new", !id)
     this.history.clear(id)
+    this.usage.update()
     this.pending.inert = false
     this.timeline.reset()
     this.inbox.reset()
@@ -391,6 +396,7 @@ export class Chat {
 
   private synchronizing() {
     this.scope = ""
+    this.usage.update()
     this.compaction.bind("", "")
     this.composer.references?.bind("", "")
     this.composer.slash?.bind(this.active, "")
@@ -424,6 +430,7 @@ export class Chat {
         this.synchronizing()
         break
       case "snapshot":
+        if (this.scope !== event.scope) this.usage.update()
         this.scope = event.scope ?? ""
         this.settleSnapshot(this.scope)
         if (this.cloud && !event.subagent) {
@@ -439,6 +446,9 @@ export class Chat {
         this.draft.replaceChildren()
         this.setRunning(!!event.running)
         this.bottom()
+        break
+      case "usage":
+        if (this.scope && this.scope === event.scope) this.usage.update(event.usage)
         break
       case "timeline":
         if (this.scope && this.scope === event.scope)

@@ -1,0 +1,104 @@
+.usage-trigger {
+  min-width: 40px;
+  min-height: 36px;
+  gap: 5px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usage-ring,
+.usage-summary {
+  --tone: var(--accent);
+}
+:is(.usage-ring, .usage-summary)[data-tone="medium"] {
+  --tone: #a56a00;
+}
+[data-theme="dark"] :is(.usage-ring, .usage-summary)[data-tone="medium"] {
+  --tone: #edbb58;
+}
+:is(.usage-ring, .usage-summary)[data-tone="high"] {
+  --tone: var(--danger);
+}
+.usage-ring {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: conic-gradient(var(--tone) var(--fraction), var(--line) 0);
+  mask: radial-gradient(closest-side, transparent 60%, black 66%);
+}
+.usage-dialog {
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: auto;
+}
+.usage-details {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.usage-details h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.usage-details section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.usage-details dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 5px 12px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.usage-details dt {
+  color: var(--muted);
+}
+.usage-details dd {
+  margin: 0;
+  text-align: end;
+  font-weight: 550;
+}
+.usage-details .usage-breakdown {
+  background: var(--panel);
+  padding: 9px 12px;
+  border-radius: 9px;
+  margin-bottom: 5px;
+}
+.usage-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.usage-summary strong {
+  color: var(--tone);
+  font-size: 23px;
+}
+.usage-summary progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--tone);
+}
+.usage-summary small {
+  color: var(--danger);
+}
+@media (max-width: 390px) {
+  .compose-bar:has(.usage-trigger:not([hidden])) {
+    gap: 2px;
+  }
+  .usage-trigger {
+    padding-inline: 2px;
+  }
+  .usage-ring {
+    display: none;
+  }
+}
