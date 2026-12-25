@@ -32,10 +32,12 @@ type Client struct {
 	life   context.Context
 	cancel context.CancelFunc
 
-	mu     sync.Mutex
-	mux    *mux
-	routes map[string]subagent
-	search searchCache
+	mu          sync.Mutex
+	mux         *mux
+	routes      map[string]subagent
+	search      searchCache
+	listRead    uint64
+	listApplied uint64
 }
 
 type HTTPError struct {

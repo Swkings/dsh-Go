@@ -28,6 +28,11 @@ type Image struct {
 type subagent struct{ parent, mode string }
 
 func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
+	c.mu.Lock()
+	c.listRead++
+	read := c.listRead
+	c.mu.Unlock()
+
 	raw, err := c.Call(ctx, "session/list", object{"_request": object{}})
 	if err != nil {
 		return nil, err
@@ -64,8 +69,12 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 		}
 	}
 	c.mu.Lock()
-	c.routes = routes
-	c.search.replace(corpus)
+	// A slower read must not undo a newer successful list from another view.
+	if read > c.listApplied {
+		c.listApplied = read
+		c.routes = routes
+		c.search.replace(corpus)
+	}
 	c.mu.Unlock()
 	return sessions, nil
 }
