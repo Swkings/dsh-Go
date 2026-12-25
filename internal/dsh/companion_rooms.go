@@ -179,9 +179,6 @@ func (c *Client) roomSummary(ctx context.Context, row object, opening bool) (obj
 		}
 		title = cmp.Or(str(values["title"]), title)
 	}
-	if obj(values["dshGoCompanionPhoneOwnership"])["phone"] != nil {
-		return nil, errPhoneRoom
-	}
 	at, _ := integer(row["updatedAt"])
 	return object{"id": id, "title": title, "updatedAt": at, "running": row["running"] == true, "blank": row["blank"] == true}, nil
 }
