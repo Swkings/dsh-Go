@@ -1,8 +1,9 @@
-import Flutter
 import Foundation
+import Darwin
+#if !DSH_WAILS_ENGINE
+import Flutter
 import Network
 import UIKit
-import Darwin
 
 // BEGIN GuestStartupTemporary: Foundation-only, also compiled by the Linux fixture.
 // Confined to EngineChannel's serial queue; no directory discovery or retry scan.
@@ -70,6 +71,7 @@ private struct GuestStartupTemporary {
   }
 }
 // END GuestStartupTemporary
+#endif
 
 
 /// The native side of the engine, loaded on first start: someone who only uses remote
@@ -508,6 +510,13 @@ extension String {
 
 /// dsh/runtime: the engine on this phone. The same runtime as HarmonyOS, except that
 /// stop and start work in place, since each run has its own Node Environment.
+#if DSH_WAILS_ENGINE
+extension NativeEngine: EmbeddedNode {}
+extension EngineLifecycle: EmbeddedLifecycle {}
+extension WailsEngine {
+  static let shared = WailsEngine(host: NativeEngine.self, lifecycle: EngineLifecycle.self)
+}
+#else
 final class EngineChannel: NSObject, FlutterStreamHandler {
   static var isBundled: Bool {
     Bundle.main.url(forResource: "runtime", withExtension: "zip", subdirectory: "dsh-runtime") != nil
@@ -1606,3 +1615,4 @@ final class EngineChannel: NSObject, FlutterStreamHandler {
     }
   }
 }
+#endif
