@@ -1,6 +1,7 @@
 import type { EngineChannel } from 'libdsh_ark.so';
 import type { DocumentExport } from './DocumentExport';
 import type { DocumentRecord, RecordState } from './DocumentRecord';
+import type { DocumentWidget } from './DocumentWidget';
 import type { SecretVault } from './SecretVault';
 
 // Go records have their own formats. Neither a filename nor an arbitrary
@@ -42,7 +43,7 @@ export class DraftChannel implements EngineChannel {
   private recorder?: DocumentRecord;
 
   constructor(vault: SecretVault, open: OpenNative, engine: Receive | null, documents?: DocumentExport,
-    recorder?: DocumentRecord) {
+    recorder?: DocumentRecord, widget?: DocumentWidget) {
     this.vault = vault;
     this.recorder = recorder;
     this.channel = open((raw: string): void => {
@@ -53,6 +54,8 @@ export class DraftChannel implements EngineChannel {
         this.exportFile(command, documents);
       } else if (command.action.startsWith('record.')) {
         this.record(command);
+      } else if (command.action === 'widget.update') {
+        this.updateWidget(command, widget);
       } else if (dot >= 0) {
         this.execute(command, fixedRecord(command.action.substring(0, dot)), command.action.substring(dot + 1));
       } else if (engine !== null) {
@@ -84,6 +87,19 @@ export class DraftChannel implements EngineChannel {
     }
     if (this.channel === null) return;
     const reply: DraftReceipt = { id: command.id, state: state };
+    this.complete(JSON.stringify(reply));
+  }
+
+  private async updateWidget(command: DraftCommand, widget?: DocumentWidget): Promise<void> {
+    let saved = false;
+    try {
+      if (widget && typeof command.value === 'string') saved = await widget.update(command.value);
+    } catch (_) {
+      // A provider failure may happen after the store has committed the snapshot.
+      saved = false;
+    }
+    if (this.channel === null) return;
+    const reply: DraftReceipt = { id: command.id, state: saved ? 'saved' : 'companion/widget-failed' };
     this.complete(JSON.stringify(reply));
   }
 

@@ -14,6 +14,42 @@ const { DocumentBridge, PAGE_URL, PROXY_PERMISSION, allowDocument } = await impo
 )
 const message = '");window.dshReceive("injected");//</script>\n\u2028\u2029\u0000\\😀'
 
+test("card links open only the bundled companion room, on cold and warm launch", async () => {
+  const events = []
+  const window = {dispatchEvent: event => events.push(event.type)}
+  let url = PAGE_URL
+  const room = "dshgo://open/companion"
+  const bridge = new DocumentBridge(assert.fail, () => url,
+    async script => runInNewContext(script, {window, Event}), assert.fail)
+  for (const link of [undefined, room + "?host=other", room + "/more", room + "#x", "dshgo://open/other"]) {
+    DocumentBridge.route(link)
+  }
+  bridge.begin(PAGE_URL)
+  bridge.loaded(PAGE_URL)
+  assert.deepEqual(events, [])
+  bridge.reset()
+  DocumentBridge.route(room)
+  bridge.begin(PAGE_URL)
+  bridge.loaded("about:blank")
+  assert.deepEqual(events, [])
+  bridge.loaded(PAGE_URL)
+  bridge.loaded(PAGE_URL)
+  assert.equal(window.dshCompanionPending, true)
+  assert.deepEqual(events, ["dsh:open-companion"])
+  window.dshCompanionPending = false
+  DocumentBridge.route(room)
+  assert.equal(window.dshCompanionPending, true)
+  url = "https://example.com/"
+  DocumentBridge.route(room)
+  DocumentBridge.forgetRoute()
+  url = PAGE_URL
+  bridge.begin(PAGE_URL)
+  bridge.loaded(PAGE_URL)
+  bridge.dispose()
+  await setImmediate()
+  assert.deepEqual(events, ["dsh:open-companion", "dsh:open-companion"])
+})
+
 test("only the bundled main document may call the proxy", () => {
   assert.equal(PAGE_URL, "resource://rawfile/web/index.html")
   assert.deepEqual(JSON.parse(PROXY_PERMISSION).javascriptProxyPermission, {

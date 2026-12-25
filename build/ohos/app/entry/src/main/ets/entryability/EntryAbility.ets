@@ -1,10 +1,19 @@
 import UIAbility from '@ohos.app.ability.UIAbility';
+import type Want from '@ohos.app.ability.Want';
 import window from '@ohos.window';
 import { engine } from '../Engine';
-import { RETIRE_WINDOW } from '../DocumentBridge';
+import { DocumentBridge, RETIRE_WINDOW } from '../DocumentBridge';
 import { DocumentRecord } from '../DocumentRecord';
 
 export default class EntryAbility extends UIAbility {
+  onCreate(want: Want): void {
+    DocumentBridge.route(want.uri);
+  }
+
+  onNewWant(want: Want): void {
+    DocumentBridge.route(want.uri);
+  }
+
   onWindowStageCreate(stage: window.WindowStage): void {
     stage.loadContent('pages/Index').catch((): void => {
       this.context.terminateSelf().catch((): void => {});
@@ -26,6 +35,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    DocumentBridge.forgetRoute();
     DocumentRecord.background(this.context);
     engine?.onDestroy(this);
     this.context.eventHub.emit(RETIRE_WINDOW);

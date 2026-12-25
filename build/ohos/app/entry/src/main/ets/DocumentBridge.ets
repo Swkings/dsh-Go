@@ -2,6 +2,7 @@ import type { Channel } from 'libdsh_ark.so';
 
 export const PAGE_URL: string = 'resource://rawfile/web/index.html';
 export const RETIRE_WINDOW: string = 'dsh.window.destroy';
+const OPEN_ROOM: string = 'window.dshCompanionPending = true; window.dispatchEvent(new Event("dsh:open-companion"))';
 export const PROXY_PERMISSION: string =
   '{"javascriptProxyPermission":{"urlPermissionList":[{"scheme":"resource","host":"rawfile","port":"","path":"web/index.html"}]}}';
 
@@ -24,6 +25,9 @@ export function allowDocument(url: string, mainFrame: boolean): boolean {
 }
 
 export class DocumentBridge {
+  // The singleton ability may receive the card action before ArkWeb has a page.
+  private static roomPending: boolean = false;
+  private static ready?: DocumentBridge;
   private channel: Channel | null = null;
   private generation: number = 0;
   private trusted: boolean = false;
@@ -32,6 +36,31 @@ export class DocumentBridge {
   private currentURL: () => string;
   private evaluate: (script: string) => Promise<string>;
   private unavailable: () => void;
+
+  static route(uri?: string): void {
+    if (uri !== 'dshgo://open/companion') return;
+    DocumentBridge.roomPending = true;
+    DocumentBridge.ready?.openRoom();
+  }
+
+  static forgetRoute(): void {
+    DocumentBridge.roomPending = false;
+  }
+
+  loaded(url: string): void {
+    if (url !== PAGE_URL || !this.current()) return;
+    DocumentBridge.ready = this;
+    this.openRoom();
+  }
+
+  private openRoom(): void {
+    if (!DocumentBridge.roomPending || !this.current()) return;
+    DocumentBridge.roomPending = false;
+    const ticket = this.generation;
+    this.evaluate(OPEN_ROOM).catch((): void => {
+      if (ticket === this.generation) this.unavailable();
+    });
+  }
 
   constructor(open: OpenChannel, currentURL: () => string, evaluate: (script: string) => Promise<string>,
     unavailable: () => void) {
@@ -47,6 +76,7 @@ export class DocumentBridge {
   }
 
   reset(): void {
+    if (DocumentBridge.ready === this) DocumentBridge.ready = undefined;
     this.trusted = false;
     this.generation++;
     const old = this.channel;

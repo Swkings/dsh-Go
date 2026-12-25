@@ -21,7 +21,19 @@
       "skills": [{
         "entities": ["entity.system.home"],
         "actions": ["action.system.home"]
+      }, {
+        "entities": ["entity.system.browsable"],
+        "actions": ["ohos.want.action.viewData"],
+        "uris": [{"scheme": "dshgo", "host": "open", "path": "companion"}]
       }]
+    }],
+    "extensionAbilities": [{
+      "name": "CompanionFormAbility",
+      "srcEntry": "./ets/formability/CompanionFormAbility.ets",
+      "label": "$string:companion_widget_label",
+      "description": "$string:companion_widget_description",
+      "type": "form",
+      "metadata": [{"name": "ohos.extension.form", "resource": "$profile:companion_form"}]
     }],
     "requestPermissions": [
       {"name": "ohos.permission.INTERNET"},

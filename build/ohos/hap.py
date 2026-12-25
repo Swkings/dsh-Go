@@ -20,6 +20,9 @@ PLUGINS = ("SecretVault", "OhosVoiceRecorder", "VoicePcm", "VoicePcmTap", "Voice
 LIBDIR = Path("libs/arm64-v8a")
 PAGE = Path("resources/rawfile/web/index.html")
 HAP = Path("entry/build/default/outputs/default/entry-default-unsigned.hap")
+FORM_PROFILE = Path("resources/base/profile/companion_form.json")
+WIDGET_MEDIA = tuple(Path(f"resources/base/media/companion_widget_{pose}.png")
+                     for pose in ("idle", "sleeping", "happy"))
 
 
 def manifest():
@@ -87,6 +90,34 @@ def engine_stage():
     return adapter
 
 
+def stage_widget(original, main):
+    sources = ("ets/formability/CompanionFormAbility.ets", "ets/widget/pages/CompanionCard.ets",
+               "ets/companion/CompanionWidgetStore.ets", "ets/companion/CompanionWidgetForms.ets",
+               "ets/companion/CompanionWidgetData.ets")
+    for path in (*sources, FORM_PROFILE, *WIDGET_MEDIA):
+        (main / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(original / path, main / path)
+
+    # The original card has its own idle text. Active labels came from the
+    # app's localizations, never from a remote host or caller-supplied prose.
+    states = {"snack": "Snacking", "play": "Playing", "rest": "Resting", "idle": "Idle"}
+    for locale in ("base", "es_ES", "ja_JP", "ko_KR", "ru_RU", "zh_CN"):
+        source = "en_US" if locale == "base" else locale
+        strings = json.loads((original / f"resources/{source}/element/string.json").read_bytes())
+        card = {item["name"]: item["value"] for item in strings["string"]}
+        lang = source[:2]
+        labels = json.loads((ROOT / f"app/lib/l10n/parts/companion_{lang}.arb").read_bytes())
+        target = main / f"resources/{locale}/element/string.json"
+        data = json.loads(target.read_bytes())
+        for key in ("label", "description", "name", "waiting", "asleep"):
+            name = "companion_widget_" + key
+            data["string"].append({"name": name, "value": card[name]})
+        for state, suffix in states.items():
+            data["string"].append({"name": "companion_widget_status_" + state,
+                                   "value": labels["companionStatus" + suffix]})
+        write_json(target, data)
+
+
 def stage(out, public, engine=False):
     web = out / "web/index.html"
     if not web.is_file():
@@ -116,6 +147,7 @@ def stage(out, public, engine=False):
         icon = Path("resources/base/media/start_icon.png")
         (main / icon).parent.mkdir()
         shutil.copyfile(original / "entry/src/main" / icon, main / icon)
+        stage_widget(original / "entry/src/main", main)
         (main / PAGE).parent.mkdir(parents=True)
         shutil.copyfile(web, main / PAGE)
         (entry / LIBDIR).mkdir(parents=True)
@@ -160,6 +192,12 @@ def verify(project, engine=False):
         if not archive.getinfo("ets/modules.abc").file_size:
             raise SystemExit("HAP is missing ArkTS bytecode")
         module = json.loads(archive.read("module.json"))["module"]
+        forms = module.get("extensionAbilities", [])
+        if (len(forms) != 1 or forms[0].get("name") != "CompanionFormAbility" or forms[0].get("type") != "form"
+                or not any(item.get("name") == "ohos.extension.form" and item.get("resource") == "$profile:companion_form"
+                           for item in forms[0].get("metadata", []))
+                or any(path.as_posix() not in names for path in (FORM_PROFILE, *WIDGET_MEDIA))):
+            raise SystemExit("Missing or unexpected companion form in HAP")
         permissions = module.get("requestPermissions", [])
         if sorted(permission["name"] for permission in permissions) != ["ohos.permission.INTERNET", "ohos.permission.MICROPHONE"]:
             raise SystemExit("Unexpected permission set in HAP")

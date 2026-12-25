@@ -48,6 +48,7 @@ def check():
     subprocess.run(["node", HERE / "document.test.mjs"], cwd=ROOT, check=True, env=env)
     subprocess.run(["node", HERE / "export.test.mjs"], cwd=ROOT, check=True, env=env)
     subprocess.run(["node", HERE / "record.test.mjs"], cwd=ROOT, check=True, env=env)
+    subprocess.run(["node", HERE / "widget.test.mjs"], cwd=ROOT, check=True, env=env)
     subprocess.run(["node", HERE / "engine.test.mjs"], cwd=ROOT, check=True, env=env)
 
 

@@ -6,6 +6,7 @@ import type { Channel, EngineChannel } from 'libdsh_ark.so';
 import { DraftChannel } from '../DraftChannel';
 import { DocumentExport } from '../DocumentExport';
 import { DocumentRecord } from '../DocumentRecord';
+import { DocumentWidget } from '../DocumentWidget';
 import { SecretVault } from '../SecretVault';
 import { allowDocument, DocumentBridge, PROXY_PERMISSION, RETIRE_WINDOW } from '../DocumentBridge';
 
@@ -20,7 +21,8 @@ struct Index {
       engine === null ? new DraftChannel(new SecretVault(this.context.getApplicationContext().filesDir),
         (receive: (raw: string) => void, hasEngine: boolean): EngineChannel =>
           dsh.open(listener, receive, hasEngine), null, new DocumentExport(this.context),
-        new DocumentRecord(this.context)) : engine.open(this.context, listener),
+        new DocumentRecord(this.context), new DocumentWidget(this.context.getApplicationContext())) :
+        engine.open(this.context, listener),
     (): string => this.controller.getUrl(),
     (script: string): Promise<string> => this.controller.runJavaScript(script),
     (): void => { this.unavailable = true; });
@@ -69,6 +71,7 @@ struct Index {
           this.unavailable = false;
           this.bridge.begin(event.url);
         })
+        .onPageEnd((event: OnPageEndEvent): void => this.bridge.loaded(event.url))
         .onRenderExited((): void => this.bridge.reset())
         .width('100%')
         .layoutWeight(1)

@@ -39,6 +39,12 @@ def runtime_fixture(path, corrupt=False):
     return inner.getvalue()
 
 
+def pack_ui(archive, main):
+    for path in (hap.PAGE, hap.FORM_PROFILE, *hap.WIDGET_MEDIA):
+        archive.write(main / path, path)
+    archive.writestr("ets/modules.abc", b"fixture")
+
+
 class Staging(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -67,9 +73,42 @@ class Staging(unittest.TestCase):
             module = json.loads((main / "module.json5").read_bytes())["module"]
             self.check_recorder(main)
             self.assertEqual(module["abilities"][0]["skills"], [
-                {"entities": ["entity.system.home"], "actions": ["action.system.home"]}])
+                {"entities": ["entity.system.home"], "actions": ["action.system.home"]},
+                {"entities": ["entity.system.browsable"], "actions": ["ohos.want.action.viewData"],
+                 "uris": [{"scheme": "dshgo", "host": "open", "path": "companion"}]}])
             self.assertTrue((main / module["abilities"][0]["srcEntry"]).is_file())
             self.check_vault(main)
+            self.check_widget(main)
+
+    def check_widget(self, main):
+        original = hap.ROOT / "app/ohos/entry/src/main"
+        module = json.loads((main / "module.json5").read_bytes())["module"]
+        expected = json.loads((original / "module.json5").read_bytes())["module"]["extensionAbilities"]
+        self.assertEqual(module["extensionAbilities"], [item for item in expected if item["name"] == "CompanionFormAbility"])
+        profile = json.loads((main / hap.FORM_PROFILE).read_bytes())["forms"]
+        self.assertEqual([item["name"] for item in profile], ["companion_room"])
+        for path in (module["extensionAbilities"][0]["srcEntry"], profile[0]["src"], hap.FORM_PROFILE,
+                     "ets/companion/CompanionWidgetStore.ets", "ets/companion/CompanionWidgetForms.ets",
+                     "ets/companion/CompanionWidgetData.ets", *hap.WIDGET_MEDIA):
+            self.assertEqual((main / path).read_bytes(), (original / path).read_bytes())
+        self.assertFalse((main / "ets/plugins/CompanionWidgetPlugin.ets").exists())
+        for lang in ("base", "zh_CN", "ru_RU", "ja_JP", "es_ES", "ko_KR"):
+            source = "en_US" if lang == "base" else lang
+            arb = json.loads((hap.ROOT / f"app/lib/l10n/parts/companion_{source[:2]}.arb").read_bytes())
+            values = json.loads((main / f"resources/{lang}/element/string.json").read_bytes())["string"]
+            strings = {s["name"]: s["value"] for s in values}
+            self.assertEqual(len(strings), len(values))
+            self.assertEqual(strings["companion_widget_status_snack"], arb["companionStatusSnacking"])
+            self.assertEqual(strings["companion_widget_status_play"], arb["companionStatusPlaying"])
+            self.assertEqual(strings["companion_widget_status_rest"], arb["companionStatusResting"])
+            self.assertEqual(strings["companion_widget_status_idle"], arb["companionStatusIdle"])
+            card = json.loads((original / f"resources/{source}/element/string.json").read_bytes())["string"]
+            labels = {entry["name"]: entry["value"] for entry in card}
+            for field in ("name", "waiting", "asleep", "label", "description"):
+                key = "companion_widget_" + field
+                self.assertEqual(strings[key], labels[key])
+            template = hap.HERE / f"app/entry/src/main/resources/{lang}/element/string.json"
+            self.assertEqual(len(strings), len(json.loads(template.read_bytes())["string"]) + 9)
 
     def check_vault(self, main):
         original = hap.ROOT / "app/ohos/entry/src/main/ets/plugins"
@@ -114,9 +153,8 @@ class Staging(unittest.TestCase):
         result.parent.mkdir(parents=True)
         main = project / "entry/src/main"
         with zipfile.ZipFile(result, "w") as archive:
-            archive.write(main / hap.PAGE, hap.PAGE)
+            pack_ui(archive, main)
             archive.write(main / "module.json5", "module.json")
-            archive.writestr("ets/modules.abc", b"fixture")
             for name in hap.LIBS:
                 archive.write(project / "entry" / hap.LIBDIR / name, hap.LIBDIR / name)
         self.assertEqual(hap.verify(project), result)
@@ -142,12 +180,31 @@ class Staging(unittest.TestCase):
             else:
                 perms.append({"name": "ohos.permission.CAMERA"})
             with zipfile.ZipFile(result, "w") as archive:
-                archive.write(main / hap.PAGE, hap.PAGE)
+                pack_ui(archive, main)
                 archive.writestr("module.json", json.dumps(data))
-                archive.writestr("ets/modules.abc", b"fixture")
                 for name in hap.LIBS:
                     archive.write(project / "entry" / hap.LIBDIR / name, hap.LIBDIR / name)
             with self.assertRaisesRegex(SystemExit, "permission set|foreground-only"):
+                hap.verify(project)
+
+    def test_hap_requires_companion_form_and_assets(self):
+        project = hap.stage(self.out, False)
+        result = project / hap.HAP
+        result.parent.mkdir(parents=True)
+        main = project / "entry/src/main"
+        for missing in (None, hap.FORM_PROFILE, *hap.WIDGET_MEDIA):
+            data = json.loads((main / "module.json5").read_bytes())
+            if missing is None:
+                data["module"].pop("extensionAbilities")
+            with zipfile.ZipFile(result, "w") as archive:
+                for path in (hap.PAGE, hap.FORM_PROFILE, *hap.WIDGET_MEDIA):
+                    if path != missing:
+                        archive.write(main / path, path)
+                archive.writestr("ets/modules.abc", b"fixture")
+                archive.writestr("module.json", json.dumps(data))
+                for name in hap.LIBS:
+                    archive.write(project / "entry" / hap.LIBDIR / name, hap.LIBDIR / name)
+            with self.assertRaisesRegex(SystemExit, "companion form"):
                 hap.verify(project)
 
     def engine_inputs(self):
@@ -192,6 +249,7 @@ class Staging(unittest.TestCase):
         for src in runtime.glob("*.ets"):
             self.assertNotIn("@ohos/flutter_ohos", src.read_text())
         self.check_recorder(main)
+        self.check_widget(main)
         self.assertFalse((remote / "entry/src/main/ets/runtime").exists())
         self.assertFalse((remote / "entry/src/main" / engine.runtime.HAP_ASSET).exists())
         self.assertIn("= null", (remote / "entry/src/main/ets/Engine.ets").read_text())
@@ -233,10 +291,9 @@ class Staging(unittest.TestCase):
 
         def pack(method):
             with zipfile.ZipFile(result, "w") as archive:
-                archive.write(main / hap.PAGE, hap.PAGE)
+                pack_ui(archive, main)
                 archive.write(main / "module.json5", "module.json")
                 archive.write(main / engine.runtime.HAP_ASSET, engine.runtime.HAP_ASSET, compress_type=method)
-                archive.writestr("ets/modules.abc", b"fixture")
                 for file in (project / "entry" / hap.LIBDIR).iterdir():
                     archive.write(file, hap.LIBDIR / file.name)
 
