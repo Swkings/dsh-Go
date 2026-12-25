@@ -8,13 +8,14 @@ import (
 )
 
 type DirectorState struct {
-	Enabled   bool          `json:"enabled"`
-	Every     int           `json:"every"`
-	Running   bool          `json:"running"`
-	Stale     bool          `json:"stale"`
-	UpdatedAt int64         `json:"updatedAt"`
-	Output    *DirectOutput `json:"output,omitempty"`
-	Failure   string        `json:"failure,omitempty"`
+	Story     map[string]any `json:"story,omitempty"`
+	Enabled   bool           `json:"enabled"`
+	Every     int            `json:"every"`
+	Running   bool           `json:"running"`
+	Stale     bool           `json:"stale"`
+	UpdatedAt int64          `json:"updatedAt"`
+	Output    *DirectOutput  `json:"output,omitempty"`
+	Failure   string         `json:"failure,omitempty"`
 }
 
 type directorSettings struct {
@@ -85,14 +86,15 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	if l.directorSaveErrors[path] {
 		s.Failure = errShelfStorage.Error()
 	}
+	card, every, err := l.directorCard(path)
+	if err != nil && !errors.Is(err, errDirectorProtected) {
+		return DirectorState{}, err
+	}
+	s.Every = every
 	if cfg := t[0].Director; cfg != nil {
 		s.Enabled, s.Every = cfg.Enabled, cfg.Every
-	} else {
-		_, s.Every, err = l.directorCard(path)
-		if err != nil && !errors.Is(err, errDirectorProtected) {
-			return DirectorState{}, err
-		}
 	}
+	s.Story = t.storyPanel(card, s.Enabled)
 	if plan := record.Latest; plan != nil {
 		s.Output, s.UpdatedAt = plan.Output, plan.UpdatedAt
 		s.Stale = !l.eligibleDirector(path, t, t.leaf(), plan)

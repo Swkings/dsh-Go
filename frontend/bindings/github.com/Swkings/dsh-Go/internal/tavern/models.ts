@@ -96,6 +96,7 @@ export interface DirectorReference {
 }
 
 export interface DirectorState {
+    "story"?: { [_ in string]?: any } | null;
     "enabled": boolean;
     "every": number;
     "running": boolean;

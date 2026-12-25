@@ -26,6 +26,7 @@ type directorMember struct {
 }
 
 type directorInput struct {
+	Story    storyObject            `json:"storyProgress,omitempty"`
 	Card     fields                 `json:"card"`
 	Persona  Persona                `json:"persona"`
 	Group    []directorMember       `json:"groupMembers,omitempty"`
@@ -54,6 +55,7 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 	var ext struct {
 		DSHGo struct {
 			Director json.RawMessage
+			V        json.RawMessage
 			Story    json.RawMessage
 			State    json.RawMessage
 		}
@@ -82,6 +84,9 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 			card[key] = raw
 		}
 	}
+	if ext.DSHGo.Story != nil && ext.DSHGo.V != nil {
+		card["storyVersion"] = ext.DSHGo.V
+	}
 	return card, options.Every, nil
 }
 
@@ -93,6 +98,7 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 		return directorInput{}, "", err
 	}
 	in := directorInput{Card: card, Persona: t[0].prompts().Persona, Recent: []directorLine{}, State: fields{}}
+	in.Story = t.storyView(card, leaf)
 	in.Persona.Name = t[0].user()
 	if g := t[0].Group; g != nil {
 		roster, err := l.roster(g)
@@ -138,12 +144,13 @@ func (l *Library) eligibleDirector(path string, t tree, parent int, plan *direct
 	if plan == nil || (plan.Source == 0 && parent != 0) {
 		return false
 	}
+	leaf := parent
 	for parent != 0 && parent != plan.Source {
 		parent = t[parent].Parent
 	}
 	if parent != plan.Source {
 		return false
 	}
-	_, hash, err := l.directorSource(path, t, parent)
-	return err == nil && hash == plan.Hash
+	in, hash, err := l.directorSource(path, t, parent)
+	return err == nil && hash == plan.Hash && (in.Story == nil || sameStoryPhase(in.Story, t.storyView(in.Card, leaf)))
 }

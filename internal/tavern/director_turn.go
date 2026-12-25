@@ -31,13 +31,16 @@ func (run *modelTurn) captureDirector(main, helper Channel, generation string) {
 	}
 }
 
-func (run *modelTurn) directorTick(finish string) bool {
+func (run *modelTurn) directorTick(child int, finish string) (bool, error) {
 	cfg := run.t[0].Director
 	if run.more || cfg == nil || !cfg.Enabled || cfg.Every < 1 || (finish != "stop" && finish != "tool_calls") {
-		return false
+		return false, nil
+	}
+	if err := run.settleStory(child); err != nil {
+		return false, err
 	}
 	cfg.Count++
-	return cfg.Count%cfg.Every == 0
+	return cfg.Count%cfg.Every == 0, nil
 }
 
 func (run *modelTurn) queueDirector() {
