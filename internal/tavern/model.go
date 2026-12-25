@@ -3,6 +3,7 @@ package tavern
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,80 +24,165 @@ type Channel struct {
 }
 
 func (l *Library) Generate(ctx context.Context, cardID, id, text string, channel Channel, emit func(string)) (Chat, error) {
-	return l.generate(ctx, cardID, id, text, 0, channel, emit)
+	if strings.TrimSpace(text) == "" || strings.TrimSpace(channel.Model) == "" {
+		return Chat{}, errors.New("tavern/missing-input")
+	}
+	run, err := l.beginModelTurn(cardID, id)
+	if err != nil {
+		return Chat{}, err
+	}
+	defer run.end()
+	if run.group != nil {
+		return Chat{}, errors.New("tavern/group-requires-send")
+	}
+	return run.generate(ctx, cardID, text, false, channel, emit)
 }
 
 func (l *Library) Regenerate(ctx context.Context, cardID, id string, node int, channel Channel, emit func(string)) (Chat, error) {
-	if node < 1 {
-		return Chat{}, errNode
-	}
-	return l.generate(ctx, cardID, id, "", node, channel, emit)
+	return l.regenerate(ctx, cardID, id, node, channel, Channel{}, false, emit)
 }
 
-func (l *Library) generate(ctx context.Context, cardID, id, text string, target int, channel Channel, emit func(string)) (Chat, error) {
-	if target == 0 && strings.TrimSpace(text) == "" || strings.TrimSpace(channel.Model) == "" {
-		return Chat{}, errors.New("tavern/missing-input")
+func (l *Library) regenerate(ctx context.Context, cardID, id string, target int, channel, helper Channel, groupOnly bool, emit func(string)) (Chat, error) {
+	if target < 1 {
+		return Chat{}, errNode
 	}
+	run, err := l.beginModelTurn(cardID, id)
+	if err != nil {
+		return Chat{}, err
+	}
+	defer run.end()
+	if !groupOnly && run.group != nil {
+		return Chat{}, errors.New("tavern/group-requires-send")
+	}
+	if groupOnly && run.group == nil {
+		return Chat{}, errNoGroup
+	}
+	t := run.t
+	for run.parent != 0 && run.parent != target {
+		run.parent = t[run.parent].Parent
+	}
+	if run.parent == 0 || t[target].role() != "assistant" || !t[target].visible() {
+		return Chat{}, errNode
+	}
+	actor := cardID
+	if run.group != nil {
+		actor = t[target].SpeakerID
+		member, err := run.group.speaker(actor)
+		if err != nil {
+			return Chat{}, err
+		}
+		channel = member.channel(channel, helper)
+	}
+	run.parent = t[target].Parent
+	t[run.parent].Next = 0
+	return run.generate(ctx, actor, "", true, channel, emit)
+}
+
+// A group holds a single busy slot across its user write and every actor.
+type modelTurn struct {
+	lib            *Library
+	id, path, host string
+	t              tree
+	parent         int
+	group          *groupRoster
+	books          []worldBook
+}
+
+func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.busy[id] {
-		l.mu.Unlock()
-		return Chat{}, errors.New("tavern/chat-busy")
+		return nil, errors.New("tavern/chat-busy")
+	}
+	path, err := l.path(cardID, id)
+	if err != nil {
+		return nil, err
+	}
+	t, err := readTree(path)
+	if err != nil {
+		return nil, err
+	}
+	group, err := l.roster(t[0].Group)
+	if err != nil {
+		return nil, err
 	}
 	if l.busy == nil {
 		l.busy = make(map[string]bool)
 	}
 	l.busy[id] = true
-	l.mu.Unlock()
-	defer func() { l.mu.Lock(); delete(l.busy, id); l.mu.Unlock() }()
-
-	path, err := l.path(cardID, id)
-	if err != nil {
-		return Chat{}, err
-	}
-	t, err := readTree(path)
-	if err != nil {
-		return Chat{}, err
-	}
 	parent := 0
-	for t[parent].Next != 0 && t[parent].Next != target {
+	for t[parent].Next != 0 {
 		parent = t[parent].Next
 	}
-	if target != 0 {
-		if t[parent].Next != target || t[target].role() != "assistant" || !t[target].visible() {
-			return Chat{}, errNode
+	return &modelTurn{lib: l, id: id, host: cardID, path: path + ".tree", t: t, parent: parent, group: group}, nil
+}
+
+func (run *modelTurn) end() {
+	run.lib.mu.Lock()
+	delete(run.lib.busy, run.id)
+	run.lib.mu.Unlock()
+}
+
+func (run *modelTurn) macros(actor string) (macroContext, macroVars, error) {
+	run.lib.mu.Lock()
+	defer run.lib.mu.Unlock()
+	return run.lib.actorMacros(actor, run.id, run.t, run.parent, run.group)
+}
+
+func (run *modelTurn) commit(ctx context.Context, before, after macroVars) error {
+	run.lib.mu.Lock()
+	defer run.lib.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return run.lib.saveTurn(run.path, encoded(run.t), before, after)
+}
+
+func (run *modelTurn) generate(ctx context.Context, actor, text string, regenerate bool, channel Channel, emit func(string)) (Chat, error) {
+	if err := run.loadTurnBooks(); err != nil {
+		return Chat{}, err
+	}
+	regex, err := run.reply(ctx, actor, text, regenerate, channel, emit)
+	if err != nil {
+		return Chat{}, err
+	}
+	return run.lib.displayChat(run.host, run.id, run.t, regex)
+}
+
+func (run *modelTurn) reply(ctx context.Context, actor, text string, regenerate bool, channel Channel, emit func(string)) (regexSet, error) {
+	if strings.TrimSpace(channel.Model) == "" {
+		if run.group != nil {
+			return nil, errors.New("tavern/group-model")
 		}
-		t[parent].Next = 0
+		return nil, errors.New("tavern/missing-input")
 	}
-	chat := t.chat(id)
-	_, books, err := l.loadBooks(cardID, t, false)
+	turn, globals, err := run.macros(actor)
 	if err != nil {
-		return Chat{}, err
-	}
-	l.mu.Lock()
-	turn, globals, err := l.chatMacros(cardID, id, t, parent)
-	l.mu.Unlock()
-	if err != nil {
-		return Chat{}, err
+		return nil, err
 	}
 	turn.model = channel.Model
-	messages, state, err := turn.worldPrompt(ctx, t, chat, text, books)
+	if regenerate {
+		turn.generation = "regenerate"
+	}
+	chat := run.t.chat(run.id)
+	messages, state, err := turn.worldPrompt(ctx, run.t, chat, text, run.books)
 	if err != nil {
-		return Chat{}, err
+		return nil, err
 	}
 	if len(messages) == 0 {
-		return Chat{}, errPreset
+		return nil, errPreset
 	}
 	reply, err := channel.Complete(ctx, messages, emit)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err != nil {
-		return Chat{}, err
+		return nil, err
 	}
-	if err = ctx.Err(); err != nil {
-		return Chat{}, err
-	}
-	if target == 0 {
-		parent = t.append(parent, messageRow(chat.User, turn.lastUser, true))
-		if err = t[parent].putMacroState(turn.userState); err != nil {
-			return Chat{}, err
+	if text != "" {
+		run.parent = run.t.append(run.parent, messageRow(chat.User, turn.lastUser, true))
+		if err = run.t[run.parent].putMacroState(turn.userState); err != nil {
+			return nil, err
 		}
 	}
 	// The ST output hook observes the complete raw reply exactly once, never
@@ -104,20 +190,23 @@ func (l *Library) generate(ctx context.Context, cardID, id, text string, target 
 	turn.last, turn.lastChar = reply, reply
 	turn.messages++
 	reply = turn.applyRegex(reply, regexCall{placement: regexAI})
-	child := t.append(parent, messageRow(turn.Name, reply, false))
-	t[child].World = state
-	if err = t[child].putMacroState(turn.snapshot()); err != nil {
-		return Chat{}, err
+	name := turn.Name
+	if run.group != nil {
+		name = cmp.Or(turn.Nickname, name)
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if err = ctx.Err(); err != nil {
-		return Chat{}, err
+	child := run.t.append(run.parent, messageRow(name, reply, false))
+	if run.group != nil {
+		run.t[child].SpeakerID = actor
 	}
-	if err = l.saveTurn(path+".tree", encoded(t), globals, turn.global); err != nil {
-		return Chat{}, err
+	run.t[child].World = state
+	if err = run.t[child].putMacroState(turn.snapshot()); err != nil {
+		return nil, err
 	}
-	return l.displayChat(cardID, id, t, turn.regex)
+	if err = run.commit(ctx, globals, turn.global); err != nil {
+		return nil, err
+	}
+	run.parent = child
+	return turn.regex, nil
 }
 
 func endpoint(base string) (string, error) {

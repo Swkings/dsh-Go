@@ -13,10 +13,16 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	defaultNewGroup   = "[Start a new group chat. Group members: {{group}}]"
+	defaultGroupNudge = "[Write the next reply only as {{char}}.]"
+)
+
 // Keep only the execution projection used by the ordinary prompt assembler.
 // In particular a provider, custom header or script in imported JSON
 // must never become part of a library record or model configuration.
 type promptPreset struct {
+	NewGroup, GroupNudge                              string
 	Regex                                             []regexRule `json:",omitempty"`
 	SPreset, BoundRegex                               bool        `json:",omitempty"`
 	Name                                              string
@@ -119,6 +125,8 @@ func parsePreset(name string, raw []byte, stored bool) (promptPreset, error) {
 	p := promptPreset{
 		Name:        cmp.Or(strings.TrimSpace(name), "未命名预设"),
 		NewChat:     read("new_chat_prompt", "[Start a new Chat]"),
+		NewGroup:    read("new_group_chat_prompt", defaultNewGroup),
+		GroupNudge:  read("group_nudge_prompt", defaultGroupNudge),
 		NewExample:  read("new_example_chat_prompt", "[Example Chat]"),
 		Scenario:    read("scenario_format", ""),
 		Personality: read("personality_format", ""),

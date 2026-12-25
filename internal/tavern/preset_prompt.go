@@ -16,8 +16,10 @@ func promptCost(message Message) int {
 // Charge fixed prompts first, then a contiguous suffix of history. Example
 // blocks use only the leftover space and cannot evict a more recent turn.
 func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]Message, error) {
-	if len(m.regex) > 0 {
+	if len(m.regex) > 0 || chat.Group != nil {
 		chat.Messages = slices.Clone(chat.Messages)
+	}
+	if len(m.regex) > 0 {
 		for i, row := range chat.Messages {
 			depth := float64(len(chat.Messages) - i - 1)
 			call := regexCall{phase: promptOnly, placement: regexAI, depth: &depth}
@@ -28,10 +30,31 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 		}
 	}
 	p := m.preset
-	if p == nil {
-		return out.insert(m.prompt(chat, in), len(chat.Messages)), nil
+	nudge := Message{Role: "system"}
+	if chat.Group != nil {
+		for i, row := range chat.Messages {
+			if speaker := chat.Branches[i].Speaker; row.Role == "assistant" && speaker != "" && speaker != m.user {
+				chat.Messages[i].Content = speaker + ": " + row.Content
+			}
+		}
+		raw := defaultGroupNudge
+		if p != nil {
+			raw = p.GroupNudge
+		}
+		nudge.Content = m.expand(raw)
 	}
-	remaining := p.Context - p.Response - 3
+	if p == nil {
+		messages := out.insert(m.prompt(chat, in), len(chat.Messages))
+		if nudge.Content != "" {
+			messages = append(messages, nudge)
+		}
+		return messages, nil
+	}
+	newChat := p.NewChat
+	if chat.Group != nil {
+		newChat = p.NewGroup
+	}
+	remaining := p.Context - p.Response - 3 - promptCost(nudge)
 	parts := make([][]Message, len(p.Slots))
 	var depths []promptSlot
 	history, examples := -1, -1
@@ -42,7 +65,7 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 		switch slot.ID {
 		case "chatHistory":
 			history = i
-			slot.Content = m.expand(p.NewChat)
+			slot.Content = m.expand(newChat)
 			slot.Role = "system"
 		case "dialogueExamples":
 			examples = i
@@ -112,7 +135,7 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 			if message.Content == "" {
 				continue
 			}
-			protected := i == examples || i == history && j == 0 && p.NewChat != ""
+			protected := i == examples || i == history && j == 0 && newChat != ""
 			canMerge := p.Squash && !protected && message.Role == "system"
 			if merge && canMerge {
 				result[len(result)-1].Content += "\n" + message.Content
@@ -121,6 +144,9 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 			}
 			merge = canMerge
 		}
+	}
+	if nudge.Content != "" {
+		result = append(result, nudge)
 	}
 	return result, nil
 }

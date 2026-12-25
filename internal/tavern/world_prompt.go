@@ -79,7 +79,7 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 		m.swipe, m.swipes = 0, 1
 		in.Messages = append(in.Messages, worldMessage{m.last, m.user})
 		chat.Messages = append(chat.Messages, Message{"user", m.last})
-	} else {
+	} else if chat.Group == nil {
 		m.generation = "regenerate"
 	}
 	in.Trigger = m.generation
@@ -103,7 +103,7 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 	for _, greeting := range m.Alternates {
 		m.baseField(greeting)
 	}
-	if first := t[0].Next; first != 0 {
+	if first := t[0].Next; first != 0 && chat.Group == nil {
 		n := t[first]
 		before := n.text("mes")
 		if expanded := m.expand(before); expanded != before {
