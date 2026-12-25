@@ -1,0 +1,57 @@
+.agent-chat { display: flex; flex-direction: column; gap: 12px; min-height: min(600px, 70vh); }
+.agent-chat .tool-row:empty, .agent-chat .tool-list:empty { display: none; }
+.agent-chat > .tool-list { max-height: 38vh; overflow: auto; }
+.agent-chat .composer textarea { min-height: 50px; resize: none; }
+.agent-chat .composer { margin-inline: auto; }
+.agent-log {
+  flex: 1 1 44vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 6px 12px 0;
+  border-block: 1px solid var(--line);
+}
+.agent-message { flex: none; line-height: 1.65; user-select: text; }
+.agent-message.user {
+  margin-left: auto;
+  width: fit-content;
+  max-width: 85%;
+  padding: 10px 14px;
+  background: var(--soft);
+  border-radius: 14px 14px 4px 14px;
+}
+.agent-message .plain { white-space: pre-wrap; }
+.agent-message:empty { display: none; }
+.agent-message summary { cursor: pointer; color: var(--muted); }
+.agent-message.notice { font-size: 13px; color: var(--muted); }
+.agent-ask fieldset { display: grid; gap: 8px; border: 0; min-width: 0; padding-inline: 0; }
+.agent-ask label.tool-row > input { flex: none; }
+.agent-saved { max-height: 56vh; overflow: auto; }
+.agent-saved button { flex-direction: column; align-items: flex-start; text-align: start; overflow-wrap: anywhere; }
+.agent-config { width: min(540px, calc(100vw - 26px)); max-height: 88vh; }
+.agent-config p, .agent-config h3 { margin: 0; line-height: 1.6; }
+.agent-config h3 { font-size: 15px; }
+.agent-config > .problem:not(:empty) { margin-bottom: 14px; }
+.agent-config .muted { font-size: 13px; }
+.agent-config textarea { min-height: 75px; resize: vertical; }
+.agent-config .tool-row > p { flex: 1; }
+.agent-config .agent-details summary { color: var(--accent); }
+.agent-config .agent-details[open] summary { margin-bottom: 12px; }
+.agent-transfer {
+  width: min(640px, calc(100vw - 26px));
+  max-height: 88vh;
+  overflow-wrap: anywhere;
+}
+.agent-transfer .muted { font-size: 13px; }
+.agent-transfer select { margin-inline-start: 12px; }
+.agent-transfer textarea {
+  display: block;
+  width: 100%;
+  min-height: 34vh;
+  margin-block: 12px;
+  font: 14px/1.6 ui-monospace, monospace;
+  resize: vertical;
+}
+.agent-transfer .problem:empty { display: none; }
+.agent-transfer .tool-row { margin-top: 12px; justify-content: flex-end; }

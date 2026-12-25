@@ -1,0 +1,18 @@
+.hive, .hive-nav { display: grid; align-content: start; gap: 16px; }
+.hive h2 { margin: 0; }
+.hive .primary { margin-inline-start: auto; }
+.hive-layout { display: grid; grid-template-columns: minmax(144px, 22%) 1fr; gap: 20px; }
+.hive-nav { gap: 4px; }
+.hive-nav button { justify-content: start; text-align: start; overflow-wrap: anywhere; }
+.hive-nav .active { background: var(--soft); color: var(--accent); }
+.hive-main { overflow-wrap: anywhere; min-width: 0; }
+.hive-main p { white-space: pre-wrap; margin: 6px 0 0; }
+.hive-main textarea { flex-basis: 100%; min-height: 74px; resize: vertical; }
+.hive-main form[hidden] { display: none; }
+.hive-form input:not([type=checkbox]), .hive-form textarea { width: 100%; }
+.hive-form textarea { min-height: 100px; }
+@media (max-width: 760px) {
+  .hive-layout { grid-template-columns: 1fr; gap: 10px; }
+  .hive-nav { display: flex; overflow-x: auto; }
+  .hive-nav button { flex-shrink: 0; }
+}
