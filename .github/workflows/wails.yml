@@ -1,0 +1,204 @@
+name: Wails
+
+on:
+  push:
+    branches: [main, auto/refactor/go]
+    paths:
+      - '*.go'
+      - 'go.*'
+      - 'Taskfile.yml'
+      - 'build/**'
+      - 'internal/**'
+      - 'frontend/**'
+      - 'docs/guide/**'
+      - 'app/assets/pets/**'
+      - 'app/assets/community/**'
+      - 'app/lib/l10n/parts/phone_skill_*.arb'
+      - 'market/plugins/**'
+      - 'app/test/replay/fixtures/**'
+      - 'app/test/share_hosted/fixtures/**'
+      - 'app/android/app/src/**'
+      - 'app/ios/Runner/Engine*.swift'
+      - 'app/ios/Runner/Assets.xcassets/AppIcon.appiconset/**'
+      - 'app/windows/runner/resources/app_icon.ico'
+      - 'app/windows/runner/runner.exe.manifest'
+      - 'app/linux/runner/resources/app_icon.png'
+      - 'app/macos/Runner/Assets.xcassets/AppIcon.appiconset/**'
+      - 'app/ohos/entry/src/main/cpp/**'
+      - 'app/ohos/AppScope/resources/base/media/**'
+      - 'app/ohos/entry/src/main/resources/base/media/start_icon.png'
+      - 'app/pubspec.yaml'
+      - 'tooling/ios/prepare-engine.sh'
+      - 'tooling/ios/build-engine-native.sh'
+      - 'tooling/ios/specialize-runtime.py'
+      - 'tooling/desktop/dsh-go.desktop'
+      - 'tooling/desktop/install-linux.sh'
+      - 'tooling/desktop/macos/node.entitlements'
+      - 'runtime/ios/host/**'
+      - 'runtime/ohos/host/**'
+      - 'runtime/ohos/package/**'
+      - 'runtime/ohos/process/**'
+      - 'runtime/ohos/node/build-tools/**'
+      - 'runtime/ohos/native/loader/source-pins.json'
+      - 'runtime/ohos/native/hap-loader/**'
+      - 'app/ohos/entry/src/main/ets/runtime/RuntimeCore.ets'
+      - 'app/test/forum/fixtures/**'
+      - 'site/share/viewer.js'
+      - 'services/share-worker/src/**'
+      - 'services/share-worker/test/sqlite-do-storage.ts'
+      - 'services/share-worker/test/fixtures/fish-card/**'
+      - 'app/assets/brand/**'
+      - 'app/macos/Runner/Info.plist'
+      - 'runtime/agent-host/**'
+      - 'runtime/bridge/dsh-go-bridge/embed.go'
+      - 'runtime/bridge/dsh-go-bridge/lib/speech.js'
+      - 'runtime/bridge/dsh-go-bridge/lib/companion/request-admission.js'
+      - 'runtime/bridge/dsh-go-bridge/lib/companion/recall-selector.js'
+      - 'runtime/bridge/dsh-go-bridge/lib/companion/schema.js'
+      - 'runtime/bridge/dsh-go-bridge/lib/companion/state.js'
+      - 'runtime/bridge/dsh-go-bridge/lib/companion/store.js'
+      - 'runtime/tests/agent-host-companion.test.mjs'
+      - 'runtime/tests/support/managed-web.mjs'
+      - 'runtime/tests/companion-store.test.mjs'
+      - 'runtime/tests/agent-host-speech.test.mjs'
+      - 'runtime/tests/bridge-speech.test.mjs'
+      - 'runtime/tests/agent-host-remote*.test.mjs'
+      - 'runtime/locks/**'
+      - 'packages/dsh_remote/lib/**'
+      - 'packages/dsh_client/test/fixtures/settings_describe.json'
+      - 'packages/dsh_tavern/test/fixtures/**'
+      - '.github/workflows/wails.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DSH_PREFIX: ${{ github.workspace }}/.harness-tmp/engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            runtime/locks/dsh-0.3.0-rc.2/package-lock.json
+      - name: Install WebKit and Wails
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev xvfb x11-utils dbus-x11 gnome-keyring nsis 7zip
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+      - name: Install the locked engine for isolated integration tests
+        run: |
+          mkdir -p "$DSH_PREFIX"
+          cp runtime/locks/dsh-0.3.0-rc.2/package*.json "$DSH_PREFIX/"
+          npm ci --prefix "$DSH_PREFIX" --ignore-scripts --no-fund --no-audit --replace-registry-host=always --registry=https://registry.npmjs.org
+      - name: Build and verify bindings
+        run: |
+          wails3 task build
+          test -z "$(git status --porcelain -- frontend/bindings)"
+          go mod tidy -diff
+          go vet ./...
+      - name: Test Go, frontend and Remote host
+        run: |
+          wails3 task test
+          node --test runtime/tests/agent-host-remote*.test.mjs runtime/tests/agent-host-speech.test.mjs runtime/tests/bridge-speech.test.mjs
+          node --test runtime/tests/agent-host-companion.test.mjs runtime/tests/companion-store.test.mjs
+          go test -race -p 2 -count=1 ./...
+      - name: Test ArkWeb page and Wails calls through Linux N-API
+        run: wails3 task ohos:check
+      - name: Test Debian packaging in an isolated dpkg root
+        run: |
+          wails3 task desktop:deb
+          python3 -B build/desktop/deb_test.py
+          export HOME="$(mktemp -d)"
+          export XDG_RUNTIME_DIR="$HOME" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache"
+          LC_ALL=C.UTF-8 GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a python3 -B build/desktop/linux_test.py
+      - name: Compare the NSIS setup with the portable Windows package
+        run: |
+          wails3 task desktop:installer
+          python3 -B build/desktop/windows_test.py
+      - name: Verify native WebView, Remote login and saved pairings in a temporary Linux keyring
+        run: |
+          node --check build/desktop/webview_test.js
+          export GOPATH="$(go env GOPATH)" GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)"
+          export HOME="$(mktemp -d)"
+          export XDG_RUNTIME_DIR="$HOME" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache"
+          unset GNOME_KEYRING_CONTROL GNOME_KEYRING_PID
+          export DSH_TEST_ISOLATED_KEYRING=1
+          dbus-run-session -- bash -eu -c '
+            head -c 24 /dev/urandom | base64 | gnome-keyring-daemon --components=secrets --unlock --control-directory="$XDG_RUNTIME_DIR/keyring" >/dev/null
+            xvfb-run -a go test -tags "production webviewtest" -timeout 70s -count=1 -run TestWebView .
+            go test -count=1 -run "TestDesktopRecord|TestSavedComputerEngine|TestForumPendingLogin" ./internal/vault ./internal/desktop
+          '
+      - name: Generate Android and iOS hosts
+        run: |
+          wails3 task mobile:prepare
+          python3 -B tooling/ios/test-channel-contract.py
+          python3 -B build/mobile/ios_engine_test.py
+      - name: Compile Android hosts and run JVM tests
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python3 build/mobile/build.py android arm64
+          python3 build/mobile/build.py engine-check arm64
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - name: Build the native desktop archive
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+          wails3 task desktop:package
+      - name: Check the extracted app, bundled Node and visible window
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B build/desktop/native_test.py
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - name: Build the remote client for the simulator
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+          wails3 task mobile:ios
+          codesign --verify --strict bin/dsh-go-simulator.app
+      - name: Link NodeMobile and verify both SDKs
+        run: |
+          bash tooling/ios/prepare-engine.sh
+          python3 build/mobile/build.py ios-engine simulator
+          codesign --verify --deep --strict bin/dsh-go-engine-simulator.app
+          python3 build/mobile/build.py ios-engine device
+          test -f bin/dsh-go-engine-device.app/dsh-runtime/runtime.zip
