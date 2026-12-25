@@ -16,8 +16,11 @@ func promptCost(message Message) int {
 // Charge fixed prompts first, then a contiguous suffix of history. Example
 // blocks use only the leftover space and cannot evict a more recent turn.
 func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]Message, error) {
-	if len(m.regex) > 0 || chat.Group != nil {
-		chat.Messages = slices.Clone(chat.Messages)
+	chat.Messages = slices.Clone(chat.Messages)
+	for i, b := range chat.Branches {
+		if b.Narrator {
+			chat.Messages[i].Role = "system"
+		}
 	}
 	if len(m.regex) > 0 {
 		for i, row := range chat.Messages {
@@ -25,6 +28,8 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 			call := regexCall{phase: promptOnly, placement: regexAI, depth: &depth}
 			if row.Role == "user" {
 				call.placement = regexUser
+			} else if row.Role == "system" {
+				call.placement = regexNarrator
 			}
 			chat.Messages[i].Content = m.applyRegex(row.Content, call)
 		}
@@ -43,18 +48,45 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 		}
 		nudge.Content = m.expand(raw)
 	}
+	var tail []Message
+	if nudge.Content != "" {
+		tail = append(tail, nudge)
+	}
+	actions := p.actions()
+	switch m.generation {
+	case "continue":
+		// Reserve the target and control text as a unit, outside trimmable history.
+		last := len(chat.Messages) - 1
+		target := chat.Messages[last]
+		chat.Messages = chat.Messages[:last]
+		if !actions.Prefill {
+			target.Content = m.expand(target.Content)
+		}
+		tail = append(tail, target)
+		if !actions.Prefill {
+			cycle := m.last + m.postfix(m.last)
+			raw := strings.ReplaceAll(actions.ContinueNudge, "{{lastChatMessage}}", trimWorldSpace(cycle))
+			if prompt := m.expand(raw); prompt != "" && cycle != "" {
+				tail = append(tail, Message{"system", prompt})
+			}
+		}
+	case "impersonate":
+		if prompt := m.expand(actions.Impersonation); prompt != "" {
+			tail = append(tail, Message{"system", prompt})
+		}
+	}
 	if p == nil {
 		messages := out.insert(m.prompt(chat, in), len(chat.Messages))
-		if nudge.Content != "" {
-			messages = append(messages, nudge)
-		}
-		return messages, nil
+		return append(messages, tail...), nil
 	}
 	newChat := p.NewChat
 	if chat.Group != nil {
 		newChat = p.NewGroup
 	}
-	remaining := p.Context - p.Response - 3 - promptCost(nudge)
+	remaining := p.Context - p.Response - 3
+	for _, fixed := range tail {
+		remaining -= promptCost(fixed)
+	}
 	parts := make([][]Message, len(p.Slots))
 	var depths []promptSlot
 	history, examples := -1, -1
@@ -145,10 +177,14 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 			merge = canMerge
 		}
 	}
-	if nudge.Content != "" {
-		result = append(result, nudge)
+	return append(result, tail...), nil
+}
+
+func (m *macroContext) postfix(prefix string) string {
+	if strings.HasSuffix(prefix, " ") {
+		return ""
 	}
-	return result, nil
+	return m.preset.actions().Postfix
 }
 
 func (m *macroContext) slotText(slot promptSlot, in worldInput, out worldSections) string {

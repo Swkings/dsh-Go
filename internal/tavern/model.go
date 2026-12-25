@@ -35,7 +35,7 @@ func (l *Library) Generate(ctx context.Context, cardID, id, text string, channel
 	if run.group != nil {
 		return Chat{}, errors.New("tavern/group-requires-send")
 	}
-	return run.generate(ctx, cardID, text, false, channel, emit)
+	return run.generate(ctx, cardID, text, "normal", channel, emit)
 }
 
 func (l *Library) Regenerate(ctx context.Context, cardID, id string, node int, channel Channel, emit func(string)) (Chat, error) {
@@ -61,21 +61,16 @@ func (l *Library) regenerate(ctx context.Context, cardID, id string, target int,
 	for run.parent != 0 && run.parent != target {
 		run.parent = t[run.parent].Parent
 	}
-	if run.parent == 0 || t[target].role() != "assistant" || !t[target].visible() {
+	if run.parent == 0 || !t[target].visible() || t[target].placement() != regexAI {
 		return Chat{}, errNode
 	}
-	actor := cardID
-	if run.group != nil {
-		actor = t[target].SpeakerID
-		member, err := run.group.speaker(actor)
-		if err != nil {
-			return Chat{}, err
-		}
-		channel = member.channel(channel, helper)
+	actor, channel, err := run.speaker(target, channel, helper)
+	if err != nil {
+		return Chat{}, err
 	}
 	run.parent = t[target].Parent
 	t[run.parent].Next = 0
-	return run.generate(ctx, actor, "", true, channel, emit)
+	return run.generate(ctx, actor, "", "regenerate", channel, emit)
 }
 
 // A group holds a single busy slot across its user write and every actor.
@@ -138,18 +133,25 @@ func (run *modelTurn) commit(ctx context.Context, before, after macroVars) error
 	return run.lib.saveTurn(run.path, encoded(run.t), before, after)
 }
 
-func (run *modelTurn) generate(ctx context.Context, actor, text string, regenerate bool, channel Channel, emit func(string)) (Chat, error) {
+func (run *modelTurn) generate(ctx context.Context, actor, text, generation string, channel Channel, emit func(string)) (Chat, error) {
 	if err := run.loadTurnBooks(); err != nil {
 		return Chat{}, err
 	}
-	regex, err := run.reply(ctx, actor, text, regenerate, channel, emit)
+	regex, err := run.reply(ctx, actor, text, generation, channel, emit)
 	if err != nil {
 		return Chat{}, err
 	}
 	return run.lib.displayChat(run.host, run.id, run.t, regex)
 }
 
-func (run *modelTurn) reply(ctx context.Context, actor, text string, regenerate bool, channel Channel, emit func(string)) (regexSet, error) {
+type modelAnswer struct {
+	macroContext
+	before macroVars
+	state  *worldState
+	text   string
+}
+
+func (run *modelTurn) request(ctx context.Context, actor, text, generation string, channel Channel, emit func(string)) (*modelAnswer, error) {
 	if strings.TrimSpace(channel.Model) == "" {
 		if run.group != nil {
 			return nil, errors.New("tavern/group-model")
@@ -160,10 +162,7 @@ func (run *modelTurn) reply(ctx context.Context, actor, text string, regenerate 
 	if err != nil {
 		return nil, err
 	}
-	turn.model = channel.Model
-	if regenerate {
-		turn.generation = "regenerate"
-	}
+	turn.model, turn.generation = channel.Model, generation
 	chat := run.t.chat(run.id)
 	messages, state, err := turn.worldPrompt(ctx, run.t, chat, text, run.books)
 	if err != nil {
@@ -172,6 +171,18 @@ func (run *modelTurn) reply(ctx context.Context, actor, text string, regenerate 
 	if len(messages) == 0 {
 		return nil, errPreset
 	}
+	prefix, postfix := "", ""
+	if generation == "continue" {
+		prefix = run.t[run.parent].text("mes")
+		postfix = turn.postfix(prefix)
+	}
+	if postfix != "" {
+		next, send := postfix, emit
+		emit = func(delta string) {
+			send(next + delta)
+			next = ""
+		}
+	}
 	reply, err := channel.Complete(ctx, messages, emit)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -179,30 +190,47 @@ func (run *modelTurn) reply(ctx context.Context, actor, text string, regenerate 
 	if err != nil {
 		return nil, err
 	}
+	return &modelAnswer{turn, globals, state, prefix + postfix + reply}, nil
+}
+
+func (run *modelTurn) reply(ctx context.Context, actor, text, generation string, channel Channel, emit func(string)) (regexSet, error) {
+	turn, err := run.request(ctx, actor, text, generation, channel, emit)
+	if err != nil {
+		return nil, err
+	}
 	if text != "" {
-		run.parent = run.t.append(run.parent, messageRow(chat.User, turn.lastUser, true))
+		run.parent = run.t.append(run.parent, messageRow(turn.user, turn.lastUser, true))
 		if err = run.t[run.parent].putMacroState(turn.userState); err != nil {
 			return nil, err
 		}
 	}
 	// The ST output hook observes the complete raw reply exactly once, never
 	// a partial transport chunk. Its replacement macros share this turn.
-	turn.last, turn.lastChar = reply, reply
-	turn.messages++
-	reply = turn.applyRegex(reply, regexCall{placement: regexAI})
-	name := turn.Name
-	if run.group != nil {
-		name = cmp.Or(turn.Nickname, name)
+	turn.last, turn.lastChar = turn.text, turn.text
+	if generation != "continue" {
+		turn.messages++
 	}
-	child := run.t.append(run.parent, messageRow(name, reply, false))
-	if run.group != nil {
-		run.t[child].SpeakerID = actor
+	reply := turn.applyRegex(turn.text, regexCall{placement: regexAI})
+	child := run.parent
+	if generation == "continue" {
+		run.t[child].Row["mes"] = encoded(reply)
+		run.t[child].Swipe = reply
+		run.t[0].Revision++
+	} else {
+		name := turn.Name
+		if run.group != nil {
+			name = cmp.Or(turn.Nickname, name)
+		}
+		child = run.t.append(run.parent, messageRow(name, reply, false))
+		if run.group != nil {
+			run.t[child].SpeakerID = actor
+		}
 	}
-	run.t[child].World = state
+	run.t[child].World = turn.state
 	if err = run.t[child].putMacroState(turn.snapshot()); err != nil {
 		return nil, err
 	}
-	if err = run.commit(ctx, globals, turn.global); err != nil {
+	if err = run.commit(ctx, turn.before, turn.global); err != nil {
 		return nil, err
 	}
 	run.parent = child
@@ -226,12 +254,34 @@ func endpoint(base string) (string, error) {
 	return u.String(), nil
 }
 
+// DeepSeek beta uses a final assistant message as a completion prefix.
+// Keep provider-specific fields out of stored messages and other providers.
+func requestMessages(target string, messages []Message) any {
+	last := len(messages) - 1
+	if last < 0 || messages[last].Role != "assistant" {
+		return messages
+	}
+	u, _ := url.Parse(target)
+	if !strings.EqualFold(u.Hostname(), "api.deepseek.com") {
+		return messages
+	}
+	type wireMessage struct {
+		Message
+		Prefix bool `json:"prefix,omitempty"`
+	}
+	rows := make([]wireMessage, len(messages))
+	for i, item := range messages {
+		rows[i] = wireMessage{item, i == last}
+	}
+	return rows
+}
+
 func (channel Channel) Complete(ctx context.Context, messages []Message, emit func(string)) (string, error) {
 	target, err := endpoint(channel.Endpoint)
 	if err != nil {
 		return "", err
 	}
-	body, err := json.Marshal(map[string]any{"model": channel.Model, "messages": messages, "stream": true})
+	body, err := json.Marshal(map[string]any{"model": channel.Model, "messages": requestMessages(target, messages), "stream": true})
 	if err != nil {
 		return "", err
 	}

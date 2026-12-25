@@ -22,6 +22,7 @@ const (
 // In particular a provider, custom header or script in imported JSON
 // must never become part of a library record or model configuration.
 type promptPreset struct {
+	Actions                                           *actionPreset `json:",omitempty"`
 	NewGroup, GroupNudge                              string
 	Regex                                             []regexRule `json:",omitempty"`
 	SPreset, BoundRegex                               bool        `json:",omitempty"`
@@ -30,6 +31,24 @@ type promptPreset struct {
 	NewChat, NewExample, Scenario, Personality, World string
 	Context, Response                                 int
 	Squash                                            bool
+}
+
+type actionPreset struct {
+	Impersonation, ContinueNudge, Postfix string
+	Prefill                               bool
+}
+
+var defaultActions = actionPreset{
+	Impersonation: "[Write your next reply from the point of view of {{user}}, using the chat history so far as a guideline for the writing style of {{user}}. Don't write as {{char}} or system. Don't describe actions of {{char}}.]",
+	ContinueNudge: "[Continue your last message without repeating its original content.]",
+	Postfix:       " ",
+}
+
+func (p *promptPreset) actions() actionPreset {
+	if p == nil || p.Actions == nil {
+		return defaultActions
+	}
+	return *p.Actions
 }
 
 type promptSlot struct {
@@ -122,7 +141,15 @@ func parsePreset(name string, raw []byte, stored bool) (promptPreset, error) {
 		}
 		return fallback
 	}
+	actions := defaultActions
+	actions.Impersonation = read("impersonation_prompt", actions.Impersonation)
+	actions.ContinueNudge = read("continue_nudge_prompt", actions.ContinueNudge)
+	actions.Prefill = presetTruthy(data["continue_prefill"])
+	if postfix, ok := data["continue_postfix"]; ok {
+		actions.Postfix = worldString(postfix)
+	}
 	p := promptPreset{
+		Actions:     &actions,
 		Name:        cmp.Or(strings.TrimSpace(name), "未命名预设"),
 		NewChat:     read("new_chat_prompt", "[Start a new Chat]"),
 		NewGroup:    read("new_group_chat_prompt", defaultNewGroup),
@@ -185,7 +212,7 @@ func parsePreset(name string, raw []byte, stored bool) (promptPreset, error) {
 		}
 		if triggers, ok := entry["injection_trigger"].([]any); ok && len(triggers) > 0 {
 			for _, v := range triggers {
-				if v == "normal" || v == "regenerate" {
+				if v == "normal" || v == "regenerate" || v == "continue" || v == "impersonate" {
 					slot.Triggers = append(slot.Triggers, v.(string))
 				}
 			}

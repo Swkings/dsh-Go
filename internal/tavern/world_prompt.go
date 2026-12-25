@@ -42,7 +42,9 @@ func (m *macroContext) history(t tree, chat Chat) (worldInput, time.Time) {
 		m.previousUser = userAt
 		m.last = message.Content
 		m.messages++
-		if message.Role == "assistant" {
+		if n.isNarrator() {
+			speaker = "System"
+		} else if message.Role == "assistant" {
 			m.lastChar = m.last
 			speaker = m.Name
 			in.AssistantCount++
@@ -79,7 +81,7 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 		m.swipe, m.swipes = 0, 1
 		in.Messages = append(in.Messages, worldMessage{m.last, m.user})
 		chat.Messages = append(chat.Messages, Message{"user", m.last})
-	} else if chat.Group == nil {
+	} else if chat.Group == nil && m.generation == "normal" {
 		m.generation = "regenerate"
 	}
 	in.Trigger = m.generation
@@ -107,14 +109,16 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 		n := t[first]
 		before := n.text("mes")
 		if expanded := m.expand(before); expanded != before {
-			n.Row["mes"] = encoded(expanded)
+			if m.generation != "impersonate" {
+				n.Row["mes"] = encoded(expanded)
+			}
 			if n.visible() {
 				chat.Messages[0].Content = expanded
 				in.Messages[0].Text = expanded
 				if m.messages == 1 {
 					m.last = expanded
 				}
-				if n.role() == "assistant" && in.AssistantCount == 1 {
+				if !n.isNarrator() && n.role() == "assistant" && in.AssistantCount == 1 {
 					m.lastChar = expanded
 				} else if n.role() == "user" && m.messages-in.AssistantCount == 1 {
 					m.lastUser = expanded

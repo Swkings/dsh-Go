@@ -46,7 +46,7 @@ func (l *Library) GroupSend(ctx context.Context, cardID, id, text, speakerID str
 		if len(plan) > 0 {
 			actor, model = plan[0].CharacterID, plan[0].channel(channel, helper).Model
 		}
-		if err := run.saveUser(ctx, actor, model, text); err != nil {
+		if err := run.saveMessage(ctx, actor, model, text, nil); err != nil {
 			return Chat{}, err
 		}
 	}
@@ -66,7 +66,7 @@ func (l *Library) GroupSend(ctx context.Context, cardID, id, text, speakerID str
 				return Chat{}, err
 			}
 		}
-		regex, err = run.reply(ctx, card.ID, "", false, m.channel(channel, helper), func(delta string) {
+		regex, err = run.reply(ctx, card.ID, "", "normal", m.channel(channel, helper), func(delta string) {
 			chunk := progress
 			chunk.Delta = delta
 			emit(chunk)
@@ -78,23 +78,6 @@ func (l *Library) GroupSend(ctx context.Context, cardID, id, text, speakerID str
 		emit(progress)
 	}
 	return l.displayChat(cardID, id, run.t, regex)
-}
-
-// A group commits input independently. Each following actor sees the durable
-// path and the preceding actor's variable snapshot, even after a later failure.
-func (run *modelTurn) saveUser(ctx context.Context, actor, model, text string) error {
-	m, globals, err := run.macros(actor)
-	if err != nil {
-		return err
-	}
-	m.model, m.input = model, text
-	m.history(run.t, run.t.chat(run.id))
-	content := m.expand(m.applyRegex(text, regexCall{placement: regexUser}))
-	run.parent = run.t.append(run.parent, messageRow(m.user, content, true))
-	if err = run.t[run.parent].putMacroState(m.snapshot()); err != nil {
-		return err
-	}
-	return run.commit(ctx, globals, m.global)
 }
 
 func (run *modelTurn) loadTurnBooks() error {

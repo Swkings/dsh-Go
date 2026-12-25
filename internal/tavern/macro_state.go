@@ -176,27 +176,35 @@ func parseGlobals(raw []byte) (macroVars, error) {
 
 // Caller holds l.mu. Long model requests work on detached snapshots, so
 // an overlapping turn must never overwrite a newer global variable value.
-func (l *Library) saveTurn(path string, data []byte, before, after macroVars) error {
+func (l *Library) saveGlobals(before, after macroVars) (string, error) {
 	if reflect.DeepEqual(before, after) {
-		return save(path, data)
+		return "", nil
 	}
 	current, err := l.globalVars()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !reflect.DeepEqual(current, before) {
-		return errors.New("tavern/chat-busy")
+		return "", errors.New("tavern/chat-busy")
 	}
 	root, err := l.root()
 	if err != nil {
-		return err
+		return "", err
 	}
 	globals := filepath.Join(root, globalsFile)
 	if err = save(globals, encoded(after)); err != nil {
+		return "", err
+	}
+	return globals, nil
+}
+
+func (l *Library) saveTurn(path string, data []byte, before, after macroVars) error {
+	globals, err := l.saveGlobals(before, after)
+	if err != nil {
 		return err
 	}
-	if err = save(path, data); err != nil {
+	if err = save(path, data); err != nil && globals != "" {
 		return errors.Join(err, save(globals, encoded(before)))
 	}
-	return nil
+	return err
 }
