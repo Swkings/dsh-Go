@@ -267,6 +267,46 @@ func TestVariableImportedFirstMessage(t *testing.T) {
 	}
 }
 
+func TestVariableExcludedFirstMessage(t *testing.T) {
+	const first = "{{setvar::l::x}}{{setglobalvar::g::y}}opening"
+	for _, role := range []string{"character", "system"} {
+		t.Run(role, func(t *testing.T) {
+			lib := Library{dir: t.TempDir()}
+			card, err := lib.Import([]byte(`{"name":"Guide","system_prompt":"HAS={{hasvar::l}}/{{hasglobalvar::g}}"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			row := messageRow("Guide", first, false)
+			if role == "system" {
+				row["extra"] = json.RawMessage(`{"dshgo":{"chatJsonl":{"version":1,"role":"system","hidden":false}}}`)
+			}
+			c, err := lib.New(card.ID, "", "{}\n"+string(encoded(row)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if role == "character" {
+				if _, err = lib.SetHidden(card.ID, c.ID, 1, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			model, requests := promptModel(t)
+			if _, err = lib.Generate(t.Context(), card.ID, c.ID, "go", model, func(string) {}); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-requests; len(got) != 2 || got[0] != (Message{"system", "HAS=false/false"}) || got[1] != (Message{"user", "go"}) {
+				t.Error("excluded macros changed the request", got)
+			}
+			fresh := Library{dir: lib.dir}
+			if vars, err := fresh.globalVars(); err != nil || len(vars) != 0 || len(savedLocal(t, &fresh, card.ID, c.ID)) != 0 {
+				t.Error("excluded macros changed saved variables", err)
+			}
+			if nodes, err := fresh.Tree(card.ID, c.ID); err != nil || len(nodes) != 3 || nodes[0].Preview != first || nodes[0].Role != role || nodes[0].Hidden != (role == "character") {
+				t.Error("excluded row changed", nodes, err)
+			}
+		})
+	}
+}
+
 func TestVariableLegacyState(t *testing.T) {
 	source := legacyV5(t)
 	fixtureFile(t, filepath.Join(source, "settings.json"), []byte(`{"globalVariables":{"sensitive":"not-to-copy"}}`))

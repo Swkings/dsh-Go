@@ -105,24 +105,23 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 	for _, greeting := range m.Alternates {
 		m.baseField(greeting)
 	}
-	if first := t[0].Next; first != 0 && chat.Group == nil {
+	// Expanding a greeting can write variables even if the text is never sent.
+	if first := t[0].Next; first != 0 && chat.Group == nil && t[first].visible() {
 		n := t[first]
 		before := n.text("mes")
 		if expanded := m.expand(before); expanded != before {
 			if m.generation != "impersonate" {
 				n.Row["mes"] = encoded(expanded)
 			}
-			if n.visible() {
-				chat.Messages[0].Content = expanded
-				in.Messages[0].Text = expanded
-				if m.messages == 1 {
-					m.last = expanded
-				}
-				if !n.isNarrator() && n.role() == "assistant" && in.AssistantCount == 1 {
-					m.lastChar = expanded
-				} else if n.role() == "user" && m.messages-in.AssistantCount == 1 {
-					m.lastUser = expanded
-				}
+			chat.Messages[0].Content = expanded
+			in.Messages[0].Text = expanded
+			if m.messages == 1 {
+				m.last = expanded
+			}
+			if !n.isNarrator() && n.role() == "assistant" && in.AssistantCount == 1 {
+				m.lastChar = expanded
+			} else if n.role() == "user" && m.messages-in.AssistantCount == 1 {
+				m.lastUser = expanded
 			}
 		}
 	}
