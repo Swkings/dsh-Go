@@ -323,12 +323,12 @@ node --test runtime/tests/agent-host*.test.mjs runtime/tests/bridge-speech.test.
 xvfb-run -a go test -tags 'production webviewtest' -count=1 -timeout 70s -run TestWebView .
 ```
 
-如需核对新旧客户端能否接续同一段对话，在已设置 `DSH_PREFIX` 的终端运行下面的可选用例。使用满足旧版锁文件的 Dart SDK。测试从空目录启动主机，Dart 新建会话并发送文件，Go 核对接收记录、改名并发送另一份文件，Dart 重新登录后再核对并改名。模型不需要返回内容。凭据仅通过测试进程的标准输入传递。
+如需核对新旧客户端能否接续同一段对话，在已设置 `DSH_PREFIX` 的终端运行下面的可选用例。使用满足旧版锁文件的 Dart SDK。测试从空目录启动主机，Dart 新建会话并发送文件，Go 核对接收记录、改名并发送另一份文件，Dart 重新登录后再核对并改名。另一个用例在隔离主机的回合内请求一次审批。Dart 拒绝时，Go 核对请求已撤销。Go 单次同意时，Dart 核对持久化审计记录。两条路径都验证旧请求无法再次处理。测试插件在调用模型或执行工具前结束该回合。凭据仅通过测试进程的标准输入传递。
 
 ```sh
 (cd packages/dsh_client && dart pub get --enforce-lockfile)
 DSH_DART_PACKAGES="$PWD/packages/dsh_client/.dart_tool/package_config.json" \
-  go test -race -count=1 -run '^TestDartInteropEngine$' ./internal/dsh
+  go test -race -count=1 -run '^TestDart(Interop|Approval)Engine$' ./internal/dsh
 ```
 
 [Wails CI](../../.github/workflows/wails.yml) 在独立显示会话和临时系统密钥环中检查生产前端、绑定一致性、离线回放图表及数据表、离线名片编辑、鲸屿三维场景、伙伴和酒馆缺少 Live2D 素材时的入口、指南提问与草稿保留、导入一项主机设置后重新预览、修改并恢复并发上限、切换语言、内置主题与桌宠、酒馆角色和人设读回、跨角色搜索最近对话、从新分支查找原开场白并显式跳转、语音插件启用、伙伴记忆写入和检索、任务树导入与回读、工作区引用、`/plan` 与 `/plan off` 的执行和重连后去重、图片与文件混发、重连后的附件回读与图片预览、中文搜索、断开后恢复草稿、工作区文件变更、离线回放、分享记录、上传前取消、直连、云端登录、主机信任、会话回读及注销。只有在专用的临时 HOME 和 D-Bus 会话中才设置 `DSH_TEST_ISOLATED_KEYRING=1`。Linux 任务在隔离的 dpkg 根目录验证升级与卸载，`build/desktop/linux_test.py` 从 DEB 解包，验证无托盘时的窗口可见性和重复启动。Windows 和两种架构的 macOS 任务使用 `build/desktop/native_test.py` 检查解包、随包 Node 和原生窗口。原 Flutter 各端验收仍按[代码地图](../architecture.md)执行。
