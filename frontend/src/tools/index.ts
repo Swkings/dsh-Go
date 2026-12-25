@@ -12,6 +12,7 @@ import { plugins, mcp, skills } from "./extensions"
 import { tavern } from "./tavern"
 import { modelSettings } from "./models"
 import { profile } from "./profile"
+import { runtimeSettings } from "./runtimeSettings"
 import { remoteAccount } from "./remoteAccount"
 import { cloudAccount } from "./cloudAccount"
 import { backups } from "./backup"
@@ -47,6 +48,7 @@ const common = [
   tasks,
   schedules,
   modelSettings,
+  runtimeSettings,
   profile,
   plugins,
   mcp,
@@ -73,6 +75,7 @@ export const tools: Tool[] = ohos
       tasks,
       schedules,
       modelSettings,
+      runtimeSettings,
       profile,
       plugins,
       mcp,
