@@ -335,8 +335,29 @@
   if (document.querySelectorAll(".history .command").length !== 2) return
   while (ask.value !== "本机未发送的文字") await new Promise((resolve) => setTimeout(resolve, 50))
   if (document.querySelector(".previews img")) return
-  ask.value = ""
-  ask.dispatchEvent(new Event("input"))
+  await step()
+  const sendText = async (text) => {
+    ask.value = text
+    ask.dispatchEvent(new Event("input"))
+    await wait(".composer button[type=submit]:enabled")
+    ask.form.requestSubmit()
+    const message = await wait(".history .message.user", text)
+    while (ask.readOnly || ask.value) await new Promise((resolve) => setTimeout(resolve, 50))
+    return message
+  }
+  const initial = await sendText("版本切换前")
+  initial.querySelector(".edit-prompt").click()
+  while (ask.value !== "版本切换前") await new Promise((resolve) => setTimeout(resolve, 50))
+  await sendText("版本切换后")
+  const version = (number) => wait(".history .message.user .reply-versions", number)
+  ;(await version("2/2")).querySelector("button:first-child").click()
+  ;(await version("1/2")).querySelector("button:last-child").click()
+  await version("2/2")
+  if (document.querySelector(".history").textContent.includes("版本切换前")) return
+  document.querySelector(".reply-versions button:first-child").click()
+  await version("1/2")
+  await wait(".session-row button[aria-current=true]", "WebView session")
+  if (document.querySelector(".history").textContent.includes("版本切换后")) return
   await step()
   await tool("会话文件")
   const option = await wait(".tool-page select option", "WebView session")
