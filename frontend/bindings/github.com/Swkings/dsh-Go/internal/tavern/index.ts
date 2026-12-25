@@ -28,7 +28,12 @@ export type {
     PromptChoice,
     PromptSettings,
     Recent,
+    Script,
+    ScriptButton,
+    ScriptCatalog,
     ScriptEntry,
+    ScriptIssue,
+    ScriptResult,
     SearchHit,
     Summary,
     TreeNode

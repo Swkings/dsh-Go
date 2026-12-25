@@ -213,12 +213,46 @@ export interface Recent {
     "updatedAt": number;
 }
 
+export interface Script {
+    "source": string;
+    "assetId": string;
+    "id": string;
+    "name": string;
+    "content": string;
+    "info": string;
+    "buttonsEnabled": boolean;
+    "buttons": ScriptButton[] | null;
+    "digest": string;
+}
+
+export interface ScriptButton {
+    "name": string;
+    "visible": boolean;
+}
+
+export interface ScriptCatalog {
+    "scripts": Script[] | null;
+    "issues": ScriptIssue[] | null;
+}
+
 export interface ScriptEntry {
     "id": string;
     "name": string;
     "folder": boolean;
     "enabled": boolean;
     "children": ScriptEntry[] | null;
+}
+
+export interface ScriptIssue {
+    "source": string;
+    "path": string;
+    "code": string;
+}
+
+export interface ScriptResult {
+    "echoes": string[] | null;
+    "input"?: string | null;
+    "changed": boolean;
 }
 
 export interface SearchHit {

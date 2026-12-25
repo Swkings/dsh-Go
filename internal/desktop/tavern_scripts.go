@@ -39,3 +39,11 @@ func (s *Service) TavernSetGlobalScriptOrder(folderID string, ids []string) erro
 func (s *Service) TavernDeleteGlobalScript(id string) error {
 	return s.tavern.DeleteGlobalScript(id)
 }
+
+func (s *Service) TavernChatScripts(cardID, id string) (tavern.ScriptCatalog, error) {
+	return s.tavern.ChatScripts(cardID, id, "")
+}
+
+func (s *Service) TavernRunScript(ctx context.Context, cardID, id, digest, button string) (tavern.ScriptResult, error) {
+	return s.tavern.RunScript(ctx, cardID, id, digest, button)
+}

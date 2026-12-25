@@ -588,6 +588,10 @@ export function TavernChat(cardID: string, id: string): $CancellablePromise<tave
     return $Call.ByID(3920797721, cardID, id);
 }
 
+export function TavernChatScripts(cardID: string, id: string): $CancellablePromise<tavern$0.ScriptCatalog> {
+    return $Call.ByID(2675895007, cardID, id);
+}
+
 export function TavernConfirmMigration(id: string): $CancellablePromise<void> {
     return $Call.ByID(3951374167, id);
 }
@@ -734,6 +738,10 @@ export function TavernRegenerate(cardID: string, id: string, node: number, reque
 
 export function TavernRunDirector(cardID: string, id: string, channel: tavern$0.Channel): $CancellablePromise<tavern$0.DirectorState> {
     return $Call.ByID(3737581384, cardID, id, channel);
+}
+
+export function TavernRunScript(cardID: string, id: string, digest: string, button: string): $CancellablePromise<tavern$0.ScriptResult> {
+    return $Call.ByID(480703907, cardID, id, digest, button);
 }
 
 export function TavernSavePersona(p: tavern$0.Persona): $CancellablePromise<tavern$0.Persona> {
