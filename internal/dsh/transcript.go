@@ -1,0 +1,346 @@
+package dsh
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"strings"
+)
+
+type Event struct {
+	Timeline         map[string]any    `json:"timeline,omitempty"`
+	TimelineEditable bool              `json:"timelineEditable,omitempty"`
+	Scope            string            `json:"scope,omitempty"`
+	Continuation     *int64            `json:"continuation,omitempty"`
+	Subagent         bool              `json:"subagent,omitempty"`
+	Cursor           int64             `json:"cursor"`
+	Type             string            `json:"type"`
+	SessionID        string            `json:"sessionId"`
+	BeforeSeq        int64             `json:"beforeSeq"`
+	HasMore          bool              `json:"hasMore"`
+	Messages         []Message         `json:"messages,omitempty"`
+	Message          *Message          `json:"message,omitempty"`
+	EventID          string            `json:"eventId,omitempty"`
+	CallID           string            `json:"callId,omitempty"`
+	ToolName         string            `json:"toolName,omitempty"`
+	Reason           string            `json:"reason,omitempty"`
+	DisplayReason    map[string]string `json:"displayReason,omitempty"`
+	Approval         *ApprovalDetail   `json:"approval,omitempty"`
+	Questions        []any             `json:"questions,omitempty"`
+	Running          bool              `json:"running"`
+	Text             string            `json:"text,omitempty"`
+}
+
+type Message struct {
+	Role        string       `json:"role"`
+	CommandID   string       `json:"commandId,omitempty"`
+	CommandKind string       `json:"commandKind,omitempty"`
+	Time        int64        `json:"time,omitempty"`
+	ToolCallID  string       `json:"toolCallId,omitempty"`
+	ToolStart   bool         `json:"toolStart,omitempty"`
+	ToolFailed  bool         `json:"toolFailed,omitempty"`
+	Text        string       `json:"text"`
+	Attachments []Attachment `json:"attachments,omitempty"`
+	Reasoning   string       `json:"reasoning,omitempty"`
+	RequestID   string       `json:"requestId,omitempty"`
+	Seq         int64        `json:"seq"`
+	ForkSeq     *int64       `json:"forkSeq,omitempty"`
+}
+
+func durableMessage(e object, seq int64) *Message {
+	data := obj(e["data"])
+	at, _ := integer(e["time"])
+	m := &Message{Seq: seq, Time: at}
+	var parts []any
+	switch e["type"] {
+	case "command/run", "command/done":
+		m.Role = "command"
+		m.CommandID = str(data["commandId"])
+		if m.CommandID == "" {
+			return nil
+		}
+		if e["type"] == "command/run" {
+			name := str(data["name"])
+			if name == "" {
+				return nil
+			}
+			m.Text = "/" + name
+			if name != "feedback" {
+				m.Text += str(data["args"])
+			}
+		} else {
+			m.CommandKind = str(data["kind"])
+			if m.CommandKind != "success" && m.CommandKind != "error" {
+				return nil
+			}
+			m.Text = str(data["text"])
+		}
+		// Even a successful command without text settles a running row.
+		return m
+	case "user/message":
+		source := obj(data["source"])
+		// Skills, reminders and other injected context also use user/message.
+		if source["kind"] != "user" {
+			return nil
+		}
+		m.Role = "user"
+		m.RequestID = str(source["rpcId"])
+		parts = list(data["content"])
+	case "assistant/message":
+		m.Role = "assistant"
+		parts = list(obj(data["message"])["content"])
+	case "tool/call":
+		m.Role = "tool"
+		m.Text = str(data["name"])
+		m.ToolStart = true
+		m.ToolCallID = str(data["callId"])
+	case "tool/result":
+		m.Role = "tool"
+		msg := obj(data["message"])
+		m.ToolCallID = cmp.Or(str(msg["toolCallId"]), str(obj(msg["source"])["callId"]))
+		parts = list(msg["content"])
+		if problem := obj(data["error"]); problem != nil {
+			m.ToolFailed = true
+			m.Text = cmp.Or(str(problem["reason"]), str(problem["code"]), str(problem["name"]))
+		}
+	case "turn/end":
+		reason := obj(data["reason"])
+		if reason["kind"] != "error" {
+			return nil
+		}
+		problem := obj(reason["error"])
+		m.Role = "system"
+		m.Text = cmp.Or(str(problem["message"]), str(problem["code"]), "turn/error")
+	default:
+		return nil
+	}
+	for _, raw := range parts {
+		part := obj(raw)
+		switch part["type"] {
+		case "text":
+			m.Text += str(part["text"])
+		case "reasoning":
+			m.Reasoning += str(part["text"])
+		case "file", "image":
+			m.Attachments = append(m.Attachments, attachmentPart(part))
+		}
+	}
+	if m.Text == "" && m.Reasoning == "" && len(m.Attachments) == 0 {
+		return nil
+	}
+	return m
+}
+
+var errGap = errors.New("dsh/follow-discontinuity")
+
+type transcript struct {
+	emit          func(Event)
+	opened        bool
+	seq, revision int64
+	draft         draft
+	fork          forkCandidate
+	approvals     approvalTrace
+	subagent      bool
+}
+
+func (t *transcript) apply(d delivery) error {
+	if d.host != nil {
+		t.approvals.host(*d.host, t.emit)
+		return nil
+	}
+	item := obj(d.item)
+	if !t.opened {
+		if item["type"] != "snapshot" {
+			return errGap
+		}
+		return t.snapshot(item)
+	}
+	switch item["type"] {
+	case "snapshot":
+		return errGap
+	case "event":
+		e := obj(item["event"])
+		seq, ok := integer(e["seq"])
+		if !ok {
+			return errProtocol
+		}
+		if seq <= t.seq {
+			return nil
+		}
+		if seq != t.seq+1 {
+			return errGap
+		}
+		t.seq = seq
+		if t.approvals.observe(e, seq) {
+			t.approvals.refresh(t.emit)
+			if e["type"] == "turn/end" {
+				// A missing owner must not be filled from the next turn.
+				clear(t.approvals.pending)
+			}
+		}
+		m := durableMessage(e, seq)
+		var finished *Message
+		if !t.subagent {
+			finished = t.fork.observe(e, seq, m)
+		}
+		switch e["type"] {
+		case "agent/inbox/spliced":
+			t.emit(Event{Type: "inbox"})
+		case "turn/start", "turn/end":
+			t.emit(Event{Type: "status", Running: e["type"] == "turn/start", Message: finished})
+		}
+		if m != nil {
+			t.emit(Event{Type: "append", Message: m})
+		}
+	case "assistant-stream":
+		return t.chunk(obj(item["frame"]))
+	}
+	return nil
+}
+
+type Page struct {
+	Messages  []Message `json:"messages"`
+	BeforeSeq int64     `json:"beforeSeq"`
+	HasMore   bool      `json:"hasMore"`
+}
+
+func (c *Client) History(ctx context.Context, id string, beforeSeq int64) (Page, error) {
+	raw, err := c.Call(ctx, "session/page", object{"request": object{
+		"address": c.address(id), "beforeSeq": beforeSeq, "throughSeq": beforeSeq,
+		"maxMessages": 500, "turnWindow": object{"minMessages": 50, "minTurns": 2},
+	}})
+	if err != nil {
+		return Page{}, err
+	}
+	state := transcript{subagent: c.route(id).parent != ""}
+	page, _, err := state.readPage(obj(raw), beforeSeq-1)
+	return page, err
+}
+
+func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
+	records, ok := item["records"].([]any)
+	if !ok {
+		return Page{}, false, errProtocol
+	}
+	page := Page{Messages: []Message{}, HasMore: item["hasMore"] == true}
+	var running bool
+	for i, record := range records {
+		e := obj(obj(record)["event"])
+		seq, ok := integer(e["seq"])
+		if !ok || seq > through {
+			return Page{}, false, errProtocol
+		}
+		if i == 0 {
+			page.BeforeSeq = seq
+		}
+		if t.emit != nil {
+			t.approvals.observe(e, seq)
+		}
+		if e["type"] == "turn/start" || e["type"] == "turn/end" {
+			running = e["type"] == "turn/start"
+		}
+		m := durableMessage(e, seq)
+		if !t.subagent {
+			if finished := t.fork.observe(e, seq, m); finished != nil {
+				for j := len(page.Messages) - 1; j >= 0; j-- {
+					if page.Messages[j].Seq == finished.Seq {
+						page.Messages[j].ForkSeq = finished.ForkSeq
+						break
+					}
+				}
+			}
+		}
+		if m != nil {
+			page.Messages = append(page.Messages, *m)
+		}
+	}
+	return page, running, nil
+}
+
+func (t *transcript) snapshot(item object) error {
+	cursor, ok := integer(item["cursor"])
+	if !ok {
+		return errProtocol
+	}
+	stream := obj(item["assistantStream"])
+	t.revision, _ = integer(stream["revision"])
+	t.seq = cursor
+	page, running, err := t.readPage(item, cursor)
+	if err != nil {
+		return err
+	}
+	active := obj(stream["activeAttempt"])
+	t.opened = true
+	t.emit(Event{Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Messages: page.Messages, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore, Running: running || active != nil})
+	t.approvals.refresh(t.emit)
+	if active != nil {
+		t.draft.id = str(active["attemptId"])
+		for _, raw := range list(active["stream"]) {
+			record := obj(raw)
+			switch record["type"] {
+			case "chunk":
+				t.draft.add(obj(record["chunk"]))
+			case "text-chunks", "reasoning-chunks":
+				for _, v := range list(record["texts"]) {
+					if record["type"] == "text-chunks" {
+						t.draft.text.WriteString(str(v))
+					} else {
+						t.draft.reasoning.WriteString(str(v))
+					}
+				}
+			}
+		}
+		t.emit(t.draft.event())
+	}
+	return nil
+}
+
+type draft struct {
+	id              string
+	text, reasoning strings.Builder
+}
+
+func (d *draft) event() Event {
+	return Event{Type: "draft", Message: &Message{Role: "assistant", Seq: -1, Text: d.text.String(), Reasoning: d.reasoning.String()}}
+}
+
+func (d *draft) add(chunk object) bool {
+	switch chunk["type"] {
+	case "text-delta":
+		d.text.WriteString(str(chunk["text"]))
+	case "reasoning-delta":
+		d.reasoning.WriteString(str(chunk["text"]))
+	default:
+		return false
+	}
+	return true
+}
+
+func (t *transcript) chunk(frame object) error {
+	revision, ok := integer(frame["revision"])
+	if !ok || t.revision+1 != revision {
+		return errGap
+	}
+	t.revision = revision
+	attempt := str(frame["attemptId"])
+	switch frame["type"] {
+	case "start":
+		t.draft = draft{id: attempt}
+	case "chunk":
+		if attempt != t.draft.id {
+			return errGap
+		}
+		if t.draft.add(obj(frame["chunk"])) {
+			t.emit(t.draft.event())
+		}
+	case "end":
+		if attempt != t.draft.id {
+			return errGap
+		}
+		t.draft = draft{}
+		if obj(frame["outcome"])["kind"] != "committed" || obj(frame["outcome"])["eventType"] != "assistant/message" {
+			t.emit(t.draft.event())
+		}
+	}
+	return nil
+}

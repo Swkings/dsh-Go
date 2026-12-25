@@ -1,0 +1,180 @@
+package dsh
+
+import (
+	"context"
+	"errors"
+)
+
+type Answer struct {
+	ID       string   `json:"id"`
+	Selected []string `json:"selected"`
+	Custom   string   `json:"custom,omitempty"`
+}
+
+type pendingRequest struct {
+	Event
+	cancelReply context.CancelFunc
+}
+
+func (m *mux) retireRequests() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, request := range m.pending {
+		if request.cancelReply != nil {
+			request.cancelReply()
+		}
+	}
+	clear(m.pending)
+}
+
+func (m *mux) hostEvent(ctx context.Context, frame object) {
+	wireID := str(frame["eventId"])
+	e := Event{SessionID: str(frame["agentId"])}
+	switch frame["type"] {
+	case "waterfall":
+		if wireID == "" || e.SessionID == "" {
+			return
+		}
+		request := obj(frame["request"])
+		switch frame["event"] {
+		case "approval/request":
+			e.Type = "approval"
+			e.ToolName = str(request["toolName"])
+			e.CallID = str(request["callId"])
+			e.Reason = str(request["reason"])
+			e.DisplayReason = make(map[string]string)
+			for lang, text := range obj(request["displayReason"]) {
+				if s := str(text); s != "" {
+					e.DisplayReason[lang] = s
+				}
+			}
+		case "user-questions/request":
+			e.Type = "question"
+			e.Questions = list(request["questions"])
+		default:
+			return
+		}
+	case "cancel":
+		e.Type = "resolved"
+	case "emit":
+		if frame["event"] == "commands/change" || frame["event"] == "skills/change" {
+			m.publish(ctx, "", Event{Type: "commands"})
+			return
+		}
+		args := list(frame["args"])
+		if len(args) == 0 {
+			return
+		}
+		e.SessionID = str(args[0])
+		switch {
+		case frame["event"] == "agent-preset/selected" && e.SessionID != "":
+			e.Type = "commands"
+		case frame["event"] == "api-session/status" && len(args) > 1:
+			e.Type = "status"
+			e.Running = args[1] == true
+		case frame["event"] == "api-session/error" && len(args) > 1:
+			e.Type = "error"
+			e.Text = str(args[1])
+		default:
+			return
+		}
+	default:
+		return
+	}
+	m.publish(ctx, wireID, e)
+}
+
+func (m *mux) publish(ctx context.Context, wireID string, e Event) {
+	m.mu.Lock()
+	switch e.Type {
+	case "question", "approval":
+		if _, exists := m.pending[wireID]; exists {
+			m.mu.Unlock()
+			return
+		}
+		// A Host's eventId is not unique across connections or even after
+		// cancellation. Only this pending occurrence's handle reaches Wails.
+		e.EventID = uuid()
+		m.pending[wireID] = pendingRequest{Event: e}
+	case "resolved":
+		request, ok := m.pending[wireID]
+		if !ok || (e.EventID != "" && e.EventID != request.EventID) {
+			m.mu.Unlock()
+			return
+		}
+		e.SessionID, e.EventID = request.SessionID, request.EventID
+		if request.cancelReply != nil {
+			request.cancelReply()
+		}
+		delete(m.pending, wireID)
+	}
+	var recipients []*subscription
+	for _, s := range m.streams {
+		if s.session != "" && (s.session == e.SessionID || e.Type == "commands" && e.SessionID == "") {
+			recipients = append(recipients, s)
+		}
+	}
+	m.mu.Unlock()
+	for _, s := range recipients {
+		s.deliver(ctx, delivery{host: &e})
+	}
+}
+
+var errNotPending = errors.New("dsh/request-not-pending")
+
+func (c *Client) Respond(ctx context.Context, eventID, decision string, answers []Answer) error {
+	// Answering an old card must never establish a fresh connection.
+	c.mu.Lock()
+	m := c.mux
+	c.mu.Unlock()
+	if m == nil {
+		return errNotPending
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var wireID, kind string
+	m.mu.Lock()
+	for id, request := range m.pending {
+		if request.EventID == eventID && request.cancelReply == nil {
+			wireID, kind = id, request.Type
+			request.cancelReply = cancel
+			m.pending[id] = request
+			break
+		}
+	}
+	m.mu.Unlock()
+	if wireID == "" {
+		return errNotPending
+	}
+	defer func() {
+		m.mu.Lock()
+		if request, ok := m.pending[wireID]; ok && request.EventID == eventID {
+			request.cancelReply = nil
+			m.pending[wireID] = request
+		}
+		m.mu.Unlock()
+	}()
+	var outcome object
+	switch {
+	case kind == "approval" && (decision == "allowed-once" || decision == "rejected"):
+		outcome = object{"kind": "result", "value": decision}
+	case kind == "approval" && decision == "next":
+		outcome = object{"kind": "next"}
+	case kind == "question" && decision == "answer":
+		for i := range answers {
+			if answers[i].Selected == nil {
+				answers[i].Selected = []string{}
+			}
+		}
+		outcome = object{"kind": "result", "value": object{"answers": answers}}
+	case kind == "question" && decision == "decline":
+		outcome = object{"kind": "rejected", "error": object{"name": "UserQuestionError", "message": "declined"}}
+	default:
+		return errors.New("dsh/invalid-decision")
+	}
+	_, err := c.Call(ctx, "$events/result", object{"clientId": m.clientID, "eventId": wireID, "outcome": outcome})
+	if err == nil {
+		m.publish(c.life, wireID, Event{Type: "resolved", EventID: eventID})
+	}
+	return err
+}
