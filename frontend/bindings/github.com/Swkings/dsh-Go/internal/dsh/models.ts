@@ -43,6 +43,23 @@ export interface CommandResult {
     "text": string;
 }
 
+export interface DiffHunk {
+    "oldStart"?: number;
+    "newStart"?: number;
+    "lines": string[] | null;
+}
+
+/**
+ * Each successful operation is attached to its durable result, never to a
+ * draft or pending call. The UI can then group by path across loaded pages.
+ */
+export interface FileChange {
+    "path": string;
+    "created": boolean;
+    "turn"?: number;
+    "hunks": DiffHunk[] | null;
+}
+
 export interface ForkOutcome {
     "sessionId": string;
     "leftQueued": number;
@@ -81,6 +98,7 @@ export interface Message {
     "toolCallId"?: string;
     "toolStart"?: boolean;
     "toolFailed"?: boolean;
+    "fileChange"?: FileChange | null;
     "text": string;
     "attachments"?: Attachment[] | null;
     "reasoning"?: string;

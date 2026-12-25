@@ -7,6 +7,8 @@ export type {
     AutoResumeDecision,
     CommandInfo,
     CommandResult,
+    DiffHunk,
+    FileChange,
     ForkOutcome,
     Image,
     Inbox,

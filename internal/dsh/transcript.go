@@ -39,6 +39,7 @@ type Message struct {
 	ToolCallID  string       `json:"toolCallId,omitempty"`
 	ToolStart   bool         `json:"toolStart,omitempty"`
 	ToolFailed  bool         `json:"toolFailed,omitempty"`
+	FileChange  *FileChange  `json:"fileChange,omitempty"`
 	Text        string       `json:"text"`
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Reasoning   string       `json:"reasoning,omitempty"`
@@ -97,7 +98,8 @@ func durableMessage(e object, seq int64) *Message {
 	case "tool/result":
 		m.Role = "tool"
 		msg := obj(data["message"])
-		m.ToolCallID = cmp.Or(str(msg["toolCallId"]), str(obj(msg["source"])["callId"]))
+		m.ToolCallID = toolCallID(msg)
+		m.ToolFailed = msg["isError"] == true
 		parts = list(msg["content"])
 		if problem := obj(data["error"]); problem != nil {
 			m.ToolFailed = true
@@ -140,6 +142,7 @@ type transcript struct {
 	draft         draft
 	fork          forkCandidate
 	approvals     approvalTrace
+	files         fileTrace
 	subagent      bool
 }
 
@@ -178,7 +181,7 @@ func (t *transcript) apply(d delivery) error {
 				clear(t.approvals.pending)
 			}
 		}
-		m := durableMessage(e, seq)
+		m := t.files.message(e, seq)
 		var finished *Message
 		if !t.subagent {
 			finished = t.fork.observe(e, seq, m)
@@ -239,7 +242,7 @@ func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
 		if e["type"] == "turn/start" || e["type"] == "turn/end" {
 			running = e["type"] == "turn/start"
 		}
-		m := durableMessage(e, seq)
+		m := t.files.message(e, seq)
 		if !t.subagent {
 			if finished := t.fork.observe(e, seq, m); finished != nil {
 				for j := len(page.Messages) - 1; j >= 0; j-- {
