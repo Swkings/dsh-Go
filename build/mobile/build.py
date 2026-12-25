@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import engine
+import widget
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "bin"
@@ -91,7 +92,7 @@ def android_host(stage):
     activity = source / "java/com/wails/app/MainActivity.java"
     parse = "results = FileChooserParams.parseResult(resultCode, data);"
     chrome = "webView.setWebChromeClient(new WebChromeClient() {"
-    text = picker_lifecycle(source, activity.read_text())
+    text = widget.wire_activity(picker_lifecycle(source, activity.read_text()))
     init = "bridge.initialize();"
     copy = "String path = copyUriToCache(uri);"
     if chrome not in text or parse not in text or text.count(init) != 1 or text.count(copy) != 1:
@@ -127,6 +128,7 @@ def android_host(stage):
     root.remove(root.find("queries"))
     app.remove(app.find("service"))
     app.remove(app.find("provider"))  # Wails camera captures
+    widget.install(source, app, android)
     ET.indent(tree)
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
