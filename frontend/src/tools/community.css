@@ -1,0 +1,40 @@
+.community-body { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) }
+.community-project { gap: 12px; background: var(--panel); padding: 16px; border-radius: 14px }
+.community-project > strong { flex: 0 0 auto; font-size: 16px }
+.community-project .muted { flex: 1 1 140px }
+.community-project button:first-of-type { margin-inline-start: auto }
+.community-grid {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+}
+.community-tile { text-align: start; padding: 15px; gap: 13px; justify-content: start; border-radius: 13px }
+.community-tile > span:last-child { display: grid; gap: 3px; min-width: 0 }
+.community-tile strong { font-weight: 600 }
+.community-tile small { font-size: 13px; font-weight: 400 }
+.community-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--accent);
+  background: var(--soft);
+}
+.community-updates article {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.community-updates article > div { flex: 1 1 250px }
+.community-updates time { color: var(--muted); font-size: 13px }
+.community-dialog canvas { width: min(100%, 240px); display: block; margin-inline: auto }
+.community-dialog :is(code, pre, small) { user-select: text; display: block; padding-block: 8px }
+.community-dialog pre { margin: 0; font: inherit; background: var(--panel); border-radius: 12px; padding: 14px }
+.community-dialog .tool-row { margin-top: 16px; justify-content: end }
+.community-dialog button { max-width: 100% }
