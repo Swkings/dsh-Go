@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import QRCode from "qrcode"
+import { expect, test, vi } from "vitest"
+import { pair, readPairCode } from "./pair"
+import type { ToolContext } from "../shell"
+
+const api = vi.hoisted(() => ({
+  savedComputers: vi.fn().mockResolvedValue([]),
+  forgetComputer: vi.fn(),
+  previewLegacyComputers: vi.fn(),
+}))
+vi.mock("../api", () => ({ api }))
+
+test("the generated QR can be read offline without opening arbitrary links", async () => {
+  function qr(text: string): ImageData {
+    const { modules } = QRCode.create(text)
+    const width = (modules.size + 8) * 6
+    const data = new Uint8ClampedArray(width * width * 4).fill(255)
+    for (let y = 0; y < width; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = Math.floor(y / 6) - 4,
+          j = Math.floor(x / 6) - 4
+        if (i < 0 || j < 0 || i >= modules.size || j >= modules.size || !modules.get(i, j)) continue
+        const index = (y * width + x) * 4
+        data.fill(0, index, index + 3)
+      }
+    }
+    return { data, width, height: width } as ImageData
+  }
+  const link = "dshgo://pair?v=1&n=test"
+  expect(await readPairCode(qr(link))).toBe(link)
+  await expect(readPairCode(qr("https://example.com/"))).rejects.toThrow("配对码")
+})
+
+test("changing pairing targets clears relay credentials and requires a new click", async () => {
+  const root = document.createElement("div")
+  const connectPair = vi.fn().mockResolvedValue(undefined)
+  pair.mount(root, { connectPair } as unknown as ToolContext)
+  const [link, token] = root.querySelectorAll<HTMLInputElement>("input[type=password]")
+  token.value = "previous"
+  link.value = "dshgo://pair?v=1&r=https%3A%2F%2Frelay.example.com&n=test"
+  link.dispatchEvent(new Event("input"))
+  expect(token.value).toBe("")
+  expect(root.textContent).toContain("relay.example.com")
+  expect(connectPair).not.toHaveBeenCalled()
+  const value = link.value
+  ;[...root.querySelectorAll("button")].find(b => b.textContent === "配对并连接")!.click()
+  expect(connectPair).toHaveBeenCalledWith(value, "DSH Go", "", false)
+  expect(link.value).toBe("")
+})
+
+test("remember is opt-in, and saved computers reconnect by id without a link", async () => {
+  const root = document.createElement("div")
+  const connectPair = vi.fn()
+  const connectSaved = vi.fn()
+  api.savedComputers.mockResolvedValueOnce([{ id: "remote", name: "办公室" }])
+  pair.mount(root, { connectPair, connectSaved } as unknown as ToolContext)
+  await vi.waitFor(() => expect(root.textContent).toContain("办公室"))
+  const click = (label: string) => [...root.querySelectorAll("button")].find(b => b.textContent === label)!.click()
+  click("连接")
+  expect(connectSaved).toHaveBeenCalledWith("remote", false)
+  click("局域网查找并连接")
+  expect(connectSaved).toHaveBeenCalledWith("remote", true)
+  expect(connectPair).not.toHaveBeenCalled()
+  const link = root.querySelector<HTMLInputElement>("input[type=password]")!
+  link.value = "dshgo://pair?v=1&n=test"
+  root.querySelector<HTMLInputElement>("input[type=checkbox]")!.click()
+  click("配对并连接")
+  expect(connectPair).toHaveBeenCalledWith("dshgo://pair?v=1&n=test", "DSH Go", "", true)
+  expect(link.value).toBe("")
+})
+
+test("a legacy computer requires a new link and clears secrets on identity changes", async () => {
+  const root = document.createElement("div")
+  const connectPair = vi.fn().mockRejectedValue(new Error("gateway/computer-changed"))
+  const fingerprint = "ab".repeat(32)
+  api.previewLegacyComputers.mockResolvedValue([
+    { name: "First", fingerprint: "00".repeat(32) },
+    { name: "Second", fingerprint },
+  ])
+  const dispose = pair.mount(root, { connectPair } as unknown as ToolContext)
+  const button = (name: string) => [...root.querySelectorAll("button")].find(b => b.textContent === name)!
+  const [link, token] = root.querySelectorAll<HTMLInputElement>("input[type=password]")
+  link.value = token.value = "stale"
+  button("核对旧版电脑").click()
+  await vi.waitFor(() => expect(root.textContent).toContain("First"))
+  expect(link.value + token.value).toBe("")
+  expect(button("重新连接").hidden).toBe(true)
+  link.value = token.value = "stale"
+  const choice = root.querySelector("select")!
+  choice.value = fingerprint
+  choice.dispatchEvent(new Event("change"))
+  expect(link.value + token.value).toBe("")
+  expect(connectPair).not.toHaveBeenCalled()
+  link.value = "dshgo://pair?v=1&n=new"
+  button("配对并连接").click()
+  expect(connectPair).toHaveBeenCalledExactlyOnceWith("dshgo://pair?v=1&n=new", "DSH Go", "", false, fingerprint)
+  await vi.waitFor(() => expect(root.textContent).toContain("公钥不符"))
+  link.value = token.value = "stale"
+  button("取消核对").click()
+  expect(link.value + token.value).toBe("")
+  expect(button("重新连接").hidden).toBe(false)
+  link.value = token.value = "left on page"
+  dispose?.()
+  expect(link.value + token.value).toBe("")
+})
