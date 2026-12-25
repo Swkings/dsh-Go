@@ -87,6 +87,7 @@ on:
       - 'packages/dsh_client/test/fixtures/settings_describe.json'
       - 'packages/dsh_client/test/fixtures/dsbot_v023_mobile.json'
       - 'packages/dsh_client/test/fixtures/companion_signal_results.json'
+      - 'packages/dsh_client/test/fixtures/control_reply_ok.jsonl'
       - 'packages/dsh_tavern/test/fixtures/**'
       - '.github/workflows/wails.yml'
   workflow_dispatch:
