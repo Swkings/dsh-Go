@@ -42,6 +42,10 @@ export function notify(text: string) {
 }
 
 const transportErrors = translatedLabels({
+  "host-changed": "本机 Agent 主机已更换或停止，请重新检查状态。",
+  "host-stop-timeout": "等待主机停止超时，无法确认主机是否已停止。",
+  "host-autostart-unchanged": "系统未应用自动启动设置，请检查系统权限后重试。",
+  "host-invalid-response": "本机 Agent 主机返回了无效的响应。",
   "dsh/chat-option-invalid": "请重新选择新对话选项。",
   "dsh/chat-create-failed": "主机未确认创建结果。请先检查会话列表。",
   "dsh/chat-preset-unconfirmed": "会话已创建，但主机未确认预设。请先检查新会话。",

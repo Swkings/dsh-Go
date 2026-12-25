@@ -1,10 +1,22 @@
 import { tr, locale } from "../i18n"
 import { Laptop, Network } from "lucide"
 import QRCode from "qrcode"
-import { api } from "../api"
+import { agent, api } from "../api"
 import type { Tool } from "../shell"
 import { el, errorText } from "../ui"
 import { action, card, confirmAction, field, rename, row } from "./common"
+
+interface HostService {
+  startedAt: number
+  autostart: { supported: boolean; on: boolean; needsLogin?: boolean }
+}
+
+type Engine = Awaited<ReturnType<typeof api.engine>>
+type ComputerState = "stopped" | { engine?: Engine; service?: HostService; error?: unknown }
+
+// A language change remounts the page. Reuse its result, since even engine("") starts the host.
+let current: Promise<ComputerState> | undefined
+let busy = false
 
 export const computer: Tool = {
   id: "computer",
@@ -15,71 +27,149 @@ export const computer: Tool = {
   get group() {
     return tr("连接")
   },
-  mount(root, ctx) {
-    const info = card(tr("本机 DSH"), tr("正在读取主机状态…"))
-    const links = card(tr("独立 Agent 主机"), tr("本机主机可独立运行。关闭窗口后，其他设备仍可访问已启动的服务。"))
-    links.append(
-      row(
-        action(tr("外部 Agent"), () => ctx.open("agents")),
-        action(tr("配对设备"), () => ctx.open("devices")),
-        action(tr("蜂巢"), () => ctx.open("hive")),
-      ),
-    )
-    root.append(info, links)
+  mount(root, ctx, relabel) {
+    let active = true
 
-    async function load(command = "") {
-      info.replaceChildren(el("p", "muted", command ? tr("正在执行操作…") : tr("正在检查引擎…")))
-      try {
-        const state = await api.engine(command)
-        const status = !state.installed ? tr("未安装") : state.running ? tr("正在运行") : tr("未启动")
-        info.replaceChildren(el("h3", "", tr("本机 DSH · {0}", status)))
-        if (state.installed) {
-          info.append(
-            el(
-              "p",
-              "muted",
-              [state.version, state.running ? "127.0.0.1:" + state.port : ""].filter(Boolean).join(" · "),
-            ),
-          )
-          const actions = row(action(state.running ? tr("连接") : tr("启动并连接"), ctx.connectLocal, "primary"))
-          if (state.running && state.managed) {
-            for (const [command, label] of [
-              ["restart", tr("重启")],
-              ["stop", tr("停止")],
-            ]) {
-              actions.append(
-                action(
-                  label,
-                  () =>
-                    confirmAction(tr("{0}引擎？", label), tr("所有连接到此引擎的会话都将中断。"), async () => {
-                      await load(command)
-                    }),
-                  "danger",
-                ),
-              )
-            }
-          }
-          info.append(actions)
-        } else {
-          info.append(
-            el("p", "muted", tr("安装需要联网。也可以先使用外部 Agent，或用启动链接连接已有的 DSH 主机。")),
-            action(
-              tr("安装 DSH"),
-              () =>
-                confirmAction(tr("安装到这台电脑？"), tr("将由本机主机下载并安装 DSH。"), () => load("install")),
-              "primary",
-            ),
-          )
+    async function run(task: () => Promise<ComputerState>) {
+      if (!active || busy) return
+      busy = true
+      current = task()
+        .catch(error => ({ error }))
+        .finally(() => (busy = false))
+      await show(current)
+    }
+
+    function load(command = "") {
+      return run(async () => {
+        const engine = await api.engine(command)
+        try {
+          return { engine, service: await agent<HostService>("host-service") }
+        } catch (error) {
+          return { engine, error }
         }
-        info.append(action(tr("刷新状态"), () => load()))
-      } catch (err) {
-        info.replaceChildren(
-          el("p", "problem", errorText(err)),
-          action(tr("重新检查"), () => load()),
+      })
+    }
+
+    async function show(result: Promise<ComputerState>) {
+      root.replaceChildren(card(tr("这台电脑"), tr("正在执行操作…")))
+      const snapshot = await result
+      if (!active || result !== current) return
+      if (snapshot === "stopped") {
+        const stopped = card(
+          tr("独立 Agent 主机"),
+          tr("主机已停止。重新进入此页或点击「启动主机」会再次启动主机。"),
+        )
+        stopped.append(action(tr("启动主机"), () => load(), "primary"))
+        root.replaceChildren(stopped)
+        return
+      }
+
+      const { engine, service, error } = snapshot
+      const links = card(
+        tr("独立 Agent 主机"),
+        tr("本机主机可独立运行。关闭窗口后，其他设备仍可访问已启动的服务。"),
+      )
+      root.replaceChildren(links)
+      if (engine) root.prepend(engineCard(engine, snapshot))
+      if (error) links.append(el("p", "problem", errorText(error)))
+      if (!engine) links.append(action(tr("重新检查"), () => load()))
+      if (service) {
+        const { startedAt, autostart } = service
+        if (autostart.supported) {
+          const label = el("label", "tool-row")
+          const title = tr("开机或登录时自动启动 Agent 主机")
+          const toggle = field(title, "checkbox")
+          toggle.checked = autostart.on
+          toggle.onchange = () =>
+            run(async () => ({
+              engine,
+              service: await agent<HostService>("host-autostart", { startedAt, on: toggle.checked }),
+            }))
+          label.append(toggle, title)
+          links.append(label)
+          if (autostart.needsLogin)
+            links.append(el("p", "muted", tr("需要登录系统后才能启动，注销时主机会停止。")))
+        } else links.append(el("p", "muted", tr("此系统不支持自动启动 Agent 主机。")))
+        links.append(
+          action(
+            tr("停止主机"),
+            () =>
+              confirmAction(
+                tr("停止本机 Agent 主机？"),
+                tr("所有本机 Agent 会话、主机托管的 DSH 及其他连接都会中断。停止主机不会更改自动启动设置。"),
+                () =>
+                  run(async () => {
+                    await agent<{ stopped: true }>("host-stop", { startedAt })
+                    return "stopped"
+                  }),
+              ),
+            "danger",
+          ),
         )
       }
+      links.append(
+        row(
+          action(tr("外部 Agent"), () => ctx.open("agents")),
+          action(tr("配对设备"), () => ctx.open("devices")),
+          action(tr("蜂巢"), () => ctx.open("hive")),
+        ),
+      )
     }
-    void load()
+
+    function engineCard(state: Engine, snapshot: ComputerState) {
+      const status = !state.installed ? tr("未安装") : state.running ? tr("正在运行") : tr("未启动")
+      const info = card(tr("本机 DSH · {0}", status))
+      if (state.installed) {
+        info.append(
+          el(
+            "p",
+            "muted",
+            [state.version, state.running ? "127.0.0.1:" + state.port : ""].filter(Boolean).join(" · "),
+          ),
+        )
+        const connect = () =>
+          run(async () => {
+            await ctx.connectLocal()
+            return snapshot
+          })
+        const actions = row(action(state.running ? tr("连接") : tr("启动并连接"), connect, "primary"))
+        if (state.running && state.managed) {
+          for (const [command, label] of [
+            ["restart", tr("重启")],
+            ["stop", tr("停止")],
+          ]) {
+            actions.append(
+              action(
+                label,
+                () =>
+                  confirmAction(tr("{0}引擎？", label), tr("所有连接到此引擎的会话都将中断。"), () =>
+                    load(command),
+                  ),
+                "danger",
+              ),
+            )
+          }
+        }
+        info.append(actions)
+      } else {
+        info.append(
+          el("p", "muted", tr("安装需要联网。也可以先使用外部 Agent，或用启动链接连接已有的 DSH 主机。")),
+          action(
+            tr("安装 DSH"),
+            () => confirmAction(tr("安装到这台电脑？"), tr("将由本机主机下载并安装 DSH。"), () => load("install")),
+            "primary",
+          ),
+        )
+      }
+      info.append(action(tr("刷新状态"), () => load()))
+      return info
+    }
+
+    if (current && (busy || relabel)) void show(current)
+    else void load()
+    return () => {
+      active = false
+    }
   },
 }
 

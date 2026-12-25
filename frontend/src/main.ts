@@ -159,7 +159,7 @@ function changeLanguage() {
   history.relabel()
   recovery.relabel()
   chat.relabel()
-  open(page)
+  open(page, undefined, true)
 }
 
 function monitor(target: string) {
@@ -244,7 +244,7 @@ function openCompanion() {
   if (page !== "companion") open("companion")
 }
 
-function open(id: string, sessionID?: string) {
+function open(id: string, sessionID?: string, relabel = false) {
   // Keep a partially entered launch link in the existing connection form.
   const connecting = mobile && id === "companion" && page === "chat" && !canChat && toolPage
   dispose?.()
@@ -312,7 +312,7 @@ function open(id: string, sessionID?: string) {
   }
   toolPage = el("section", "tool-page")
   main.append(toolPage)
-  dispose = tool.mount(toolPage, context)
+  dispose = tool.mount(toolPage, context, relabel)
 }
 
 function manageConnection() {

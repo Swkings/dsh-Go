@@ -39,5 +39,5 @@ export interface Tool {
   icon: IconNode
   group?: string
   requiresConnection?: boolean
-  mount: (root: HTMLElement, ctx: ToolContext) => void | (() => void)
+  mount: (root: HTMLElement, ctx: ToolContext, relabel?: boolean) => void | (() => void)
 }
