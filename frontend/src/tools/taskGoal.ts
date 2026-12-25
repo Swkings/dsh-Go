@@ -1,7 +1,7 @@
 import { rpc, subscribe } from "../api"
 import { tr } from "../i18n"
-import { el, errorText } from "../ui"
-import { action, confirmAction, field, row } from "./common"
+import { button, el, errorText, modal } from "../ui"
+import { action, field, row } from "./common"
 
 interface Goal {
   id: string
@@ -48,11 +48,33 @@ export function watchGoal(section: HTMLElement, agentId: string, drafts: Map<str
   let reading = false
   let pending = false
   let latest: Goal | null | undefined
-  let dialog: HTMLDialogElement | undefined
+  let dialog: ReturnType<typeof confirmClear> | undefined
   const dirty = () => objective.value !== (base?.objective ?? "") || rounds.value !== limit(base)
 
+  function confirmClear(detail: string, clear: () => Promise<void>) {
+    const view = modal(tr("清除会话目标？"))
+    const confirm = button(tr("确定"), undefined, "danger")
+    const retry = action(tr("刷新"), () => refresh())
+    const problem = el("p", "problem")
+    retry.hidden = true
+    confirm.onclick = () => {
+      if (view.open) void clear()
+    }
+    view.append(
+      el("p", "", detail),
+      problem,
+      row(
+        action(tr("取消"), () => view.close()),
+        retry,
+        confirm,
+      ),
+    )
+    view.showModal()
+    return { view, confirm, retry, problem }
+  }
+
   function show(goal: Goal | null, discard = false) {
-    if (latest && !same(latest, goal)) dialog?.close()
+    if (latest && !same(latest, goal)) dialog?.view.close()
     latest = goal
     if (discard || !dirty()) {
       base = goal
@@ -122,7 +144,7 @@ export function watchGoal(section: HTMLElement, agentId: string, drafts: Map<str
         action(
           tr("清除目标"),
           () => {
-            dialog = confirmAction(tr("清除会话目标？"), goal.objective, () => mutate("clear"))
+            dialog = confirmClear(goal.objective, () => mutate("clear"))
           },
           "danger",
         ),
@@ -147,10 +169,12 @@ export function watchGoal(section: HTMLElement, agentId: string, drafts: Map<str
         }
       }
       saving = editor.disabled = true
+      if (dialog) dialog.confirm.disabled = true
       writeError.textContent = ""
       let submitted = false
       try {
         await rpc("goals/" + verb, args)
+        if (verb === "clear") dialog?.view.close()
         submitted = submitting
       } catch (e) {
         writeError.textContent = errorText(e)
@@ -168,6 +192,7 @@ export function watchGoal(section: HTMLElement, agentId: string, drafts: Map<str
     pending = true
     if (reading) return
     reading = controls.disabled = true
+    if (dialog) dialog.confirm.disabled = true
     while (pending && !closed) {
       pending = false
       try {
@@ -183,6 +208,11 @@ export function watchGoal(section: HTMLElement, agentId: string, drafts: Map<str
       }
     }
     reading = false
+    if (dialog?.view.open) {
+      dialog.confirm.disabled = controls.disabled
+      dialog.problem.textContent = readError.textContent || writeError.textContent
+      dialog.retry.hidden = !readError.textContent
+    }
   }
 
   const failed = (reason: string) => {
@@ -200,7 +230,7 @@ export function watchGoal(section: HTMLElement, agentId: string, drafts: Map<str
   return () => {
     closed = true
     off()
-    dialog?.close()
+    dialog?.view.close()
     if (dirty()) drafts.set(agentId, { base, text: objective.value, limit: rounds.value })
     else drafts.delete(agentId)
   }

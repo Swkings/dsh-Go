@@ -120,13 +120,86 @@ test("activation and rounds refresh without replacing the editor; revision chang
   if (dispose) dispose()
 })
 
-test("a cleared or replaced goal cannot inherit an old draft or confirmation", async () => {
-  const { dispose, change, text } = await observe()
-  text.value = "unsent"
+function clearDialog() {
   click("清除目标")
   const dialog = document.querySelector("dialog")!
   expect(dialog.open).toBe(true)
-  const confirm = [...dialog.querySelectorAll("button")].find(b => b.textContent === "确定")!
+  const find = (label: string) => [...dialog.querySelectorAll("button")].find(b => b.textContent === label)!
+  return { dialog, confirm: find("确定"), cancel: find("取消"), retry: find("刷新") }
+}
+
+test("clear confirmation waits for the same revision and never submits by itself", async () => {
+  const { dispose, change } = await observe()
+  const { dialog, confirm } = clearDialog()
+  vi.mocked(rpc).mockResolvedValueOnce({ ...goal, roundsStarted: 1 })
+  const reading = change(true)
+  expect(confirm.disabled).toBe(true)
+  confirm.click()
+  await reading
+  expect(dialog.open).toBe(true)
+  expect(confirm.disabled).toBe(false)
+  expect(rpc).not.toHaveBeenCalledWith("goals/clear", expect.anything())
+  vi.mocked(rpc).mockResolvedValueOnce({}).mockResolvedValueOnce(null)
+  confirm.click()
+  confirm.click()
+  await vi.waitFor(() => expect(root.textContent).toContain("创建目标"))
+  expect(dialog.open).toBe(false)
+  expect(rpc).toHaveBeenCalledWith("goals/clear", { agentId: "s", ref: { id: "g", revision: 7 } })
+  expect(rpc).toHaveBeenCalledTimes(4)
+  if (dispose) dispose()
+})
+
+test("read failure keeps confirmation disabled until refresh, and a failed clear can be retried explicitly", async () => {
+  const { dispose, change } = await observe()
+  const { dialog, confirm, retry } = clearDialog()
+  vi.mocked(rpc).mockRejectedValueOnce(new Error("offline"))
+  await change(true)
+  expect(dialog.textContent).toContain("offline")
+  expect(confirm.disabled).toBe(true)
+  expect(retry.hidden).toBe(false)
+  vi.mocked(rpc).mockResolvedValueOnce(goal)
+  retry.click()
+  await vi.waitFor(() => expect(confirm.disabled).toBe(false))
+  expect(retry.hidden).toBe(true)
+  expect(dialog.textContent).not.toContain("offline")
+  vi.mocked(rpc).mockRejectedValueOnce(new Error("rejected")).mockResolvedValueOnce(goal)
+  confirm.click()
+  await vi.waitFor(() => expect(dialog.textContent).toContain("rejected"))
+  expect(dialog.open).toBe(true)
+  expect(confirm.disabled).toBe(false)
+  expect(rpc).toHaveBeenCalledTimes(5)
+  vi.mocked(rpc).mockResolvedValueOnce({}).mockResolvedValueOnce(null)
+  confirm.click()
+  await vi.waitFor(() => expect(dialog.open).toBe(false))
+  expect(rpc).toHaveBeenCalledTimes(7)
+  if (dispose) dispose()
+})
+
+test("revision changes, cancellation and leaving the page retire pending confirmations", async () => {
+  const { dispose, change } = await observe()
+  const newer = { ...goal, revision: 8 }
+  vi.mocked(rpc).mockResolvedValue(newer)
+  const stale = clearDialog()
+  await change(true)
+  expect(stale.dialog.open).toBe(false)
+  const cancelled = clearDialog()
+  const pending = change(true)
+  cancelled.cancel.click()
+  await pending
+  expect(cancelled.dialog.open).toBe(false)
+  const left = clearDialog()
+  const last = change(true)
+  if (dispose) dispose()
+  await last
+  expect(left.dialog.open).toBe(false)
+  for (const view of [stale, cancelled, left]) view.confirm.click()
+  expect(rpc).not.toHaveBeenCalledWith("goals/clear", expect.anything())
+})
+
+test("a cleared or replaced goal cannot inherit an old draft or confirmation", async () => {
+  const { dispose, change, text } = await observe()
+  text.value = "unsent"
+  const { dialog, confirm } = clearDialog()
   vi.mocked(rpc).mockResolvedValueOnce(null)
   await change(true)
   expect(dialog.open).toBe(false)
