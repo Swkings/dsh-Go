@@ -40,6 +40,7 @@ type Service struct {
 	identity   gateway.Identity
 	computers  vault.Store
 	sshStore   vault.Store
+	phoneSSH   bool
 	pendingSSH SSHProfile
 	paired     *pairedHost
 	streams    map[string]*stream
@@ -63,19 +64,32 @@ type Service struct {
 	models  modelRoom
 }
 
-func New(emit func(string, any)) *Service {
-	return NewWithPlatform(emit, nil, vault.Record("chat-drafts-v1"))
+// ArkWeb uses Go's Linux ABI, but must never consult desktop SSH files or
+// the desktop keyring. The host sets these once when creating a document.
+type Platform struct {
+	Drafts, Computers, SSH vault.Store
+	PhoneSSH               bool
 }
 
-func NewWithPlatform(emit func(string, any), engine mobile.Driver, draftStore vault.Store) *Service {
+func New(emit func(string, any)) *Service {
+	return NewWithPlatform(emit, nil, Platform{
+		Drafts:    vault.Record("chat-drafts-v1"),
+		Computers: vault.Record("computers-v1"),
+		SSH:       vault.Record("ssh-profiles-v1"),
+		PhoneSSH:  mobilePlatform,
+	})
+}
+
+func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Platform) *Service {
 	s := &Service{
 		emit:       emit,
 		engine:     engine,
 		porch:      newPorch(),
-		drafts:     drafts{store: draftStore},
+		drafts:     drafts{store: platform.Drafts},
 		compaction: compactions{store: vault.Record("chat-compactions-v1")},
-		computers:  vault.Record("computers-v1"),
-		sshStore:   vault.Record("ssh-profiles-v1"),
+		computers:  platform.Computers,
+		sshStore:   platform.SSH,
+		phoneSSH:   platform.PhoneSSH,
 		streams:    make(map[string]*stream),
 	}
 	if mobilePlatform {

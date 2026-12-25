@@ -69,7 +69,12 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 			driver = b.engine
 		}
 	}
-	b.service = desktop.NewWithPlatform(func(name string, data any) { b.deliver(event{name, data}) }, driver, draftStore{ctx, b})
+	b.service = desktop.NewWithPlatform(func(name string, data any) { b.deliver(event{name, data}) }, driver, desktop.Platform{
+		Drafts:    nativeStore{ctx, b, "draft"},
+		Computers: nativeStore{ctx, b, "pair"},
+		SSH:       nativeStore{ctx, b, "ssh"},
+		PhoneSSH:  true,
+	})
 	if err := b.bindings.Add(application.NewService(b.service)); err != nil {
 		retire()
 		return nil, err
@@ -77,9 +82,16 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 	return b, nil
 }
 
-func permitted(name string) bool {
+func permitted(name string, args []json.RawMessage) bool {
 	switch name {
+	case "Agent":
+		// The same Wails method also controls the desktop Agent Host. Only
+		// pairedAgent's session-scoped routes may reach it from ArkWeb.
+		var route string
+		return len(args) == 2 && json.Unmarshal(args[0], &route) == nil && (route == "paired" || route == "paired-info")
 	case "HasMobileEngine", "MobileEngine", "ConnectMobile",
+		"ConnectPair", "ConnectSaved", "SavedComputers", "ForgetComputer",
+		"ConnectSSH", "SSHProfiles", "PendingSSHKey", "SaveSSHProfile", "ForgetSSHProfile",
 		"Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "Rename", "Fork", "ForkPrompt",
 		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "CanDelete", "Delete", "Watch", "Unwatch",
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "References",
@@ -145,7 +157,7 @@ func (b *bridge) send(raw []byte) bool {
 func (b *bridge) invoke(ctx context.Context, r request) response {
 	reply := response{ID: r.ID}
 	method := b.bindings.GetByID(r.Method)
-	if method == nil || !permitted(method.Name) {
+	if method == nil || !permitted(method.Name, r.Args) {
 		reply.Error = "ohos/unsupported"
 		return reply
 	}

@@ -1,9 +1,16 @@
 import type { EngineChannel } from 'libdsh_ark.so';
 import type { SecretVault } from './SecretVault';
 
-// This key belongs to the Go draft format. A command never chooses a record
-// or supplies a filename, including on the engine-enabled build.
-const DRAFT_KEY: string = 'wails.chat-drafts-v1';
+// Go records have their own formats. Neither a filename nor an arbitrary
+// HUKS record name can be supplied on the wire.
+function fixedRecord(name: string): string {
+  switch (name) {
+    case 'draft': return 'wails.chat-drafts-v1';
+    case 'pair': return 'wails.computers-v1';
+    case 'ssh': return 'wails.ssh-profiles-v1';
+    default: return '';
+  }
+}
 
 interface DraftCommand {
   id: string;
@@ -36,8 +43,9 @@ export class DraftChannel implements EngineChannel {
     this.channel = open((raw: string): void => {
       if (this.channel === null) return;
       const command = JSON.parse(raw) as DraftCommand;
-      if (command.action.startsWith('draft.')) {
-        this.execute(command);
+      const dot = command.action.indexOf('.');
+      if (dot >= 0) {
+        this.execute(command, fixedRecord(command.action.substring(0, dot)), command.action.substring(dot + 1));
       } else if (engine !== null) {
         engine(raw);
       }
@@ -58,20 +66,20 @@ export class DraftChannel implements EngineChannel {
     old?.close();
   }
 
-  private async execute(command: DraftCommand): Promise<void> {
+  private async execute(command: DraftCommand, key: string, action: string): Promise<void> {
     const state: DraftState = { ok: false, error: 'vault/invalid', value: null };
     const current = (): void => {
       if (this.channel === null) throw new Error('cancelled');
     };
     try {
-      if (command.action === 'draft.read') {
-        state.value = await this.vault.read(DRAFT_KEY, current);
+      if (key !== '' && action === 'read') {
+        state.value = await this.vault.read(key, current);
         state.ok = true;
-      } else if (command.action === 'draft.write' && typeof command.value === 'string') {
-        await this.vault.write(DRAFT_KEY, command.value, current);
+      } else if (key !== '' && action === 'write' && typeof command.value === 'string') {
+        await this.vault.write(key, command.value, current);
         state.ok = true;
-      } else if (command.action === 'draft.delete') {
-        await this.vault.delete(DRAFT_KEY, current);
+      } else if (key !== '' && action === 'delete') {
+        await this.vault.delete(key, current);
         state.ok = true;
       }
       if (state.ok) state.error = '';

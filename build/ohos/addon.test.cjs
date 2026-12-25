@@ -73,8 +73,85 @@ async function drafts(t) {
   return {fixture, vault, DraftChannel, document}
 }
 
-if (!launch) {
-  test("ArkWeb bindings admit only direct-client methods and stop at close", {timeout: 5000}, async t => {
+const target = launch.startsWith("{") ? JSON.parse(launch) : null
+if (target?.ssh) {
+  test("a verified SSH key survives reload and rejects a changed host before password auth", {timeout: 20000}, async t => {
+    const {ssh, fingerprint} = target
+    const {document, vault} = await drafts(t)
+    const initial = document()
+    const connect = web => web.call("ConnectSSH", target.launch, ssh, "test", "once")
+    await assert.rejects(connect(initial), /ssh\/verify-host/)
+    assert.equal(await initial.call("PendingSSHKey", ssh, "other"), "")
+    assert.equal(await initial.call("PendingSSHKey", ssh, "test"), fingerprint)
+    await initial.call("SaveSSHProfile", "verified", ssh, "test", fingerprint)
+    initial.channel.close()
+    const next = document()
+    const record = await vault.read("wails.ssh-profiles-v1", () => {})
+    assert.ok(!record.includes("once") && !record.includes("token="))
+    await connect(next)
+    assert.ok(Array.isArray(await next.call("Sessions")))
+    await next.call("Disconnect")
+    await assert.rejects(connect(next), /ssh\/unknown-or-changed-host/)
+    assert.equal(await next.call("PendingSSHKey", ssh, "test"), "")
+  })
+} else if (target?.link) {
+  const {link, remember} = target
+  test("loopback Noise pairing reaches DSH and scopes Agent and Hive to one document", {timeout: 30000}, async t => {
+    const {document, fixture, vault} = await drafts(t)
+    const web = document()
+    // A storage failure must not consume a single-use code. Guests still work
+    // without consulting the native vault.
+    fixture.change({keyQueryError: 12000005})
+    await assert.rejects(web.call("ConnectPair", link, "ArkWeb", "", true), /vault\/unavailable/)
+    if (remember) fixture.change({keyQueryError: undefined})
+    const connected = await web.call("ConnectPair", link, "ArkWeb", "", remember)
+    assert.equal(connected.dsh, true)
+    assert.deepEqual(Object.keys(connected).sort(), ["dsh", "name"])
+    assert.ok(Array.isArray(await web.call("Sessions")))
+    const scope = (await web.call("LoadDrafts")).scope
+    assert.equal(Boolean(scope), remember)
+    const {id} = await web.call("Agent", "paired-info", {})
+    const remote = (op, args) => web.call("Agent", "paired", {id, op, args})
+    await assert.rejects(remote("host-update", {}), /gateway\/unsupported-operation/)
+    const inventory = await remote("list", {mode: "fast"})
+    assert.ok(Array.isArray(inventory.backends))
+    const hive = web.event("agent")
+    await remote("hive-watch", {watch: "observer"})
+    const event = await hive
+    assert.ok(event.paired === id && event.data.op === "hive" && event.data.watch === "observer")
+    await remote("hive-stop", {watch: "observer"})
+    await web.call("Disconnect")
+    await assert.rejects(remote("list", {}), /gateway\/pair-required/)
+    const next = document()
+    if (!remember) {
+      await web.call("ConnectPair", "", "ArkWeb", "", false)
+      await assert.rejects(remote("permission", {}), /gateway\/pair-changed/)
+      web.channel.close()
+      fixture.change({keyQueryError: undefined})
+      assert.equal(fs.existsSync(fixture.vaultPath), false)
+      assert.deepEqual(await next.call("SavedComputers"), [])
+      await assert.rejects(next.call("ConnectPair", "", "ArkWeb", "", false), /gateway\/not-paired/)
+      return
+    }
+    web.channel.close()
+    const saved = await next.call("SavedComputers")
+    assert.equal(saved.length, 1)
+    assert.deepEqual(Object.keys(saved[0]).sort(), ["id", "name"])
+    const key = saved[0].id
+    const record = await vault.read("wails.computers-v1", () => {})
+    assert.ok(record && !record.includes(new URL(link).searchParams.get("s")))
+    assert.ok(!fs.readFileSync(fixture.vaultPath).includes(Buffer.from("DeviceKey")))
+    assert.equal((await next.call("ConnectSaved", key, false)).dsh, true)
+    assert.ok(Array.isArray(await next.call("Sessions")))
+    await assert.rejects(next.call("Agent", "paired", {id, op: "permission"}), /gateway\/pair-changed/)
+    await assert.rejects(next.call("ForgetComputer", key), /gateway\/in-use/)
+    await next.call("Disconnect")
+    await next.call("ForgetComputer", key)
+    assert.equal(await vault.read("wails.computers-v1", () => {}), null)
+    await assert.rejects(next.call("ConnectSaved", key, false), /gateway\/not-paired/)
+  })
+} else if (!launch) {
+  test("ArkWeb bindings admit only client methods and stop at close", {timeout: 5000}, async t => {
     assert.throws(() => addon.open(null), /ohos\/listener/)
     assert.throws(() => addon.open(() => {}, null), /ohos\/listener/)
     assert.throws(() => addon.open(() => {}, () => {}, "true"), /ohos\/listener/)
@@ -87,6 +164,17 @@ if (!launch) {
       assert.rejects(call("Connect", {}), /ohos\/invalid-arguments/),
       assert.rejects(call("Engine", "start"), /ohos\/unsupported/),
       assert.rejects(call("Credential", "", ""), /ohos\/unsupported/),
+      assert.rejects(call("Gateway", {action: "pair"}), /ohos\/unsupported/),
+      assert.rejects(call("PreviewSSHProfiles"), /ohos\/unsupported/),
+      assert.rejects(call("PreviewLegacyComputers"), /ohos\/unsupported/),
+      assert.rejects(call("ConnectManagedSSH", "", "", ""), /ohos\/unsupported/),
+      assert.rejects(call("Agent", "list", {}), /ohos\/unsupported/),
+      assert.rejects(call("Agent", "host-repair", {}), /ohos\/unsupported/),
+      assert.rejects(call("Agent", "paired-info", {}), /gateway\/pair-required/),
+      assert.rejects(call("Agent", "paired", {}), /gateway\/pair-required/),
+      assert.rejects(call("Agent", ["paired"], {}), /ohos\/unsupported/),
+      assert.rejects(call("SavedComputers"), /vault\/unavailable/),
+      assert.rejects(call("SSHProfiles"), /vault\/unavailable/),
     ])
     assert.equal(await call("Disconnect"), null)
     channel.close()
@@ -114,7 +202,7 @@ if (!launch) {
     const {call} = document()
     assert.equal(await call("HasMobileEngine"), false)
     assert.equal((await call("MobileEngine", "status")).phase, "unavailable")
-    for (const action of ["draft.read", "draft.write", "draft.delete"]) {
+    for (const action of ["draft.read", "draft.write", "draft.delete", "pair.read", "ssh.read", "ssh.delete"]) {
       await assert.rejects(call("MobileEngine", action))
     }
     let receive, done
@@ -131,11 +219,48 @@ if (!launch) {
     assert.equal((await send("draft.read")).value, null)
     assert.equal(fixture.keys.size, 0)
     assert.equal((await send("draft.recover")).ok, false)
+    assert.equal((await send("other.read")).ok, false)
+    assert.equal((await send("ssh.write.other")).ok, false)
+    assert.equal((await send("pair.recover")).ok, false)
     assert.equal((await send("draft.write")).ok, true)
     assert.equal((await send("draft.read")).value, "草稿")
     assert.deepEqual(Object.fromEntries(await vault.readAll(() => {})), {"wails.chat-drafts-v1": "草稿"})
     assert.equal((await send("draft.delete")).ok, true)
     assert.equal((await send("draft.read")).value, null)
+  })
+  test("SSH records are isolated, metadata only, with no desktop auth or silent key replacement", {timeout: 10000}, async t => {
+    const {document, fixture, vault} = await drafts(t)
+    const web = document()
+    const addr = "127.0.0.1:22", user = "test"
+    await assert.rejects(web.call("ConnectSSH", "http://127.0.0.1/?token=test", addr, user, ""), /ssh\/password-required/)
+    await assert.rejects(web.call("SaveSSHProfile", "local", addr, user, "unseen"), /ssh\/unknown-or-changed-host/)
+    await web.call("SaveSSHProfile", "office", addr, user, "")
+    web.channel.close()
+    const next = document()
+    assert.deepEqual(await next.call("SSHProfiles"), [{name: "office", address: addr, user, fingerprint: ""}])
+    assert.deepEqual(await next.call("SavedComputers"), [])
+    assert.ok(!fs.readFileSync(fixture.vaultPath).includes(Buffer.from(addr)))
+    assert.deepEqual([...(await vault.readAll(() => {})).keys()], ["wails.ssh-profiles-v1"])
+    fixture.change({keyQueryError: 12000005})
+    await assert.rejects(next.call("ForgetSSHProfile", addr, user), /vault\/unavailable/)
+    fixture.change({keyQueryError: undefined})
+    assert.equal((await next.call("SSHProfiles")).length, 1)
+    await next.call("ForgetSSHProfile", addr, user)
+    assert.equal(await vault.read("wails.ssh-profiles-v1", () => {}), null)
+  })
+  test("closing while a profile is being encrypted never commits an unacknowledged write", {timeout: 10000}, async t => {
+    const {document, fixture} = await drafts(t)
+    const web = document()
+    const entered = Promise.withResolvers(), release = Promise.withResolvers()
+    fixture.change({beforeFinish: async ({encrypt}) => {
+      if (encrypt) { entered.resolve(); await release.promise }
+    }})
+    void web.call("SaveSSHProfile", "office", "127.0.0.1:22", "test", "")
+    await entered.promise
+    web.channel.close()
+    release.resolve()
+    assert.equal((await document().call("SSHProfiles") ?? []).length, 0)
+    assert.equal(fs.existsSync(fixture.vaultPath), false)
   })
 } else {
   test("direct and local draft scopes survive new documents without leaking through native receipts", {timeout: 20000}, async t => {

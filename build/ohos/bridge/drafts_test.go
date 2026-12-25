@@ -26,7 +26,7 @@ func TestDraftReceipts(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	s := draftStore{ctx, b}
+	s := nativeStore{ctx, b, "draft"}
 	for _, tc := range []struct {
 		state string
 		want  error

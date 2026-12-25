@@ -11,13 +11,14 @@ import (
 
 // Wails runs calls on worker goroutines. A document owns its pending native
 // receipts even when the synchronous vault interface has no call context.
-type draftStore struct {
+type nativeStore struct {
 	document context.Context
 	bridge   *bridge
+	record   string
 }
 
-func (s draftStore) call(cmd command) ([]byte, error) {
-	raw, err := s.bridge.requestNative(s.document, cmd)
+func (s nativeStore) call(action string, value *string) ([]byte, error) {
+	raw, err := s.bridge.requestNative(s.document, command{Action: s.record + "." + action, Value: value})
 	if err != nil {
 		return nil, vault.ErrUnavailable
 	}
@@ -36,28 +37,28 @@ func (s draftStore) call(cmd command) ([]byte, error) {
 		return nil, vault.ErrUnavailable
 	}
 	// Missing and malformed responses must never turn a failed read into
-	// an empty draft list that the next save would overwrite.
-	if cmd.Action != "draft.read" || string(result.Value) == "null" {
+	// an empty record that the next save would overwrite.
+	if action != "read" || string(result.Value) == "null" {
 		return nil, nil
 	}
-	var value string
-	if json.Unmarshal(result.Value, &value) != nil {
+	var stored string
+	if json.Unmarshal(result.Value, &stored) != nil {
 		return nil, vault.ErrInvalid
 	}
-	return []byte(value), nil
+	return []byte(stored), nil
 }
 
-func (s draftStore) Read() ([]byte, error) {
-	return s.call(command{Action: "draft.read"})
+func (s nativeStore) Read() ([]byte, error) {
+	return s.call("read", nil)
 }
 
-func (s draftStore) Write(data []byte) error {
+func (s nativeStore) Write(data []byte) error {
 	value := string(data)
-	_, err := s.call(command{Action: "draft.write", Value: &value})
+	_, err := s.call("write", &value)
 	return err
 }
 
-func (s draftStore) Delete() error {
-	_, err := s.call(command{Action: "draft.delete"})
+func (s nativeStore) Delete() error {
+	_, err := s.call("delete", nil)
 	return err
 }

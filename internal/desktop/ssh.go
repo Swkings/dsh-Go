@@ -17,7 +17,7 @@ import (
 // Keep the original loopback authority for both the login cookie and mux.
 // No plaintext forwarding socket is exposed on the client.
 func (s *Service) ConnectSSH(ctx context.Context, line, address, user, password string) (string, error) {
-	return s.connectSSH(ctx, line, address, user, password, mobilePlatform)
+	return s.connectSSH(ctx, line, address, user, password, s.phoneSSH)
 }
 
 func (s *Service) connectSSH(ctx context.Context, line, address, user, password string, phone bool) (string, error) {
