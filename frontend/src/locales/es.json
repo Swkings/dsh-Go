@@ -2470,5 +2470,19 @@
   "无法读取会话用量。": "No se pudo cargar el uso del chat.",
   "暂无模型上报的用量。": "Los modelos aún no han informado del uso.",
   "按模型统计": "Uso por modelo",
-  "对话用量排行": "Chats por consumo de tokens"
+  "对话用量排行": "Chats por consumo de tokens",
+  "上次保存的生效值": "Valor efectivo al guardar",
+  "本对话覆盖值": "Valor para este chat",
+  "跟随": "Heredar",
+  "温度": "Temperatura",
+  "存在惩罚": "Penalización por presencia",
+  "频率惩罚": "Penalización por frecuencia",
+  "上下文上限": "Límite de contexto",
+  "清空参数覆盖": "Borrar valores personalizados",
+  "生成参数": "Parámetros de generación",
+  "留空沿用预设或默认值。采样参数填 0 会保留。长度单位为 Token。": "Deja el campo en blanco para usar el valor del preajuste o el predeterminado. En el muestreo se conserva el 0. Las longitudes se miden en tokens.",
+  "从 DeepSeek 导入的对话，上下文上限至少为 65536，输出上限至少为 2000。": "En los chats importados de DeepSeek, el límite de contexto es de al menos 65536 y el de salida, de al menos 2000.",
+  "「{0}」须为正整数。": "Introduce un entero positivo en «{0}».",
+  "请为「{0}」输入有限数值。": "Introduce un número finito en «{0}».",
+  "生成参数无效，请检查数值和长度。": "Parámetros de generación no válidos. Revisa los valores y las longitudes."
 }

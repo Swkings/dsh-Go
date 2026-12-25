@@ -2470,5 +2470,19 @@
   "无法读取会话用量。": "Couldn’t load chat usage.",
   "暂无模型上报的用量。": "No usage reported by models yet.",
   "按模型统计": "Usage by model",
-  "对话用量排行": "Chats by token usage"
+  "对话用量排行": "Chats by token usage",
+  "上次保存的生效值": "Last saved value in effect",
+  "本对话覆盖值": "Chat override",
+  "跟随": "Inherit",
+  "温度": "Temperature",
+  "存在惩罚": "Presence penalty",
+  "频率惩罚": "Frequency penalty",
+  "上下文上限": "Context limit",
+  "清空参数覆盖": "Clear overrides",
+  "生成参数": "Generation settings",
+  "留空沿用预设或默认值。采样参数填 0 会保留。长度单位为 Token。": "Leave blank to use the preset or default. A sampling value of 0 is saved as 0. Lengths are in tokens.",
+  "从 DeepSeek 导入的对话，上下文上限至少为 65536，输出上限至少为 2000。": "For chats imported from DeepSeek, the context limit is at least 65536 and the output limit is at least 2000.",
+  "「{0}」须为正整数。": "Enter a positive integer for {0}.",
+  "请为「{0}」输入有限数值。": "Enter a finite number for {0}.",
+  "生成参数无效，请检查数值和长度。": "Invalid generation settings. Check the values and lengths."
 }

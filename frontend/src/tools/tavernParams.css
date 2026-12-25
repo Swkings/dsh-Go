@@ -1,0 +1,15 @@
+.tavern-params { border-block: 1px solid var(--line); padding: 10px 0 }
+.tavern-params summary { font-weight: 600 }
+.tavern-params p { font-size: 13px; line-height: 1.5 }
+.tavern-params-reset { font-size: 13px }
+.tavern-param-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(6em, 1fr);
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.tavern-param-grid output { color: var(--muted); user-select: text }
+.tavern-param-grid input { width: 100%; padding: 6px; font-size: 16px }
+.tavern-param-grid input[aria-invalid] { border-color: var(--danger) }

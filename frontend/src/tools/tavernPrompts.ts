@@ -9,6 +9,7 @@ import { maskSecrets } from "../privacy"
 import { el, errorText, modal } from "../ui"
 import { action, confirmAction, field, row } from "./common"
 import { tavernError } from "./tavernError"
+import { generationFields } from "./tavernParams"
 import "./tavernPersona.css"
 
 export async function editPrompts(
@@ -110,15 +111,19 @@ export async function editPrompts(
       }
     })
   })
+  const params = generationFields(settings.effective, settings.choice.overrides)
   const save = action(
     tr("保存"),
     async () => {
       if (!dialog.open || !fields.valid()) return
+      const parameters = params.read()
+      if (!parameters) return
       form.disabled = true
       try {
         await service.TavernSetPrompts(cardID, id, {
           presetId: preset.value,
           persona: fields.read(person.value),
+          ...parameters,
         })
         await apply()
         dialog.close()
@@ -135,6 +140,7 @@ export async function editPrompts(
     preview,
     row(person, manage),
     ...fields.nodes,
+    params.panel,
     row(
       save,
       action(tr("清除人设"), () => {

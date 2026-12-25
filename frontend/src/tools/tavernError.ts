@@ -3,6 +3,7 @@ import { errorText, notify } from "../ui"
 import { action } from "./common"
 
 const knownErrors = translatedLabels({
+  "tavern/invalid-parameters": "生成参数无效，请检查数值和长度。",
   "tavern/group-host-in-use": "请先删除该角色主持的群聊，再删除角色。",
   "tavern/chat-not-found": "找不到这段对话，请重新打开酒馆。",
   "tavern/invalid-id": "角色或对话已变更，请重新打开酒馆。",
