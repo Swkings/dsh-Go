@@ -17,3 +17,9 @@ tasks:
     cmds:
       - python3 -B build/ohos/build.py native
       - python3 -B build/ohos/hap.py --build
+  engine:
+    desc: Assemble the unsigned arm64 HAP with the local OHOS Node runtime
+    deps: [frontend]
+    cmds:
+      - python3 -B build/ohos/build.py native
+      - python3 -B build/ohos/hap.py --engine --build

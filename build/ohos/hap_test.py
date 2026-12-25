@@ -1,17 +1,42 @@
 """Test staging with the real OHOS Vite output. ELF headers and HAP ZIPs are format fixtures."""
 
+import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 if __package__:
     from . import hap
 else:
     import hap
+
+
+def runtime_fixture(path, corrupt=False):
+    engine = hap.engine_stage()
+    files = [{"path": name, "size": 1, "sha256": hashlib.sha256(b"x").hexdigest()}
+             for name in engine.runtime.required_entries()]
+    manifest = {"schema": 1, "runtimeVersion": "fixture", "nodeVersion": "24.22.1",
+                "dshVersion": engine.COMPOSITION["dshVersion"], "files": files}
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as archive:
+        def add(name, payload, method):
+            info = zipfile.ZipInfo(name)
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, payload, compress_type=method)
+        add("manifest.json", json.dumps(manifest), zipfile.ZIP_STORED)
+        for item in files:
+            add("files/" + item["path"], b"y" if corrupt else b"x", zipfile.ZIP_DEFLATED)
+    with zipfile.ZipFile(path, "w") as bundle:
+        bundle.writestr(engine.runtime.ASSET, inner.getvalue())
+    return inner.getvalue()
 
 
 class Staging(unittest.TestCase):
@@ -76,6 +101,104 @@ class Staging(unittest.TestCase):
             archive.writestr("resources/rawfile/injected.html", b"")
         with self.assertRaisesRegex(SystemExit, "ArkWeb"):
             hap.verify(project)
+
+    def engine_inputs(self):
+        engine = hap.engine_stage()
+        native = self.out / "arm64-v8a"
+        native.mkdir()
+        for name in (*engine.LIBS, engine.SHARED, "libflutter.so"):
+            shutil.copyfile(self.out / hap.LIBDIR / hap.LIBS[0], native / name)
+        source = self.out / "dsh-runtime-rawfile.zip"
+        payload = runtime_fixture(source)
+        self.enterContext(mock.patch.dict(os.environ, DSH_OHOS_NATIVE_LIBS=str(native),
+                                         DSH_NODE_HEADERS=str(self.out), DSH_OHOS_RUNTIME=str(source)))
+        return engine, native, source, payload
+
+    def test_engine_staging_and_isolation(self):
+        engine, _, _, payload = self.engine_inputs()
+        remote = hap.stage(self.out, False)
+        with mock.patch.object(engine.build, "native_sdk", return_value=self.out), \
+                mock.patch.object(engine.hap_audit, "load_audit", return_value=lambda *_: ([], {})), \
+                mock.patch.object(engine.hap_audit, "load_contract") as contract, \
+                mock.patch.object(engine.isolation, "verify") as verify:
+            contract.return_value.check_files.return_value = []
+            local = hap.stage(self.out, True, engine=True)
+            contract.return_value.check_files.assert_called_once()
+            self.assertEqual([(call.args[-2].name, call.args[-1]) for call in verify.call_args_list],
+                             [(engine.HOST, "ark"), *[(name, "addon") for name in engine.ADDONS]])
+        self.assertNotEqual(local, remote)
+        entry = local / "entry"
+        main = entry / "src/main"
+        self.assertEqual((main / engine.runtime.HAP_ASSET).read_bytes(), payload)
+        self.assertCountEqual([file.name for file in (entry / hap.LIBDIR).iterdir()],
+                              [*hap.LIBS, *engine.LIBS, engine.SHARED])
+        self.assertTrue((entry / "oh_modules" / engine.HOST / "index.d.ts").is_file())
+        package = json.loads((entry / "oh-package.json5").read_bytes())
+        self.assertEqual(package["dependencies"][engine.HOST], "file:./src/main/cpp/types/libdsh_host")
+        for src in engine.SOURCE.glob("*.ets"):
+            self.assertEqual((main / "ets" / src.name).read_bytes(), src.read_bytes())
+        runtime = main / "ets/runtime"
+        self.assertTrue((runtime / "RuntimeController.ets").is_file())
+        self.assertFalse((runtime / "RuntimePlugin.ets").exists())
+        for src in runtime.glob("*.ets"):
+            self.assertNotIn("@ohos/flutter_ohos", src.read_text())
+        self.assertEqual(json.loads((main / "module.json5").read_bytes())["module"]["requestPermissions"],
+                         [{"name": "ohos.permission.INTERNET"}])
+        self.assertFalse((remote / "entry/src/main/ets/runtime").exists())
+        self.assertFalse((remote / "entry/src/main" / engine.runtime.HAP_ASSET).exists())
+        self.assertIn("= null", (remote / "entry/src/main/ets/Engine.ets").read_text())
+        self.assertCountEqual([file.name for file in (remote / "entry" / hap.LIBDIR).iterdir()], hap.LIBS)
+
+    def test_engine_reject_invalid_inputs(self):
+        engine, native, source, payload = self.engine_inputs()
+        with mock.patch.object(engine, "check_native") as check:
+            local = hap.stage(self.out, False, engine=True)
+            check.side_effect = ValueError("missing host export")
+            with self.assertRaisesRegex(SystemExit, "missing host export"):
+                hap.stage(self.out, False, engine=True)
+            check.side_effect = None
+            runtime_fixture(source, corrupt=True)
+            with self.assertRaisesRegex(SystemExit, "SHA256"):
+                hap.stage(self.out, False, engine=True)
+            with zipfile.ZipFile(source, "a") as bundle:
+                bundle.writestr("../not-an-asset", b"")
+            with self.assertRaisesRegex(SystemExit, "Stored"):
+                hap.stage(self.out, False, engine=True)
+            (native / engine.HOST).write_bytes(b"not an ELF")
+            with self.assertRaisesRegex(SystemExit, "arm64"):
+                hap.stage(self.out, False, engine=True)
+            (native / engine.HOST).unlink()
+            with self.assertRaisesRegex(SystemExit, "Missing"):
+                hap.stage(self.out, False, engine=True)
+            os.environ.pop("DSH_OHOS_NATIVE_LIBS")
+            with self.assertRaisesRegex(SystemExit, "DSH_OHOS_NATIVE_LIBS"):
+                hap.stage(self.out, False, engine=True)
+        self.assertEqual((local / "entry/src/main" / engine.runtime.HAP_ASSET).read_bytes(), payload)
+
+    def test_engine_hap_requires_stored_runtime(self):
+        engine, _, _, _ = self.engine_inputs()
+        with mock.patch.object(engine, "check_native"):
+            project = hap.stage(self.out, False, engine=True)
+        main = project / "entry/src/main"
+        result = project / hap.HAP
+        result.parent.mkdir(parents=True)
+
+        def pack(method):
+            with zipfile.ZipFile(result, "w") as archive:
+                archive.write(main / hap.PAGE, hap.PAGE)
+                archive.write(main / "module.json5", "module.json")
+                archive.write(main / engine.runtime.HAP_ASSET, engine.runtime.HAP_ASSET, compress_type=method)
+                archive.writestr("ets/modules.abc", b"fixture")
+                for file in (project / "entry" / hap.LIBDIR).iterdir():
+                    archive.write(file, hap.LIBDIR / file.name)
+
+        pack(zipfile.ZIP_STORED)
+        self.assertEqual(hap.verify(project, engine=True), result)
+        with self.assertRaisesRegex(SystemExit, "ArkWeb"):
+            hap.verify(project)
+        pack(zipfile.ZIP_DEFLATED)
+        with self.assertRaisesRegex(SystemExit, "Stored"):
+            hap.verify(project, engine=True)
 
 
 class Sources(unittest.TestCase):
