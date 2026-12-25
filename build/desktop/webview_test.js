@@ -38,17 +38,38 @@
   await wait(".porch-sheet[open] .porch-field input")
   document.querySelector(".porch-sheet[open]").close()
   await step()
+  const cover = await wait(".whale-banner img")
+  await cover.decode()
+  ;(await wait(".whale-banner button", "先逛 3D 小屋")).click()
+  const island = await wait(".whale-scene[open]")
+  const frame = await wait(".whale-scene iframe")
+  if (frame.getAttribute("sandbox") !== "allow-scripts") return
+  if (document.createElement("canvas").getContext("webgl2")) {
+    await wait(".whale-scene iframe.ready")
+    if (frame.contentDocument !== null) return
+    for (const option of ["落日", "铭牌"]) {
+      ;(await wait(".whale-controls button", option)).click()
+      await wait('.whale-controls button[aria-pressed="true"]', option)
+    }
+  }
+  island.close()
+  while (frame.isConnected) await new Promise((resolve) => setTimeout(resolve, 50))
+  await step()
   await tool("酒馆")
   await wait(".tavern-library select", "CHARX")
   await step()
   ;(await wait(".tavern-library button:enabled", "新建角色")).click()
   ;(await wait(".tavern-editor input")).value = "Lighthouse"
-  ;(await wait(".tavern-editor textarea[aria-label^=开场白]")).value = "Welcome {{user}}"
+  ;(await wait(".tavern-editor textarea[aria-label^=开场白]")).value = "Welcome {{user}} [emotion:happy]"
   ;(await wait(".tavern-editor button.primary", "保存角色")).click()
   await wait(".tavern-library select", "Lighthouse")
   await step()
   ;(await wait(".tavern-library button:enabled", "新建对话")).click()
-  await wait(".tavern-bubble", "Welcome User")
+  const greeting = await wait(".tavern-bubble", "Welcome User")
+  if (greeting.textContent.includes("[emotion:")) return
+  ;(await wait(".live2d button", "Live2D 舞台")).click()
+  await wait(".live2d button", "导入素材包")
+  ;(await wait(".live2d button", "收起")).click()
   await step()
   const draftLine = await wait(".tool-page textarea")
   draftLine.value = "Stay here"
@@ -132,6 +153,9 @@
   if (document.querySelector(".profile-results").textContent.includes("ui-workspace.recentViewLimit")) return
   await step()
   await tool("伙伴小屋")
+  ;(await wait(".live2d button", "Live2D 舞台")).click()
+  await wait(".live2d button", "导入素材包")
+  ;(await wait(".live2d button", "收起")).click()
   ;(await wait(".tool-page button", "添加记忆")).click()
   ;(await wait(".memory-editor textarea")).value = "North Pier"
   ;(await wait(".memory-editor button.primary", "保存")).click()
