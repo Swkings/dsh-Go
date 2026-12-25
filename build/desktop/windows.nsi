@@ -34,18 +34,20 @@ VIAddVersionKey "LegalCopyright" "${INFO_COPYRIGHT}"
 !insertmacro MUI_LANGUAGE "Spanish"
 !insertmacro MUI_LANGUAGE "Korean"
 !insertmacro MUI_LANGUAGE "Russian"
+!include "windows_guard.nsh"
 
-!macro Labels LANGUAGE SHORTCUT STARTUP MISSING
+!macro Labels LANGUAGE SHORTCUT STARTUP MISSING BUSY
   LangString Shortcut ${LANGUAGE} "${SHORTCUT}"
   LangString Startup ${LANGUAGE} "${STARTUP}"
   LangString WebView ${LANGUAGE} "${MISSING}"
+  LangString Busy ${LANGUAGE} "${BUSY}"
 !macroend
-!insertmacro Labels ${LANG_ENGLISH} "Desktop shortcut" "Start minimized at sign-in" "Install Microsoft Edge WebView2 Runtime before continuing."
-!insertmacro Labels ${LANG_SIMPCHINESE} "创建桌面快捷方式" "登录后最小化启动" "请先安装 Microsoft Edge WebView2 运行时。"
-!insertmacro Labels ${LANG_JAPANESE} "デスクトップにショートカットを作成" "ログイン時に最小化して起動" "先に Microsoft Edge WebView2 ランタイムをインストールしてください。"
-!insertmacro Labels ${LANG_SPANISH} "Acceso directo en el escritorio" "Iniciar minimizado al iniciar sesión" "Instala Microsoft Edge WebView2 Runtime antes de continuar."
-!insertmacro Labels ${LANG_KOREAN} "바탕 화면 바로 가기" "로그인 시 최소화하여 시작" "먼저 Microsoft Edge WebView2 런타임을 설치하세요."
-!insertmacro Labels ${LANG_RUSSIAN} "Ярлык на рабочем столе" "Запускать свёрнутым при входе" "Сначала установите Microsoft Edge WebView2 Runtime."
+!insertmacro Labels ${LANG_ENGLISH} "Desktop shortcut" "Start minimized at sign-in" "Install Microsoft Edge WebView2 Runtime before continuing." "Cannot replace or remove $2. Stop the Agent Host in This computer, then quit DSH Go and retry."
+!insertmacro Labels ${LANG_SIMPCHINESE} "创建桌面快捷方式" "登录后最小化启动" "请先安装 Microsoft Edge WebView2 运行时。" "无法替换或删除 $2。请先在「这台电脑」停止 Agent 主机，再退出 DSH Go 并重试。"
+!insertmacro Labels ${LANG_JAPANESE} "デスクトップにショートカットを作成" "ログイン時に最小化して起動" "先に Microsoft Edge WebView2 ランタイムをインストールしてください。" "$2 を置き換えたり削除したりできません。「この PC」で Agent ホストを停止し、DSH Go を終了してから再試行してください。"
+!insertmacro Labels ${LANG_SPANISH} "Acceso directo en el escritorio" "Iniciar minimizado al iniciar sesión" "Instala Microsoft Edge WebView2 Runtime antes de continuar." "No se puede reemplazar ni eliminar $2. Detén el host de agentes en «Este equipo», cierra DSH Go y vuelve a intentarlo."
+!insertmacro Labels ${LANG_KOREAN} "바탕 화면 바로 가기" "로그인 시 최소화하여 시작" "먼저 Microsoft Edge WebView2 런타임을 설치하세요." "$2 파일을 교체하거나 삭제할 수 없습니다. ‘이 컴퓨터’에서 에이전트 호스트를 중지하고 DSH Go를 종료한 다음 다시 시도하세요."
+!insertmacro Labels ${LANG_RUSSIAN} "Ярлык на рабочем столе" "Запускать свёрнутым при входе" "Сначала установите Microsoft Edge WebView2 Runtime." "Не удалось заменить или удалить $2. Остановите хост агентов в разделе «Компьютер», выйдите из DSH Go и повторите попытку."
 
 Function .onInit
   !insertmacro wails.checkArchitecture
@@ -67,6 +69,7 @@ FunctionEnd
 
 Section "${LABEL}"
   SectionIn RO
+  !insertmacro RequireClosed
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File /r "${PAYLOAD}\*"
@@ -82,6 +85,7 @@ Section /o "$(Startup)"
 SectionEnd
 
 Section "Uninstall"
+  !insertmacro RequireClosed
   SetShellVarContext current
   Delete "$SMSTARTUP\${LABEL}.lnk"
   Delete "$DESKTOP\${LABEL}.lnk"

@@ -164,7 +164,8 @@ def windows_installer(stage, bundle, info):
                     "-productidentifier", info["productIdentifier"]], check=True)
     shutil.copyfile(generated / "windows/nsis/wails_tools.nsh", stage / "wails_tools.nsh")
     shutil.copyfile(ROOT / "app/windows/runner/resources/app_icon.ico", stage / "icon.ico")
-    shutil.copyfile(ROOT / "build/desktop/windows.nsi", stage / "windows.nsi")
+    for script in ("windows.nsi", "windows_guard.nsh"):
+        shutil.copyfile(ROOT / "build/desktop" / script, stage / script)
     # The trusted packaging tree supplies the uninstall list as well as the
     # installer payload. Reverse ordering removes children before directories.
     with (stage / "remove.nsh").open("w", encoding="utf-8-sig") as file:
