@@ -68,6 +68,8 @@ export interface State {
   hostingPending: boolean
   sharePulse: boolean
   receiveGuests: boolean
+  visitDays?: number
+  autoVisited?: boolean
   hostDailyCap: number | null
   perNeighborDailyCap: number | null
   neighbors: { card: Card; pairedAt: number; pinned: boolean; visitsToday: number; lastVisitAt?: number }[]

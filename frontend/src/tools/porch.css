@@ -7,9 +7,17 @@
   padding: 0;
   gap: 16px;
 }
-.porch :is(button, .tool-row > *), .porch-sheet :is(button, .tool-row > *) {
+.porch :is(button, .tool-row > *), .porch-sheet :is(button, .tool-row > *), .porch-auto > * {
   min-width: 0; max-width: 100%; overflow-wrap: anywhere;
 }
+.porch-auto {
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--soft);
+}
+.porch-auto small:empty { display: none; }
+.porch-prefs .porch-settings + .porch-settings { margin-top: 10px; }
 .porch-current, .porch-profile {
   display: grid;
   align-content: start;
@@ -86,7 +94,7 @@
 .porch-sheet :is(input, select) { font-size: 14px; width: 100%; }
 @media (pointer: coarse) {
   .porch-sheet :is(input, select) { font-size: 16px; }
-  .porch button, .porch-sheet fieldset button { min-height: 42px; }
+  .porch button, .porch-auto button, .porch-sheet fieldset button { min-height: 42px; }
 }
 @media (max-width: 440px) {
   .porch-current, .porch-profile, .porch-sheet { padding: 13px; }

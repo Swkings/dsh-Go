@@ -1,10 +1,11 @@
 import { BookHeart, Copy, Mail, Mailbox, Pencil, RefreshCw, Users } from "lucide"
 import { Porch } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
-import { tr } from "../i18n"
+import { locale, tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
 import { el, modal } from "../ui"
 import { field, row } from "./common"
+import { automaticNotice, paceSettings, type AutoConsent } from "./autoVisit"
 import { whalePanel, cardIdentity, publicationScope } from "./whale"
 import { whaleScene } from "./whaleScene"
 import { editCard, modelForm, prepareVisit, publication, settings, visitDetails, type Result } from "./porchForms"
@@ -58,7 +59,15 @@ export const porch: Tool = {
     sync.hidden = true
     const header = row(el("h2", "", tr("门廊")), pulse, progress, sync)
     const search = field(tr("找邻居：名字、称呼或标签"), "search")
-    const model = modelForm(run)
+    const model = modelForm(run, revoke)
+    const autoStatus = el("small")
+    autoStatus.setAttribute("role", "status")
+    const check = act(tr("收发信件并检查串门"), () =>
+      confirm(tr("收发信件并检查串门"), automaticNotice(), checkVisits),
+    )
+    const disableVisits = act(tr("停用自动串门"), revoke, "danger")
+    const banner = row(el("strong", "", tr("本页自动串门已启用")), autoStatus, check, disableVisits)
+    banner.classList.add("porch-auto")
     const area = el("div", "tool-list")
     root.append(header, message, page)
     let state: Result
@@ -68,6 +77,33 @@ export const porch: Tool = {
     let stop: (() => void) | undefined
     let popup: HTMLDialogElement | undefined
     let closeScene: (() => void) | undefined
+    let consent: AutoConsent | undefined
+    let stopAuto: (() => void) | undefined
+
+    function revoke() {
+      if (!consent) return
+      consent = undefined
+      stopAuto?.()
+      autoStatus.textContent = ""
+      if (active) drawPrefs()
+    }
+
+    function checkVisits() {
+      if (!active || pending || document.hidden || !consent) return
+      const input = consent(state)
+      const dialog = popup
+      popup = undefined
+      dialog?.close()
+      if (!input) {
+        model.clear()
+        revoke()
+        message.textContent = failure("noModel")
+        return
+      }
+      if (dialog) disableVisits.focus()
+      autoStatus.textContent = ""
+      void run("autoSync", { ...input, lang: locale() })
+    }
 
     function viewIsland(island?: Island) {
       closeScene?.()
@@ -124,29 +160,34 @@ export const porch: Tool = {
       const error = d?.querySelector<HTMLElement>(":scope > .problem") ?? message
       const form = d?.querySelector("fieldset")
       const stopButton = d?.querySelector<HTMLButtonElement>(":scope > button")
-      const generating = action === "draft" || action === "continue" || action === "visit"
-      page.disabled = sync.disabled = true
+      const automatic = action === "autoSync"
+      const generating = action === "draft" || action === "continue" || action === "visit" || automatic
+      if (["hidden", "pace", "publish", "islandUnpublish"].includes(action)) revoke()
+      page.disabled = sync.disabled = check.disabled = true
       if (form) form.disabled = true
-      progress.textContent = generating ? tr("正在生成…") : tr("正在处理…")
+      progress.textContent = generating && !automatic ? tr("正在生成…") : tr("正在处理…")
       error.textContent = ""
       let cancelled = false
       let stale = false
       let checking = false
+      let autoError = ""
       const request = (pending = Porch(action, input))
-      if (generating && stopButton) {
-        stopButton.hidden = false
-        stopButton.disabled = false
+      if (generating) {
+        if (stopButton) stopButton.hidden = stopButton.disabled = false
         stop = () => {
           if (cancelled) return
           cancelled = true
-          stopButton.disabled = true
+          if (stopButton) stopButton.disabled = true
           void request.cancel()
         }
+        if (automatic) stopAuto = stop
       }
       try {
         let value = await request
-        stop = undefined
+        stop = stopAuto = undefined
         if (!active || cancelled) return
+        if (action === "pace" && (value?.fishId !== input.fishId || value?.visitDays !== input.days))
+          throw new Error("social/stale")
         if (action === "islandClaim" || action === "islandUnpublish" || (action === "publish" && "on" in input)) {
           checking = true
           const verified = await Porch("state", {})
@@ -169,7 +210,10 @@ export const porch: Tool = {
           value = { ...verified, issue: value?.issue }
           checking = false
         }
+        if (state && state.fishId !== value?.fishId) model.clear()
         state = value as Result
+        if (consent && !consent(state)) revoke()
+        if (automatic && consent) autoStatus.textContent = state.autoVisited ? tr("已出发") : tr("本次未出发")
         if (action === "accept") tab = "neighbors"
         draw()
         message.textContent = state.issue ? failure(state.issue) : ""
@@ -189,25 +233,30 @@ export const porch: Tool = {
         }
         stale = action !== "state" && (e instanceof Error ? e.message : e) === "social/stale"
         if (stale) return
+        if (automatic) {
+          autoError = failure(e)
+          return
+        }
         const problem = failure(e)
         if (d?.open) error.textContent = problem
         else message.textContent = problem
         if (action === "state") page.replaceChildren(act(tr("重试"), () => run("state")))
       } finally {
-        pending = stop = undefined
-        page.disabled = sync.disabled = false
+        pending = stop = stopAuto = undefined
+        page.disabled = sync.disabled = check.disabled = false
         if (form) form.disabled = false
         if (stopButton) stopButton.hidden = true
         progress.textContent = ""
-        if (active && (stale || (cancelled && action !== "draft"))) {
+        if (active && (autoError || stale || (cancelled && action !== "draft"))) {
+          revoke()
           d?.close()
           popup = undefined
           page.replaceChildren()
           sync.hidden = true
           void run("state", {}, () => {
-            message.textContent = stale
-              ? tr("名片或门廊状态已变更，已重新读取。请核对后再操作。")
-              : tr("请先收发信件核对串门进度。")
+            message.textContent =
+              autoError ||
+              (stale ? tr("名片或门廊状态已变更，已重新读取。请核对后再操作。") : tr("请先收发信件核对串门进度。"))
           })
         } else if (active && cancelled && d?.open) error.textContent = tr("已停止生成")
       }
@@ -390,6 +439,19 @@ export const porch: Tool = {
     }
 
     const prefs = el("details", "porch-prefs")
+    function drawPrefs() {
+      sync.hidden = !state.card || !!consent
+      if (!consent) banner.remove()
+      else if (!banner.isConnected) page.before(banner)
+      const pace = paceSettings(state, !!consent, model, open, run, (sheet, accepted) => {
+        if (!active || pending || popup !== sheet.dialog || document.hidden) return
+        consent = accepted
+        drawPrefs()
+        checkVisits()
+      })
+      prefs.replaceChildren(el("summary", "", tr("节奏与隐私")), pace, settings(state, setting, run))
+    }
+
     function draw() {
       const mine = state.card
       const actions = row(
@@ -412,9 +474,8 @@ export const porch: Tool = {
       if (state.hidden) current.append(hint(tr("深潜中 · 邻居暂时找不到你家")))
       if (state.hostingPending) current.append(el("p", "problem", tr("名片状态尚未同步，请收发信件。")))
       if (state.outbox) current.append(hint(tr("待投递消息") + " · " + state.outbox))
-      sync.hidden = !mine
       drawArea()
-      prefs.replaceChildren(el("summary", "", tr("节奏与隐私")), settings(state, setting, run))
+      drawPrefs()
       page.replaceChildren(
         current,
         whalePanel(state, () => open(tr("鲸屿")), run, viewIsland),
@@ -462,12 +523,20 @@ export const porch: Tool = {
         if (request === pulseRequest) pulseRequest = undefined
       }
     }
-    document.addEventListener("visibilitychange", updatePulse)
+    let wasHidden = document.hidden
+    function visibility() {
+      const resumed = wasHidden && !document.hidden
+      wasHidden = document.hidden
+      if (resumed && !popup && !document.querySelector("dialog[open]")) checkVisits()
+      updatePulse()
+    }
+    document.addEventListener("visibilitychange", visibility)
     void run("state")
     return () => {
       active = false
-      document.removeEventListener("visibilitychange", updatePulse)
+      document.removeEventListener("visibilitychange", visibility)
       updatePulse()
+      revoke()
       closeScene?.()
       popup?.close()
       stop?.()

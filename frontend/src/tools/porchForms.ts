@@ -61,14 +61,16 @@ function editor(title: string, text: string, max: number, graphemes = false) {
 
 // Reuse only this page's input elements. The address and key never enter a
 // confirmation message, URL, preference or saved card.
-export function modelForm(run: Run) {
+export function modelForm(run: Run, changed: () => void) {
   const endpoint = field(tr("OpenAI 兼容地址"), "url")
   const model = field(tr("模型名称"))
   const key = field(tr("API 密钥（可选）"), "password")
   key.autocomplete = "new-password"
   endpoint.oninput = () => {
     key.value = ""
+    changed()
   }
+  model.oninput = key.oninput = changed
   const connection = el("section", "porch-model")
   connection.append(
     el("strong", "", tr("模型连接")),
@@ -78,14 +80,18 @@ export function modelForm(run: Run) {
     hint(tr("仅支持 HTTPS 或本机 HTTP。密钥只发给所填模型地址，离开门廊即清除。")),
   )
 
+  function read() {
+    const channel = { endpoint: endpoint.value.trim(), model: model.value.trim(), key: key.value.trim() }
+    if (channel.endpoint && channel.model && endpoint.validity.valid) return channel
+  }
   function generate(
     sheet: Sheet,
     action: "draft" | "visit" | "continue",
     input: Record<string, unknown>,
     after?: (value: Result) => void,
   ) {
-    const channel = { endpoint: endpoint.value.trim(), model: model.value.trim(), key: key.value.trim() }
-    if (!channel.endpoint || !channel.model || !endpoint.validity.valid) {
+    const channel = read()
+    if (!channel) {
       sheet.error.textContent = failure("noModel")
       return
     }
@@ -93,6 +99,7 @@ export function modelForm(run: Run) {
   }
   return {
     connection,
+    read,
     generate,
     clear() {
       key.value = model.value = endpoint.value = ""
