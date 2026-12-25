@@ -158,3 +158,22 @@ it("keeps a window of the last 80 entries and reveals earlier history on request
   expect(parent.querySelectorAll("article")).toHaveLength(142)
   stop()
 })
+
+it("renders inert charts only in assistant replies and preserves the decoded source", () => {
+  const parent = document.createElement("div")
+  const text = '~~~dsh-ui\n{"type":"chart","kind":"bar","categories":["A","B"],"values":[-2,3]}\n~~~'
+  const stop = mountReplay(parent, {
+    ...example,
+    entries: [
+      { type: "user", t: 0, text },
+      { type: "reply", t: 1, text },
+      { type: "tool", t: 2, result: text },
+    ],
+  })
+  expect(parent.querySelectorAll(".dsh-ui-card")).toHaveLength(1)
+  expect(parent.querySelectorAll(".reply .dsh-ui-plot rect")).toHaveLength(2)
+  expect(parent.querySelector(".reply .dsh-ui-source code")?.textContent).toContain("categories")
+  expect(parent.querySelector(".user .plain")?.textContent).toBe(text)
+  expect(parent.querySelector(".tool .plain")?.textContent).toBe(text)
+  stop()
+})

@@ -5,9 +5,10 @@ import { api } from "../api"
 import { hostedError, hostedHistory } from "../hosted"
 import { tr } from "../i18n"
 import { maskSecrets, withoutAppNotes } from "../privacy"
+import { assistantMarkdown } from "../dshUI"
 import { elapsed, replayError } from "../replayReview"
 import type { Tool } from "../shell"
-import { button, el, icon, iconButton, markdown, setIconTitle } from "../ui"
+import { button, el, icon, iconButton, setIconTitle } from "../ui"
 import "../replay.css"
 
 function entryRow(e: Entry, replay: Replay) {
@@ -49,7 +50,7 @@ function entryRow(e: Entry, replay: Replay) {
     row.append(details)
   }
   if (e.type === "reply") {
-    if (e.text) row.append(markdown(maskSecrets(e.text)))
+    if (e.text) row.append(assistantMarkdown(maskSecrets(e.text)))
     else line(e.plain)
   } else {
     line(e.name)
