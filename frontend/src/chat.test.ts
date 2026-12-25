@@ -1,0 +1,384 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { ChatEvent } from "./api"
+import { Chat } from "./chat"
+import { connectPage } from "./connect"
+import { markdown } from "./ui"
+import type { ToolContext } from "./shell"
+
+const api = vi.hoisted(() => ({
+  watch: vi.fn(),
+  inbox: vi.fn(async () => ({ items: [] })),
+  unwatch: vi.fn(),
+  create: vi.fn(),
+  send: vi.fn(),
+  respond: vi.fn(),
+  history: vi.fn(),
+  onChat: vi.fn(),
+}))
+vi.mock("./api", () => ({ api }))
+const translation = vi.hoisted(() => ({ TranslationLimits: vi.fn(), TranslateReasoning: vi.fn() }))
+vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => translation)
+
+let emit: (event: ChatEvent) => void
+let chat: Chat
+
+function find<T extends HTMLElement = HTMLButtonElement>(selector: string) {
+  return chat.root.querySelector<T>(selector)!
+}
+
+function type(text: string) {
+  const area = find<HTMLTextAreaElement>("textarea")
+  area.value = text
+  area.dispatchEvent(new Event("input"))
+  return area
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+    },
+  )
+  api.onChat.mockImplementation(fn => {
+    emit = fn
+  })
+  chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  document.body.replaceChildren(chat.root)
+})
+
+describe("会话同步", () => {
+  it.each(["切页", "快照", "断线", "切换会话"])(
+    "%s 时取消历史及流式翻译，迟到结果不触发后续段落",
+    async action => {
+      translation.TranslationLimits.mockResolvedValue({
+        provider: "bing",
+        targetLanguage: "auto",
+        maxTextChars: 4000,
+      })
+      const cancel = vi.fn()
+      let complete!: (text: string) => void
+      const pending = new Promise<string>(resolve => {
+        complete = resolve
+      })
+      translation.TranslateReasoning.mockImplementation(() =>
+        Object.assign(
+          pending.then(text => text),
+          { cancel },
+        ),
+      )
+      chat.open("a")
+      const message = { seq: 1, role: "assistant", text: "", reasoning: "First.\n\nSecond.\n\nTail" }
+      emit({ type: "snapshot", sessionId: "a", scope: "s", messages: [message] })
+      emit({ type: "draft", sessionId: "a", message: { ...message, seq: -1 } })
+      for (const block of chat.root.querySelectorAll("details")) block.open = true
+      await vi.waitFor(() => expect(chat.root.querySelectorAll(".translation button")).toHaveLength(2))
+      for (const b of chat.root.querySelectorAll<HTMLButtonElement>(".translation button")) b.click()
+      expect(translation.TranslateReasoning).toHaveBeenCalledTimes(2)
+      if (action === "切页") {
+        chat.root.hidden = true
+        chat.leaveForeground()
+        emit({
+          type: "draft",
+          sessionId: "a",
+          message: { ...message, seq: -1, reasoning: message.reasoning + "\n\nMore." },
+        })
+        chat.root.hidden = false
+      } else if (action === "切换会话") chat.open("b")
+      else if (action === "快照") emit({ type: "snapshot", sessionId: "a", scope: "s2", messages: [message] })
+      else emit({ type: "disconnected", sessionId: "a" })
+      expect(cancel).toHaveBeenCalledTimes(2)
+      complete("late")
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(chat.root.textContent).not.toContain("late")
+      expect(translation.TranslateReasoning).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it("原主机重连后订阅原会话，保留各自的草稿且不重发", async () => {
+    chat.open("a")
+    type("第一条草稿")
+    chat.open("b")
+    type("第二条草稿")
+    await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("b", -1))
+    api.watch.mockClear()
+    chat.resume()
+    await vi.waitFor(() => expect(api.watch).toHaveBeenCalledExactlyOnceWith("b", -1))
+    expect(find<HTMLTextAreaElement>("textarea").value).toBe("第二条草稿")
+    chat.open("a")
+    expect(find<HTMLTextAreaElement>("textarea").value).toBe("第一条草稿")
+    expect(api.send).not.toHaveBeenCalled()
+  })
+
+  it("历史补页按先后顺序排列，旧页不能串入新会话", async () => {
+    chat.open("a")
+    emit({
+      type: "snapshot",
+      sessionId: "a",
+      beforeSeq: 8,
+      hasMore: true,
+      messages: [{ role: "user", text: "后", seq: 8 }],
+    })
+    api.history.mockResolvedValue({
+      beforeSeq: 5,
+      hasMore: true,
+      messages: [{ role: "user", text: "前", seq: 5 }],
+    })
+    find(".older").click()
+    await vi.waitFor(() => expect(chat.root.querySelectorAll("article")).toHaveLength(2))
+    expect(api.history).toHaveBeenCalledWith("a", 8)
+    expect(find("article").textContent).toBe("前")
+    find(".older").click()
+    chat.open("b")
+    emit({ type: "snapshot", sessionId: "b" })
+    emit({ type: "append", sessionId: "a", message: { role: "user", text: "迟到", seq: 9 } })
+    await Promise.resolve()
+    expect(api.history).toHaveBeenCalledWith("a", 5)
+    expect(find(".history").childElementCount).toBe(0)
+  })
+
+  it("流式消息不重建历史或折叠已展开的思考，取消与落盘会清除草稿", () => {
+    chat.open("a")
+    emit({ type: "snapshot", sessionId: "a", messages: [{ role: "user", text: "问题", seq: 1 }] })
+    const old = find("article")
+    const stream = (text: string, reasoning: string) =>
+      emit({
+        sessionId: "a",
+        type: "draft",
+        message: { role: "assistant", text, reasoning, seq: -1 },
+      })
+    stream("", "思考")
+    const details = find<HTMLDetailsElement>("details")
+    details.open = true
+    stream("回答", "思考")
+    expect(find("details")).toBe(details)
+    expect(details.open).toBe(true)
+    expect(find("article")).toBe(old)
+    stream("", "")
+    expect(find(".streaming").childElementCount).toBe(0)
+    stream("回答", "思考")
+    emit({ type: "append", sessionId: "a", message: { role: "assistant", text: "**回答**", seq: 2 } })
+    expect(find(".streaming").childElementCount).toBe(0)
+    expect(find(".markdown strong").textContent).toBe("回答")
+  })
+
+  it("已提交消息与实时草稿均遮挡识别到的敏感字段", () => {
+    chat.open("a")
+    const text = "password=not-a-real-value"
+    const message = { role: "user", text, seq: 1 }
+    emit({ sessionId: "a", type: "snapshot", messages: [message] })
+    emit({ sessionId: "a", type: "draft", message: { ...message, role: "assistant" } })
+    expect(find(".history").textContent).toContain("password=••••••")
+    expect(find(".streaming").textContent).toContain("password=••••••")
+    expect(chat.root.innerHTML).not.toContain("not-a-real-value")
+  })
+
+  it("历史、命令日志和实时片段不显示门廊邀请", () => {
+    chat.open("a")
+    const text = "dshgo://go.dshtui.com/f#v1.example.pub.sign.last"
+    emit({
+      sessionId: "a",
+      type: "snapshot",
+      messages: [
+        { role: "user", text, seq: 1 },
+        { role: "assistant", text: "[邀请](" + text + ")", seq: 2 },
+        { role: "command", text: "/foo " + text, commandId: "cmd", seq: 3 },
+        { role: "command", text, commandId: "cmd", commandKind: "success", seq: 4 },
+      ],
+    })
+    emit({ sessionId: "a", type: "draft", message: { role: "assistant", text: text.slice(0, -10), seq: -1 } })
+    expect(find(".history").textContent).toContain("/f#••••••")
+    expect(find(".command").textContent).toContain("/f#••••••")
+    expect(find(".streaming").textContent).toContain("/f#••••••")
+    expect(chat.root.innerHTML).not.toContain("v1.example")
+  })
+
+  it("审批按事件去重，主机发出 resolved 或重新订阅才移除", async () => {
+    chat.open("a")
+    const event: ChatEvent = { type: "approval", sessionId: "a", eventId: "1", toolName: "测试工具" }
+    emit(event)
+    emit(event)
+    emit({ type: "snapshot", sessionId: "a" })
+    expect(chat.root.querySelectorAll(".request-card")).toHaveLength(1)
+    const allow = find(".request-card .primary")
+    allow.click()
+    allow.click()
+    await Promise.resolve()
+    expect(api.respond).toHaveBeenCalledExactlyOnceWith("1", "allowed-once", [])
+    expect(allow.disabled).toBe(true)
+    emit({ type: "resolved", sessionId: "a", eventId: "1" })
+    expect(find(".request-card")).toBeNull()
+    emit({ ...event, eventId: "2" })
+    emit({ type: "reset", sessionId: "a" })
+    expect(find(".request-card")).toBeNull()
+  })
+
+  it("单选自定义回答替换已选标签，多选保留多个标签", () => {
+    chat.open("a")
+    const options = [{ label: "甲" }, { label: "乙" }]
+    emit({
+      sessionId: "a",
+      eventId: "q",
+      type: "question",
+      questions: [
+        { id: "1", question: "单选", options },
+        { id: "2", question: "多选", options, multiSelect: true },
+      ],
+    })
+    find("input[type=radio]").click()
+    const custom = find<HTMLInputElement>("fieldset input:not([type])")
+    custom.value = "丙"
+    custom.dispatchEvent(new Event("input"))
+    for (const box of chat.root.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) box.click()
+    find(".request-card .primary").click()
+    expect(api.respond).toHaveBeenCalledWith("q", "answer", [
+      { id: "1", selected: [], custom: "丙" },
+      { id: "2", selected: ["甲", "乙"] },
+    ])
+  })
+})
+
+describe("消息发送", () => {
+  it("第一次发送才创建会话，结果未知保留原请求 ID，改动内容重新分配", async () => {
+    api.create.mockResolvedValue("new")
+    api.send.mockRejectedValue(new Error("unknown"))
+    const input = type("你好")
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true }))
+    expect(api.create).not.toHaveBeenCalled()
+    const send = find("button[type=submit]")
+    send.click()
+    send.click()
+    await vi.waitFor(() => expect(send.disabled).toBe(false))
+    const first = api.send.mock.calls[0][2]
+    expect(first).toMatch(/^[\da-f-]{36}$/)
+    expect(input.value).toBe("你好")
+    send.click()
+    await vi.waitFor(() => expect(send.disabled).toBe(false))
+    expect(api.send.mock.calls[1][2]).toBe(first)
+    type("你好！")
+    api.send.mockResolvedValue(undefined)
+    send.click()
+    await vi.waitFor(() => expect(input.value).toBe(""))
+    expect(api.create).toHaveBeenCalledTimes(1)
+    expect(api.send).toHaveBeenCalledTimes(3)
+    expect(api.send.mock.calls[2][2]).not.toBe(first)
+  })
+
+  it("草稿仅在当前主机内按会话保留", () => {
+    chat.open("a")
+    const input = type("甲")
+    chat.open("b")
+    expect(input.value).toBe("")
+    type("乙")
+    chat.open("a")
+    expect(input.value).toBe("甲")
+    chat.reset()
+    chat.open("a")
+    expect(input.value).toBe("")
+  })
+})
+
+describe("WebView 边界", () => {
+  it("不允许 Markdown 生成导航、外网资源、表单或脚本", () => {
+    const fragment = markdown(
+      [
+        "[跳转](javascript:void(0)) ![图片](https://example.org/x)",
+        "<img src=x onerror=alert(1)>",
+        "<form><button>确认</button></form><script>throw 1</script>",
+        "**安全内容**",
+      ].join("\n\n"),
+    )
+    expect(fragment.querySelectorAll("a,img,form,button,script,[href],[src],[onerror]")).toHaveLength(0)
+    expect(fragment.querySelector("strong")?.textContent).toBe("安全内容")
+  })
+
+  it("移动端仅显示可用的直连入口", () => {
+    const page = connectPage({} as ToolContext, true)
+    expect(page.querySelector(".connect-link input")).not.toBeNull()
+    expect(page.querySelector(".connect-local, .manage")).toBeNull()
+  })
+
+  it("提交启动链接即清空输入，登录失败不回显原文", async () => {
+    const connect = vi.fn().mockRejectedValue(new Error("dsh/invalid-login"))
+    const page = connectPage({ connect } as unknown as ToolContext)
+    document.body.append(page)
+    const input = page.querySelector("input")!
+    expect(input.type).toBe("password")
+    input.value = "一次性测试输入"
+    page.querySelector("form")!.requestSubmit()
+    expect(connect).toHaveBeenCalledWith("一次性测试输入")
+    expect(input.value).toBe("")
+    await vi.waitFor(() => expect(page.textContent).toContain("dsh/invalid-login"))
+    expect(page.innerHTML).not.toContain("一次性测试输入")
+  })
+})
+
+const speech = vi.hoisted(() => vi.fn())
+vi.mock("./tools/speechInput", () => ({ openSpeechInput: speech }))
+it("inserts a transcript into the selected draft only and never sends it automatically", async () => {
+  let insert: (text: string) => void
+  const close = vi.fn()
+  speech.mockImplementation(callback => {
+    insert = callback
+    return close
+  })
+  chat.open("a")
+  const draft = type("keep replace end")
+  draft.setSelectionRange(5, 12)
+  find('button[aria-label="语音输入"]').click()
+  await vi.waitFor(() => expect(speech).toHaveBeenCalledOnce())
+  insert!("transcript")
+  expect(draft.value).toBe("keep transcript end")
+  chat.open("b")
+  expect(close).toHaveBeenCalledOnce()
+  insert!("late")
+  expect(draft.value).toBe("")
+  chat.open("a")
+  expect(draft.value).toBe("keep transcript end")
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it("keeps paged history and replaces only the overlapping suffix after a reconnect", async () => {
+  const msg = (seq: number, text: string) => ({ seq, text, role: "user" })
+  chat.open("a")
+  emit({
+    sessionId: "a",
+    type: "snapshot",
+    cursor: 10,
+    beforeSeq: 8,
+    hasMore: true,
+    messages: [msg(8, "eight"), msg(10, "old")],
+  })
+  api.history.mockResolvedValue({ beforeSeq: 4, hasMore: true, messages: [msg(4, "four")] })
+  find(".older").click()
+  await vi.waitFor(() => expect(chat.root.querySelectorAll(".message")).toHaveLength(3))
+  type("draft")
+  chat.resume()
+  await vi.waitFor(() => expect(api.watch).toHaveBeenLastCalledWith("a", 10))
+  expect(find(".history").inert).toBe(true)
+  expect(find(".composer .primary").disabled).toBe(true)
+  emit({
+    sessionId: "a",
+    type: "snapshot",
+    cursor: 12,
+    beforeSeq: 10,
+    hasMore: true,
+    messages: [msg(10, "ten"), msg(12, "twelve")],
+  })
+  expect(find(".composer .primary").disabled).toBe(false)
+  expect(Array.from(chat.root.querySelectorAll(".message .plain"), el => el.textContent)).toEqual([
+    "four",
+    "eight",
+    "ten",
+    "twelve",
+  ])
+  expect(find<HTMLTextAreaElement>("textarea").value).toBe("draft")
+  api.history.mockResolvedValue({ beforeSeq: 1, hasMore: false, messages: [msg(1, "one")] })
+  find(".older").click()
+  expect(api.history).toHaveBeenLastCalledWith("a", 4)
+  await vi.waitFor(() => expect(find(".older")).toBeNull())
+  emit({ sessionId: "a", type: "snapshot", cursor: 0, beforeSeq: 0, hasMore: false })
+  expect(find(".message")).toBeNull()
+})

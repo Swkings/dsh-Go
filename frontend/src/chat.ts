@@ -1,0 +1,540 @@
+import { tr } from "./i18n"
+import { openSpeechInput } from "./tools/speechInput"
+import { VoiceCall } from "./tools/voiceCall"
+import { ArrowDown, FileDown, Phone, RefreshCw } from "lucide"
+import { api, type ChatEvent, type Message } from "./api"
+import { confirmCommand, executeCommand } from "./chatCommands"
+import type { SlashChoice } from "./slash"
+import { Composer, Draft } from "./composer"
+import { sendFiles } from "./promptFiles"
+import { DraftStore } from "./draftStore"
+import { reviewExport } from "./export"
+import { Compaction } from "./compaction"
+import { Timeline } from "./timeline"
+import { ChatHistory } from "./chatHistory"
+import { Inbox } from "./inbox"
+import { maskSecrets } from "./privacy"
+import { requestCard, updateApproval, relabelRequest } from "./requests"
+import { button, el, errorText, iconButton, notify, setIconTitle } from "./ui"
+
+export class Chat {
+  readonly root = el("section", "chat")
+  private scroll = el("div", "chat-scroll")
+  readonly exportButton = iconButton(tr("导出对话"), FileDown)
+  private history = new ChatHistory(
+    this.scroll,
+    this.exportButton,
+    (id, draft, send) => {
+      if (draft) {
+        this.drafts.set(id, draft)
+        this.store?.change(id, draft.text)
+      }
+      this.refresh()
+      this.open(id)
+      if (send) this.composer.submitDraft()
+    },
+    text => (this.status.textContent = text),
+  )
+  private timeline = new Timeline()
+  private inbox = new Inbox(
+    text => this.composer.restoreText(text),
+    idle => this.history.setIdle(idle),
+  )
+  private draft = el("div", "streaming")
+  private pending = el("div", "requests")
+  private status = el("div", "chat-status")
+  private jump = iconButton(tr("回到底部"), ArrowDown)
+  private requests = new Map<string, HTMLElement>()
+  private drafts = new Map<string, Draft>()
+  private store?: DraftStore
+  private composer: Composer
+  private cloud = false
+  private compaction = new Compaction()
+  private active = ""
+  private callButton = iconButton(tr("语音通话"), Phone)
+  private call?: VoiceCall
+  private scope = ""
+  private running = false
+  private watching = Promise.resolve()
+  private followBottom = true
+  private firstSnapshot?: (scope: string) => void
+
+  constructor(
+    private selected: (id: string) => void,
+    private refresh: () => void,
+    private waiting: (count: number) => void,
+    private appCommand?: (name: string) => void,
+  ) {
+    this.exportButton.hidden = true
+    const welcome = el("div", "new-chat")
+    welcome.append(el("div", "brand-mark"), el("h2", "", tr("想从哪里开始？")))
+    this.scroll.append(welcome, this.history.root, this.draft)
+    this.pending.setAttribute("aria-live", "polite")
+    this.status.setAttribute("role", "status")
+    this.callButton.classList.add("start-call")
+    this.callButton.onclick = () => this.beginCall()
+    this.composer = new Composer(
+      input => this.send(input),
+      () => api.cancel(this.active),
+      {
+        session: true,
+        command: (draft, choice, line) => this.command(draft, choice, line),
+        call:
+          import.meta.env.MODE !== "ohos" &&
+          typeof AudioContext !== "undefined" &&
+          typeof OfflineAudioContext !== "undefined" &&
+          typeof navigator.mediaDevices?.getUserMedia === "function"
+            ? this.callButton
+            : undefined,
+        speech:
+          import.meta.env.MODE === "ohos"
+            ? undefined
+            : insert => {
+                this.stopReading()
+                return openSpeechInput(insert)
+              },
+        edited: text => this.store?.change(this.active, text),
+      },
+    )
+    const dock = el("div", "dock")
+    dock.append(
+      this.jump,
+      this.status,
+      this.pending,
+      this.timeline.root,
+      this.inbox.root,
+      this.compaction.root,
+      this.history.reading.root,
+      this.composer.root,
+    )
+    this.root.append(this.scroll, dock)
+
+    this.scroll.onscroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = this.scroll
+      this.followBottom = scrollHeight - scrollTop - clientHeight < 52
+      this.jump.hidden = this.followBottom
+    }
+    this.jump.onclick = () => this.bottom(true)
+    this.jump.hidden = true
+    new ResizeObserver(() => this.bottom()).observe(this.scroll)
+    api.onChat(event => this.apply(event))
+    this.show("")
+  }
+
+  get hasDrafts() {
+    return [...this.drafts.values()].some(d => d.text || d.images.length || d.files.length || d.loading)
+  }
+
+  get sessionID() {
+    return this.active
+  }
+
+  setCloud(connected: boolean) {
+    this.cloud = connected
+    this.composer.slash?.setExportAvailable(!connected)
+  }
+
+  stopReading() {
+    this.history.reading.stop()
+  }
+
+  stopCall() {
+    this.call?.stop()
+  }
+
+  leaveForeground() {
+    this.settleSnapshot("")
+    this.compaction.pause()
+    this.composer.closeSuggestions()
+    this.stopCall()
+    this.stopReading()
+    this.history.stopTranslations()
+  }
+
+  private beginCall() {
+    if (this.call || this.root.hidden || this.callButton.hidden) return
+    if (this.running || this.requests.size || this.drafts.get(this.active)?.sending)
+      return notify(tr("请先完成当前回合并处理待办请求。"))
+    if (this.active && !this.scope) return notify(tr("正在同步对话…"))
+    this.stopReading()
+    this.composer.closeSuggestions()
+    this.call = new VoiceCall(
+      this.active,
+      this.scope,
+      id => {
+        this.show(id, true)
+        this.refresh()
+        void this.watch(id)
+      },
+      () => {
+        this.call = undefined
+        this.root.classList.remove("calling")
+      },
+    )
+    this.root.classList.add("calling")
+    this.composer.root.before(this.call.root)
+    this.call.confirm()
+  }
+
+  enterForeground() {
+    if (!document.hidden && !this.root.hidden) this.compaction.resume()
+  }
+
+  focus() {
+    this.enterForeground()
+    this.composer.focus()
+    this.bottom()
+  }
+
+  relabel() {
+    this.stopCall()
+    setIconTitle(this.callButton, tr("语音通话"))
+    setIconTitle(this.exportButton, tr("导出对话"))
+    setIconTitle(this.jump, tr("回到底部"))
+    this.root.querySelector(".new-chat h2")!.textContent = tr("想从哪里开始？")
+    this.composer.relabel()
+    for (const card of this.requests.values()) relabelRequest(card)
+    this.waiting(this.requests.size)
+    this.history.relabel()
+    this.timeline.relabel()
+    this.inbox.relabel()
+    if (this.running) this.status.textContent = tr("正在运行…")
+  }
+
+  async usePrompt(text: string) {
+    const store = this.store
+    await store?.ready
+    if (store !== this.store || this.active) return
+    if (!this.composer.restoreText(text)) this.status.textContent = tr("草稿正在发送，请稍后重试。")
+  }
+
+  flushDrafts() {
+    return this.store?.flush()
+  }
+
+  resumeDrafts() {
+    return this.store?.resume()
+  }
+
+  bindDrafts(connected: boolean) {
+    this.store?.close()
+    this.store = connected
+      ? new DraftStore((id, text) => {
+          const draft = this.drafts.get(id) ?? new Draft()
+          if (draft.sending || draft.text) return
+          draft.text = text
+          this.drafts.set(id, draft)
+          if (this.active === id) this.composer.fill(draft, !id)
+        })
+      : undefined
+  }
+
+  reset() {
+    this.composer.slash?.reset()
+    this.bindDrafts(false)
+    this.drafts.clear()
+    this.show("")
+  }
+
+  resume() {
+    this.stopCall()
+    this.selected(this.active)
+    if (this.active) this.synchronizing()
+    void this.watch(this.active)
+  }
+
+  remove(id: string) {
+    this.store?.change(id, "")
+    this.drafts.delete(id)
+    if (id === this.active) this.open("")
+  }
+
+  open(id: string) {
+    if (this.active !== id) {
+      this.show(id)
+      void this.watch(id)
+    }
+    this.focus()
+  }
+
+  private show(id: string, creatingForCall = false) {
+    this.settleSnapshot("")
+    if (!creatingForCall) this.stopCall()
+    this.scope = ""
+    this.compaction.bind("", "")
+    this.composer.bindSession(id, "")
+    this.callButton.hidden = false
+    this.active = id
+    this.root.classList.toggle("is-new", !id)
+    this.history.clear(id)
+    this.pending.inert = false
+    this.timeline.reset()
+    this.inbox.reset()
+    this.composer.syncing(false)
+    this.draft.replaceChildren()
+    this.status.textContent = ""
+    this.clearRequests()
+    this.setRunning(false)
+    if (!this.drafts.has(id)) this.drafts.set(id, new Draft())
+    this.composer.fill(this.drafts.get(id)!, !id)
+    this.selected(id)
+    this.bottom(true)
+  }
+
+  private watch(id: string) {
+    this.status.textContent = id ? tr("正在同步对话…") : ""
+    this.watching = this.watching
+      .then(async () => {
+        if (id !== this.active) return
+        if (id) await api.watch(id, this.history.cursor)
+        else await api.unwatch()
+      })
+      .catch(e => {
+        if (id === this.active) this.showError(errorText(e))
+      })
+    return this.watching
+  }
+
+  private async createFor(input: Draft) {
+    const id = await api.create(input.cwd, "")
+    if (this.drafts.get("") !== input) return
+    this.drafts.delete("")
+    this.drafts.set(id, input)
+    this.store?.change("", "")
+    this.store?.change(id, input.text)
+    if (!this.active) {
+      this.show(id)
+      void this.watch(id)
+    }
+    return id
+  }
+
+  private settleSnapshot(scope: string) {
+    this.firstSnapshot?.(scope)
+    this.firstSnapshot = undefined
+  }
+
+  private async command(input: Draft, choice: SlashChoice, line: string) {
+    this.stopCall()
+    this.stopReading()
+    let id = this.active
+    if (choice.kind === "app") {
+      this.appCommand!(choice.name)
+    } else {
+      let scope = this.scope
+      line = await confirmCommand(choice.name, line)
+      if (!line) return false
+      if (
+        scope !== this.scope ||
+        this.active !== id ||
+        this.drafts.get(id) !== input ||
+        this.root.hidden ||
+        document.hidden
+      )
+        return false
+      if (!id) {
+        const created = await this.createFor(input)
+        this.refresh()
+        if (!created || created !== this.active || this.root.hidden || document.hidden) return false
+        id = created
+        // session/create returns before the initial session/follow snapshot.
+        scope = this.scope || (await new Promise<string>(resolve => (this.firstSnapshot = resolve)))
+      }
+      if (!scope || this.scope !== scope || this.active !== id || document.hidden) return false
+      const compact = this.cloud && line.trim() === "/compact" ? await this.compaction.start() : "unsupported"
+      if (compact === "retain" || compact === "idle") return false
+      if (compact === "unsupported") {
+        if (this.scope !== scope || this.active !== id || this.root.hidden || document.hidden) return false
+        const result = await executeCommand(id, scope, line)
+        if (this.scope === scope && id === this.active) {
+          if (result.commandId) this.history.commands.acknowledge(this.history.root, choice.name, result)
+          else if (result.kind === "success") notify(maskSecrets(result.text || tr("已完成")))
+          else throw new Error(maskSecrets(result.text || tr("没有这个指令")))
+          this.inbox.refresh()
+          this.bottom()
+        }
+      }
+      this.refresh()
+    }
+    if (this.drafts.get(id) === input) {
+      this.store?.change(id, "")
+      void this.flushDrafts()
+    }
+    return true
+  }
+
+  private async send(input: Draft) {
+    this.stopCall()
+    this.stopReading()
+    const current = this.active
+    const connection = input.files.length ? await api.promptConnection() : ""
+    if (this.drafts.get(current) !== input) return
+    const id = current || (await this.createFor(input))
+    if (!id) return
+    try {
+      const text = input.originalPrompt || input.text
+      if (connection) await sendFiles(connection, id, text, input.requestID, input.images, input.files)
+      else await api.send(id, text, input.requestID, input.images)
+      if (this.drafts.get(id) === input) {
+        this.store?.change(id, "")
+        void this.flushDrafts()
+      }
+      if (id === this.active) this.bottom(true)
+    } finally {
+      if (id === this.active) this.inbox.refresh()
+      this.refresh()
+    }
+  }
+
+  private clearRequests() {
+    this.requests.clear()
+    this.pending.replaceChildren()
+    this.waiting(0)
+  }
+
+  private synchronizing() {
+    this.scope = ""
+    this.compaction.bind("", "")
+    this.composer.references?.bind("", "")
+    this.composer.slash?.bind(this.active, "")
+    this.timeline.reset()
+    this.inbox.reset()
+    this.clearRequests()
+    this.draft.replaceChildren()
+    this.history.suspend()
+    this.pending.inert = true
+    this.composer.syncing(true)
+    this.status.textContent = tr("正在同步对话…")
+  }
+
+  private showError(text: string) {
+    this.settleSnapshot("")
+    this.stopCall()
+    this.synchronizing()
+    this.status.textContent = text
+    if (this.active) {
+      const retry = button(tr("重新同步"), RefreshCw)
+      retry.onclick = () => this.watch(this.active)
+      this.status.append(retry)
+    }
+  }
+
+  private apply(event: ChatEvent) {
+    if (!this.active || event.sessionId !== this.active) return
+    this.call?.event(event)
+    switch (event.type) {
+      case "reset":
+        this.synchronizing()
+        break
+      case "snapshot":
+        this.scope = event.scope ?? ""
+        this.settleSnapshot(this.scope)
+        if (this.cloud && !event.subagent) {
+          this.compaction.bind(this.active, this.scope)
+          this.enterForeground()
+        }
+        this.composer.bindSession(this.active, this.scope, !!event.subagent)
+        this.callButton.hidden = !!event.subagent
+        this.pending.inert = false
+        this.composer.syncing(false)
+        this.history.snapshot(event)
+        this.inbox.open(this.active, !!event.running)
+        this.draft.replaceChildren()
+        this.setRunning(!!event.running)
+        this.bottom()
+        break
+      case "timeline":
+        if (this.scope && this.scope === event.scope)
+          this.timeline.update(this.active, this.scope, event.timeline, !!event.timelineEditable)
+        break
+      case "continuation":
+        this.history.continuation.offer(event.scope ?? "", event.continuation)
+        break
+      case "commands":
+        this.composer.slash?.refresh()
+        break
+      case "inbox":
+        this.inbox.refresh()
+        break
+      case "append":
+        if (event.message?.role !== "command") this.draft.replaceChildren()
+        if (event.message) this.history.append(event.message)
+        this.bottom()
+        break
+      case "draft":
+        if (event.message) this.stream(event.message)
+        this.bottom()
+        break
+      case "approval":
+      case "question": {
+        if (!event.eventId) return
+        const existing = this.requests.get(event.eventId)
+        if (existing) {
+          if (event.type === "approval") updateApproval(existing, event)
+          return
+        }
+        const card = requestCard(event)
+        this.requests.set(event.eventId, card)
+        this.pending.append(card)
+        this.waiting(this.requests.size)
+        break
+      }
+      case "resolved":
+        if (event.eventId) {
+          this.requests.get(event.eventId)?.remove()
+          this.requests.delete(event.eventId)
+          this.waiting(this.requests.size)
+        }
+        break
+      case "status":
+        if (event.message?.forkSeq != null) this.history.finish(event.message)
+        this.inbox.refresh(!!event.running)
+        if (this.running && !event.running) this.refresh()
+        this.setRunning(!!event.running)
+        break
+      case "error":
+        this.status.textContent = maskSecrets(event.text || tr("无法同步对话"))
+        break
+      case "disconnected":
+        this.showError(event.text || tr("无法同步对话"))
+        break
+    }
+  }
+
+  export(title: string) {
+    reviewExport(title, this.history.messages, this.history.hasMore)
+  }
+
+  private stream(message: Message) {
+    if (!message.text && !message.reasoning) {
+      this.history.discardStream()
+      this.draft.replaceChildren()
+      return
+    }
+    const details = this.history.streamThinking(message.reasoning ?? "")
+    if (!this.draft.firstChild) {
+      const row = el("article", "message assistant")
+      const author = el("strong", "author", "DSH")
+      author.prepend(el("i", "brand-mark"))
+      row.append(author, details, el("div", "plain"))
+      this.draft.append(row)
+    }
+    details.nextElementSibling!.textContent = maskSecrets(message.text)
+  }
+
+  private setRunning(value: boolean) {
+    if (this.running !== value) document.dispatchEvent(new CustomEvent("workshop:busy", { detail: value }))
+    this.timeline.setRunning(value)
+    this.running = value
+    this.composer.running(value)
+    this.status.textContent = value ? tr("正在运行…") : ""
+  }
+
+  private bottom(force = false) {
+    if (force) this.followBottom = true
+    if (this.followBottom) {
+      this.scroll.scrollTop = this.scroll.scrollHeight
+      this.jump.hidden = true
+    }
+  }
+}

@@ -1,0 +1,283 @@
+import { GitFork, History, Terminal } from "lucide"
+import { api, type Message, type ChatEvent } from "./api"
+import { tr } from "./i18n"
+import { ThinkingBlock } from "./translation"
+import { CommandLog } from "./commandLog"
+import { Continuation } from "./continuation"
+import { reportFork } from "./fork"
+import { closeAttachment, renderAttachments } from "./attachment"
+import { latestReply, promptAction, type OpenBranch } from "./promptActions"
+import { maskSecrets, withoutAppNotes } from "./privacy"
+import { ReadAloud } from "./tools/speechRead"
+import { button, copyButton, el, errorText, icon, iconButton, markdown } from "./ui"
+
+function renderMessage(message: Message, id: string, scope: string, reading: ReadAloud, thinking?: HTMLElement) {
+  const text = maskSecrets(message.role === "user" ? withoutAppNotes(message.text) : message.text)
+  const row = el("article", "message " + message.role)
+  row.dataset.seq = String(message.seq)
+  if (message.role === "tool") {
+    const log = el("details")
+    const label = el("summary", "", tr("工具输出"))
+    label.prepend(icon(Terminal, 15))
+    log.append(label, el("pre", "", text))
+    renderAttachments(log, id, scope, message)
+    row.append(log)
+    return row
+  }
+  if (message.role === "assistant") {
+    const author = el("strong", "author", "DSH")
+    author.prepend(el("i", "brand-mark"))
+    row.append(author)
+  }
+  if (thinking) row.append(thinking)
+  if (text) row.append(message.role === "assistant" ? markdown(text) : el("div", "plain", text))
+  renderAttachments(row, id, scope, message)
+  const actions = el("div", "message-actions")
+  if (text) actions.append(copyButton(() => text))
+  if (
+    text &&
+    message.role === "assistant" &&
+    import.meta.env.MODE !== "ohos" &&
+    typeof AudioContext !== "undefined"
+  )
+    actions.append(reading.button(text))
+  row.append(actions)
+  return row
+}
+
+export class ChatHistory {
+  readonly reading = new ReadAloud()
+  readonly continuation = new Continuation()
+  readonly root = el("div", "history")
+  readonly commands = new CommandLog()
+  private records: Message[] = []
+
+  get messages() {
+    return this.records.filter(row => row.role !== "command")
+  }
+
+  cursor = -1
+  hasMore = false
+  private before = 0
+  private active = ""
+  private scope = ""
+  private blocks: ThinkingBlock[] = []
+  private live?: ThinkingBlock
+  private subagent = false
+  private idle = false
+  constructor(
+    private scroll: HTMLElement,
+    private exportButton: HTMLButtonElement,
+    private forked: OpenBranch,
+    private status: (text: string) => void,
+  ) {
+    this.root.setAttribute("role", "log")
+  }
+
+  streamThinking(text: string) {
+    this.live ??= new ThinkingBlock(this.active, this.scope)
+    return this.live.update(text, true)
+  }
+
+  discardStream() {
+    this.live?.dispose()
+    this.live = undefined
+  }
+
+  stopTranslations() {
+    this.live?.pause()
+    for (const block of this.blocks) block.pause()
+  }
+
+  private discardHistory() {
+    for (const block of this.blocks) block.dispose()
+    this.blocks = []
+  }
+
+  suspend() {
+    this.discardStream()
+    this.discardHistory()
+    this.reading.stop()
+    this.continuation.reset()
+    closeAttachment()
+    this.root.inert = true
+    this.idle = false
+    this.scope = ""
+  }
+
+  clear(id: string) {
+    this.suspend()
+    this.active = id
+    this.root.replaceChildren()
+    this.root.inert = false
+    this.exportButton.hidden = true
+    this.commands.clear()
+    this.records = []
+    this.cursor = -1
+    this.hasMore = false
+  }
+
+  relabel() {
+    this.live?.relabel()
+    this.paint()
+  }
+
+  snapshot(event: ChatEvent) {
+    this.discardStream()
+    this.commands.clear()
+    this.scope = event.scope ?? ""
+    this.subagent = !!event.subagent
+    this.idle = false
+    const first = event.beforeSeq ?? 0
+    const rows = event.messages ?? []
+    // The Go follow fills the gap up to the new snapshot. Keep only the
+    // already loaded prefix, replacing the overlapping suffix with host data.
+    if (this.cursor >= 0 && event.hasMore && first > this.before && (event.cursor ?? -1) >= this.cursor) {
+      this.records = this.records.filter(row => row.seq < first).concat(rows)
+    } else {
+      this.records = rows
+      this.before = first
+      this.hasMore = !!event.hasMore
+    }
+    this.cursor = event.cursor ?? -1
+    this.root.inert = false
+    this.paint()
+  }
+
+  private paint() {
+    this.discardHistory()
+    this.reading.stop()
+    closeAttachment()
+    const viewport = this.scroll.getBoundingClientRect()
+    const expanded = new Set<string>()
+    let anchor: HTMLElement | undefined
+    for (const row of this.root.querySelectorAll<HTMLElement>(".message")) {
+      if (row.querySelector("details[open]")) expanded.add(row.dataset.seq!)
+      if (!anchor && row.getBoundingClientRect().bottom > viewport.top) anchor = row
+    }
+    const top = anchor?.getBoundingClientRect().top
+    this.root.replaceChildren(
+      ...this.records.flatMap(msg => {
+        if (msg.role === "command") return this.commands.record(msg) ?? []
+        const row = this.render(msg)
+        if (expanded.has(row.dataset.seq!)) row.querySelector("details")?.setAttribute("open", "")
+        return row
+      }),
+    )
+    this.setIdle(this.idle)
+    if (this.hasMore) this.olderButton(this.before)
+    this.exportButton.hidden = !this.messages.length
+    if (anchor && top !== undefined) {
+      const current = this.root.querySelector('[data-seq="' + anchor.dataset.seq + '"]')
+      if (current) this.scroll.scrollTop += current.getBoundingClientRect().top - top
+    }
+  }
+
+  append(message: Message) {
+    this.records.push(message)
+    this.cursor = message.seq
+    if (message.role === "command") {
+      const row = this.commands.record(message)
+      if (row) this.root.append(row)
+      return
+    }
+    this.exportButton.hidden = false
+    const live = this.live
+    this.live = undefined
+    this.root.append(this.render(message, live))
+    if (live && !this.root.contains(live.root)) live.dispose()
+    this.setIdle(this.idle)
+  }
+
+  finish(message: Message) {
+    const row = this.root.querySelector<HTMLElement>('[data-seq="' + message.seq + '"]')
+    const index = this.records.findIndex(m => m.seq === message.seq)
+    if (row && index >= 0) {
+      this.records[index] = { ...this.records[index], forkSeq: message.forkSeq }
+      this.addFork(row, message)
+    }
+  }
+
+  private render(message: Message, live?: ThinkingBlock) {
+    let thinking: HTMLElement | undefined
+    if (message.reasoning && message.role !== "tool") {
+      const block = live?.matches(message.reasoning) ? live : new ThinkingBlock(this.active, this.scope)
+      this.blocks.push(block)
+      thinking = block.update(message.reasoning)
+    }
+    const row = renderMessage(message, this.active, this.scope, this.reading, thinking)
+    if (message.role === "user" && this.scope && !this.subagent)
+      row
+        .querySelector(".message-actions")!
+        .append(promptAction(this.active, this.scope, message, false, this.forked, this.status))
+    this.addFork(row, message)
+    return row
+  }
+
+  setIdle(value: boolean) {
+    let last = this.records.length - 1
+    while (last >= 0 && this.records[last].role === "command") last--
+    this.continuation.sync(this.root, this.active, this.scope, value, this.records[last], this.status)
+    this.idle = value
+    this.root.querySelector(".regenerate")?.remove()
+    if (!value || !this.scope || this.subagent) return
+    const latest = latestReply(this.records)
+    if (!latest) return
+    const actions = this.root.querySelector('[data-seq="' + latest.reply.seq + '"] .message-actions')
+    actions?.append(promptAction(this.active, this.scope, latest.prompt, true, this.forked, this.status))
+  }
+
+  private addFork(row: HTMLElement, message: Message) {
+    const cut = message.forkSeq
+    if (message.role !== "assistant" || cut == null || row.querySelector(".fork")) return
+    const branch = iconButton(tr("从此回合分叉"), GitFork)
+    branch.classList.add("fork")
+    branch.onclick = async () => {
+      const source = this.active
+      branch.disabled = true
+      try {
+        const result = await api.fork(source, cut)
+        if (!this.root.contains(row)) return
+        this.forked(result.sessionId)
+        reportFork(result)
+      } catch (e) {
+        if (this.root.contains(row)) this.status(tr("分叉未确认 · {0}", errorText(e)))
+      } finally {
+        branch.disabled = false
+      }
+    }
+    row.querySelector(".message-actions")!.append(branch)
+  }
+
+  private olderButton(beforeSeq: number) {
+    const more = button(tr("加载更早消息"), History, "older")
+    this.root.prepend(more)
+    more.onclick = async () => {
+      const id = this.active
+      more.disabled = true
+      try {
+        const page = await api.history(id, beforeSeq)
+        // A later snapshot replaces the whole history, even within one session.
+        if (!this.root.contains(more)) return
+        const anchor = this.root.children[1]
+        const top = anchor?.getBoundingClientRect().top
+        const older = page.messages ?? []
+        this.records.unshift(...older)
+        more.replaceWith(
+          ...older.flatMap(message =>
+            message.role === "command" ? (this.commands.record(message) ?? []) : this.render(message),
+          ),
+        )
+        this.exportButton.hidden = !this.messages.length
+        this.before = page.beforeSeq
+        this.hasMore = page.hasMore
+        this.setIdle(this.idle)
+        if (this.hasMore) this.olderButton(page.beforeSeq)
+        if (anchor) this.scroll.scrollTop += anchor.getBoundingClientRect().top - top
+      } catch (error) {
+        more.disabled = false
+        more.textContent = tr("{0} · 重试", errorText(error))
+      }
+    }
+  }
+}
