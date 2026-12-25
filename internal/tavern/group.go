@@ -51,11 +51,7 @@ func (l *Library) prepareGroup(g *Group, prior *Group) (*groupRoster, error) {
 		return nil, errors.New("tavern/group-limit")
 	}
 	switch g.Activation {
-	case "natural", "listOrder", "randomPool", "manual":
-	case "director":
-		if prior == nil || prior.Activation != "director" {
-			return nil, errors.New("tavern/group-director-unavailable")
-		}
+	case "natural", "listOrder", "randomPool", "manual", "director":
 	default:
 		return nil, errors.New("tavern/group-activation")
 	}
