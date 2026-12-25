@@ -1,0 +1,28 @@
+.task-controls {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 0;
+  border: none;
+  margin-inline: 0;
+}
+.task-controls .problem:empty { display: none }
+.task-controls label { display: grid; min-width: 0; gap: 5px; font-size: 13px }
+.task-controls .tool-row > label { flex: 1 1 130px }
+.task-controls textarea { min-height: 92px; resize: vertical; width: 100% }
+.task-controls input, .task-controls select { min-width: 0; width: 100% }
+.task-output {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 14px;
+  min-height: 120px;
+  max-height: 55vh;
+  font: 13px/1.55 ui-monospace, monospace;
+}
+.task-prompt { white-space: pre-wrap; user-select: text }
+.task-state { color: var(--muted); font-size: 13px }
+.task-state[data-state="active"] { color: var(--good) }
