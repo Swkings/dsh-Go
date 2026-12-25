@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Swkings/dsh-Go/internal/desktop"
 	"github.com/Swkings/dsh-Go/internal/mobile"
@@ -35,15 +37,16 @@ type event struct {
 }
 
 type bridge struct {
-	service  *desktop.Service
-	bindings *application.Bindings
-	mu       sync.Mutex
-	emit     func([]byte)
-	native   func([]byte)
-	retire   context.CancelFunc
-	receipts map[string]chan string
-	pending  map[string]context.CancelFunc
-	calls    sync.WaitGroup
+	service    *desktop.Service
+	bindings   *application.Bindings
+	mu         sync.Mutex
+	emit       func([]byte)
+	native     func([]byte)
+	retire     context.CancelFunc
+	receipts   map[string]chan string
+	pending    map[string]context.CancelFunc
+	calls      sync.WaitGroup
+	tavernBase atomic.Pointer[string]
 }
 
 // Wails uses the process-wide application for its binding logger. Connections,
@@ -70,12 +73,19 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 		}
 	}
 	b.service = desktop.NewWithPlatform(func(name string, data any) { b.deliver(event{name, data}) }, driver, desktop.Platform{
-		Drafts:     nativeStore{ctx, b, "draft"},
-		Computers:  nativeStore{ctx, b, "pair"},
-		SSH:        nativeStore{ctx, b, "ssh"},
-		PhoneSSH:   true,
-		ExportFile: b.exporter(ctx),
-		Recorder:   b.recorder(ctx),
+		Drafts:       nativeStore{ctx, b, "draft"},
+		Computers:    nativeStore{ctx, b, "pair"},
+		SSH:          nativeStore{ctx, b, "ssh"},
+		PhoneSSH:     true,
+		ExportFile:   b.exporter(ctx),
+		Recorder:     b.recorder(ctx),
+		TavernPicker: b.pickTavern,
+		StoragePath: func() string {
+			if base := b.tavernBase.Load(); base != nil && ctx.Err() == nil {
+				return *base
+			}
+			return ""
+		},
 	})
 	if err := b.bindings.Add(application.NewService(b.service)); err != nil {
 		retire()
@@ -86,6 +96,8 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 
 func permitted(name string, args []json.RawMessage) bool {
 	switch name {
+	case "TavernPreviewMigration":
+		return len(args) == 1 && string(args[0]) == "true"
 	case "Agent":
 		// The same Wails method also controls the desktop Agent Host. Only
 		// pairedAgent's session-scoped routes may reach it from ArkWeb.
@@ -104,6 +116,10 @@ func permitted(name string, args []json.RawMessage) bool {
 		"SpeechCatalog", "SpeechFollow", "SpeechPrepare", "SpeechCancelPreparation", "SpeechConfigure",
 		"SpeechRecording", "SpeechTranscribeRecording", "SpeechTranscribe", "SpeechVoices", "SpeechSynthesize",
 		"Companion", "ExportCompanion",
+		"TavernShelf", "TavernImportCard", "TavernCreateCard", "TavernUpdateCard", "TavernExportCard",
+		"TavernNewChat", "TavernImportChat", "TavernChat", "TavernSearch", "TavernExportChat", "TavernSend",
+		"TavernChange", "TavernRegenerate", "TavernConfirmMigration", "TavernBooks", "TavernUseBook",
+		"TavernImportBook", "TavernExportBook", "TavernPrompts", "TavernSetPrompts", "TavernImportPreset",
 		"SaveConversation", "SaveReplay", "DownloadFile", "ExportSession",
 		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay", "PreviewProfile", "ApplyProfile":
 		return true
@@ -168,12 +184,20 @@ func (b *bridge) invoke(ctx context.Context, r request) response {
 		reply.Error = "ohos/unsupported"
 		return reply
 	}
+	isTavern := strings.HasPrefix(method.Name, "Tavern")
+	if isTavern && !b.prepareTavern(ctx) {
+		reply.Error = "tavern/storage"
+		return reply
+	}
 	value, err := method.Call(ctx, r.Args)
 	if err != nil {
 		// Never pass the argument payload or Wails' serialized cause into ArkTS.
 		var call *application.CallError
 		if errors.As(err, &call) && call.Kind == application.RuntimeError {
 			reply.Error = call.Message
+			if isTavern {
+				reply.Error = tavernError(reply.Error)
+			}
 		} else {
 			reply.Error = "ohos/invalid-arguments"
 		}
