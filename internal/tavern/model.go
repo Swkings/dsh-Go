@@ -141,7 +141,11 @@ func (run *modelTurn) generate(ctx context.Context, actor, text, generation stri
 	if err != nil {
 		return Chat{}, err
 	}
-	return run.lib.displayChat(run.host, run.id, run.t, regex)
+	return run.view(regex)
+}
+
+func (run *modelTurn) view(regex regexSet) (Chat, error) {
+	return run.lib.storedChat(strings.TrimSuffix(run.path, ".tree"), run.host, run.id, run.t, regex)
 }
 
 type modelAnswer struct {

@@ -77,7 +77,7 @@ func (l *Library) GroupSend(ctx context.Context, cardID, id, text, speakerID str
 		progress.Completed++
 		emit(progress)
 	}
-	return l.displayChat(cardID, id, run.t, regex)
+	return run.view(regex)
 }
 
 func (run *modelTurn) loadTurnBooks() error {

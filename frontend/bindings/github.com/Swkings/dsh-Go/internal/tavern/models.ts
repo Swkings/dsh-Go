@@ -45,6 +45,7 @@ export interface Character {
 }
 
 export interface Chat {
+    "updatedAt": number;
     "undoToken"?: string;
     "group"?: Group | null;
     "regexSkipped": number;

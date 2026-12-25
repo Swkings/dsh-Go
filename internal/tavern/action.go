@@ -32,7 +32,7 @@ func (l *Library) manualMessage(cardID, id, text string, narrator bool, speaker 
 	if err = run.saveMessage(context.Background(), cardID, "", text, speaker); err != nil {
 		return Chat{}, err
 	}
-	return l.displayChat(cardID, id, run.t, nil)
+	return run.view(nil)
 }
 
 // A group also commits input independently, before any actor takes a turn.

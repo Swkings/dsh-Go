@@ -181,5 +181,5 @@ func (l *Library) SetGroup(cardID, id string, group Group) (Chat, error) {
 	if err != nil {
 		return Chat{}, err
 	}
-	return view, save(path+".tree", encoded(t))
+	return view.stored(path, save(path+".tree", encoded(t)))
 }

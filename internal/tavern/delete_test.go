@@ -29,6 +29,21 @@ func selectedNodes(c Chat) []int {
 	return ids
 }
 
+// Undo restores the content but publishes a new version of the tree.
+func restoredChat(t *testing.T, lib *Library, card string, original Chat) Chat {
+	t.Helper()
+	path, err := lib.path(card, original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path + ".tree")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original.UpdatedAt = info.ModTime().UnixMilli()
+	return original
+}
+
 func TestDeleteFromRestore(t *testing.T) {
 	lib, card, c := searchChat(t, deleteHistory)
 	d, err := lib.DeleteFrom(card, c.ID, 3)
@@ -85,7 +100,7 @@ func TestDeleteFromRestore(t *testing.T) {
 	}
 	restored, err := lib.UndoDeleteFrom(card, c.ID, d.Token)
 	c.User = "New"
-	if err != nil || !reflect.DeepEqual(c, restored) || !restored.Branches[2].Narrator {
+	if err != nil || !reflect.DeepEqual(restoredChat(t, lib, card, c), restored) || !restored.Branches[2].Narrator {
 		t.Fatal("old selection or metadata lost", err, restored)
 	}
 	if raw, err := lib.Export(card, c.ID); err != nil || !bytes.Contains(raw, []byte(`"variables":[1,"removed variable",3,{"tail":4}]`)) {
@@ -118,7 +133,7 @@ func TestDeleteFromInactive(t *testing.T) {
 	if got, err := lib.UndoDeleteFrom(card, c.ID, d.Token); err != nil || !slices.Equal(selectedNodes(got), []int{2}) {
 		t.Fatal(err, got)
 	}
-	if got, err := lib.Change(card, c.ID, 1, "select", ""); err != nil || !reflect.DeepEqual(got, c) {
+	if got, err := lib.Change(card, c.ID, 1, "select", ""); err != nil || !reflect.DeepEqual(got, restoredChat(t, lib, card, c)) {
 		t.Fatal("inactive selection lost", err, got)
 	}
 }
@@ -188,7 +203,7 @@ func TestDeleteFromNested(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err = lib.Change(card, c.ID, 6, "select", "")
-	if err != nil || !reflect.DeepEqual(got, c) {
+	if err != nil || !reflect.DeepEqual(got, restoredChat(t, lib, card, c)) {
 		t.Fatal(err, got)
 	}
 }
@@ -294,7 +309,7 @@ func TestDeleteFromRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := lib.UndoDeleteFrom(card, c.ID, d.Token)
-	if err != nil || !reflect.DeepEqual(got, c) {
+	if err != nil || !reflect.DeepEqual(got, restoredChat(t, lib, card, c)) {
 		t.Fatal("failed undo consumed token", err, got)
 	}
 }

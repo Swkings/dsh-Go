@@ -13,10 +13,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
+	"time"
 )
 
 const sheet = `{"spec":"chara_card_v3","data":{"name":"阿南","nickname":"南","first_mes":"{{user}}，我是{{char}}","description":"{{char}}是一名船长","scenario":"码头"}}`
@@ -180,4 +182,32 @@ func TestStreamingBoundary(t *testing.T) {
 	if url, err := endpoint("https://api.deepseek.com/v1/chat/completions"); err != nil || url != "https://api.deepseek.com/beta/chat/completions" {
 		t.Fatal("invalid model endpoint")
 	}
+}
+
+func TestChatUsesShelfModificationTime(t *testing.T) {
+	l, card, chat := searchChat(t, "{}\n"+`{"mes":"before"}`)
+	path, _ := l.path(card, chat.ID)
+	check := func(view Chat, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		shelf, err := l.Shelf()
+		if err != nil || view.UpdatedAt == 0 || shelf[0].Chats[0].UpdatedAt != view.UpdatedAt {
+			t.Fatal("view and shelf disagree", view.UpdatedAt, shelf, err)
+		}
+	}
+	check(chat, nil)
+	old := time.Unix(123, 0)
+	age := func(suffix string) {
+		t.Helper()
+		if err := os.Chtimes(path+suffix, old, old); err != nil {
+			t.Fatal(err)
+		}
+		check(l.Open(card, chat.ID))
+	}
+	age(".jsonl")
+	check(l.SendOnly(card, chat.ID, "after"))
+	age(".tree")
+	check(l.SetHidden(card, chat.ID, 1, true))
 }

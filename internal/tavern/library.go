@@ -36,6 +36,7 @@ type Character struct {
 }
 
 type Chat struct {
+	UpdatedAt     int64     `json:"updatedAt"`
 	UndoToken     string    `json:"undoToken,omitempty"`
 	Group         *Group    `json:"group,omitempty"`
 	RegexSkipped  int       `json:"regexSkipped"`
@@ -239,7 +240,7 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		if err != nil {
 			return Chat{}, err
 		}
-		return view, save(path+".jsonl", []byte(history))
+		return view.stored(path, save(path+".jsonl", []byte(history)))
 	}
 	header, err := l.newHeader(card.Name, user)
 	if err != nil {
@@ -281,7 +282,7 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 	if err = l.saveTurn(path+".jsonl", t.jsonl(), before, after); err != nil {
 		return Chat{}, err
 	}
-	return l.displayChat(cardID, id, t, selected)
+	return l.storedChat(path, cardID, id, t, selected)
 }
 
 func (l *Library) Open(cardID, id string) (Chat, error) {
@@ -299,7 +300,7 @@ func (l *Library) Open(cardID, id string) (Chat, error) {
 	if err == nil {
 		chat.UndoToken = l.pendingDeletion(path, t)
 	}
-	return chat, err
+	return chat.stored(path, err)
 }
 
 func (l *Library) publishTree(cardID, id, path string, t tree, before, after macroVars) (Chat, error) {
@@ -312,5 +313,27 @@ func (l *Library) publishTree(cardID, id, path string, t tree, before, after mac
 	if err := l.saveTurn(path+".jsonl", t.jsonl(), before, after); err != nil {
 		return Chat{}, errors.Join(err, os.Remove(path+".tree"))
 	}
-	return l.displayChat(cardID, id, t, nil)
+	return l.storedChat(path, cardID, id, t, nil)
+}
+
+// Use the same file as Shelf, including after the first edit of an imported chat.
+// Some mutations project the view before publishing; stat only after the save.
+func (chat Chat) stored(path string, err error) (Chat, error) {
+	if err != nil {
+		return Chat{}, err
+	}
+	info, err := os.Stat(path + ".tree")
+	if errors.Is(err, os.ErrNotExist) {
+		info, err = os.Stat(path + ".jsonl")
+	}
+	if err != nil {
+		return Chat{}, err
+	}
+	chat.UpdatedAt = info.ModTime().UnixMilli()
+	return chat, nil
+}
+
+func (l *Library) storedChat(path, cardID, id string, t tree, previous regexSet) (Chat, error) {
+	chat, err := l.displayChat(cardID, id, t, previous)
+	return chat.stored(path, err)
 }

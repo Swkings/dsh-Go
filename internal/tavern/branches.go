@@ -279,5 +279,5 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 	if err = l.saveTurn(path+".tree", encoded(t), before, after); err != nil {
 		return Chat{}, err
 	}
-	return l.displayChat(cardID, id, t, applied)
+	return l.storedChat(path, cardID, id, t, applied)
 }

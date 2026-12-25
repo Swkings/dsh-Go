@@ -127,8 +127,5 @@ func (l *Library) saveTreeEdit(cardID, id, path string, t tree) (Chat, error) {
 	if err != nil {
 		return Chat{}, err
 	}
-	if err = save(path+".tree", encoded(t)); err != nil {
-		return Chat{}, err
-	}
-	return chat, nil
+	return chat.stored(path, save(path+".tree", encoded(t)))
 }
