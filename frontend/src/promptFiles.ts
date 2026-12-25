@@ -1,6 +1,7 @@
 import { api, type Image } from "./api"
 import { tr, translatedLabels } from "./i18n"
 import { errorText } from "./ui"
+import type { SendMode } from "./turnDelivery"
 
 export const formats = ["image/png", "image/jpeg", "image/webp", "image/gif"]
 export interface PendingFile {
@@ -16,6 +17,7 @@ const failures = translatedLabels({
   "dsh/file-rejected": "主机拒绝了文件，请检查文件和会话。",
   "dsh/file-unknown": "未能确认文件暂存结果。消息尚未发送，请核对后再试。",
   "session/attachment-invalid": "附件已失效或不被接受，请重新添加。",
+  "session/inbox-busy": "会话正在处理另一项操作，请稍后重试。",
   "dsh/disconnected": "主机已断开，请重新连接。",
 })
 
@@ -95,11 +97,16 @@ export async function sendFiles(
   requestID: string,
   images: Image[],
   files: PendingFile[],
+  turn?: { mode: SendMode; scope: string; current: () => boolean },
 ) {
   try {
     const receipts = []
     for (const [index, item] of files.entries())
       receipts.push(await stage(connection, id, requestID + "-" + index, item))
+    if (turn) {
+      if (!turn.current()) throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
+      return await api.sendDuringTurn(id, turn.scope, turn.mode, text, requestID, images, receipts)
+    }
     await api.sendWithFiles(connection, id, text, requestID, images, receipts)
   } catch (e) {
     const code = errorText(e)

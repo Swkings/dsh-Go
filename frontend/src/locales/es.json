@@ -2326,5 +2326,13 @@
   "后台保护更新失败，请查看状态后重试。": "No se pudo actualizar la protección en segundo plano. Comprueba el estado y vuelve a intentarlo.",
   "引用": "Citar",
   "引用：{0}": "Cita de {0}",
-  "移除引用": "Quitar cita"
+  "移除引用": "Quitar cita",
+  "发送方式": "Modo de envío",
+  "插话": "Redirigir",
+  "不打断，AI 下一步会看到": "La IA lo verá en el siguiente paso, sin interrumpir",
+  "中断并发送": "Interrumpir y enviar",
+  "停下当前任务，先处理这条": "Detiene la tarea actual y atiende esto primero",
+  "排队": "En cola",
+  "本轮结束后发送": "Se envía al terminar este turno",
+  "没能停下本轮，已作为插话发送": "No se pudo detener este turno. Se envió para redirigirlo."
 }

@@ -2326,5 +2326,13 @@
   "后台保护更新失败，请查看状态后重试。": "Could not update background protection. Check the status and try again.",
   "引用": "Quote",
   "引用：{0}": "Quote from {0}",
-  "移除引用": "Remove quote"
+  "移除引用": "Remove quote",
+  "发送方式": "Send mode",
+  "插话": "Steer",
+  "不打断，AI 下一步会看到": "The AI sees it next step, without interrupting",
+  "中断并发送": "Interrupt and send",
+  "停下当前任务，先处理这条": "Stop the current task and handle this first",
+  "排队": "Queue",
+  "本轮结束后发送": "Send after this turn",
+  "没能停下本轮，已作为插话发送": "Couldn’t stop this turn. Sent as a steer."
 }

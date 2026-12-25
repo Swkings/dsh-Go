@@ -8,6 +8,7 @@ import { References } from "./references"
 import { SlashPicker, type SlashChoice } from "./slash"
 import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
 import { requestID } from "./requestID"
+import { TurnDelivery } from "./turnDelivery"
 
 export class Draft {
   declare setup?: ChatSetup
@@ -38,6 +39,7 @@ export class Composer {
   private allowFiles = false
   readonly references?: References
   readonly slash?: SlashPicker
+  readonly delivery?: TurnDelivery
   private microphone = iconButton(tr("语音输入"), Mic)
   private synchronizing = false
   private closeSpeech?: () => void
@@ -59,7 +61,11 @@ export class Composer {
     } = {},
   ) {
     const form = el("form")
-    if (options.session) this.references = new References(this.message)
+    if (options.session) {
+      this.references = new References(this.message)
+      this.delivery = new TurnDelivery(this.submit)
+      this.root.append(this.delivery.root)
+    }
     const command = options.command
     if (command)
       this.slash = new SlashPicker(
@@ -280,6 +286,7 @@ export class Composer {
 
   running(value: boolean) {
     this.cancel.hidden = !value
+    if (this.delivery) return this.delivery.show(value)
     this.submit.title = value ? tr("排队发送") : tr("发送")
     this.submit.setAttribute("aria-label", this.submit.title)
   }
@@ -308,7 +315,8 @@ export class Composer {
     this.message.readOnly = this.directory.readOnly = draft.sending
     this.attach.disabled = draft.loading || draft.sending
     this.microphone.disabled = draft.sending
-    this.cancel.inert = this.synchronizing
+    if (this.delivery) this.delivery.select.disabled = draft.sending
+    this.cancel.inert = this.synchronizing || (draft.sending && this.delivery?.mode === "interrupt")
     this.submit.disabled =
       this.synchronizing ||
       this.attach.disabled ||

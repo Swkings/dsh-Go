@@ -456,6 +456,15 @@ export class Chat {
     this.stopReading()
     const current = this.active
     const quote = input.quote
+    const scope = this.scope
+    const turn =
+      this.running && scope
+        ? {
+            mode: this.composer.delivery!.mode,
+            scope,
+            current: () => this.active === current && this.scope === scope && this.drafts.get(current) === input,
+          }
+        : undefined
     const connection = input.files.length || input.setup ? await api.promptConnection() : ""
     if (this.drafts.get(current) !== input || this.active !== current)
       throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
@@ -470,8 +479,13 @@ export class Chat {
     this.composer.lockQuote(input)
     try {
       const text = input.originalPrompt || withQuote(quote, input.text)
-      if (connection) await sendFiles(connection, id, text, input.requestID, input.images, input.files)
-      else await api.send(id, text, input.requestID, input.images)
+      if (connection || turn) {
+        const actual = await sendFiles(connection, id, text, input.requestID, input.images, input.files, turn)
+        if (turn?.current()) {
+          this.composer.delivery!.reset()
+          if (turn.mode === "interrupt" && actual === "steer") notify(tr("没能停下本轮，已作为插话发送"))
+        }
+      } else await api.send(id, text, input.requestID, input.images)
       if (this.drafts.get(id) === input) {
         this.store?.change(id, "")
         void this.flushDrafts()
@@ -490,6 +504,7 @@ export class Chat {
   }
 
   private synchronizing() {
+    this.composer.delivery?.show(false)
     this.scope = ""
     this.usage.update()
     this.compaction.bind("", "")

@@ -126,6 +126,7 @@ export const api = {
   stagePromptFile: service.StagePromptFile,
   discardPromptFile: service.DiscardPromptFile,
   sendWithFiles: service.SendWithFiles,
+  sendDuringTurn: service.SendDuringTurn,
   respond: (eventID: string, decision: string, answers: Answer[] = []) =>
     service.Respond(eventID, decision, answers),
   cancel: service.Cancel,
