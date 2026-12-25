@@ -190,6 +190,24 @@
   await wait("body:not(:has(dialog[open])) .tavern-bubble .markdown", "Before sunrise")
   if (!importedRoom || rooms.value !== importedRoom) return
   await step()
+  const savedParameters = { temperature: "0", openai_max_context: "80000", openai_max_tokens: "2500" }
+  ;(await wait(".tool-page button", "预设与人设")).click()
+  ;(await wait(".tavern-params summary")).click()
+  for (const [name, value] of Object.entries(savedParameters)) {
+    const setting = await wait('.tavern-params input[name="' + name + '"]')
+    setting.value = value
+    setting.dispatchEvent(new Event("input"))
+  }
+  ;(await wait(".tavern-prompts button.primary", "保存")).click()
+  await wait("body:not(:has(dialog[open])) .tavern-channel")
+  ;(await wait(".tool-page button", "预设与人设")).click()
+  for (const [name, value] of Object.entries(savedParameters)) {
+    const effective = await wait('.tavern-params output[data-effective="' + name + '"]')
+    const saved = await wait('.tavern-params input[name="' + name + '"]')
+    if (effective.textContent !== value || saved.value !== value) return
+  }
+  document.querySelector("dialog[open]").close()
+  await step()
   ;(await wait(".tavern-channel input[type=url]")).value = await (await fetch("/test-model")).text()
   ;(await wait(".tavern-channel input[placeholder=模型名称]")).value = "local"
   inputLine.value = "Forecast?"

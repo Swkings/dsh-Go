@@ -69,13 +69,19 @@ func TestWebView(t *testing.T) {
 	done := make(chan error, 1)
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
+			Temperature *float64 `json:"temperature"`
+			MaxTokens   int      `json:"max_tokens"`
+			Context     *int     `json:"openai_max_context"`
+
 			Model    string `json:"model"`
 			Stream   bool   `json:"stream"`
 			Messages []struct {
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
-		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "local" || !body.Stream || len(body.Messages) == 0 || body.Messages[len(body.Messages)-1].Content != "Forecast?" {
+		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "local" || !body.Stream ||
+			body.Temperature == nil || *body.Temperature != 0 || body.MaxTokens != 2500 || body.Context != nil ||
+			len(body.Messages) == 0 || body.Messages[len(body.Messages)-1].Content != "Forecast?" {
 			t.Error("unexpected local model request")
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -224,7 +230,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern usage receipt", "Tavern usage by chat", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
