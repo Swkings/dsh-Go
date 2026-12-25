@@ -1,0 +1,41 @@
+.tavern-tree { width: min(600px, calc(100vw - 24px)); max-height: 90dvh }
+.tavern-tree[open] { display: flex; flex-direction: column; gap: 10px }
+.tavern-tree > :is(header,p), .tavern-tree-list { margin: 0 }
+.tavern-tree > p { font-size: 13px }
+.tavern-tree > p:empty, .tavern-tree-list:empty { display: none }
+.tavern-tree-list { list-style: none; padding: 3px; overflow-y: auto; overscroll-behavior: contain }
+.tavern-tree-item {
+  position: relative;
+  margin-inline-start: min(calc(var(--level) * 14px), 70px, 16%);
+  padding: 4px 0 4px 12px;
+  border-inline-start: 2px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.tavern-tree-item::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -5px;
+  width: 8px;
+  height: 8px;
+  background: var(--line);
+  border-radius: 50%;
+}
+.tavern-tree-item[data-current=true]::before { background: var(--accent) }
+.tavern-tree-item[data-current=true] .tavern-tree-go { background: var(--soft) }
+.tavern-tree-item[data-hidden=true] .tavern-tree-go { background: var(--panel) }
+.tavern-tree-go { display: grid; gap: 3px; text-align: start; justify-content: stretch; padding: 9px; font-weight: 400 }
+.tavern-tree-go:disabled { opacity: 1; color: var(--muted) }
+.tavern-tree-go :is(strong, span, small), .tavern-delete-library p { overflow-wrap: anywhere }
+.tavern-tree-go span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.tavern-tree-go small:empty { display: none }
+.tavern-tree-item > button:last-child:not(.tavern-tree-go) { max-width: 12ch; min-height: 40px; padding: 7px; overflow-wrap: anywhere }
+.tavern-tree-restore { color: var(--accent) }
+.tavern-delete-library > .tool-row { justify-content: end }
+@media (max-width: 480px) {
+  .tavern-tree { padding: 14px }
+  .tavern-tree-item { padding-inline-start: 8px }
+  .tavern-tree-item > button:last-child:not(.tavern-tree-go) { max-width: 9ch }
+}

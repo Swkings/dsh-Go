@@ -2,7 +2,11 @@ import { tr, translatedLabels } from "../i18n"
 import { errorText, notify } from "../ui"
 import { action } from "./common"
 
-const groupErrors = translatedLabels({
+const knownErrors = translatedLabels({
+  "tavern/group-host-in-use": "请先删除该角色主持的群聊，再删除角色。",
+  "tavern/chat-not-found": "找不到这段对话，请重新打开酒馆。",
+  "tavern/invalid-id": "角色或对话已变更，请重新打开酒馆。",
+  "tavern/storage": "无法读写本机资源库，请检查可用空间和权限。",
   "tavern/deletion-unavailable": "此分支暂时无法恢复。",
   "tavern/unknown-branch": "消息已变更，请重新打开对话。",
   "tavern/group-title": "请输入群名。",
@@ -20,8 +24,11 @@ const groupErrors = translatedLabels({
 // Only known codes and HTTP status numbers belong in a user-facing message.
 export function tavernError(error: unknown) {
   const code = error instanceof Error ? error.message : String(error)
-  if (groupErrors[code]) return groupErrors[code]
-  if (import.meta.env.MODE !== "ohos") return errorText(error)
+  if (knownErrors[code]) return knownErrors[code]
+  if (import.meta.env.MODE !== "ohos") {
+    if (code === "tavern/chat-busy") return tr("会话正在处理另一项操作，请稍后重试。") + " (" + code + ")"
+    return errorText(error)
+  }
   switch (code) {
     case "ohos/bridge-unavailable":
     case "ohos/unsupported":

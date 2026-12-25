@@ -2,8 +2,8 @@ import { tr } from "../i18n"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { Branch, Card, Message } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import { confirmDeletion } from "./tavernActions"
-import { el } from "../ui"
-import { tavernError } from "./tavernError"
+import { el, notify } from "../ui"
+import { tavernAction, tavernError } from "./tavernError"
 import { action, field, row } from "./common"
 
 function area(label: string, initial = "") {
@@ -157,6 +157,14 @@ export function branches(
     action(tr("编辑"), () => editor("edit", tr("编辑此消息"), item.content)),
     action(tr("新分支"), () => editor("branch", tr("从这里开始新分支"), item.content)),
     action(tr("命名"), () => editor("name", tr("分支名称"), selected?.label || "")),
+    tavernAction(
+      tr("隐藏消息"),
+      async () => {
+        await change(branch.node, "hide", "")
+        notify(tr("消息已隐藏，可在分支树中恢复。"))
+      },
+      "tavern-hide",
+    ),
   )
   if (item.role === "assistant" && !branch.narrator)
     bar.append(

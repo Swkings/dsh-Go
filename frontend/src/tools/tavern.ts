@@ -1,5 +1,5 @@
 import { tr, locale } from "../i18n"
-import { BookOpenText, Search, Send, Square } from "lucide"
+import { BookOpenText, GitBranch, Search, Send, Square } from "lucide"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type {
   Character,
@@ -18,6 +18,8 @@ import { maskSecrets } from "../privacy"
 import { proposeLine, writeNarration } from "./tavernActions"
 import { editPrompts, editPersonaLibrary } from "./tavernPrompts"
 import { searchTavern } from "./tavernSearch"
+import { showTree } from "./tavernTree"
+import { confirmShelfDeletion } from "./tavernDelete"
 import { editGroup, groupSpeakers } from "./tavernGroup"
 import { modelChannels, startTurn } from "./tavernTurn"
 import "./tavern.css"
@@ -57,7 +59,38 @@ export const tavern: Tool = {
     const sessions = el("select")
     sessions.setAttribute("aria-label", tr("选择酒馆对话"))
     const search = button(tr("在对话里搜索"), Search, "tavern-search-open")
-    const sessionPicker = row(sessions, search)
+    const tree = button(tr("分支树"), GitBranch, "tavern-tree-open")
+    const sessionPicker = row(sessions, search, tree)
+    function jump(target: number) {
+      const node = transcript.querySelector<HTMLElement>(`[data-node="${target}"]`)!
+      node.classList.add("tavern-jump")
+      node.tabIndex = -1
+      node.focus({ preventScroll: true })
+      node.scrollIntoView({ block: "center", inline: "nearest" })
+      window.setTimeout(() => node.classList.remove("tavern-jump"), 1800)
+    }
+    tree.onclick = () => {
+      if (!character || !chat || library.disabled || cancel || disposed) return
+      const load = loadID
+      const view = dialog(tr("分支树"))
+      showTree(
+        view,
+        character.card.id,
+        chat.id,
+        () => !disposed && !cancel && popup === view && loadID === load,
+        (target, op) =>
+          op !== "select"
+            ? change(target, op, "")
+            : mutate(async (owner, id) => {
+                const next = await service.TavernChange(owner, id, target, "select", "")
+                const index = next.branches?.findIndex(b => b.node === target) ?? -1
+                if (next.id !== id || index < 0 || !next.messages?.[index])
+                  throw new Error("tavern/unknown-branch")
+                return next
+              }),
+        jump,
+      )
+    }
     search.onclick = () => {
       const owner = character
       const selected = chat
@@ -78,12 +111,7 @@ export const tavern: Tool = {
             transcript.scrollTop = offset
             return
           }
-          const node = transcript.querySelector<HTMLElement>(`[data-node="${target}"]`)!
-          node.classList.add("tavern-jump")
-          node.tabIndex = -1
-          node.focus({ preventScroll: true })
-          node.scrollIntoView({ block: "center", inline: "nearest" })
-          window.setTimeout(() => node.classList.remove("tavern-jump"), 1800)
+          jump(target)
         },
       )
     }
@@ -121,6 +149,16 @@ export const tavern: Tool = {
       action(original ? tr("导出角色原件") : tr("导出当前角色卡"), async () => {
         if (character && (await service.TavernExportCard(character.card.id, original))) notify(tr("角色卡已导出"))
       })
+    function remove(room: boolean) {
+      if (!character || library.disabled || cancel || disposed || (room && !chat)) return
+      const selected = room && chat ? { id: chat.id, title: sessions.selectedOptions[0].text } : undefined
+      const cardID = character.card.id
+      confirmShelfDeletion(dialog(room ? tr("删除对话") : tr("删除角色")), character, selected, gone =>
+        loadShelf(room ? cardID : undefined, undefined, gone),
+      )
+    }
+    const deleteChat = action(tr("删除对话"), () => remove(true), "danger tavern-delete-chat")
+    const deleteCharacter = action(tr("删除角色"), () => remove(false), "danger tavern-delete-character")
     const books = action(tr("世界书"), () => {
       if (character && chat) return worldBooks(dialog(tr("世界书")), character.card.id, chat.id)
     })
@@ -228,7 +266,7 @@ export const tavern: Tool = {
     root.append(library, channels.root, error, transcript, controls)
 
     function draw() {
-      search.hidden = controls.hidden = !chat
+      deleteChat.hidden = tree.hidden = search.hidden = controls.hidden = !chat
       channels.root.hidden = !chat
       undo.hidden = !undoToken
       suggest.hidden = !!chat?.group
@@ -303,6 +341,11 @@ export const tavern: Tool = {
 
     function change(target: number, operation: string, text: string) {
       return mutate(async (owner, id) => {
+        if (operation === "hide" || operation === "restore") {
+          const next = await service.TavernSetHidden(owner, id, target, operation === "hide")
+          undoToken = next.undoToken ?? ""
+          return next
+        }
         if (operation === "delete") return service.TavernDeleteMessage(owner, id, target)
         if (operation === "deleteFrom") {
           const result = await service.TavernDeleteFrom(owner, id, target)
@@ -318,12 +361,17 @@ export const tavern: Tool = {
       })
     }
 
+    function setReadOnly(value: boolean) {
+      controls.inert = transcript.inert = value
+      for (const item of [sender, search, tree, deleteChat, deleteCharacter]) item.disabled = value
+    }
+
     async function open(id: string) {
       popup?.close()
       const current = ++loadID
       chat = undefined
       undoToken = ""
-      sender.disabled = controls.inert = transcript.inert = search.disabled = false
+      setReadOnly(false)
       message.value = error.textContent = ""
       draw()
       if (!id || !character) return
@@ -348,6 +396,7 @@ export const tavern: Tool = {
         if (stage) library.after(stage.element)
       }
       settings.hidden = details.hidden = !character
+      if (!character) details.replaceChildren()
       sessions.replaceChildren()
       sessionPicker.hidden = !character?.chats?.length
       if (character) {
@@ -371,6 +420,7 @@ export const tavern: Tool = {
             ),
             exportCard(false),
             exportCard(true),
+            deleteCharacter,
           ),
         )
         for (const s of character.chats ?? []) {
@@ -382,7 +432,7 @@ export const tavern: Tool = {
         if (chatID) sessions.value = chatID
         if (character.chats?.length) {
           details.append(
-            row(exportChat(false), exportChat(true)),
+            row(exportChat(false), exportChat(true), deleteChat),
             el("small", "muted", tr("当前分支导出为 JSONL，包含候选消息。其他分支的后续记录需要切换后另行导出。")),
           )
         }
@@ -390,22 +440,34 @@ export const tavern: Tool = {
       return open(sessions.value)
     }
 
-    async function loadShelf(cardID?: string, chatID?: string) {
+    async function loadShelf(cardID?: string, chatID?: string, gone?: (shelf: Character[]) => boolean) {
       const current = ++loadID
+      let blocked = false
       library.disabled = true
+      if (gone) controls.inert = transcript.inert = true
       try {
-        const shelf = await service.TavernShelf()
+        const shelf = (await service.TavernShelf()) ?? []
         if (current !== loadID || disposed) return
-        characters = shelf ?? []
+        if (gone && !gone(shelf)) throw new Error("tavern/delete-unconfirmed")
+        characters = shelf
         cards.replaceChildren()
         for (const entry of characters) cards.add(new Option(entry.card.name, entry.card.id))
-        if (cardID) cards.value = cardID
+        if (cardID && characters.some(c => c.card.id === cardID)) cards.value = cardID
         if (!characters.length) cards.add(new Option(tr("导入 JSON / PNG / CHARX 角色卡，或新建角色"), ""))
         await selectCharacter(chatID)
       } catch (e) {
-        error.textContent = tavernError(e)
+        if (current !== loadID || disposed) return
+        if (gone) {
+          // The deletion already ran. Retry the read only, keeping the stale shelf read-only.
+          blocked = true
+          error.replaceChildren(
+            tr("暂时无法核对删除结果，请刷新酒馆列表。"),
+            " ",
+            action(tr("刷新"), () => loadShelf(cardID, chatID, gone)),
+          )
+        } else error.textContent = tavernError(e)
       } finally {
-        library.disabled = false
+        library.disabled = blocked
       }
     }
     cards.onchange = () => void selectCharacter()
@@ -469,13 +531,13 @@ export const tavern: Tool = {
             if (disposed || chat !== selected) return
             chat = updated
             if (!next && turn.saved(updated)) message.value = ""
-            sender.disabled = controls.inert = transcript.inert = search.disabled = false
+            setReadOnly(false)
             return true
           }
           try {
             await reload()
           } catch {
-            sender.disabled = controls.inert = search.disabled = true
+            setReadOnly(true)
             error.append(
               " ",
               tr("暂时无法核对群聊记录，请刷新后再发送。"),
