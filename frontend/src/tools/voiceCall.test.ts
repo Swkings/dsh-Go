@@ -1,0 +1,619 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { Chat } from "../chat"
+import type { ChatEvent } from "../api"
+import { microphone, Utterance } from "./voiceCapture"
+import { overWords } from "./voiceOverlap"
+
+const service = vi.hoisted(() => ({
+  SpeechCatalog: vi.fn(),
+  SpeechVoices: vi.fn(),
+  SpeechTranscribe: vi.fn(),
+  SpeechSend: vi.fn(),
+  SpeechCreate: vi.fn(),
+  SpeechSynthesize: vi.fn(),
+}))
+const api = vi.hoisted(() => ({
+  watch: vi.fn(),
+  unwatch: vi.fn(),
+  inbox: vi.fn(async () => ({ items: [] })),
+  onChat: vi.fn(),
+  send: vi.fn(),
+  respond: vi.fn(),
+  cancel: vi.fn(),
+}))
+vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
+vi.mock("../api", () => ({ api }))
+vi.mock("./voiceCapture", async importOriginal => ({
+  ...(await importOriginal<typeof import("./voiceCapture")>()),
+  microphone: vi.fn(),
+  wave: vi.fn(async () => "silent fixture"),
+}))
+
+const target = { generation: "9/account", host: "Laptop", target: "account", voices: ["stella", "tide"] }
+const input = { generation: "9", host: "Laptop", bridge: "ready" }
+const mic = vi.mocked(microphone)
+const enable = vi.fn()
+const close = vi.fn(async () => {})
+const stop = vi.fn()
+const volume = vi.fn()
+const disconnect = vi.fn()
+let end: (() => void) | null
+class Audio {
+  resume = vi.fn(async () => {})
+  suspend = vi.fn(async () => {})
+  currentTime = 0
+  createGain = () => ({ connect: vi.fn(), disconnect, gain: { setTargetAtTime: volume } })
+  close = close
+  createBuffer = () => ({ getChannelData: () => new Float32Array(1) })
+  createBufferSource = () => ({
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    stop,
+    start: vi.fn(),
+    set onended(value: (() => void) | null) {
+      end = value
+    },
+  })
+}
+
+let chat: Chat
+let emit: (event: ChatEvent) => void
+const get = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!
+const notice = () => get("#notice").textContent
+const began = () => get(".start-call").click()
+const confirm = async () => {
+  began()
+  await vi.waitFor(() => expect(get(".call-dialog .primary")).not.toBeNull())
+  get(".call-dialog .primary").click()
+}
+const start = async () => {
+  await confirm()
+  await vi.waitFor(() => expect(enable).toHaveBeenLastCalledWith(true))
+}
+function finishSpeech() {
+  mic.mock.calls.at(-1)![4]([new Float32Array(320)])
+}
+async function send() {
+  await start()
+  finishSpeech()
+  await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledOnce())
+  return service.SpeechSend.mock.calls[0][4]
+}
+function append(role: string, text: string, seq: number, requestId?: string) {
+  emit({
+    type: "append",
+    sessionId: "a",
+    message: { role, text, seq, requestId, reasoning: "secret thought" },
+  })
+}
+function reply(id: string, body = "text only") {
+  emit({ type: "status", sessionId: "a", running: true })
+  append("user", "spoken message", 2, id)
+  emit({ type: "draft", sessionId: "a", message: { role: "assistant", text: "partial", seq: -1 } })
+  append("tool", "private data", 3)
+  append("assistant", body, 4)
+  emit({ type: "status", sessionId: "a", running: false })
+}
+
+async function interruptible(body = "text only", pause = "1000") {
+  began()
+  await vi.waitFor(() => expect(get(".call-dialog .primary")).not.toBeNull())
+  const checkbox = document.querySelector<HTMLInputElement>(".call-dialog input[type=checkbox]")!
+  expect(checkbox.checked).toBe(false)
+  expect(get(".call-dialog").textContent).toContain("回声")
+  checkbox.click()
+  get(".call-dialog").querySelectorAll("select")[2].value = pause
+  get(".call-dialog .primary").click()
+  await vi.waitFor(() => expect(enable).toHaveBeenLastCalledWith(true))
+  finishSpeech()
+  await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledOnce())
+  expect(enable).toHaveBeenLastCalledWith(false)
+  reply(service.SpeechSend.mock.calls[0][4], body)
+  expect(enable).toHaveBeenLastCalledWith(false)
+  await vi.waitFor(() => expect(enable).toHaveBeenLastCalledWith("playback"))
+}
+
+function speakOver(frames = 20) {
+  const [, , , speech, complete] = mic.mock.calls[0]
+  speech()
+  expect(volume).toHaveBeenLastCalledWith(0.25, 0, expect.any(Number))
+  complete(Array.from({ length: frames }, () => new Float32Array(320)))
+}
+function pending<T>() {
+  let resolve!: (value: T) => void
+  const promise = Object.assign(new Promise<T>(done => (resolve = done)), { cancel: vi.fn() })
+  return { promise, resolve }
+}
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+})
+beforeEach(() => {
+  vi.resetAllMocks()
+  localStorage.clear()
+  end = null
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+    },
+  )
+  vi.stubGlobal("AudioContext", Audio)
+  vi.stubGlobal("OfflineAudioContext", Audio)
+  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true })
+  service.SpeechCatalog.mockResolvedValue(input)
+  service.SpeechVoices.mockResolvedValue(target)
+  service.SpeechTranscribe.mockResolvedValue("spoken message")
+  service.SpeechSend.mockResolvedValue(undefined)
+  service.SpeechSynthesize.mockResolvedValue("AAA=")
+  service.SpeechCreate.mockResolvedValue("new")
+  mic.mockResolvedValue(enable)
+  api.onChat.mockImplementation(fn => (emit = fn))
+  chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  const notification = document.createElement("div")
+  notification.id = "notice"
+  document.body.replaceChildren(chat.root, notification)
+  chat.open("a")
+  emit({
+    type: "snapshot",
+    sessionId: "a",
+    scope: "scope-a",
+    messages: [{ role: "assistant", text: "historical reply", seq: 1 }],
+  })
+})
+afterEach(() => {
+  chat.stopCall()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
+
+it("uses the Android gate's 120 ms start, 300 ms pre-roll and one second pause", () => {
+  const gate = new Utterance(110)
+  const frame = new Float32Array(320)
+  for (let i = 0; i < 50; i++) expect(gate.push(frame, -95)).toBeUndefined()
+  for (let i = 0; i < 5; i++) gate.push(frame, -20)
+  expect(gate.speaking).toBe(false)
+  gate.push(frame, -20)
+  expect(gate.speaking).toBe(true)
+  for (let i = 0; i < 49; i++) expect(gate.push(frame, -95)).toBeUndefined()
+  expect(gate.push(frame, -95)).toHaveLength(66)
+})
+
+it("requires 400ms settling and 200ms above the stricter playback threshold, keeping the start after a cut", () => {
+  const silence = new Float32Array(320)
+  for (const aec of [true, false]) {
+    const gate = new Utterance(110, 700, aec)
+    gate.reset("playback")
+    for (let n = 0; n < 20; n++) gate.push(silence, -20)
+    expect(gate.speaking).toBe(false)
+    const level = aec ? -36 : -30
+    for (let n = 0; n < 15; n++) gate.push(silence, level - 1)
+    for (let n = 0; n < 9; n++) gate.push(silence, level)
+    expect(gate.speaking).toBe(false)
+    gate.push(silence, level)
+    expect(gate.speaking).toBe(true)
+    gate.reset(true)
+    for (let n = 0; n < 34; n++) expect(gate.push(silence, -95)).toBeUndefined()
+    expect(gate.push(silence, -95)).toHaveLength(16 + 35)
+    gate.reset(false)
+    expect(gate.speaking).toBe(false)
+  }
+})
+
+it("classifies acknowledgements, echo and standalone stop words only within overlap", () => {
+  for (const text of ["", "嗯嗯，好的", "OK. I see", "…", "Text only!", "はい", "네", "sí", "ага"])
+    expect(overWords(text, "text only")).toBe("continue")
+  for (const text of ["等一下。", "STOP!", "Hold on", "Para", "Стоп!", "止めて", "멈춰"])
+    expect(overWords(text, "")).toBe("stop")
+  expect(overWords("好的，再试一次", "text only")).toBe("speech")
+  expect(overWords("stop by tomorrow", "text only")).toBe("speech")
+})
+
+it("stops late permission grants without attaching a microphone", async () => {
+  const original = await vi.importActual<typeof import("./voiceCapture")>("./voiceCapture")
+  const grant = pending<MediaStream>()
+  const track = { stop: vi.fn() }
+  vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValue(grant.promise)
+  const run = new AbortController()
+  const connected = original.microphone({} as AudioContext, 30, run.signal, vi.fn(), vi.fn(), vi.fn(), 1000)
+  run.abort()
+  grant.resolve({ getTracks: () => [track] } as unknown as MediaStream)
+  await expect(connected).rejects.toMatchObject({ name: "AbortError" })
+  expect(track.stop).toHaveBeenCalledOnce()
+})
+
+it("requires consent for both services and never sends the draft", async () => {
+  const draft = document.querySelector("textarea")!
+  draft.value = "private draft"
+  draft.dispatchEvent(new Event("input"))
+  began()
+  await vi.waitFor(() => expect(get(".call-dialog .primary")).not.toBeNull())
+  const dialog = get(".call-dialog")
+  expect(dialog.textContent).toContain("Laptop")
+  expect(dialog.textContent).toContain("自动发送")
+  expect(dialog.textContent).toContain("DeepSeek 账号")
+  expect(dialog.textContent).not.toContain("private draft")
+  expect(mic).not.toHaveBeenCalled()
+  dialog.querySelectorAll("select")[1].value = "tide"
+  dialog.querySelectorAll("select")[2].value = "1600"
+  get(".call-dialog .primary").click()
+  await vi.waitFor(() => expect(enable).toHaveBeenCalledWith(true))
+  expect(mic.mock.calls[0][6]).toBe(1600)
+  finishSpeech()
+  expect(enable).toHaveBeenLastCalledWith(false)
+  await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledOnce())
+  expect(service.SpeechTranscribe).toHaveBeenCalledWith("9", "deepseek", "bridge", "", "silent fixture")
+  const id = service.SpeechSend.mock.calls[0][4]
+  expect(service.SpeechSend).toHaveBeenCalledWith("9", "a", "scope-a", "spoken message", id)
+  expect(api.send).not.toHaveBeenCalled()
+  reply(id)
+  await vi.waitFor(() => expect(end).not.toBeNull())
+  expect(service.SpeechSynthesize.mock.calls).toEqual([["9/account", "tide", "text only"]])
+  expect(enable).toHaveBeenLastCalledWith(false)
+  end!()
+  await vi.waitFor(() => expect(enable).toHaveBeenLastCalledWith(true))
+  get(".voice-call button.danger").click()
+  expect(draft.value).toBe("private draft")
+  expect(close).toHaveBeenCalledOnce()
+  expect(mic.mock.calls[0][2].aborted).toBe(true)
+})
+
+it("waits for explicit consent and a fresh snapshot for a blank chat", async () => {
+  chat.open("")
+  const draft = document.querySelector("textarea")!
+  draft.value = "keep this"
+  draft.dispatchEvent(new Event("input"))
+  began()
+  await vi.waitFor(() => expect(get(".call-dialog .primary")).not.toBeNull())
+  expect(get(".call-dialog").textContent).toContain("新建对话")
+  expect(service.SpeechCreate).not.toHaveBeenCalled()
+  get(".call-dialog .primary").click()
+  await vi.waitFor(() => expect(chat.sessionID).toBe("new"))
+  expect(service.SpeechCreate).toHaveBeenCalledWith("9")
+  expect(mic).not.toHaveBeenCalled()
+  emit({ type: "reset", sessionId: "new" })
+  emit({ type: "snapshot", sessionId: "new", scope: "new-scope" })
+  await vi.waitFor(() => expect(enable).toHaveBeenCalledWith(true))
+  finishSpeech()
+  await vi.waitFor(() =>
+    expect(service.SpeechSend).toHaveBeenCalledWith("9", "new", "new-scope", "spoken message", expect.any(String)),
+  )
+  chat.open("")
+  expect(draft.value).toBe("keep this")
+  expect(api.cancel).not.toHaveBeenCalled()
+})
+
+it("discards a muted recording even if recognition completes after unmuting", async () => {
+  const task = pending<string>()
+  service.SpeechTranscribe.mockReturnValue(task.promise)
+  await start()
+  finishSpeech()
+  await vi.waitFor(() => expect(service.SpeechTranscribe).toHaveBeenCalledOnce())
+  const mute = get(".voice-call button[aria-label=静音]")
+  mute.click()
+  expect(task.promise.cancel).toHaveBeenCalledOnce()
+  expect(enable).toHaveBeenLastCalledWith(false)
+  mute.click()
+  expect(enable).toHaveBeenLastCalledWith(true)
+  task.resolve("must not send")
+  await task.promise
+  await Promise.resolve()
+  expect(service.SpeechSend).not.toHaveBeenCalled()
+})
+
+it("rejects a mismatch between the input and output host", async () => {
+  service.SpeechVoices.mockResolvedValue({ ...target, generation: "other/account" })
+  began()
+  await vi.waitFor(() => expect(get(".call-dialog .problem")).not.toBeNull())
+  expect(get(".call-dialog .primary")).toBeNull()
+  expect(mic).not.toHaveBeenCalled()
+})
+
+it.each(["approval", "question"] as const)("requires manual action for %s", async type => {
+  const id = await send()
+  append("user", "spoken message", 2, id)
+  emit({ type, sessionId: "a", eventId: "q", questions: [{ id: "q", question: "?" }] })
+  expect(mic.mock.calls[0][2].aborted).toBe(true)
+  expect(api.respond).not.toHaveBeenCalled()
+  expect(notice()).toContain("手动")
+  expect(get(".request-card")).not.toBeNull()
+})
+
+it.each(["different", undefined])("rejects another user's or missing request ID (%s)", async id => {
+  await send()
+  append("user", "spoken message", 2, id)
+  append("assistant", "unrelated", 3)
+  emit({ type: "status", sessionId: "a", running: false })
+  expect(get(".voice-call")).toBeNull()
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+  expect(api.cancel).not.toHaveBeenCalled()
+})
+
+it("never speaks an unacknowledged reply even if it arrived first", async () => {
+  const task = pending<void>()
+  service.SpeechSend.mockReturnValue(task.promise)
+  const id = await send()
+  reply(id)
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+  chat.stopCall()
+  expect(task.promise.cancel).toHaveBeenCalledOnce()
+  task.resolve()
+  await task.promise
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+})
+
+it.each(["switch", "host", "language", "background", "disconnected", "reset", "snapshot"] as const)(
+  "stops playback and recording on %s",
+  async reason => {
+    reply(await send())
+    await vi.waitFor(() => expect(end).not.toBeNull())
+    if (reason === "switch") chat.open("b")
+    else if (reason === "host") chat.reset()
+    else if (reason === "language") chat.relabel()
+    else if (reason === "background") window.dispatchEvent(new Event("pagehide"))
+    else emit({ type: reason, sessionId: "a" })
+    expect(stop).toHaveBeenCalledOnce()
+    expect(mic.mock.calls[0][2].aborted).toBe(true)
+    expect(close).toHaveBeenCalledOnce()
+    expect(api.cancel).not.toHaveBeenCalled()
+  },
+)
+
+it("keeps the microphone off if a new conversation is superseded while being created", async () => {
+  const creation = pending<string>()
+  service.SpeechCreate.mockReturnValue(creation.promise)
+  chat.open("")
+  await confirm()
+  await vi.waitFor(() => expect(service.SpeechCreate).toHaveBeenCalledOnce())
+  chat.open("other")
+  expect(creation.promise.cancel).toHaveBeenCalledOnce()
+  creation.resolve("late")
+  await creation.promise
+  await Promise.resolve()
+  expect(chat.sessionID).toBe("other")
+  expect(mic).not.toHaveBeenCalled()
+})
+
+it("never starts a call in a subagent or while a request is pending", () => {
+  emit({ type: "snapshot", sessionId: "a", scope: "s", subagent: true })
+  expect(get(".start-call").hidden).toBe(true)
+  began()
+  expect(service.SpeechCatalog).not.toHaveBeenCalled()
+  emit({ type: "snapshot", sessionId: "a", scope: "s" })
+  emit({ type: "question", sessionId: "a", eventId: "q", questions: [{ id: "q", question: "?" }] })
+  began()
+  expect(service.SpeechCatalog).not.toHaveBeenCalled()
+  expect(mic).not.toHaveBeenCalled()
+})
+
+it("listens again after a silent recognition or a tool-only reply", async () => {
+  service.SpeechTranscribe.mockResolvedValueOnce(" ")
+  await start()
+  finishSpeech()
+  await vi.waitFor(() => expect(enable).toHaveBeenLastCalledWith(true))
+  expect(service.SpeechSend).not.toHaveBeenCalled()
+  finishSpeech()
+  await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledOnce())
+  const id = service.SpeechSend.mock.calls[0][4]
+  append("user", "spoken message", 2, id)
+  append("tool", "private", 3)
+  emit({ type: "status", sessionId: "a", running: false })
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+  expect(enable).toHaveBeenLastCalledWith(true)
+})
+
+it("does not retry a missing durable echo after the original 90s delivery budget", async () => {
+  await start()
+  vi.useFakeTimers()
+  finishSpeech()
+  await vi.advanceTimersByTimeAsync(90001)
+  expect(service.SpeechSend).toHaveBeenCalledOnce()
+  expect(get(".voice-call")).toBeNull()
+  expect(notice()).toContain("避免重复")
+})
+
+it("prevents playback while canceled synthesis finishes and honors a mute through the next turn", async () => {
+  const tts = pending<string>()
+  service.SpeechSynthesize.mockReturnValue(tts.promise)
+  reply(await send())
+  await vi.waitFor(() => expect(service.SpeechSynthesize).toHaveBeenCalledOnce())
+  get(".voice-call button[aria-label=静音]").click()
+  get(".voice-call button[aria-label=停止朗读]").click()
+  expect(tts.promise.cancel).toHaveBeenCalledOnce()
+  tts.resolve("AAA=")
+  await tts.promise
+  await vi.waitFor(() => expect(get(".voice-call").textContent).toContain("已静音"))
+  expect(enable).toHaveBeenLastCalledWith(false)
+  expect(end).toBeNull()
+  get(".voice-call button[aria-label=取消静音]").click()
+  expect(enable).toHaveBeenLastCalledWith(true)
+})
+
+it("ends without recording when microphone permission is denied after opting into interruptions", async () => {
+  mic.mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"))
+  began()
+  await vi.waitFor(() => expect(get(".call-dialog .primary")).not.toBeNull())
+  get(".call-dialog input[type=checkbox]").click()
+  get(".call-dialog .primary").click()
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+  expect(notice()).toContain("麦克风权限")
+  expect(enable).not.toHaveBeenCalled()
+  expect(service.SpeechTranscribe).not.toHaveBeenCalled()
+})
+
+it("muting mid-utterance disarms the interruption timer and keeps the original reply playing", async () => {
+  await interruptible()
+  vi.useFakeTimers()
+  mic.mock.calls[0][3]()
+  get(".voice-call button[aria-label=静音]").click()
+  expect(enable).toHaveBeenLastCalledWith(false)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(stop).not.toHaveBeenCalled()
+  expect(service.SpeechTranscribe).toHaveBeenCalledOnce()
+  get(".voice-call button[aria-label=取消静音]").click()
+  expect(enable).toHaveBeenLastCalledWith("playback")
+})
+
+it("speaking over a reply cancels its playback and prefetch, then sends only the next utterance", async () => {
+  const prefetch = pending<string>()
+  service.SpeechSynthesize.mockResolvedValueOnce("AAA=").mockReturnValueOnce(prefetch.promise)
+  await interruptible("A long answer. It has another part.")
+  await vi.waitFor(() => expect(service.SpeechSynthesize).toHaveBeenCalledTimes(2))
+  service.SpeechTranscribe.mockResolvedValueOnce("换个话题吧")
+  speakOver()
+  expect(enable).toHaveBeenLastCalledWith(false)
+  await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledTimes(2))
+  expect(prefetch.promise.cancel).toHaveBeenCalledOnce()
+  expect(stop).toHaveBeenCalledOnce()
+  expect(disconnect).toHaveBeenCalledOnce()
+  expect(api.cancel).not.toHaveBeenCalled()
+  const second = service.SpeechSend.mock.calls[1]
+  expect(second).toEqual(["9", "a", "scope-a", "换个话题吧", expect.any(String)])
+  expect(second[4]).not.toBe(service.SpeechSend.mock.calls[0][4])
+  prefetch.resolve("AAA=")
+  await prefetch.promise
+  expect(end).toBeNull()
+  append("user", "换个话题吧", 5, second[4])
+  append("assistant", "new reply", 6)
+  emit({ type: "status", sessionId: "a", running: false })
+  await vi.waitFor(() => expect(service.SpeechSynthesize).toHaveBeenCalledTimes(3))
+  expect(service.SpeechSynthesize).toHaveBeenLastCalledWith("9/account", "stella", "new reply")
+  expect(enable).toHaveBeenLastCalledWith("playback")
+})
+
+it("does not send short noises, echo, failed recognition, agreement or a spoken stop over a reply", async () => {
+  await interruptible()
+  speakOver(15)
+  expect(service.SpeechTranscribe).toHaveBeenCalledOnce()
+  service.SpeechTranscribe.mockResolvedValueOnce("嗯嗯，好的")
+    .mockResolvedValueOnce("Text only.")
+    .mockRejectedValueOnce(new Error("speech/transcription-failed"))
+    .mockResolvedValueOnce("停一下")
+  for (let i = 0; i < 3; i++) {
+    speakOver()
+    await vi.waitFor(() => expect(volume).toHaveBeenLastCalledWith(1, 0, expect.any(Number)))
+    expect(stop).not.toHaveBeenCalled()
+    expect(enable).toHaveBeenLastCalledWith("playback")
+  }
+  speakOver()
+  await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce())
+  expect(service.SpeechSend).toHaveBeenCalledOnce()
+  expect(enable).toHaveBeenLastCalledWith(true)
+  service.SpeechTranscribe.mockResolvedValueOnce("停一下")
+  finishSpeech()
+  await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledTimes(2))
+  expect(service.SpeechSend.mock.calls[1][3]).toBe("停一下")
+})
+
+it.each([
+  ["700", 1600],
+  ["1000", 2000],
+  ["1600", 2600],
+] as const)("yields to sustained speech before recognition with pause %s", async (pause, delay) => {
+  await interruptible("text only", pause)
+  vi.useFakeTimers()
+  mic.mock.calls[0][3]()
+  await vi.advanceTimersByTimeAsync(delay - 1)
+  expect(stop).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(stop).toHaveBeenCalledOnce()
+  expect(enable).toHaveBeenLastCalledWith(true)
+  expect(service.SpeechTranscribe).toHaveBeenCalledOnce()
+  service.SpeechTranscribe.mockResolvedValueOnce("next question")
+  mic.mock.calls[0][4](Array.from({ length: 110 }, () => new Float32Array(320)))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(service.SpeechSend).toHaveBeenCalledTimes(2)
+  expect(service.SpeechSend.mock.calls[1][3]).toBe("next question")
+})
+
+it("finishing playback during recognition cannot arm a second microphone turn", async () => {
+  const recognition = pending<string>()
+  await interruptible()
+  service.SpeechTranscribe.mockReturnValueOnce(recognition.promise)
+  speakOver()
+  await vi.waitFor(() => expect(service.SpeechTranscribe).toHaveBeenCalledTimes(2))
+  end!()
+  await Promise.resolve()
+  expect(enable).toHaveBeenLastCalledWith(false)
+  recognition.resolve("different question")
+  await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledTimes(2))
+  expect(enable).toHaveBeenLastCalledWith(false)
+})
+
+it.each(["mute", "pause", "revoke", "background", "switch"] as const)(
+  "discards recognition in progress during playback on %s",
+  async reason => {
+    const recognition = pending<string>()
+    await interruptible()
+    service.SpeechTranscribe.mockReturnValueOnce(recognition.promise)
+    speakOver()
+    await vi.waitFor(() => expect(service.SpeechTranscribe).toHaveBeenCalledTimes(2))
+    if (reason === "mute") get(".voice-call button[aria-label=静音]").click()
+    if (reason === "pause") get(".voice-call button[aria-label=暂停]").click()
+    if (reason === "revoke") mic.mock.calls[0][5]()
+    if (reason === "background") document.dispatchEvent(new Event("freeze"))
+    if (reason === "switch") chat.open("other")
+    expect(recognition.promise.cancel).toHaveBeenCalledOnce()
+    expect(enable).toHaveBeenLastCalledWith(false)
+    recognition.resolve("discard")
+    await recognition.promise
+    await Promise.resolve()
+    if (reason === "mute" || reason === "pause") {
+      expect(volume).toHaveBeenLastCalledWith(1, 0, expect.any(Number))
+      get(
+        reason === "mute" ? ".voice-call button[aria-label=取消静音]" : ".voice-call button[aria-label=继续]",
+      ).click()
+      await vi.waitFor(() => expect(enable).toHaveBeenLastCalledWith("playback"))
+    } else {
+      expect(mic.mock.calls[0][2].aborted).toBe(true)
+      expect(stop).toHaveBeenCalledOnce()
+    }
+    expect(service.SpeechSend).toHaveBeenCalledOnce()
+  },
+)
+
+it("consumes silent microphone frames locally and disconnects every node on release", async () => {
+  const original = await vi.importActual<typeof import("./voiceCapture")>("./voiceCapture")
+  const track = Object.assign(new EventTarget(), { enabled: true, stop: vi.fn() })
+  const node = { connect: vi.fn(), disconnect: vi.fn() }
+  const tap = {
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    onaudioprocess: null as ((value: unknown) => void) | null,
+  }
+  const audio = { sampleRate: 48000, createScriptProcessor: () => tap, createMediaStreamSource: () => node }
+  vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue({
+    getTracks: () => [track],
+  } as unknown as MediaStream)
+  const run = new AbortController()
+  const sendFrame = vi.fn()
+  const toggle = await original.microphone(
+    audio as unknown as AudioContext,
+    10,
+    run.signal,
+    vi.fn(),
+    sendFrame,
+    vi.fn(),
+    1000,
+  )
+  expect(track.enabled).toBe(false)
+  toggle(true)
+  expect(track.enabled).toBe(true)
+  for (let i = 0; i < 80; i++)
+    tap.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(1024) } })
+  expect(sendFrame).not.toHaveBeenCalled()
+  toggle(false)
+  expect(track.enabled).toBe(false)
+  run.abort()
+  expect(track.stop).toHaveBeenCalledOnce()
+  expect(node.disconnect).toHaveBeenCalledOnce()
+  expect(tap.disconnect).toHaveBeenCalledOnce()
+  expect(tap.onaudioprocess).toBeNull()
+})
