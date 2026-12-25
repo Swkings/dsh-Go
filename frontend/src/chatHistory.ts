@@ -186,7 +186,7 @@ export class ChatHistory {
     if (this.cursor >= 0 && event.hasMore && first > this.before && (event.cursor ?? -1) >= this.cursor) {
       this.records = this.records.filter(row => row.seq < first).concat(rows)
     } else {
-      this.records = rows
+      this.records = rows.slice()
       this.before = first
       this.hasMore = !!event.hasMore
     }
