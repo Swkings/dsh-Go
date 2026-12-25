@@ -286,6 +286,12 @@
   if (image.naturalWidth !== 4 || image.naturalHeight !== 4) return
   image.closest("dialog").close()
   await step()
+  ;(await wait(".composer .usage-trigger:not([hidden])")).click()
+  const usage = await wait(".usage-dialog[open]", "累计输入")
+  await wait(".usage-dialog[open] dt", "对话轮数")
+  if (!usage.textContent.includes("累计输出")) return
+  usage.close()
+  await step()
   ;(await wait('button[aria-label="导出对话"]:not([hidden])')).click()
   const format = await wait(".export-dialog[open] select")
   format.value = "hosted"
