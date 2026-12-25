@@ -221,6 +221,68 @@ if (target?.ssh) {
     assert.equal(outputs.get("lorebook.json"), inputs.book[1])
   })
 
+  test("Tavern group turns use the ordered model roles and keep each speaker after reopening", {timeout: 10000}, async t => {
+    const {document} = await drafts(t)
+    const picker = {filesDir: fs.mkdtempSync(path.join(process.env.HOME, "group-"))}
+    const initial = document(null, picker)
+    const {call} = initial
+    const host = await call("TavernCreateCard", "Twin", "Captain", "On deck")
+    const actor = await call("TavernCreateCard", "Twin", "Pilot", "Ready")
+    assert.notEqual(host.id, actor.id)
+    const captain = {characterId: host.id, talkativeness: 0.25, muted: false, modelRole: "main"}
+    const pilot = {characterId: actor.id, talkativeness: 0.75, muted: false, modelRole: "helper"}
+    const group = {
+      title: "Crew", activation: "manual", members: [pilot, captain],
+      maxSpeakersPerTurn: 2, allowSelfResponses: false,
+    }
+    const chat = await call("TavernNewGroup", host.id, "Traveler", group, true)
+    assert.deepEqual(chat.branches.map(row => row.speakerId), [actor.id, host.id])
+    const updated = {...group, title: "Voyage", activation: "listOrder", members: [captain, pilot]}
+    assert.deepEqual((await call("TavernSetGroup", host.id, chat.id, updated)).group, updated)
+
+    const requests = []
+    const server = require("node:http").createServer(async (req, res) => {
+      let body = ""
+      for await (const chunk of req) body += chunk
+      const {model, messages, stream} = JSON.parse(body)
+      requests.push({model, messages, stream})
+      const content = ["出发", "向东", "向南"][requests.length - 1]
+      res.writeHead(200, {"content-type": "text/event-stream"})
+      res.end("data: " + JSON.stringify({choices: [{delta: {content}}]}) + "\n\ndata: [DONE]\n\n")
+    })
+    t.after(() => { server.close(); server.closeAllConnections() })
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+    const endpoint = "http://127.0.0.1:" + server.address().port + "/v1"
+    const main = {endpoint, model: "captain"}
+    const helper = {endpoint, model: "pilot"}
+    await assert.rejects(call("TavernSend", host.id, chat.id, "sail", "solo", main), /tavern\/group-requires-send/)
+    const progress = initial.event("tavern:crew")
+    const turn = await call("TavernGroupSend", host.id, chat.id, "sail", "", "crew", main, helper)
+    assert.deepEqual(await progress, {
+      characterId: host.id, name: "Twin", delta: "", completed: 0, total: 2, userSaved: true,
+    })
+    assert.deepEqual(turn.messages.slice(-3).map(item => item.content), ["sail", "出发", "向东"])
+    assert.deepEqual(turn.branches.slice(-2).map(item => item.speakerId), [host.id, actor.id])
+    assert.ok(requests[1].messages.some(item => item.content.includes("出发")))
+    const target = turn.branches.at(-1).node
+    const delta = initial.event("tavern:retry")
+    await call("TavernGroupRegenerate", host.id, chat.id, target, "retry", main, helper)
+    assert.equal(await delta, "向南")
+    assert.deepEqual(requests.map(item => item.model), ["captain", "pilot", "pilot"])
+    assert.ok(requests.every(item => item.stream))
+    initial.channel.close()
+
+    const next = document(null, picker)
+    const saved = await next.call("TavernChat", host.id, chat.id)
+    assert.deepEqual(saved.group, updated)
+    assert.equal(saved.messages.at(-1).content, "向南")
+    assert.equal(saved.branches.at(-1).speakerId, actor.id)
+    assert.equal(saved.branches.at(-1).choices.length, 2)
+    const original = await next.call("TavernChange", host.id, chat.id, target, "select", "")
+    assert.equal(original.messages.at(-1).content, "向东")
+    assert.equal(original.branches.at(-1).speakerId, actor.id)
+  })
+
   test("only host activity reaches the form and a reviewed export uses the native picker", {timeout: 10000}, async t => {
     const {createCompanionRoutes} = await import("../../runtime/bridge/dsh-go-bridge/lib/companion/routes.js")
     const routes = createCompanionRoutes({send(res, status, data) {
