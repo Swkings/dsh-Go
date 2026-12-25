@@ -403,6 +403,17 @@ Libraries.dev metal-fx, translated to Flutter GLSL.
 - 同时内联的传递依赖均为 MIT：`dns-packet@5.6.1`（Copyright (c) 2016 Mathias Buus）、`multicast-dns@7.2.5`（Copyright (c) 2015 Mathias Buus）、`thunky@1.1.0`（Copyright (c) 2018 Mathias Buus）、`@leichtgewicht/ip-codec@2.0.5`（Copyright (c) 2021 Martin Heidegger）。
 - 条款兼容性：MIT 与本项目 AGPL-3.0 兼容。
 
+### Go 酒馆脚本运行库
+
+Go 客户端内嵌 [QuickJS-NG WASI reactor v0.15.1](https://github.com/aperturerobotics/go-quickjs-wasi-reactor/tree/v0.15.1)（MIT），由 [wazero v1.12.0](https://github.com/tetratelabs/wazero/tree/v1.12.0)（Apache-2.0）解释执行。两者许可全文见下文。
+
+wazero 的 NOTICE 原文如下。
+
+```text
+wazero
+Copyright 2020-2023 wazero authors
+```
+
 ## 三、随 App 分发的原生库
 
 以下库作为 Gradle 依赖打包进 APK，未复制进源码。
@@ -594,6 +605,11 @@ isomorphic-git 的 LGPL 片段对应源码已定位到发布提交 `86df2db39196
 适用于以下版权声明：
 
 ```text
+Copyright (c) 2024-2025 Christian Stewart                     (go-quickjs-wasi-reactor)
+Copyright (c) 2017-2024 Fabrice Bellard                        (QuickJS-NG)
+Copyright (c) 2017-2024 Charlie Gordon                         (QuickJS-NG)
+Copyright (c) 2023-2025 Ben Noordhuis                          (QuickJS-NG)
+Copyright (c) 2023-2025 Saúl Ibarra Corretgé                   (QuickJS-NG)
 Copyright (c) 2026 CikeSeven                                   (PiPilot)
 Copyright (c) 2026 CikeSeven                                   (Phase)
 Copyright (c) 2026 DeepSeek                                    (DeepSeek Harness)

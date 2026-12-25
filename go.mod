@@ -3,6 +3,7 @@ module github.com/Swkings/dsh-Go
 go 1.26.0
 
 require (
+	github.com/aperturerobotics/go-quickjs-wasi-reactor v0.15.1
 	github.com/coder/websocket v1.8.14
 	github.com/flynn/noise v1.1.0
 	github.com/godbus/dbus/v5 v5.2.2
@@ -11,6 +12,7 @@ require (
 	github.com/pion/logging v0.2.4
 	github.com/pion/webrtc/v4 v4.2.30
 	github.com/rivo/uniseg v0.4.7
+	github.com/tetratelabs/wazero v1.12.0
 	github.com/wailsapp/wails/v3 v3.2.0
 	github.com/zalando/go-keyring v0.2.6
 	golang.org/x/crypto v0.60.0
