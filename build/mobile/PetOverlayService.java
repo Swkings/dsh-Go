@@ -1,13 +1,17 @@
 package com.wails.app;
 
+import android.animation.ValueAnimator;
 import android.app.AppOpsManager;
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.graphics.Insets;
@@ -18,6 +22,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -26,6 +32,7 @@ import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
+import android.view.animation.PathInterpolator;
 
 public final class PetOverlayService extends Service {
     private static final String CHANNEL = "dsh-pet";
@@ -34,6 +41,10 @@ public final class PetOverlayService extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AppOpsManager.OnOpChangedListener permission =
             (op, pkg) -> main.post(() -> PetOverlay.changed(this));
+    private final PetOverlayPolicy policy = new PetOverlayPolicy();
+    private final Runnable fade = this::updateAlpha;
+    private boolean dimmed, paused;
+    private BroadcastReceiver screen;
     private AppOpsManager watcher;
     private WindowManager windows;
     private PetSprite pet;
@@ -58,6 +69,7 @@ public final class PetOverlayService extends Service {
             AppOpsManager ops = getSystemService(AppOpsManager.class);
             ops.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, getPackageName(), permission);
             watcher = ops;
+            if (screen == null) watchScreen();
         } catch (RuntimeException denied) {
             PetOverlay.closed(this, "service");
             stopSelf();
@@ -65,6 +77,20 @@ public final class PetOverlayService extends Service {
         }
         PetOverlay.started(this);
         return START_NOT_STICKY;
+    }
+
+    private void watchScreen() {
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                PetOverlay.changed(PetOverlayService.this);
+            }
+        };
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED);
+        else registerReceiver(receiver, filter);
+        screen = receiver;
     }
 
     private Intent openApp() {
@@ -103,6 +129,7 @@ public final class PetOverlayService extends Service {
     @Override public void onDestroy() {
         hide();
         PetOverlay.destroyed(this);
+        if (screen != null) unregisterReceiver(screen);
         if (watcher != null) watcher.stopWatchingMode(permission);
         super.onDestroy();
     }
@@ -117,7 +144,10 @@ public final class PetOverlayService extends Service {
 
     private void hide() {
         if (pet == null) return;
+        main.removeCallbacks(fade);
+        pet.animate().cancel();
         pet.cancelLongPress();
+        pet.setOnTouchListener(null);
         try {
             windows.removeViewImmediate(pet);
         } catch (IllegalArgumentException detached) {
@@ -151,10 +181,13 @@ public final class PetOverlayService extends Service {
     }
 
     void display(PetSprite.Animation animation) {
-        if (animation == null) {
+        if (!policy.update(animation == null ? null : animation.mood(),
+                getSystemService(PowerManager.class).isInteractive(),
+                getSystemService(KeyguardManager.class).isKeyguardLocked(), SystemClock.elapsedRealtime())) {
             hide();
             return;
         }
+        paused = animation.paused();
         boolean adding = pet == null;
         if (adding) {
             Context context = windowContext();
@@ -194,8 +227,27 @@ public final class PetOverlayService extends Service {
         layout.width = width;
         layout.height = height;
         position(layout.x, layout.y);
-        if (adding) windows.addView(pet, layout);
-        else windows.updateViewLayout(pet, layout);
+        if (adding) {
+            dimmed = policy.dimIn(SystemClock.elapsedRealtime()) == 0;
+            if (dimmed) pet.setAlpha(PetOverlayPolicy.DIM_ALPHA);
+            windows.addView(pet, layout);
+        } else {
+            windows.updateViewLayout(pet, layout);
+        }
+        updateAlpha();
+    }
+
+    private void updateAlpha() {
+        main.removeCallbacks(fade);
+        long delay = policy.dimIn(SystemClock.elapsedRealtime());
+        if (delay > 0) main.postDelayed(fade, delay);
+        if (dimmed == (delay == 0)) return;
+        dimmed = delay == 0;
+        float alpha = dimmed ? PetOverlayPolicy.DIM_ALPHA : 1f;
+        pet.animate().cancel();
+        if (paused || !ValueAnimator.areAnimatorsEnabled()) pet.setAlpha(alpha);
+        else pet.animate().alpha(alpha).setDuration(dimmed ? 400 : 150)
+                .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f)).start();
     }
 
     private void position(int x, int y) {
@@ -215,6 +267,8 @@ public final class PetOverlayService extends Service {
         @Override public boolean onTouch(View view, MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    policy.touch(true, SystemClock.elapsedRealtime());
+                    updateAlpha();
                     moving = false;
                     x = event.getRawX();
                     y = event.getRawY();
@@ -234,6 +288,11 @@ public final class PetOverlayService extends Service {
                         PetOverlay.closed(PetOverlayService.this, "window");
                     }
                     return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    policy.touch(false, SystemClock.elapsedRealtime());
+                    updateAlpha();
+                    return moving;
                 default:
                     return moving;
             }

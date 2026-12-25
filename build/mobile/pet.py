@@ -26,7 +26,7 @@ def install(source, root, app, android):
         android + "name": "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
         android + "value": "Show the user-selected animated pet and its task activity over other apps until dismissed",
     })
-    for name in ("PetOverlay.java", "PetOverlayService.java", "PetSprite.java"):
+    for name in ("PetOverlay.java", "PetOverlayService.java", "PetOverlayPolicy.java", "PetSprite.java"):
         shutil.copyfile(HERE / name, source / "java/com/wails/app" / name)
     for lang, values in STRINGS.items():
         labels = ET.Element("resources")

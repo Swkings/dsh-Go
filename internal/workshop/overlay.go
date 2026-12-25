@@ -28,6 +28,7 @@ func (l *Library) OverlayAnimation(dir, mood string, size int, paused bool) ([]b
 	spec["canvas"], spec["box"], spec["frames"] = pet.manifest["canvas"], a["box"], a["frames"]
 	spec["loop"], spec["pixelArt"] = a["loop"] != false, pet.manifest["pixelArt"] != false
 	spec["size"], spec["paused"] = size, paused
+	spec["mood"] = mood
 	data, err := json.Marshal(spec)
 	return data, pet.assets[str(a["sheet"])], err
 }

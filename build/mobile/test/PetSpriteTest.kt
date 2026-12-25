@@ -12,7 +12,7 @@ class PetSpriteTest {
     private fun action() = JSONObject(
         """
         {
-            "size":86, "paused":false, "pixelArt":true, "loop":true,
+            "size":86, "mood":"working", "paused":false, "pixelArt":true, "loop":true,
             "canvas":{"w":80,"h":40}, "box":{"x":7.5,"y":5,"w":46.25,"h":25},
             "frameW":185, "frameH":100, "cols":3,
             "frames":[{"i":4,"ms":40},{"i":4,"ms":70},{"i":0,"ms":90},{"i":4,"ms":60}]
@@ -27,6 +27,7 @@ class PetSpriteTest {
 
     @Test fun variableHoldsLoopWithoutWakingOnRepeatedCells() {
         val m = motion()
+        assertEquals("working", m.mood)
         assertEquals(4, m.cell(0))
         assertEquals(110L, m.delay(0))
         assertEquals(4, m.cell(109))

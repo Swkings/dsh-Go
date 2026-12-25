@@ -25,6 +25,8 @@ public final class PetSprite extends View {
             this.bitmap = bitmap;
         }
 
+        String mood() { return motion.mood; }
+        boolean paused() { return motion.paused; }
         public int width(int densityDpi) { return motion.pixels(motion.canvasW, densityDpi); }
         public int height(int densityDpi) { return motion.pixels(motion.canvasH, densityDpi); }
     }
@@ -51,6 +53,7 @@ public final class PetSprite extends View {
     static final class Motion {
         final int sheetW, sheetH, frameW, frameH, cols, canvasW, canvasH, size;
         final double left, top, right, bottom;
+        final String mood;
         final boolean pixelArt, paused, loop;
         final int[] cells;
         private final long[] ends;
@@ -88,6 +91,7 @@ public final class PetSprite extends View {
             cols = integer(data, "cols", 1);
             if (cols > width / frameW) throw new IllegalArgumentException("cols");
             size = integer(data, "size", 1);
+            mood = data.getString("mood");
             pixelArt = data.getBoolean("pixelArt");
             paused = data.getBoolean("paused");
             loop = data.getBoolean("loop");
@@ -165,6 +169,7 @@ public final class PetSprite extends View {
     }
 
     public void setAnimation(Animation animation) {
+        if (current == animation) return;
         removeCallbacks(tick);
         current = animation;
         started = -1;

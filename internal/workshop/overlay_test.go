@@ -25,7 +25,7 @@ func TestOverlaySelection(t *testing.T) {
 				t.Fatal(entry.ID, err)
 			}
 			var a object
-			if json.Unmarshal(data, &a) != nil || a["sheet"] != nil || a["source"] != nil || a["paused"] != true || a["size"] != float64(86) || len(list(a["frames"])) == 0 {
+			if json.Unmarshal(data, &a) != nil || a["sheet"] != nil || a["source"] != nil || a["mood"] != mood || a["paused"] != true || a["size"] != float64(86) || len(list(a["frames"])) == 0 {
 				t.Fatal(entry.ID, mood, string(data))
 			}
 			image, err := png.DecodeConfig(bytes.NewReader(sheet))
