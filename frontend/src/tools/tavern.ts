@@ -7,6 +7,8 @@ import { requestID } from "../requestID"
 import type { Tool } from "../shell"
 import { button, el, errorText, markdown, modal, notify } from "../ui"
 import { action, field, row } from "./common"
+import { live2d } from "./live2d"
+import { stageLine } from "./live2dStage"
 import { branches, editCard } from "./tavernEditor"
 import { migrateTavern, worldBooks } from "./tavernMigration"
 import { editPrompts } from "./tavernPrompts"
@@ -46,6 +48,7 @@ export const tavern: Tool = {
     cards.setAttribute("aria-label", tr("选择角色"))
     const sessions = el("select")
     sessions.setAttribute("aria-label", tr("选择酒馆对话"))
+    let stage: ReturnType<typeof live2d> | undefined
     const details = el("details", "tavern-notes")
     const persona = field(tr("你的名字"), "text", "User")
     const error = el("p", "problem")
@@ -150,7 +153,12 @@ export const tavern: Tool = {
       controls.hidden = !chat
       channel.hidden = !chat
       transcript.replaceChildren()
-      if (!chat || !character) return
+      if (!chat || !character) {
+        stage?.cue("assistant")
+        return
+      }
+      const last = chat.messages?.at(-1)
+      stage?.cue(last?.role === "user" ? "user" : "assistant", chat.branches?.at(-1)?.display ?? last?.content)
       rules.hidden = !chat.regexSkipped
       rules.textContent = chat.regexSkipped
         ? tr("本次跳过了 {0} 条不兼容或超出处理限制的正则规则。", chat.regexSkipped)
@@ -161,7 +169,7 @@ export const tavern: Tool = {
         const branch = chat.branches?.[index]
         const node = bubble(
           branch?.speaker || (mine ? chat.user : character.card.name),
-          branch?.display ?? item.content,
+          stageLine(branch?.display ?? item.content).text,
           mine,
         )
         if (branch) node.append(branches(dialog, branch, item, change, generate))
@@ -206,7 +214,14 @@ export const tavern: Tool = {
     }
 
     function selectCharacter(chatID?: string) {
+      const previous = character?.card.id
       character = characters.find(c => c.card.id === cards.value)
+      if (previous !== character?.card.id) {
+        stage?.dispose()
+        stage?.element.remove()
+        stage = character ? live2d(character.card.id) : undefined
+        if (stage) library.after(stage.element)
+      }
       settings.hidden = details.hidden = !character
       sessions.replaceChildren()
       sessions.hidden = !character?.chats?.length
@@ -290,6 +305,7 @@ export const tavern: Tool = {
         transcript.append(bubble(chat.user, text, true))
       }
       transcript.append(reply)
+      stage?.cue("thinking")
       transcript.inert = true
       transcript.scrollTop = transcript.scrollHeight
       sender.hidden = prompts.disabled = books.disabled = library.disabled = message.readOnly = true
@@ -343,6 +359,7 @@ export const tavern: Tool = {
     void loadShelf()
     return () => {
       disposed = true
+      stage?.dispose()
       popup?.close()
       cancel?.()
       key.value = ""

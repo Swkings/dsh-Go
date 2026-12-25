@@ -5,6 +5,7 @@ import { tavern } from "./tavern"
 
 const off = vi.hoisted(() => vi.fn())
 const service = vi.hoisted(() => ({
+  Live2D: vi.fn(),
   TavernShelf: vi.fn(),
   TavernChat: vi.fn(),
   TavernSend: vi.fn(),
@@ -76,7 +77,7 @@ test("Tavern selects a remembered path, regenerates its reply, and keeps an unse
   }
   const next = {
     ...first,
-    messages: [{ role: "assistant", content: "Alternate" }],
+    messages: [{ role: "assistant", content: "[expression:shy] Alternate" }],
     branches: [{ node: 2, choices }],
   }
   service.TavernShelf.mockResolvedValue([
@@ -93,7 +94,7 @@ test("Tavern selects a remembered path, regenerates its reply, and keeps an unse
   const path = root.querySelector<HTMLSelectElement>("select[aria-label=切换分支]")!
   path.value = "2"
   path.dispatchEvent(new Event("change"))
-  await vi.waitFor(() => expect(root.querySelector(".markdown")?.textContent).toContain("Alternate"))
+  await vi.waitFor(() => expect(root.querySelector(".markdown")?.textContent?.trim()).toBe("Alternate"))
   expect(service.TavernChange).toHaveBeenCalledWith("card", "chat", 2, "select", "")
   root.querySelector<HTMLInputElement>("input[type=url]")!.value = "http://localhost:1234/v1"
   root.querySelector<HTMLInputElement>("input[placeholder='模型名称']")!.value = "local"
@@ -511,4 +512,33 @@ test.each(["编辑角色卡", "新分支"])("retiring %s prevents stale edits af
   await Promise.resolve()
   expect(service.TavernUpdateCard).not.toHaveBeenCalled()
   expect(service.TavernChange).not.toHaveBeenCalled()
+})
+
+test("the Live2D selector belongs to one card and switching roles clears its controls", async () => {
+  const root = document.createElement("section")
+  document.body.append(root)
+  service.TavernShelf.mockResolvedValue([
+    { card: { id: "a", name: "A" }, chats: [] },
+    { card: { id: "b", name: "B" }, chats: [] },
+  ])
+  service.Live2D.mockResolvedValueOnce({
+    installed: true,
+    name: "First model",
+    revision: "one",
+  }).mockResolvedValueOnce({ installed: false })
+  const dispose = tavern.mount(root, {} as ToolContext)
+  await vi.waitFor(() => expect(root.querySelector(".live2d")).not.toBeNull())
+  expect(service.Live2D).not.toHaveBeenCalled()
+  click("Live2D 舞台")
+  await vi.waitFor(() => expect(root.textContent).toContain("First model"))
+  expect(service.Live2D).toHaveBeenLastCalledWith("info", "a", "")
+  const cards = root.querySelector<HTMLSelectElement>("select[aria-label=选择角色]")!
+  cards.value = "b"
+  cards.dispatchEvent(new Event("change"))
+  expect(root.textContent).not.toContain("First model")
+  click("Live2D 舞台")
+  await vi.waitFor(() => expect(root.textContent).toContain("导入素材包"))
+  expect(service.Live2D).toHaveBeenLastCalledWith("info", "b", "")
+  dispose?.()
+  root.remove()
 })
