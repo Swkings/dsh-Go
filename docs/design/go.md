@@ -101,6 +101,7 @@ wails3 task run
 | `wails3 task ohos:check` | Linux 下构建 ArkWeb 单页和 N-API 模块，检查 Wails 调用、导航生命周期及 HAP 资源布局。需要 C++17 和 Node 头文件，可用 `NODE_INCLUDE_DIR` 指定位置 |
 | `wails3 task ohos:hap` | 使用 API 26 SDK 和 hvigor，目标是 `bin/.ohos/hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。安装前需要签名 |
 | `wails3 task ohos:engine` | 同一 SDK 加上原生库和运行时，输出 `bin/.ohos/engine-hap/entry/build/default/outputs/default/entry-default-unsigned.hap` |
+| `wails3 task ohos:engine-task-keeping` | 仅用于具备连续任务授权的内置版分发，输出 `bin/.ohos/engine-task-keeping-hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。安装前仍需匹配的 ACL 和签名 |
 
 Linux 便携包解压到固定目录后运行 `./install-linux.sh`，安装当前用户的桌面入口。用户目录中的同名入口会优先于系统入口，更新旧便携包或换用 DEB 时，先在旧目录运行 `./install-linux.sh --uninstall`，再安装新版。
 
@@ -211,7 +212,9 @@ Android 和 iOS 保存对话、回放、会话日志、工作区文件、酒馆�
 
 酒馆在应用私有目录保存角色、聊天、世界书和预设，无需启动本机引擎。导入时通过系统选择器选一个文件。Go 创建临时目录，ArkTS 将文件复制到固定位置，网页拿不到用户路径。旧库迁移仅接收 ZIP，确认时重新校验所选副本。确认、重新选择或关闭 ArkWeb 文档后清理这份副本。导出角色、聊天或世界书时由用户选择目标。
 
-远程版只内置 Go 绑定与 ArkWeb 模块。引擎版额外复用 `RuntimeController`，可安装、启动、连接和停止内嵌 Node。登录凭据只通过私有 N-API 回执交给 Go，网页只能查询公开状态。关闭页面不停止引擎，停止后须彻底退出应用才能再次启动。两种包都声明网络访问和仅限前台的麦克风权限。
+远程版只内置 Go 绑定与 ArkWeb 模块。引擎版额外复用 `RuntimeController`，可安装、启动、连接和停止内嵌 Node。登录凭据只通过私有 N-API 回执交给 Go，网页只能查询公开状态。关闭页面不停止引擎，停止后须彻底退出应用才能再次启动。两个常规包只声明网络访问和仅限前台的麦克风权限。
+
+**连续任务保护**由内置引擎按本机任务状态申请。独立的连续任务包在 `EntryAbility` 声明 `taskKeeping`，增加 `KEEP_BACKGROUND_RUNNING` 和 `KEEP_BACKGROUND_RUNNING_SYSTEM` 两项权限。只有系统确认资格后才能启用。启用仅保存偏好，界面另行显示实际运行和清理状态。停用立即停止接受新申请，回到前台重新查询。失去资格时仍可停用。普通内置包沿用短时保护，长任务建议保持前台或使用远程主机。
 
 在「语音输入」中选择本次识别服务，点击「开始录音」才会请求麦克风权限。录音至少 0.3 秒。停止后，网页仅得到音频长度。确认目标后，Go 才从原生内存取出 WAV 并提交。取消、关闭页面和切到后台会丢弃未提交录音。拒绝麦克风权限仍可手动选择 WAV 文件。朗读依赖 ArkWeb 支持音频播放，实时通话暂未开放。
 
@@ -287,7 +290,7 @@ Go 版仍使用独立构建入口。桌面包用于开发验证。原版发布�
 | 桌面 | Windows 实机完成安装、更新、托盘唤起与卸载。macOS 在两种架构上原生构建，检查签名、公证、麦克风权限和更新。Linux 验证真实桌面托盘与系统升级 |
 | Android | 真机核对 PRoot、直启、引擎升级、前台服务、授权撤销、文件选择、卡片刷新与唤起和切后台恢复。手机操控目前限于已授权的拨号盘、新建日程与地图文字搜索 |
 | iOS | 用 Xcode 链接 NodeMobile、签名并安装，真机核对前后台切换、文件选择、引擎恢复及重新连接 |
-| 鸿蒙 | 签名并安装两种 HAP，真机验收 ArkWeb、原生库和生命周期。核对 HUKS、配对、SSH、文件导入导出、内置版安装、启停与重连，验证前台麦克风授权、录音与朗读、卡片添加、刷新和冷启动跳转。后台服务仍需接入，范围见[鸿蒙直连](#鸿蒙直连) |
+| 鸿蒙 | 签名并安装远程版和内置版，真机验收 ArkWeb、原生库和生命周期。核对 HUKS、配对、SSH、文件导入导出、内置版安装、启停与重连，验证前台麦克风授权、录音与朗读、卡片添加、刷新和冷启动跳转。另用具备 ACL 的签名验证连续任务获批、锁屏、撤销和前台恢复，见[鸿蒙直连](#鸿蒙直连) |
 | 远程与在线服务 | 回环测试覆盖账号、信令、Node HostTunnel 和隔离 DSH。异步压缩按协议验证。实际账号、公网 TURN、跨设备恢复、远端备份和上传、论坛授权与发布、分享和工坊投稿还需联调 |
 | 对话扩展 | 录音、云端识别、语音合成与插话需设备和服务联调。门廊自动串门、鲸屿申领与公开需线上和跨设备验证。Live2D 需用获授权的真实运行库和模型验收渲染。后台通话、跨应用悬浮窗和酒馆脚本扩展尚未接入 |
 
