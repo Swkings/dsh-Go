@@ -345,10 +345,16 @@
     while (ask.readOnly || ask.value) await new Promise((resolve) => setTimeout(resolve, 50))
     return message
   }
+  const quotedMessage = await wait(".history .message.user", "消息预览测试")
+  quotedMessage.querySelector(".quote-message").click()
+  await wait(".composer .quote-chip", "消息预览测试")
   const initial = await sendText("版本切换前")
+  if (initial.querySelector(".quote-line")?.textContent !== "消息预览测试") return
   initial.querySelector(".edit-prompt").click()
   while (ask.value !== "版本切换前") await new Promise((resolve) => setTimeout(resolve, 50))
-  await sendText("版本切换后")
+  ;(await wait(".composer .quote-chip .icon-button")).click()
+  const edited = await sendText("版本切换后")
+  if (edited.querySelector(".quote-line")) return
   const version = (number) => wait(".history .message.user .reply-versions", number)
   ;(await version("2/2")).querySelector("button:first-child").click()
   ;(await version("1/2")).querySelector("button:last-child").click()
