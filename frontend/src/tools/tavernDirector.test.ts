@@ -243,3 +243,89 @@ it.each(["stop", "close"])("cancels a manual request once on %s without changing
   expect(draft().value).toBe(" Draft  ")
   expect(service.TavernDirector).toHaveBeenCalledTimes(mode === "stop" ? 2 : 1)
 })
+
+it("shows story progress before a director run and reads it back even if the last run time has not changed", async () => {
+  const story = {
+    valid: true,
+    executable: true,
+    automaticEnabled: false,
+    currentActIndex: 1,
+    currentActId: "bay",
+    currentAct: { title: "Harbor <img>", goal: "Ask {{user}} about the tide", minTurns: 1, maxTurns: 8 },
+    actTurns: 2,
+    completed: false,
+    unlockedEndings: ["calm", "sunrise"],
+    changes: [{ path: "/actTurns", oldExists: true, newExists: true, old: 1, new: 2 }],
+    effects: [{ source: "story", type: "unlock", kind: "ending", id: "sunrise", title: "Sunrise" }],
+  }
+  service.TavernDirector.mockResolvedValue({ ...idle, story })
+  service.TavernSetDirector.mockResolvedValue({
+    ...idle,
+    enabled: true,
+    story: { ...story, automaticEnabled: true },
+  })
+  await open()
+  const progress = q(".tavern-story")
+  expect(progress.textContent).toContain("第 2 章 · Harbor <img>")
+  expect(progress.textContent).toContain("目标 · Ask {{user}} about the tide")
+  expect(progress.textContent).toContain("本章轮数 · 1 → 2 · 至少 1 轮 · 最多 8 轮")
+  expect(progress.textContent).toContain("自动推进已关闭")
+  expect([...progress.querySelectorAll("li")].map(li => li.textContent)).toEqual(["calm", "Sunrise"])
+  expect(progress.querySelector("img")).toBeNull()
+  expect(panel().textContent).toContain("章节目标和已解锁结局的标识")
+  auto().click()
+  await tick()
+  expect(progress.querySelector("strong small")!.textContent).toBe("自动推进")
+  expect(service.TavernRunDirector).not.toHaveBeenCalled()
+  expect(draft().value).toBe(" Draft  ")
+})
+
+it("keeps zero turns and chapter identifiers, masks secrets and ignores unknown effects and changes", async () => {
+  const story = {
+    valid: true,
+    currentActId: "home",
+    actTurns: 0,
+    completed: true,
+    currentAct: { goal: "token=example", title: { unsafe: "internal" } },
+    changes: [{ path: "/private", old: "internal" }],
+    effects: [
+      { source: "story", type: "advance", reason: "maximum" },
+      { type: "other", title: "internal" },
+    ],
+    runtime: { hidden: "internal" },
+  }
+  service.TavernDirector.mockResolvedValue({ ...success, story })
+  await open()
+  const content = q(".tavern-story").textContent
+  expect(content).toContain("已完成")
+  expect(content).toContain("home")
+  expect(content).toContain("本章轮数 · 0")
+  expect(content).toContain("本轮达到章节轮数上限。")
+  expect(content).not.toMatch(/example|internal|object Object/)
+  expect(q(".tavern-suggestion")).not.toBeNull()
+})
+
+it("explains broken chapter and ending conditions without printing expressions or raw state", async () => {
+  const story = {
+    valid: false,
+    runtime: { state: "internal" },
+    currentAct: { title: "internal" },
+    issues: [
+      { code: "story_condition", path: "/acts/0/when", cause: { expr: "internal" } },
+      { code: "story_condition", path: "/endings/2/when", message: "internal" },
+      { code: "story_annotation", kind: "unknown", path: "/internal" },
+      { code: "internal", message: "<script>internal</script>" },
+    ],
+  }
+  service.TavernDirector.mockResolvedValue({ ...idle, story })
+  service.TavernRunDirector.mockResolvedValue({ ...success, story: null })
+  await open()
+  const progress = q(".tavern-story")
+  expect(progress.textContent).toContain("剧情进度不可用。")
+  expect(progress.textContent).toContain("第 1 章的推进条件无效。")
+  expect(progress.textContent).toContain("第 3 个结局的解锁条件无效。")
+  expect(progress.innerHTML).not.toMatch(/internal|script/)
+  button("生成建议").click()
+  await tick()
+  expect(progress.childNodes).toHaveLength(0)
+})

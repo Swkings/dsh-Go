@@ -5,6 +5,7 @@ import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { field, row } from "./common"
 import { tavernError } from "./tavernError"
+import { showStory } from "./tavernStory"
 import "./tavernDirector.css"
 
 function showResult(
@@ -63,6 +64,7 @@ export function showDirector(
   const problem = el("p", "problem")
   problem.setAttribute("role", "alert")
   const failure = el("p", "problem")
+  const story = el("section", "tavern-story")
   const result = el("section", "tavern-director-result")
   let state: DirectorState | undefined
   let timer: number | undefined
@@ -97,6 +99,7 @@ export function showDirector(
     window.clearTimeout(timer)
     if (!state || state.updatedAt !== next.updatedAt || state.stale !== next.stale)
       showResult(result, next, insert)
+    showStory(story, next.story)
     state = next
     auto.checked = next.enabled
     every.value = String(next.every)
@@ -189,7 +192,7 @@ export function showDirector(
       "p",
       "muted",
       tr(
-        "手动和自动导演都会额外调用模型，可能产生费用。模型会收到主持角色设定、当前人设、当前分支最近 12 条可见消息、会话变量、群成员与世界书条目目录，以及仍有效的私密笔记。",
+        "手动和自动导演都会额外调用模型，可能产生费用。模型会收到主持角色设定、当前人设、当前分支最近 12 条可见消息、会话变量、群成员与世界书条目目录，以及仍有效的私密笔记。如有剧情，还会发送剧情设定、当前进度、章节目标和已解锁结局的标识。",
       ),
     ),
     el(
@@ -203,6 +206,7 @@ export function showDirector(
     row(run, stop, status),
     problem,
     failure,
+    story,
     result,
   )
   controls()
