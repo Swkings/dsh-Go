@@ -16,6 +16,7 @@ type chatScope struct {
 	id, key      string
 	ctx          context.Context
 	cancel       context.CancelFunc
+	ownPrompt    *int64
 	write        sync.Mutex
 	continuation continuationState
 	running      atomic.Bool

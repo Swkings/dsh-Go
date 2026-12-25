@@ -102,6 +102,9 @@ export const api = {
   rename: service.Rename,
   fork: service.Fork,
   forkPrompt: service.ForkPrompt,
+  replyVersions: service.ReplyVersions,
+  onReplyVersions: (changed: (connection: string) => void) =>
+    Events.On("reply-versions", event => changed(event.data.connection)),
   continueConversation: service.ContinueConversation,
   previewAttachment: service.PreviewAttachment,
   searchSessions: service.SearchSessions,

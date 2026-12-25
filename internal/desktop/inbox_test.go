@@ -45,7 +45,7 @@ func TestInboxWatchLifetime(t *testing.T) {
 	if _, err := s.TranslateReasoning(ctx, "same", old.key, "bing", "zh", "old"); err != errDisconnected {
 		t.Fatal("accepted translation from stale scope")
 	}
-	if _, err := s.ForkPrompt(ctx, "same", old.key, 7); err != errDisconnected {
+	if _, err := s.ForkPrompt(ctx, "same", old.key, 7, false); err != errDisconnected {
 		t.Fatal("accepted fork from stale scope")
 	}
 	if _, err := s.SessionInbox(ctx, "different"); err != errDisconnected {

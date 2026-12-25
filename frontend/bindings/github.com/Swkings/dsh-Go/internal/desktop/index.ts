@@ -28,6 +28,8 @@ export type {
     ProfilePreview,
     PromptChunk,
     Reference,
+    ReplyFork,
+    ReplyIndex,
     RuntimeSettings,
     SSHProfile,
     SpeechTarget,

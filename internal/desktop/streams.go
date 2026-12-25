@@ -65,6 +65,12 @@ func (s *Service) Watch(id string, cursor int64) error {
 				if (e.Type == "snapshot" || e.Type == "status") && st.chat != nil {
 					st.chat.running.Store(e.Running)
 				}
+				if e.Type == "snapshot" || e.OwnForkPrompt != nil {
+					s.observeReply(st, e.OwnForkPrompt)
+					if e.Type == "fork-prompt" || st.ctx.Err() != nil {
+						return
+					}
+				}
 				s.emit("chat", e)
 				if e.Type == "snapshot" && e.Scope != "" {
 					s.watchPanels(c, id, e.Scope)

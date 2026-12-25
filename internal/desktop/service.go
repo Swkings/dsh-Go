@@ -39,6 +39,7 @@ type Service struct {
 	client     *dsh.Client
 	drafts     drafts
 	draftScope draftScope
+	versions   *replySession
 	tunnel     io.Closer
 	identity   gateway.Identity
 	computers  vault.Store
@@ -168,6 +169,10 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	s.client, s.tunnel = next, tunnel
 	s.draftScope = newDraftScope(owner)
 	s.connectionGeneration++
+	s.versions = nil
+	if next != nil {
+		s.versions = &replySession{owner: owner, connection: strconv.FormatUint(s.connectionGeneration, 10)}
+	}
 	clear(s.promptFiles)
 	s.profile = nil
 	s.cloudSession, _ = tunnel.(*remote.Session)

@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"slices"
@@ -50,16 +51,39 @@ type drafts struct {
 	store vault.Store
 }
 
-func (d *drafts) read() ([]savedDraft, error) {
+// Both lists share the same platform-encrypted record and write lock. The
+// 30-entry text eviction policy must never discard a version relationship.
+type draftArchive struct {
+	Texts   []savedDraft          `json:"texts"`
+	Replies map[string]ReplyIndex `json:"replyVersions"`
+}
+
+func (d *drafts) read() (draftArchive, error) {
+	var record draftArchive
 	data, err := d.store.Read()
 	if err != nil || data == nil {
-		return nil, err
+		return record, err
 	}
-	var rows []savedDraft
-	if json.Unmarshal(data, &rows) != nil {
-		return nil, vault.ErrInvalid
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
+		if json.Unmarshal(data, &record) != nil || record.Replies == nil {
+			return draftArchive{}, vault.ErrInvalid
+		}
+	} else if json.Unmarshal(data, &record.Texts) != nil {
+		return draftArchive{}, vault.ErrInvalid
 	}
-	return rows, nil
+	return record, nil
+}
+
+func (d *drafts) write(record draftArchive) error {
+	var payload any = record.Texts
+	if len(record.Replies) != 0 {
+		payload = record
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return d.store.Write(data)
 }
 
 // A session ID (in particular the empty new-chat ID) is local to a Host.
@@ -81,14 +105,14 @@ func (s *Service) LoadDrafts() (DraftPage, error) {
 	}
 	s.drafts.mu.Lock()
 	defer s.drafts.mu.Unlock()
-	rows, err := s.drafts.read()
+	record, err := s.drafts.read()
 	if err != nil {
 		return DraftPage{}, err
 	}
 	if target != s.draftTarget() {
 		return DraftPage{}, errDisconnected
 	}
-	for _, row := range rows {
+	for _, row := range record.Texts {
 		if row.Owner == target.owner && !share.ContainsSocialInvite(row.Text) {
 			page.Texts = append(page.Texts, row.DraftText)
 		}
@@ -103,11 +127,12 @@ func (s *Service) SaveDrafts(scope string, changes []DraftText) error {
 	if scope == "" || target.key != scope {
 		return errDisconnected
 	}
-	rows, err := s.drafts.read()
+	record, err := s.drafts.read()
 	if err != nil {
 		return err
 	}
 	// Preserve the original client's ordering, including edits of older drafts.
+	rows := record.Texts
 	dirty := false
 	for _, change := range changes {
 		n := len(rows)
@@ -128,9 +153,6 @@ func (s *Service) SaveDrafts(scope string, changes []DraftText) error {
 	if len(rows) > limit {
 		rows = rows[len(rows)-limit:]
 	}
-	data, err := json.Marshal(rows)
-	if err != nil {
-		return err
-	}
-	return s.drafts.store.Write(data)
+	record.Texts = rows
+	return s.drafts.write(record)
 }

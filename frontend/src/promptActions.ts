@@ -50,7 +50,7 @@ export function promptAction(
           if (!current()) return
         }
       } else if (refs.length) draft.problem = tr("请重新添加原消息中的附件。")
-      const result = await api.forkPrompt(source, scope, prompt.seq)
+      const result = await api.forkPrompt(source, scope, prompt.seq, !resend)
       if (!current()) return
       const send = resend && !result.queueStateUnknown && result.leftQueued === 0
       if (send) draft.originalPrompt = prompt.text

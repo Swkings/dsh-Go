@@ -122,7 +122,7 @@ test("editing puts the visible text in a new draft, without resending or replaci
   expect(chat.root.textContent).not.toContain("persona")
   edit()!.click()
   await vi.waitFor(() => expect(chat.sessionID).toBe("edited"))
-  expect(api.forkPrompt).toHaveBeenCalledExactlyOnceWith("source", "current", 2)
+  expect(api.forkPrompt).toHaveBeenCalledExactlyOnceWith("source", "current", 2, true)
   expect(api.send).not.toHaveBeenCalled()
   expect(input.value).toBe("Hello")
   expect(chat.root.textContent).toContain("请重新添加")
@@ -151,6 +151,7 @@ test("regenerate reads images in order before forking and reuses the receipt if 
     api.forkPrompt.mock.invocationCallOrder[0],
   )
   expect(api.send).toHaveBeenCalledWith("retry", question.text, expect.any(String), images)
+  expect(api.forkPrompt).toHaveBeenCalledExactlyOnceWith("source", "current", 2, false)
   chat.root.querySelector("form")!.requestSubmit()
   await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(2))
   expect(api.send.mock.calls[0]).toEqual(api.send.mock.calls[1])

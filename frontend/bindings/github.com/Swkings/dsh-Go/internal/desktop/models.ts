@@ -186,6 +186,20 @@ export interface Reference {
     "sameWorkspace"?: boolean;
 }
 
+export interface ReplyFork {
+    "parentSessionId": string;
+    "parentPromptSeq": number;
+    "childSessionId": string;
+    "childPromptSeq"?: number | null;
+    "edited": boolean;
+}
+
+export interface ReplyIndex {
+    "forks": ReplyFork[] | null;
+    "recent": string[] | null;
+    "unsaved"?: boolean;
+}
+
 export interface RuntimeSettings {
     "connection": string;
     "fields": dsh$0.RuntimeField[] | null;

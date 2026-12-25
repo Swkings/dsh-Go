@@ -263,8 +263,8 @@ export function Fork(id: string, atSeq: number | null): $CancellablePromise<dsh$
     return $Call.ByID(711141453, id, atSeq);
 }
 
-export function ForkPrompt(id: string, scope: string, seq: number): $CancellablePromise<dsh$0.ForkOutcome> {
-    return $Call.ByID(601180899, id, scope, seq);
+export function ForkPrompt(id: string, scope: string, seq: number, edited: boolean): $CancellablePromise<dsh$0.ForkOutcome> {
+    return $Call.ByID(601180899, id, scope, seq, edited);
 }
 
 /**
@@ -432,6 +432,10 @@ export function Remote(command: { [_ in string]?: any } | null): $CancellablePro
 
 export function Rename(id: string, title: string): $CancellablePromise<void> {
     return $Call.ByID(1422725743, id, title);
+}
+
+export function ReplyVersions(connection: string): $CancellablePromise<$models.ReplyIndex> {
+    return $Call.ByID(1321655922, connection);
 }
 
 export function Respond(eventID: string, decision: string, answers: dsh$0.Answer[] | null): $CancellablePromise<void> {
