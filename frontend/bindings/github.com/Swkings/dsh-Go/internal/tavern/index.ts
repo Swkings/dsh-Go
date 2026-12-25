@@ -9,6 +9,7 @@ export type {
     Character,
     Chat,
     Choice,
+    DeepSeekImported,
     Deletion,
     Group,
     GroupMember,

@@ -62,6 +62,12 @@ export interface Choice {
     "preview": string;
 }
 
+export interface DeepSeekImported {
+    "sessionId": string;
+    "cardId": string;
+    "chatId": string;
+}
+
 export interface Deletion {
     "chat": Chat;
     "token": string;

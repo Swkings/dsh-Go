@@ -620,6 +620,10 @@ export function TavernDeletePersona(id: string): $CancellablePromise<void> {
     return $Call.ByID(2162376864, id);
 }
 
+export function TavernDiscardDeepSeek(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2549929217, id);
+}
+
 export function TavernExportBook(cardID: string, id: string): $CancellablePromise<boolean> {
     return $Call.ByID(3763872168, cardID, id);
 }
@@ -656,6 +660,14 @@ export function TavernImportChat(cardID: string): $CancellablePromise<tavern$0.C
     return $Call.ByID(3264751832, cardID);
 }
 
+/**
+ * Only a preview issued by this document can resolve a path. A second
+ * attempt must review the file again, including after a failed confirmation.
+ */
+export function TavernImportDeepSeek(id: string, ids: string[] | null): $CancellablePromise<tavern$0.DeepSeekImported[] | null> {
+    return $Call.ByID(2236489188, id, ids);
+}
+
 export function TavernImportPreset(): $CancellablePromise<tavern$0.Preset | null> {
     return $Call.ByID(1022833781);
 }
@@ -674,6 +686,10 @@ export function TavernNewGroup(cardID: string, user: string, group: tavern$0.Gro
 
 export function TavernPersonas(): $CancellablePromise<tavern$0.PersonaLibrary> {
     return $Call.ByID(4113918790);
+}
+
+export function TavernPreviewDeepSeek(): $CancellablePromise<$models.DeepSeekPreview | null> {
+    return $Call.ByID(3302969455);
 }
 
 export function TavernPreviewMigration(archive: boolean): $CancellablePromise<tavern$0.MigrationPreview | null> {

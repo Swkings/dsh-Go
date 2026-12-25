@@ -7,6 +7,9 @@ import * as dsh$0 from "../dsh/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as account$0 from "../remote/account/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as tavern$0 from "../tavern/models.js";
 
 export interface Bot {
     "id": string;
@@ -89,6 +92,19 @@ export interface CompactionStatus {
 export interface Credential {
     "configured": boolean;
     "writable": boolean;
+}
+
+export interface DeepSeekPreview {
+    "id": string;
+    "sessions": DeepSeekSession[] | null;
+}
+
+export interface DeepSeekSession {
+    "id": string;
+    "title": string;
+    "messageCount": number;
+    "updatedAt": string;
+    "imported"?: tavern$0.DeepSeekImported | null;
 }
 
 export interface DraftPage {

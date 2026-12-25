@@ -17,6 +17,8 @@ export type {
     CloudStatus,
     CompactionStatus,
     Credential,
+    DeepSeekPreview,
+    DeepSeekSession,
     DraftPage,
     DraftText,
     IssuerState,

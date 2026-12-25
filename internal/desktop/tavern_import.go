@@ -16,10 +16,11 @@ import (
 type TavernPicker func(ctx context.Context, kind string) (path, name string, release func(), err error)
 
 type tavernImports struct {
-	pick    TavernPicker
-	mu      sync.Mutex
-	id      string
-	release func()
+	pick     TavernPicker
+	mu       sync.Mutex
+	id       string
+	release  func()
+	deepSeek *deepSeekSelection
 }
 
 func (p *tavernImports) read(ctx context.Context, kind, label, pattern string) (string, []byte, error) {
@@ -51,8 +52,8 @@ func (p *tavernImports) read(ctx context.Context, kind, label, pattern string) (
 func (p *tavernImports) discard() {
 	if p.release != nil {
 		p.release()
-		p.id, p.release = "", nil
 	}
+	p.id, p.release, p.deepSeek = "", nil, nil
 }
 
 func (p *tavernImports) close() {
