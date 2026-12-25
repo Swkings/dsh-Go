@@ -19,6 +19,7 @@ var errOffline = errors.New("host-offline")
 type Client struct {
 	file       string
 	pid        int
+	startedAt  float64
 	endpoint   string
 	token      string
 	version    string
@@ -67,7 +68,11 @@ func (c *Client) Current() bool {
 		return false
 	}
 	entry, err := readInstance(c.file)
-	return err == nil && entry.PID == c.pid && entry.URL == c.endpoint && entry.Token == c.token
+	return err == nil && c.matches(entry)
+}
+
+func (c *Client) matches(entry instance) bool {
+	return entry.PID == c.pid && entry.URL == c.endpoint && entry.Token == c.token
 }
 
 func discover(ctx context.Context, file string) (*Client, error) {
@@ -97,6 +102,7 @@ func connectInstance(ctx context.Context, file string, entry instance, dial func
 		return nil, err
 	}
 	c.version, _ = status["version"].(string)
+	c.startedAt, _ = status["startedAt"].(float64)
 	c.build, _ = status["build"].(string)
 	c.restarting, _ = status["restarting"].(bool)
 	if c.version == "" {
