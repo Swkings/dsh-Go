@@ -221,6 +221,51 @@ if (target?.ssh) {
     assert.equal(outputs.get("lorebook.json"), inputs.book[1])
   })
 
+  test("Tavern keeps persona snapshots and draft boundaries but scopes undo to the current library", {timeout: 10000}, async t => {
+    const {document} = await drafts(t)
+    const picker = {filesDir: fs.mkdtempSync(path.join(process.env.HOME, "stage-"))}
+    const first = document(null, picker)
+    const {call} = first
+    const card = await call("TavernCreateCard", "Keeper", "", "Welcome {{user}}")
+    const persona = await call("TavernSavePersona", {name: "Sky", description: "Pilot"})
+    await call("TavernSetDefaultPersona", persona.id)
+    assert.equal((await call("TavernPersonas")).defaultPersonaId, persona.id)
+    const chat = await call("TavernNewChat", card.id, "")
+    assert.equal(chat.messages[0].content, "Welcome Sky")
+    const ids = [card.id, chat.id]
+    await call("TavernDeletePersona", persona.id)
+    assert.equal((await call("TavernPersonas")).defaultPersonaId, "")
+    const line = await call("TavernSendOnly", ...ids, "Dock")
+    assert.equal(line.branches.at(-1).speaker, "Sky")
+    const scene = await call("TavernNarrate", ...ids, "Wind rises", null)
+    assert.equal(scene.branches.at(-1).narrator, true)
+    const removed = await call("TavernDeleteFrom", ...ids, line.branches.at(-1).node)
+    assert.equal(removed.chat.messages.length, 1)
+    assert.equal((await call("TavernChat", ...ids)).undoToken, removed.token)
+    const restored = await call("TavernUndoDeleteFrom", ...ids, removed.token)
+    assert.equal(restored.messages.at(-1).content, "Wind rises")
+    const shortened = await call("TavernDeleteMessage", ...ids, restored.branches.at(-1).node)
+    assert.equal(shortened.messages.at(-1).content, "Dock")
+    first.channel.close()
+
+    const next = document(null, picker)
+    assert.equal((await next.call("TavernChat", ...ids)).user, "Sky")
+    await assert.rejects(next.call("TavernUndoDeleteFrom", ...ids, removed.token), /tavern\/deletion-unavailable/)
+    const server = require("node:http").createServer((req, res) => {
+      req.resume()
+      res.writeHead(200, {"content-type": "text/event-stream"})
+      res.end('data: {"choices":[{"delta":{"content":"ahead"}}]}\n\ndata: [DONE]\n\n')
+    })
+    t.after(() => { server.close(); server.closeAllConnections() })
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+    const main = {endpoint: "http://127.0.0.1:" + server.address().port, model: "pilot"}
+    const continued = await next.call("TavernContinueReply", ...ids, chat.branches[0].node, "more", main, {})
+    assert.match(continued.messages[0].content, /^Welcome Sky\s*ahead$/)
+    assert.equal(continued.continuations.length, 1)
+    assert.equal(await next.call("TavernImpersonate", ...ids, "proposal", main), "ahead")
+    assert.deepEqual((await next.call("TavernChat", ...ids)).messages, continued.messages)
+  })
+
   test("Tavern group turns use the ordered model roles and keep each speaker after reopening", {timeout: 10000}, async t => {
     const {document} = await drafts(t)
     const picker = {filesDir: fs.mkdtempSync(path.join(process.env.HOME, "group-"))}
