@@ -304,3 +304,68 @@ CREATE TABLE nodes(id);`)
 	}
 	return data.Bytes()
 }
+
+func TestDeepSeekSelection(t *testing.T) {
+	v := openTavern(t)
+	export := func(title string) []byte {
+		var raw bytes.Buffer
+		w := zip.NewWriter(&raw)
+		entry, err := w.Create("chat_sessions/a.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = fmt.Fprintf(entry, `{"title":%q,"messages":[{"id":1,"role":"USER","fragments":[{"type":"REQUEST","content":"private content"}]}]}`, title); err != nil {
+			t.Fatal(err)
+		}
+		if err = w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return raw.Bytes()
+	}
+	preview := func() (string, string, map[string]any) {
+		v.start("TavernPreviewDeepSeek")
+		path := v.stage("backup", "export.zip", export("Old port"))
+		p := v.result("").(map[string]any)
+		row := p["sessions"].([]any)[0].(map[string]any)
+		payload, _ := json.Marshal(row)
+		if row["title"] != "Old port" || row["id"] != "a" || bytes.Contains(payload, []byte("private content")) {
+			t.Fatal("invalid preview")
+		}
+		return p["id"].(string), path, row
+	}
+	first, path, _ := preview()
+	next, changed, _ := preview()
+	removedInput(t, path)
+	v.start("TavernDiscardDeepSeek", first)
+	v.result("")
+	if err := os.WriteFile(changed, export("New port"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v.start("TavernImportDeepSeek", next, []string{"a"})
+	v.result("tavern/migration-changed")
+	removedInput(t, changed)
+	id, path, _ := preview()
+	v.start("TavernImportDeepSeek", id, []string{"unknown"})
+	v.result("tavern/migration-changed")
+	removedInput(t, path)
+	v.start("TavernShelf")
+	if len(v.result("").([]any)) != 0 {
+		t.Fatal("unconfirmed chat published")
+	}
+	id, path, _ = preview()
+	v.start("TavernImportDeepSeek", id, []string{"a"})
+	row := v.result("").([]any)[0].(map[string]any)
+	removedInput(t, path)
+	v.start("TavernChat", row["cardId"], row["chatId"])
+	chat := v.result("").(map[string]any)
+	if chat["messages"].([]any)[0].(map[string]any)["content"] != "private content" {
+		t.Fatal("missing imported message")
+	}
+	id, path, saved := preview()
+	if saved["imported"].(map[string]any)["chatId"] != row["chatId"] {
+		t.Fatal("missing duplicate")
+	}
+	v.start("TavernDiscardDeepSeek", id)
+	v.result("")
+	removedInput(t, path)
+}
