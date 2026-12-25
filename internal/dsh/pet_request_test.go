@@ -41,6 +41,8 @@ func TestPetQuestionProjection(t *testing.T) {
 		{"question", " "}, {"question", strings.Repeat("问", 121)}, {"question", "选\u202E项"},
 		{"question", "https://alice:password@example.org"}, {"question", "sk-" + strings.Repeat("ab12", 7)},
 		{"question", "••••••"}, {"question", "auth token=abc"}, {"id", ""}, {"detail", "read me"},
+		{"question", "dshgo://pair?private"}, {"question", "https://go.chimneys.ai/f#v1.private"},
+		{"question", "https://go.dshtui.com/c/abcdefghij/#k=private"},
 		{"multiSelect", true}, {"multiSelect", "true"}, {"intent", object{"kind": "plan-review"}}, {"intent", object{}},
 		{"options", []any{}}, {"options", []any{object{"label": "A"}, object{"label": "B"}, object{"label": "C"}, object{"label": "D"}}},
 		{"options", []any{object{"label": "A"}, object{"label": "A"}}}, {"options", []any{object{"label": "ok", "description": "more"}}},

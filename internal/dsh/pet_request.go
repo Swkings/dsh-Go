@@ -19,8 +19,9 @@ type PetRequest struct {
 // Mirror the credential formats in secret_mask.dart. A masked or visually
 // ambiguous action must be reviewed in the foreground, never abbreviated.
 var petSensitive = regexp.MustCompile(
-	`[\p{Cc}\p{Cf}\p{Zl}\p{Zp}�]|[•*]{3,}|-----BEGIN |://[^\s/:@?#]+:[^\s/@?#]+@` +
-		`|(?i:\b(?:bearer|basic)\s+\S+|(?:password|passwd|token|secret|credential|cookie|authorization|api[_-]?key|access[_-]?key|private[_-]?key)["']?\s*[:=])` +
+	`[\p{Cc}\p{Cf}\p{Zl}\p{Zp}�]|[•*]{3,}|-----BEGIN |://[^\s/:@?#]*:[^\s/@?#]+@` +
+		`|(?i:dshgo://pair\?|(?:https|dshgo)://go\.(?:chimneys\.ai|dshtui\.com)/(?:f#v1\.|c/[a-z0-9]{10}/?#k=))` +
+		`|(?i:\b(?:bearer|basic)\s+\S+|(?:password|passwd|token|secret|credential|cookie|authorization|api[_-]?key|access[_-]?key|private[_-]?key|DSH_OHOS_SIGN)["']?[\s\p{Z}]*[:=])` +
 		`|sk-[\w-]{20,}|AIza[\w-]{35}|(?:gh[opusr]|npm)_[a-zA-Z0-9]{36,}|github_pat_\w{22,}|glpat-[\w-]{20,}|hf_[a-zA-Z0-9]{30,}` +
 		`|(?:AKIA|ASIA)[A-Z0-9]{16}|LTAI[a-zA-Z0-9]{12,20}|AKID[a-zA-Z0-9]{28,36}|xox[abprs]-[a-zA-Z0-9-]{10,}` +
 		`|[sr]k_(?:live|test)_[a-zA-Z0-9]{16,}|whsec_[a-zA-Z0-9]{24,}|eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}`)

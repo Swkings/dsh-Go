@@ -119,3 +119,50 @@ func TestPetWire(t *testing.T) {
 		})
 	}
 }
+
+func TestPetWithdrawDuringReply(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	entered := make(chan struct{})
+	var calls atomic.Int32
+	c := fixture(t, func(w http.ResponseWriter, r *http.Request) {
+		id, _ := readCall(t, r)
+		if calls.Add(1) == 1 {
+			close(entered)
+			select {
+			case <-r.Context().Done():
+			case <-ctx.Done():
+				t.Error("withdrawal did not stop pending reply")
+			}
+			return
+		}
+		json.NewEncoder(w).Encode(object{"type": "server-response", "rpcId": id, "result": object{"ok": true}})
+	})
+	m := &mux{clientID: "active", pending: map[string]pendingRequest{}}
+	c.mux = m
+	request := petPrompt("user-questions", object{"questions": []any{petQuestion()}})
+	m.hostEvent(ctx, request)
+	old := c.PetPending("s").EventID
+	done := make(chan error, 1)
+	go func() { done <- c.PetRespond(ctx, "s", old, "answer", 0) }()
+	select {
+	case <-ctx.Done():
+		t.Fatal("no reply posted")
+	case <-entered:
+	}
+	if err := c.PetRespond(ctx, "s", old, "answer", 1); !errors.Is(err, errNotPending) {
+		t.Fatal("parallel reply accepted")
+	}
+	m.hostEvent(ctx, object{"type": "cancel", "eventId": "wire"})
+	m.hostEvent(ctx, request)
+	if err := <-done; err == nil {
+		t.Fatal("withdrawn reply succeeded")
+	}
+	next := c.PetPending("s")
+	if next == nil || next.EventID == old || next.Kind != "question" {
+		t.Fatal("old reply affected replacement prompt")
+	}
+	if err := c.PetRespond(ctx, "s", next.EventID, "answer", 1); err != nil || calls.Load() != 2 {
+		t.Fatal("replacement could not be answered", err)
+	}
+}
