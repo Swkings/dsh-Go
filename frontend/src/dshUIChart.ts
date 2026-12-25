@@ -186,7 +186,6 @@ function donut(categories: string[], first: Series) {
 }
 
 function dataTable(categories: string[], series: Series[], title: string) {
-  const details = el("details", "dsh-ui-chart-data")
   const table = el("table", "dsh-ui-table")
   table.setAttribute("aria-label", title)
   table.tabIndex = 0
@@ -204,8 +203,7 @@ function dataTable(categories: string[], series: Series[], title: string) {
     row.append(th)
     for (const entry of series) row.append(el("td", "numeric", String(entry.values[i] ?? "—")))
   })
-  details.append(el("summary", "", tr("查看数据表")), table)
-  return details
+  return table
 }
 
 export function chart(raw: Data) {
@@ -237,6 +235,14 @@ export function chart(raw: Data) {
     ...(type === "donut" ? donut(categories, series[0]) : cartesian(categories, series, type === "bar")),
   )
   if (raw.caption != null) figure.append(el("small", "", text(raw.caption)))
-  figure.append(dataTable(categories, series, title))
+  const details = el("details", "dsh-ui-chart-data")
+  details.append(el("summary", "", tr("查看数据表")))
+  // A restored snapshot sets open directly, without clicking the summary.
+  details.ontoggle = () => {
+    if (!details.open) return
+    details.ontoggle = null
+    details.append(dataTable(categories, series, title))
+  }
+  figure.append(details)
   return figure
 }

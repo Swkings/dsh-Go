@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
+import { ChatHistory } from "./chatHistory"
 import { assistantMarkdown } from "./dshUI"
 import { applyLanguage } from "./i18n"
+
+vi.mock("./api", () => ({ api: {} }))
+vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
 const categories = ["A", "B", "C"]
 function draw(data: object) {
@@ -9,11 +13,54 @@ function draw(data: object) {
 }
 const values = (root: Element, selector: string) =>
   [...root.querySelectorAll(selector)].map(item => item.textContent)
+async function toggleData(root: ParentNode) {
+  const details = root.querySelector<HTMLDetailsElement>(".dsh-ui-chart-data")!
+  const toggled = new Promise(resolve => details.addEventListener("toggle", resolve, { once: true }))
+  details.querySelector("summary")!.click()
+  await toggled
+  return details
+}
+
 afterEach(async () => {
   await applyLanguage("zh")
 })
 
-it("renders signed grouped bars and exposes the complete, labelled table", () => {
+it("leaves chart tables unbuilt while folded and reuses rows after the first expansion", async () => {
+  const view = draw({ values: [1, 2, 3] })
+  expect(view.querySelector("table")).toBeNull()
+  await toggleData(view)
+  const first = view.querySelector("td")
+  expect(first?.textContent).toBe("1")
+  await toggleData(view)
+  await toggleData(view)
+  expect(view.querySelectorAll("table")).toHaveLength(1)
+  expect(view.querySelector("td")).toBe(first)
+})
+
+it("rebuilds only the expanded chart table on snapshot restore, separately from source disclosure", async () => {
+  const history = new ChatHistory(
+    document.createElement("div"),
+    document.createElement("button"),
+    vi.fn(),
+    vi.fn(),
+  )
+  history.clear("session")
+  const text = '~~~dsh-ui\n{"type":"chart","categories":["a","b"],"values":[3,4]}\n~~~'
+  const messages = [1, 2].map(seq => ({ seq, role: "assistant", text }))
+  const restore = () => history.snapshot({ type: "snapshot", sessionId: "session", scope: "host", messages })
+  restore()
+  await toggleData(history.root)
+  history.root.querySelector<HTMLDetailsElement>('[data-seq="2"] .dsh-ui-source')!.open = true
+  restore()
+  expect(history.root.querySelector('[data-seq="2"] table')).toBeNull()
+  expect(history.root.querySelector('[data-seq="2"] .dsh-ui-source[open]')).not.toBeNull()
+  await vi.waitFor(() =>
+    expect(values(history.root, '[data-seq="1"] .dsh-ui-chart-data[open] td')).toEqual(["3", "4"]),
+  )
+  expect(history.root.querySelectorAll("table")).toHaveLength(1)
+})
+
+it("renders signed grouped bars and exposes the complete, labelled table", async () => {
   const view = draw({
     kind: "bar",
     unit: "元",
@@ -32,8 +79,7 @@ it("renders signed grouped bars and exposes the complete, labelled table", () =>
   expect(Number(bars[0].getAttribute("y"))).toBeLessThan(baseline)
   expect(Number(bars[2].getAttribute("y"))).toBe(baseline)
   expect(Number(bars[4].getAttribute("height"))).toBe(0)
-  const toggle = view.querySelector("details.dsh-ui-chart-data")!
-  toggle.querySelector("summary")!.click()
+  const toggle = await toggleData(view)
   expect(toggle.hasAttribute("open")).toBe(true)
   expect(view.querySelector("table")?.getAttribute("aria-label")).toBe("柱状图 · 元")
   expect(values(view, 'th[scope="col"]')).toEqual(["分类", "收入", "支出"])
@@ -42,7 +88,7 @@ it("renders signed grouped bars and exposes the complete, labelled table", () =>
   expect(view.querySelector(".dsh-ui-source[open]")).toBeNull()
 })
 
-it("accepts array shorthands and skips missing line segments without drawing a false zero", () => {
+it("accepts array shorthands and skips missing line segments without drawing a false zero", async () => {
   const view = draw({
     kind: "line",
     categories: ["a", "b", "c", "d"],
@@ -53,6 +99,7 @@ it("accepts array shorthands and skips missing line segments without drawing a f
   })
   expect(view.querySelectorAll("circle")).toHaveLength(6)
   expect(values(view, ".dsh-ui-legend span")).toEqual(["第 1 组", "第 2 组"])
+  await toggleData(view)
   expect(values(view, "tbody td")).toEqual(["90", "92", "—", "—", "92", "94", "93", "97"])
   for (const path of view.querySelectorAll(".dsh-ui-plot path"))
     expect(path.getAttribute("d")?.replace(/[^ML]/g, "")).toBe("MML")
@@ -76,7 +123,7 @@ it("matches the original axis ranges, including flat lines and all-zero bars", (
 
 it.each(["pie", "donut", "doughnut", "ring"])(
   "renders %s as a donut of positive first-series values, keeping all source categories in the table",
-  kind => {
+  async kind => {
     const view = draw({
       kind,
       categories: ["A", "B", "C", "D", "E", "F", "G", "H"],
@@ -88,6 +135,7 @@ it.each(["pie", "donut", "doughnut", "ring"])(
     expect(view.querySelectorAll("circle[stroke-dasharray]")).toHaveLength(3)
     expect(values(view, ".dsh-ui-legend strong")).toEqual(["1", "2", "-4", "—", "0", "7"])
     expect(values(view, ".dsh-ui-legend span").at(-1)).toBe("其他7")
+    await toggleData(view)
     expect(view.querySelectorAll("tbody tr")).toHaveLength(8)
     expect(values(view, "tbody tr:first-child td")).toEqual(["1", "8"])
   },
@@ -102,6 +150,7 @@ it("does not execute labels, action data or untrusted SVG; legends and table mat
     series: [{ name: "<script>x</script>", values: [1, 2, 3] }, { values: [2, 4, 5] }],
     caption: label,
   })
+  await toggleData(view)
   expect(view.querySelector("script, image, img, a, [href], [onclick]")).toBeNull()
   expect(values(view, "thead th").slice(1)).toEqual(["<script>x</script>", "Series 2"])
   expect(view.querySelector("figure > small")?.textContent).toBe(label)
