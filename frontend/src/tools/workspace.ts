@@ -153,8 +153,7 @@ export const workspaces: Tool = {
           ),
         )
       }
-      if (import.meta.env.MODE !== "ohos" && !ctx.connectedCloud)
-        buttons.append(action(tr("导出日志"), () => exportSession(id)))
+      if (!ctx.connectedCloud) buttons.append(action(tr("导出日志"), () => exportSession(id)))
       if (upload && !upload.signal.aborted && !archived.includes(id))
         buttons.append(cloudUpload(upload, id, label))
       return buttons

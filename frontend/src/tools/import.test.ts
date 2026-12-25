@@ -213,3 +213,24 @@ it.each(["success", "error"])("preserves a typed directory after a late default 
   expect(host.rpc).toHaveBeenLastCalledWith("workspace/create", { request: { path: "/project" } })
   dispose?.()
 })
+
+it("offers session archive review from the ArkWeb workspace", async () => {
+  vi.stubEnv("MODE", "ohos")
+  try {
+    const root = document.createElement("div")
+    document.body.append(root)
+    host.sessions.mockResolvedValue([])
+    host.subscribe.mockReturnValue(vi.fn())
+    const dispose = workspaces.mount(root, {} as ToolContext)
+    const [, , update] = host.subscribe.mock.calls[0]
+    update({ type: "baseline", value: { items: [{ ...workspace, sessionIds: ["local"] }] } })
+    await settle()
+    button("导出日志").click()
+    expect(dialog().textContent).toContain("文件未加密")
+    expect(button("选择保存位置")).toBeTruthy()
+    expect(host.rpc).not.toHaveBeenCalled()
+    dispose?.()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
