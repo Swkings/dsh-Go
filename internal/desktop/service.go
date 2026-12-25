@@ -224,6 +224,7 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
+	s.tavern.Close()
 	s.imports.close()
 	s.models.shutdown()
 	s.Disconnect()

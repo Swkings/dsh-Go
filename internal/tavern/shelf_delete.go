@@ -51,7 +51,7 @@ func (l *Library) DeleteChat(cardID, id string) error {
 	// Hide the shelf entry first. Removing a tree before its original would
 	// make readTree silently fall back to the initial, unedited conversation.
 	var targets []string
-	for _, suffix := range []string{".jsonl", ".tree"} {
+	for _, suffix := range []string{".jsonl", ".tree", ".director"} {
 		name := path + suffix
 		entry, err := os.Lstat(name)
 		if errors.Is(err, os.ErrNotExist) {
@@ -229,6 +229,16 @@ func (l *Library) removeShelfRecords(root, target string, paths []string, member
 	// Migration IDs are deterministic. Neither an old preview nor an undo
 	// token may attach data to a future reimport at the same path.
 	l.selection = nil
+	for path := range l.directors {
+		if path == target || filepath.Dir(path) == target {
+			l.stopDirector(path)
+		}
+	}
+	for path := range l.directorSaveErrors {
+		if path == target || filepath.Dir(path) == target {
+			delete(l.directorSaveErrors, path)
+		}
+	}
 	for token, batch := range l.deletions {
 		if batch.path == target || filepath.Dir(batch.path) == target {
 			delete(l.deletions, token)

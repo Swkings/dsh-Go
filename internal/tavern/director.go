@@ -1,0 +1,169 @@
+package tavern
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+)
+
+type DirectorState struct {
+	Enabled   bool          `json:"enabled"`
+	Every     int           `json:"every"`
+	Running   bool          `json:"running"`
+	Stale     bool          `json:"stale"`
+	UpdatedAt int64         `json:"updatedAt"`
+	Output    *DirectOutput `json:"output,omitempty"`
+	Failure   string        `json:"failure,omitempty"`
+}
+
+type directorSettings struct {
+	Enabled bool
+	Every   int
+	Count   int
+}
+
+type directorPlan struct {
+	ID        string
+	Source    int
+	Hash      string
+	UpdatedAt int64
+	Output    *DirectOutput
+	Allowed   []DirectorReference
+}
+
+// The helper finishes independently of message commits. In particular it
+// must never replace the tree being edited, or enter a portable chat export.
+type directorRecord struct {
+	Latest  *directorPlan
+	Failure string
+}
+
+func readDirector(path string) (directorRecord, error) {
+	var state directorRecord
+	raw, err := os.ReadFile(path + ".director")
+	if errors.Is(err, os.ErrNotExist) {
+		return state, nil
+	}
+	if err != nil || json.Unmarshal(raw, &state) != nil {
+		return directorRecord{}, errShelfStorage
+	}
+	if p := state.Latest; p != nil && (p.Output == nil || p.ID == "") {
+		return directorRecord{}, errShelfStorage
+	}
+	return state, nil
+}
+
+func (t tree) leaf() int {
+	i := 0
+	for t[i].Next != 0 {
+		i = t[i].Next
+	}
+	return i
+}
+
+func (l *Library) Director(cardID, id string) (DirectorState, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	path, err := l.path(cardID, id)
+	if err != nil {
+		return DirectorState{}, err
+	}
+	t, err := readTree(path)
+	if err != nil {
+		return DirectorState{}, err
+	}
+	return l.directorState(path, t)
+}
+
+func (l *Library) directorState(path string, t tree) (DirectorState, error) {
+	record, err := readDirector(path)
+	if err != nil {
+		return DirectorState{}, err
+	}
+	s := DirectorState{Running: len(l.directors[path]) > 0, Failure: record.Failure}
+	if l.directorSaveErrors[path] {
+		s.Failure = errShelfStorage.Error()
+	}
+	if cfg := t[0].Director; cfg != nil {
+		s.Enabled, s.Every = cfg.Enabled, cfg.Every
+	} else {
+		_, s.Every, err = l.directorCard(path)
+		if err != nil && !errors.Is(err, errDirectorProtected) {
+			return DirectorState{}, err
+		}
+	}
+	if plan := record.Latest; plan != nil {
+		s.Output, s.UpdatedAt = plan.Output, plan.UpdatedAt
+		s.Stale = !l.eligibleDirector(path, t, t.leaf(), plan)
+	}
+	return s, nil
+}
+
+func (l *Library) SetDirector(cardID, id string, enabled bool, every int) (DirectorState, error) {
+	if every < 1 || every > 1000 {
+		return DirectorState{}, errors.New("tavern/director-cadence")
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.busy[id] {
+		return DirectorState{}, errShelfBusy
+	}
+	path, err := l.path(cardID, id)
+	if err != nil {
+		return DirectorState{}, err
+	}
+	t, err := readTree(path)
+	if err != nil {
+		return DirectorState{}, err
+	}
+	if enabled {
+		if _, _, err := l.directorSource(path, t, t.leaf()); err != nil {
+			return DirectorState{}, err
+		}
+	}
+	cfg := t[0].Director
+	if cfg == nil {
+		cfg = &directorSettings{}
+		t[0].Director = cfg
+	}
+	cfg.Enabled, cfg.Every = enabled, every
+	if err = save(path+".tree", encoded(t)); err != nil {
+		return DirectorState{}, errShelfStorage
+	}
+	l.stopDirector(path)
+	return l.directorState(path, t)
+}
+
+func (l *Library) RunDirector(ctx context.Context, cardID, id string, channel Channel) (DirectorState, error) {
+	job, err := l.manualDirector(ctx, cardID, id, channel)
+	if err != nil {
+		return DirectorState{}, err
+	}
+	select {
+	case <-ctx.Done():
+		return DirectorState{}, ctx.Err()
+	case <-job.done:
+		if job.err != nil {
+			return DirectorState{}, job.err
+		}
+		return l.Director(cardID, id)
+	}
+}
+
+func (l *Library) manualDirector(ctx context.Context, cardID, id string, channel Channel) (*directorJob, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	path, err := l.path(cardID, id)
+	if err != nil {
+		return nil, err
+	}
+	if l.busy[id] || len(l.directors[path]) != 0 {
+		return nil, errShelfBusy
+	}
+	t, err := readTree(path)
+	if err != nil {
+		return nil, err
+	}
+	return l.enqueueDirector(ctx, path, cardID, t, channel)
+}

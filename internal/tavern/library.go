@@ -15,13 +15,16 @@ import (
 
 type Library struct {
 	// Mobile storage becomes available only after the native host has started.
-	StoragePath func() string
-	mu          sync.Mutex
-	busy        map[string]bool
-	continuing  map[string]int
-	deletions   map[string]deletedBranch
-	selection   *legacySelection
-	dir         string
+	StoragePath        func() string
+	mu                 sync.Mutex
+	busy               map[string]bool
+	directors          map[string][]*directorJob
+	directorSaveErrors map[string]bool
+	closed             bool
+	continuing         map[string]int
+	deletions          map[string]deletedBranch
+	selection          *legacySelection
+	dir                string
 }
 
 type Summary struct {
@@ -36,16 +39,17 @@ type Character struct {
 }
 
 type Chat struct {
-	UpdatedAt     int64     `json:"updatedAt"`
-	UndoToken     string    `json:"undoToken,omitempty"`
-	Group         *Group    `json:"group,omitempty"`
-	RegexSkipped  int       `json:"regexSkipped"`
-	Title         string    `json:"title"`
-	Continuations []Choice  `json:"continuations"`
-	ID            string    `json:"id"`
-	User          string    `json:"user"`
-	Messages      []Message `json:"messages"`
-	Branches      []Branch  `json:"branches"`
+	DirectorEnabled bool      `json:"directorEnabled"`
+	UpdatedAt       int64     `json:"updatedAt"`
+	UndoToken       string    `json:"undoToken,omitempty"`
+	Group           *Group    `json:"group,omitempty"`
+	RegexSkipped    int       `json:"regexSkipped"`
+	Title           string    `json:"title"`
+	Continuations   []Choice  `json:"continuations"`
+	ID              string    `json:"id"`
+	User            string    `json:"user"`
+	Messages        []Message `json:"messages"`
+	Branches        []Branch  `json:"branches"`
 }
 
 type Message struct {
