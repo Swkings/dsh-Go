@@ -10,9 +10,20 @@ import (
 	"github.com/Swkings/dsh-Go/internal/vault"
 )
 
+// Only the outstanding choices follow a draft into a created session.
+// Credentials and provider configuration stay on the Host.
+type ChatSetup struct {
+	Preset          string `json:"preset,omitempty"`
+	Permission      string `json:"permission,omitempty"`
+	Provider        string `json:"provider,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+}
+
 type DraftText struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
+	ID    string     `json:"id"`
+	Text  string     `json:"text"`
+	Setup *ChatSetup `json:"setup,omitempty"`
 }
 
 type DraftPage struct {
@@ -102,7 +113,10 @@ func (s *Service) SaveDrafts(scope string, changes []DraftText) error {
 		n := len(rows)
 		rows = slices.DeleteFunc(rows, func(row savedDraft) bool { return row.Owner == target.owner && row.ID == change.ID })
 		dirty = dirty || n != len(rows)
-		if change.Text != "" && !share.ContainsSocialInvite(change.Text) {
+		if share.ContainsSocialInvite(change.Text) {
+			change.Text = ""
+		}
+		if change.Text != "" || change.Setup != nil {
 			rows = append(rows, savedDraft{target.owner, change})
 			dirty = true
 		}

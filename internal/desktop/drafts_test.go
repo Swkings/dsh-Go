@@ -33,9 +33,8 @@ func TestDraftSocialInvite(t *testing.T) {
 	}
 }
 
-func TestDraftPersistence(t *testing.T) {
-	store := new(memoryStore)
-	connect := func(owner string) (*Service, DraftPage) {
+func draftConnection(t *testing.T, store vault.Store) func(string) (*Service, DraftPage) {
+	return func(owner string) (*Service, DraftPage) {
 		t.Helper()
 		s := New(nil)
 		s.drafts.store = store
@@ -46,6 +45,46 @@ func TestDraftPersistence(t *testing.T) {
 		}
 		return s, page
 	}
+}
+
+func TestDraftChatSetup(t *testing.T) {
+	store := &memoryStore{data: []byte(`[{"owner":"a","id":"legacy","text":"text only"}]`)}
+	connect := draftConnection(t, store)
+	s, page := connect("a")
+	choices := ChatSetup{Preset: "minimal", Permission: "workspace-write", Provider: "example", Model: "chat", ReasoningEffort: "low"}
+	if err := s.SaveDrafts(page.Scope, []DraftText{{Setup: &choices}}); err != nil {
+		t.Fatal(err)
+	}
+	s, page = connect("a")
+	if len(page.Texts) != 2 || page.Texts[0] != (DraftText{ID: "legacy", Text: "text only"}) ||
+		page.Texts[1].ID != "" || page.Texts[1].Setup == nil || *page.Texts[1].Setup != choices {
+		t.Fatal("lost choices before typing or changed an older draft")
+	}
+	remaining := ChatSetup{Provider: "example", Model: "chat", ReasoningEffort: "low"}
+	if err := s.SaveDrafts(page.Scope, []DraftText{{}, {ID: "new", Text: "prompt", Setup: &remaining}}); err != nil {
+		t.Fatal(err)
+	}
+	_, other := connect("b")
+	_, guest := connect("")
+	if len(other.Texts) != 0 || guest.Scope != "" {
+		t.Fatal("setup escaped its host")
+	}
+	s, page = connect("a")
+	if len(page.Texts) != 2 || page.Texts[1].ID != "new" || page.Texts[1].Text != "prompt" ||
+		page.Texts[1].Setup == nil || *page.Texts[1].Setup != remaining {
+		t.Fatal("restored settled choices or lost the pending model")
+	}
+	if err := s.SaveDrafts(page.Scope, []DraftText{{ID: "new"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, after := connect("a"); len(after.Texts) != 1 {
+		t.Fatal("sent draft still has a pending setup")
+	}
+}
+
+func TestDraftPersistence(t *testing.T) {
+	store := new(memoryStore)
+	connect := draftConnection(t, store)
 	s, first := connect("a")
 	var changes []DraftText
 	for i := 0; i < 32; i++ {
