@@ -174,12 +174,33 @@ export function setPet(detail: Detail | undefined, manage: () => void) {
   let size = Number(localStorage.getItem("dsh-go.pet.size")) || 86
   let position = localStorage.getItem("dsh-go.pet.position")?.split(",").map(Number)
   let still = localStorage.getItem("dsh-go.pet.paused") === "1"
+  const chat = document.querySelector(".chat")
+  const dock = chat?.querySelector(".dock")
+  const jump = dock?.querySelector(":scope > .icon-button")
   function resize() {
     floating.style.width = `${Math.min(size, (size * pack.canvas.w) / pack.canvas.h)}px`
-    if (position) {
-      floating.style.left = `${position[0] * Math.max(0, window.innerWidth - floating.offsetWidth)}px`
-      floating.style.top = `${position[1] * Math.max(0, window.innerHeight - floating.offsetHeight)}px`
+    floating.style.left = position
+      ? `${position[0] * Math.max(0, window.innerWidth - floating.offsetWidth)}px`
+      : ""
+    const { left, right } = floating.getBoundingClientRect()
+    let floor = window.innerHeight
+    for (const target of [dock, jump]) {
+      const rect = target?.getBoundingClientRect()
+      if (rect?.width && right > rect.left && left < rect.right) floor = Math.min(floor, rect.top - 6)
     }
+    const height = floating.offsetHeight
+    floating.classList.toggle("crowded", !!chat && floor - height < chat.getBoundingClientRect().top)
+    // A taller composer only moves the pet temporarily. Keep the user's window-relative position.
+    let bottom = position && (1 - position[1]) * Math.max(0, window.innerHeight - height)
+    if (floor < window.innerHeight) bottom = Math.max(bottom ?? 0, window.innerHeight - floor)
+    floating.style.setProperty("--ws-bottom", bottom === undefined ? "" : `${bottom}px`)
+  }
+  if (chat && dock) {
+    const observer = new ResizeObserver(resize)
+    for (const target of [chat, chat.querySelector(".chat-scroll"), dock, jump])
+      if (target) observer.observe(target)
+    chat.addEventListener("scroll", resize, { signal })
+    signal.addEventListener("abort", () => observer.disconnect(), { once: true })
   }
   resize()
   pause(still)
@@ -242,7 +263,7 @@ export function setPet(detail: Detail | undefined, manage: () => void) {
     const reset = action(tr("重置位置"), () => {
       position = undefined
       localStorage.removeItem("dsh-go.pet.position")
-      floating.style.left = floating.style.top = ""
+      resize()
     })
     const animate = action(still ? tr("恢复动作") : tr("暂停动作"), () => {
       still = !still

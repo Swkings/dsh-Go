@@ -146,13 +146,16 @@
   touch-action: none;
   position: fixed;
   right: max(14px, env(safe-area-inset-right));
-  bottom: max(148px, env(safe-area-inset-bottom));
+  bottom: max(var(--ws-bottom, 148px), env(safe-area-inset-bottom));
   z-index: 4;
   cursor: grab;
   filter: drop-shadow(0 3px 4px #1c32522b);
 }
 .ws-friend:active { cursor: grabbing; }
-body:has(#app[inert]) .ws-friend { pointer-events: none; }
+.ws-friend.crowded,
+body:has(#app[inert], #app > main[inert], dialog[open], .dock :is(.slash, .references):not([hidden])) .ws-friend {
+  visibility: hidden;
+}
 
 :root[data-workshop-theme] .message.user .plain { background: var(--ws-bubble); color: var(--ws-bubble-text); border-radius: var(--ws-round); }
 :root[data-workshop-theme] .message.assistant .markdown { border-inline-start: var(--ws-edge); font-family: var(--ws-reading); line-height: var(--ws-leading); }

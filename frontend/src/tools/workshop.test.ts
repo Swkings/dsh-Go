@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ToolContext } from "../shell"
 import themes from "../../../internal/workshop/themes.json"
@@ -290,4 +291,68 @@ it("当前对话忙闲事件只改变桌宠动作，不发送内容", async () =
   document.dispatchEvent(new CustomEvent("workshop:busy", { detail: false }))
   expect(image.dataset.sheet).toBe(whale.animations.idle.sheet)
   expect(invoke).toHaveBeenCalledTimes(1)
+})
+
+it("引用和多行输入抬高桌宠，拖放后仍避开回到底部按钮，退出对话后恢复位置", () => {
+  let layout!: () => void
+  const disconnect = vi.fn()
+  const observe = vi.fn()
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        layout = callback
+      }
+      observe = observe
+      disconnect = disconnect
+    },
+  )
+  root.className = "chat"
+  root.innerHTML = '<div class="dock"><button class="icon-button"></button></div>'
+  const dock = root.firstElementChild!
+  const jump = dock.firstElementChild!
+  dock.getBoundingClientRect = () => new DOMRect(13, innerHeight - 178, 294, 178)
+  setPet(fish, vi.fn())
+  const friend = document.querySelector<HTMLButtonElement>(".ws-friend")!
+  const bottom = () => friend.style.getPropertyValue("--ws-bottom")
+  friend.getBoundingClientRect = () => new DOMRect(220, 300, 86, 86)
+  Object.defineProperty(friend, "offsetHeight", { value: 86 })
+  expect(observe).toHaveBeenCalledWith(dock)
+  expect(observe).toHaveBeenCalledWith(jump)
+  layout()
+  expect(bottom()).toBe("184px")
+  dock.getBoundingClientRect = () => new DOMRect(13, innerHeight - 248, 294, 248)
+  layout()
+  expect(bottom()).toBe("254px")
+
+  jump.getBoundingClientRect = () => new DOMRect(143, innerHeight - 290, 34, 34)
+  friend.setPointerCapture = vi.fn()
+  friend.dispatchEvent(new PointerEvent("pointerdown", { isPrimary: true, clientX: 263, clientY: 343 }))
+  friend.getBoundingClientRect = () => new DOMRect(117, 300, 86, 86)
+  friend.dispatchEvent(new PointerEvent("pointermove", { isPrimary: true, clientX: 160, clientY: innerHeight }))
+  friend.dispatchEvent(new PointerEvent("lostpointercapture"))
+  expect(bottom()).toBe("296px")
+  dock.getBoundingClientRect = jump.getBoundingClientRect = () => new DOMRect()
+  layout()
+  expect(bottom()).toBe("0px")
+  localStorage.removeItem("dsh-go.pet.position")
+  setPet(undefined, vi.fn())
+  expect(disconnect).toHaveBeenCalledOnce()
+})
+
+it("指令和引用菜单打开时桌宠停止接收点击，关闭后恢复", () => {
+  const style = document.createElement("style")
+  style.textContent = readFileSync(`${import.meta.dirname}/workshop.css`, "utf8")
+  root.append(style)
+  const dock = document.createElement("div")
+  dock.className = "dock"
+  root.append(dock)
+  setPet(fish, vi.fn())
+  const friend = document.querySelector(".ws-friend")!
+  for (const menu of ["slash", "references"]) {
+    dock.innerHTML = `<div class="${menu}"></div>`
+    expect(getComputedStyle(friend).visibility).toBe("hidden")
+    dock.firstElementChild!.setAttribute("hidden", "")
+    expect(getComputedStyle(friend).visibility).toBe("visible")
+  }
 })
