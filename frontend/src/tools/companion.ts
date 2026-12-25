@@ -22,6 +22,7 @@ import "./companion.css"
 
 interface Snapshot extends Version {
   asOf: number
+  widgetError?: string
   state: {
     valence: number
     energy: number
@@ -106,16 +107,11 @@ export const companion: Tool = {
     problem.setAttribute("role", "alert")
     const refresh = action(tr("刷新"), () => load(true))
     let interact: ((type: string) => Promise<void>) | undefined
-    const stage = live2d("", async type => interact?.(type))
+    const stage = import.meta.env.MODE === "ohos" ? undefined : live2d("", async type => interact?.(type))
     const signals = companionSignals()
-    root.append(
-      row(el("h2", "", tr("伙伴小屋")), refresh),
-      problem,
-      state,
-      stage.element,
-      signals.element,
-      memories,
-    )
+    root.append(row(el("h2", "", tr("伙伴小屋")), refresh), problem, state)
+    if (stage) root.append(stage.element)
+    root.append(signals.element, memories)
     let active = true
     let generation = 0
     let cleanup = () => {}
@@ -188,7 +184,12 @@ export const companion: Tool = {
           }
         }
         const tick = statusPanel(state, snapshot, interact)
-        stage.update(snapshot.state, now)
+        if (snapshot.widgetError === "companion/widget-failed") {
+          const warning = el("small", "muted", tr("桌面卡片未能更新。"))
+          warning.setAttribute("role", "status")
+          state.append(warning)
+        }
+        stage?.update(snapshot.state, now)
         let expire = () => {}
         tick(now())
         timer = window.setInterval(() => {
@@ -369,7 +370,7 @@ export const companion: Tool = {
     return () => {
       active = false
       signals.dispose()
-      stage.dispose()
+      stage?.dispose()
       cleanup()
     }
   },

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import type { ToolContext } from "../shell"
 import { companion } from "./companion"
 
-const service = vi.hoisted(() => ({ Companion: vi.fn(), ExportCompanion: vi.fn() }))
+const service = vi.hoisted(() => ({ Companion: vi.fn(), ExportCompanion: vi.fn(), Live2D: vi.fn() }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 vi.mock("../api", () => ({ api: {} }))
 vi.mock("@wailsio/runtime", () => ({ Events: { On: vi.fn() } }))
@@ -85,7 +85,29 @@ beforeEach(() => {
 afterEach(() => {
   dispose?.()
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   document.body.replaceChildren()
+})
+
+it("ArkWeb reports a widget update failure without losing the host view or requesting a stage", async () => {
+  vi.stubEnv("MODE", "ohos")
+  service.Companion.mockResolvedValueOnce({ ...snapshot, widgetError: "companion/widget-failed" })
+  await mount()
+  expect(service.Live2D).not.toHaveBeenCalled()
+  expect(root.querySelector(".live2d")).toBeNull()
+  expect(root.querySelector(".tool-card [role=status]")?.textContent).toBe("桌面卡片未能更新。")
+  expect(root.textContent).toContain("Yellow tulips")
+  expect(calls("signals")).toEqual([["signals", { connection: identity.connection }]])
+  click("导出 JSON")
+  expect(service.ExportCompanion).not.toHaveBeenCalled()
+  click("确定")
+  await settle()
+  expect(service.ExportCompanion).toHaveBeenCalledExactlyOnceWith(identity.connection, identity.storeId, 4)
+  click("摸摸")
+  await settle()
+  expect(calls("interact")).toEqual([["interact", { ...changes, type: "pet" }]])
+  expect(root.textContent).not.toContain("桌面卡片未能更新。")
+  expect(service.Live2D).not.toHaveBeenCalled()
 })
 
 it("uses host time for countdown and expiration, and leaves expired entries visible in the book", async () => {

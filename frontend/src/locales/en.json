@@ -2269,5 +2269,6 @@
   "前往这条消息": "Go to message",
   "前往会切换到该消息所在的分支。": "Going to the message switches to its branch.",
   "无法定位这条消息，请重新搜索。": "Couldn’t locate the message. Search again.",
-  "搜索失败，请重试。": "Search failed. Try again."
+  "搜索失败，请重试。": "Search failed. Try again.",
+  "桌面卡片未能更新。": "Couldn’t update the home screen widget."
 }

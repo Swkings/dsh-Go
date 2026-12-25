@@ -2269,5 +2269,6 @@
   "前往这条消息": "Ir al mensaje",
   "前往会切换到该消息所在的分支。": "Al ir al mensaje se abrirá su rama.",
   "无法定位这条消息，请重新搜索。": "No se pudo localizar el mensaje. Vuelve a buscar.",
-  "搜索失败，请重试。": "La búsqueda falló. Inténtalo de nuevo."
+  "搜索失败，请重试。": "La búsqueda falló. Inténtalo de nuevo.",
+  "桌面卡片未能更新。": "No se pudo actualizar el widget de inicio."
 }

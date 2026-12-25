@@ -18,6 +18,12 @@ import { exportSession } from "./tools/archive"
 import { startWorkshop } from "./tools/workshop"
 import { button, el, errorText, modal, notify } from "./ui"
 
+declare global {
+  interface Window {
+    dshCompanionPending?: boolean
+  }
+}
+
 await applyLanguage()
 const mobile = System.IsMobile()
 const ohos = import.meta.env.MODE === "ohos"
@@ -207,14 +213,33 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
     app.inert = false
     history.resumeSearch()
     switching = false
+    if (ohos) openCompanion()
   }
 }
 
+// A card tap must wait for the current confirmation or editor. Its close
+// handler may in turn open another modal or initiate a host switch.
+const afterDialog = () => queueMicrotask(openCompanion)
+function openCompanion() {
+  if (!window.dshCompanionPending || switching) return
+  const dialog = document.querySelector("dialog[open]")
+  if (dialog) {
+    dialog.addEventListener("close", afterDialog, { once: true })
+    return
+  }
+  window.dshCompanionPending = false
+  if (page !== "companion") open("companion")
+}
+
 function open(id: string, sessionID?: string) {
+  // Keep a partially entered launch link in the existing connection form.
+  const connecting = ohos && id === "companion" && page === "chat" && !canChat && toolPage
   dispose?.()
   dispose = undefined
-  toolPage?.remove()
-  toolPage = undefined
+  if (!connecting) {
+    toolPage?.remove()
+    toolPage = undefined
+  }
   page = id
   navigation.select(id)
 
@@ -263,6 +288,7 @@ function open(id: string, sessionID?: string) {
   }
   chat.exportButton.remove()
   if (!tool || (tool.requiresConnection && !canChat)) {
+    if (connecting) return
     toolPage = connectPage(
       context,
       mobile,
@@ -329,4 +355,8 @@ main.append(chat.root)
 mountNavigation()
 if (!ohos) void startWorkshop(open)
 history.reset(false)
-open("chat")
+if (ohos) {
+  window.addEventListener("dsh:open-companion", openCompanion)
+  openCompanion()
+}
+if (!page) open("chat")
