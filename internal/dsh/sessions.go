@@ -17,6 +17,13 @@ type Session struct {
 	Blank           bool   `json:"blank"`
 	Origin          string `json:"origin"`
 	ParentSessionID string `json:"parentSessionId"`
+	petAvailable    bool
+}
+
+// An idle cold session is not a live Agent. A running Agent may still have
+// a pending question, so the caller checks Running separately before send.
+func (s Session) CanPetAsk() bool {
+	return s.petAvailable && s.ParentSessionID == "" && s.Origin != "subagent" && s.Origin != "side"
 }
 
 type Image struct {
@@ -52,6 +59,8 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 			SessionID: str(record["sessionId"]), Title: str(projections["title"]),
 			Cwd: str(record["cwd"]), UpdatedAt: updated, Running: record["running"] == true,
 			Origin: str(record["origin"]), ParentSessionID: str(record["parentSessionId"]), Blank: record["blank"] == true,
+			petAvailable: record["agentAvailable"] == true && projections["subagent"] == nil &&
+				!InternalPreset(str(projections["agentPreset"])),
 		}
 		if s.SessionID == "" {
 			return nil, errProtocol
