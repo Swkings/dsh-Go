@@ -1,6 +1,7 @@
 import type { IconNode } from "lucide"
 
 export interface ToolContext {
+  host?: string
   sessionID?: string
   connected: boolean
   connectedMobile: boolean

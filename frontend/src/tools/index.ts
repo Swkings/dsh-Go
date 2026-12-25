@@ -11,6 +11,7 @@ import { System } from "@wailsio/runtime"
 import { plugins, mcp, skills } from "./extensions"
 import { tavern } from "./tavern"
 import { modelSettings } from "./models"
+import { profile } from "./profile"
 import { remoteAccount } from "./remoteAccount"
 import { cloudAccount } from "./cloudAccount"
 import { backups } from "./backup"
@@ -46,6 +47,7 @@ const common = [
   tasks,
   schedules,
   modelSettings,
+  profile,
   plugins,
   mcp,
   skills,
@@ -58,7 +60,21 @@ const common = [
 ]
 const ohos = import.meta.env.MODE === "ohos"
 export const tools: Tool[] = ohos
-  ? [workspaces, files, replay, terminal, team, tasks, schedules, modelSettings, plugins, mcp, skills, guide]
+  ? [
+      workspaces,
+      files,
+      replay,
+      terminal,
+      team,
+      tasks,
+      schedules,
+      modelSettings,
+      profile,
+      plugins,
+      mcp,
+      skills,
+      guide,
+    ]
   : System.IsMobile()
     ? [workspaces, tavern, ssh, ...common]
     : [agents, workspaces, computer, hive, tavern, devices, ssh, remoteAccount, ...common]

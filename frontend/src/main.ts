@@ -220,6 +220,7 @@ function open(id: string, sessionID?: string) {
 
   const owner = generation
   const context: ToolContext = {
+    host,
     sessionID,
     open,
     openSession,

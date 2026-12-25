@@ -2077,5 +2077,21 @@
   "请解释「{0}」的用法和注意事项。": "How do I use “{0}” and what should I watch out for?",
   "请根据下面的 DSH Go 指南回答问题。": "Please use the DSH Go guide excerpt below to answer my question.",
   "加入草稿": "Add to draft",
-  "无法打开离线指南。": "Could not open the offline guide."
+  "无法打开离线指南。": "Could not open the offline guide.",
+  "写入后已核对": "Saved and verified",
+  "主机拒绝了更改": "Host rejected the change",
+  "已写入，未能核对。请检查主机设置。": "Saved but unverified. Check host settings.",
+  "未提交": "Not submitted",
+  "无法读取配置，请检查文件或配置码。": "Cannot read settings. Check the file or code.",
+  "请使用兼容的配置版本。": "Use a compatible settings version.",
+  "配置超过大小限制。": "Settings exceed the size limit.",
+  "请选择配置文件。对话请在「对话回放」中打开。": "Choose a settings file. Open conversations in Chat replay.",
+  "无法读取主机设置。": "Cannot read host settings.",
+  "导入主机设置": "Import host settings",
+  "仅将勾选的用户设置写入当前 DSH 主机。不会导入账号、密钥、脚本或插件。": "Only selected user settings will be saved on the current DSH host. Accounts, keys, scripts and plugins are excluded.",
+  "粘贴配置码，或选择 .dshgo 文件": "Paste a settings code or choose a .dshgo file",
+  "预览设置": "Preview settings",
+  "已跳过 {0} 个不支持的项目。": "Skipped {0} unsupported items.",
+  "没有可导入的差异。": "No changes to import.",
+  "主机当前值 → 导入值": "Current host value → Imported value"
 }
