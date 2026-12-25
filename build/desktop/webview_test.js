@@ -152,6 +152,22 @@
   if (document.querySelectorAll(".profile-results label").length !== count - 1) return
   if (document.querySelector(".profile-results").textContent.includes("ui-workspace.recentViewLimit")) return
   await step()
+  await tool("主机运行参数")
+  const parallel = '.tool-page button[aria-label="编辑 · 每步并行工具调用上限"]'
+  ;(await wait(parallel)).click()
+  const limit = await wait('dialog[open] input[type="number"]')
+  const original = limit.value
+  limit.value = original === "3" ? "4" : "3"
+  limit.dispatchEvent(new Event("input"))
+  ;(await wait("dialog[open] button:enabled", "保存修改")).click()
+  await wait(".tool-page [role=status]", "写入后已核对")
+  const editLimit = await wait(parallel)
+  if (editLimit.parentElement.querySelector(".runtime-value").textContent !== limit.value) return
+  editLimit.click()
+  ;(await wait("dialog[open] button:not([hidden])", "恢复默认值")).click()
+  while (editLimit.isConnected) await new Promise((resolve) => setTimeout(resolve, 50))
+  if ((await wait(parallel)).parentElement.querySelector(".runtime-value").textContent !== original) return
+  await step()
   await tool("伙伴小屋")
   ;(await wait(".live2d button", "Live2D 舞台")).click()
   await wait(".live2d button", "导入素材包")

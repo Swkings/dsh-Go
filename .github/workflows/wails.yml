@@ -17,6 +17,7 @@ on:
       - 'app/assets/community/**'
       - 'app/lib/l10n/parts/phone_skill_*.arb'
       - 'market/plugins/**'
+      - 'app/test/chat/fixtures/follow_file_changes.jsonl'
       - 'app/test/replay/fixtures/**'
       - 'app/test/share_hosted/fixtures/**'
       - 'app/android/app/src/**'
