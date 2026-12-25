@@ -1,0 +1,31 @@
+version: '3'
+tasks:
+  prepare:
+    desc: Generate and check Android and iOS hosts without native SDKs
+    cmds:
+      - python3 build/mobile/build.py prepare
+  android:
+    desc: Build the Wails APK for arm64 or ARCH=amd64 (emulator)
+    deps: [':frontend']
+    cmds:
+      - python3 build/mobile/build.py android {{.ARCH | default "arm64"}}
+  engine:
+    desc: Build an Android engine APK from runtime/out or RUNTIME_OUT for local installation only
+    deps: [':frontend']
+    cmds:
+      - python3 build/mobile/build.py engine {{.ARCH | default "arm64"}}
+  engine-check:
+    desc: Compile the Android engine host and run JVM tests without a runtime bundle
+    deps: [':frontend']
+    cmds:
+      - python3 build/mobile/build.py engine-check {{.ARCH | default "arm64"}}
+  ios:
+    desc: Build the arm64 simulator app or an unsigned IOS_PLATFORM=device app
+    deps: [':frontend']
+    cmds:
+      - python3 build/mobile/build.py ios {{.IOS_PLATFORM | default "simulator"}}
+  ios-engine:
+    desc: Build the iOS app with NodeMobile after tooling/ios/prepare-engine.sh
+    deps: [':frontend']
+    cmds:
+      - python3 build/mobile/build.py ios-engine {{.IOS_PLATFORM | default "simulator"}}

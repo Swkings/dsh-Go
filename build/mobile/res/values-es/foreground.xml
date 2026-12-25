@@ -1,0 +1,7 @@
+<resources>
+    <string name="foreground_enable">¿Permitir que el motor local solicite una vez el marcador o el editor de calendario con la aplicación en primer plano? Revisarás los detalles por separado. El permiso caduca en 30 minutos, al salir de la aplicación o al bloquear el teléfono.</string>
+    <string name="foreground_target">Motor local · Sesión %1$s\nAplicación · %2$s\n\n%3$s</string>
+    <string name="foreground_dial">¿Abrir el marcador con el número %1$s? Tendrás que llamar manualmente.</string>
+    <string name="foreground_calendar">¿Abrir el editor del calendario con este borrador? Tendrás que guardarlo manualmente.\n%1$s\n%2$s – %3$s\n%4$s</string>
+    <string name="foreground_daily">Todo el día</string>
+</resources>

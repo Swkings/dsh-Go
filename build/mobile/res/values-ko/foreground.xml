@@ -1,0 +1,7 @@
+<resources>
+    <string name="foreground_enable">이 앱이 화면에 표시되는 동안 로컬 엔진이 전화 다이얼 패드 또는 일정 초안을 한 번 요청하도록 허용할까요? 세부 내용을 별도로 확인해야 합니다. 30분이 지나거나 앱을 나가거나 기기를 잠그면 권한이 해제됩니다.</string>
+    <string name="foreground_target">로컬 엔진 · 세션 %1$s\n대상 앱 · %2$s\n\n%3$s</string>
+    <string name="foreground_dial">다이얼 패드에 %1$s을(를) 입력할까요? 전화는 직접 걸어야 합니다.</string>
+    <string name="foreground_calendar">다음 초안을 일정 편집 화면에 입력할까요? 저장은 직접 해야 합니다.\n%1$s\n%2$s – %3$s\n%4$s</string>
+    <string name="foreground_daily">하루 종일</string>
+</resources>

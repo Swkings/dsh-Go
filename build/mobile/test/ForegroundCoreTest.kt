@@ -1,0 +1,178 @@
+package io.github.ccch1mneyyy.dsh_app.phone
+
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+internal class ForegroundCoreTest : ForegroundSurface {
+    private var now = 1L
+    private val controller = ForegroundCore(this, { now }) {}
+    private val relay = Any()
+    private var visible = true
+    private var target = "example.dial"
+    private var uid = 87
+    private var beforeCommit: () -> Unit = {}
+    private var onDraft: (PromptPresentation) -> Unit = { it.choose(PromptChoice.ALLOW_ONCE) }
+    private val shown = mutableListOf<PromptPresentation>()
+    private val attempts = mutableListOf<IntentSpec>()
+    override val packageName = "io.github.swkings.dshgo.engine"
+    override val enableText = "Enable once"
+    override fun unlocked() = visible
+    override fun show(ticket: PromptTicket) {
+        val p = ticket.attempt(PromptSurface.APP) ?: return
+        shown.add(p)
+        assertTrue(p.markShown())
+        assertEquals(listOf(PromptChoice.ALLOW_ONCE, PromptChoice.REJECT), ticket.content.choices)
+        if (ticket.content.sessionId != null) onDraft(p)
+    }
+    override fun resolve(spec: IntentSpec): DraftPlan {
+        val app = AppEntry(target, PhoneAppIdentity(target, uid))
+        return DraftPlan(spec, SystemTarget.Known(app), "ExampleActivity")
+    }
+    override fun describe(plan: DraftPlan, caller: PhoneCaller) = "${caller.sessionId} / ${plan.spec}"
+    override fun open(plan: DraftPlan, commit: () -> Boolean): SysResult {
+        beforeCommit()
+        if (commit()) attempts.add(plan.spec)
+        assertFalse(commit())
+        return SysResult(attempts.isNotEmpty(), "draft")
+    }
+
+    private val dial = """{"kind":"dial","number":"+123456"}"""
+    private val valid = """{"v":1,"sessionId":"origin","runId":"run","callId":"call","runLifecycle":1}"""
+    private fun call(args: String = dial, caller: String = valid, name: String = "intent"): McpServer.Dispatch {
+        val meta = if (caller.isEmpty()) "" else ""","_meta":{"dsh-go/phone-caller":$caller}"""
+        return controller.server.dispatch("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$args$meta}}""")
+    }
+    private fun submit(args: String = dial, caller: String = valid): String {
+        val call = call(args, caller)
+        return if (call is McpServer.Dispatch.Call) controller.admit(call, relay).run()!! else (call as McpServer.Dispatch.Reply).line
+    }
+    private fun enable() {
+        controller.enable()
+        assertEquals("confirming", controller.state())
+        assertTrue(shown.last().choose(PromptChoice.ALLOW_ONCE))
+        assertEquals("ready", controller.state())
+    }
+
+    @After fun close() = controller.close()
+
+    @Test fun androidDestinationsAreFixedEditorsOnly() {
+        val pad = DraftDestination.from(IntentSpec.Dial("+123 456"))!!
+        assertEquals("android.intent.action.DIAL", pad.action)
+        assertEquals("tel:+123456", pad.uri)
+        assertNull(DraftDestination.from(IntentSpec.Dial("tel:+123456")))
+        assertNull(DraftDestination.from(IntentSpec.Dial("*123#")))
+        assertNull(DraftDestination.from(IntentSpec.Share("anything", null)))
+        val editor = DraftDestination.from(IntentSpec.Calendar("Title", 0, 1, false, null, null))!!
+        assertEquals("android.intent.action.INSERT", editor.action)
+        assertEquals("content://com.android.calendar/events", editor.uri)
+    }
+
+    @Test fun gatesOptInAndEveryActivityLaunch() {
+        assertTrue(call() is McpServer.Dispatch.Reply)
+        visible = false
+        controller.enable()
+        assertEquals("off", controller.state())
+        visible = true
+        controller.enable()
+        val stale = shown.last()
+        controller.stop()
+        assertFalse(stale.choose(PromptChoice.ALLOW_ONCE))
+        controller.enable()
+        now += 30_001
+        shown.last().ticket.check()
+        assertEquals("off", controller.state())
+        enable()
+        onDraft = { p ->
+            assertEquals("pending", controller.state())
+            assertEquals("origin", p.ticket.content.sessionId)
+            assertTrue(p.ticket.content.text.contains("+123456"))
+            assertFalse(p.choose(PromptChoice.ALLOW_APP))
+            assertTrue(p.choose(PromptChoice.ALLOW_ONCE))
+        }
+        val result = submit()
+        assertTrue(result, result.contains("draft"))
+        assertEquals(listOf(IntentSpec.Dial("+123456")), attempts)
+        assertEquals("off", controller.state())
+        enable()
+        submit()
+        assertEquals(1, attempts.size)
+    }
+
+    @Test fun rejectsArbitraryUrisServiceCodesUnknownToolsAndUnattributedCalls() {
+        enable()
+        for (name in listOf("open", "screen", "android_shell", "task", "run", "clipboard", "diagnostics"))
+            assertTrue(call(name = name) is McpServer.Dispatch.Reply)
+        submit(caller = "")
+        submit(caller = valid.replace("\"runLifecycle\":1", "\"runLifecycle\":0"))
+        for (args in listOf(
+            """{"kind":"share","text":"no"}""",
+            """{"kind":"dial","number":"123","uri":"intent://anything"}""",
+            """{"kind":"calendar","title":"ok","begin":"2027-02-02","component":"other"}""",
+            """{"kind":"dial","number":"*123#"}""",
+            """{"kind":"dial","number":"https://example.invalid"}""",
+            """{"kind":"dial","number":"tel:123"}""",
+        ).withIndex()) {
+            if (controller.state() == "off") enable()
+            submit(args.value, valid.replace("\"run\"", "\"run${args.index}\""))
+        }
+        assertTrue(shown.none { it.ticket.content.sessionId != null })
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun createsCalendarDraftWithoutAppAccessOrArbitraryExtras() {
+        enable()
+        submit("""{"kind":"calendar","begin":"2027-02-03T18:00","title":"Team sync"}""")
+        val spec = attempts.single() as IntentSpec.Calendar
+        assertEquals("Team sync", spec.title)
+        assertEquals(3_600_000L, spec.endMs - spec.beginMs)
+        assertNull(spec.location)
+        assertNull(spec.description)
+    }
+
+    @Test fun rechecksResolvedUidAndHardRules() {
+        enable()
+        target = packageName
+        submit()
+        assertEquals(1, shown.size)
+        target = "example.receiver"
+        enable()
+        onDraft = { p -> uid++; p.choose(PromptChoice.ALLOW_ONCE) }
+        submit(caller = valid.replace("\"run\"", "\"next\""))
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun rejectsCancellationTimeoutLockAndDenial() {
+        enable()
+        onDraft = { it.choose(PromptChoice.REJECT) }
+        submit()
+        enable()
+        onDraft = { now += 120_000; it.choose(PromptChoice.ALLOW_ONCE) }
+        submit(caller = valid.replace("\"run\"", "\"late\""))
+        enable()
+        onDraft = { it.choose(PromptChoice.ALLOW_ONCE) }
+        beforeCommit = { visible = false }
+        submit(caller = valid.replace("\"run\"", "\"locked\""))
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun onlyExactRunEndOrRelayDisconnectRetiresItsAdmission() {
+        enable()
+        val pending = controller.admit(call() as McpServer.Dispatch.Call, relay)
+        controller.end(McpServer.Dispatch.RunEnd(2,"other","run","other"))
+        controller.disconnected(Any())
+        assertEquals("pending", controller.state())
+        controller.end(McpServer.Dispatch.RunEnd(2,"origin","run","other"))
+        assertEquals("unavailable", controller.state())
+        now += 30_001
+        enable()
+        pending.run()
+        assertEquals("ready",controller.state())
+        onDraft = { p ->
+            controller.disconnected(relay)
+            assertFalse(p.choose(PromptChoice.ALLOW_ONCE))
+        }
+        submit(caller = valid.replace("\"run\"", "\"new\""))
+        assertTrue(attempts.isEmpty())
+    }
+}

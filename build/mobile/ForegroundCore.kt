@@ -1,0 +1,253 @@
+package io.github.ccch1mneyyy.dsh_app.phone
+
+import java.time.ZoneId
+
+/** No operation carries a caller-supplied URI, component, flags or action. */
+internal class DraftDestination private constructor(val action: String, val uri: String) {
+    companion object {
+        fun from(spec: IntentSpec): DraftDestination? = when (spec) {
+            is IntentSpec.Dial -> IntentSpec.phoneNumber(spec.number)?.let {
+                DraftDestination(android.content.Intent.ACTION_DIAL, "tel:$it")
+            }
+            is IntentSpec.Calendar -> DraftDestination(android.content.Intent.ACTION_INSERT, "content://com.android.calendar/events")
+            else -> null
+        }
+    }
+}
+
+/** The platform can resolve and open a dial or calendar draft. No generic URI or command entry. */
+internal interface ForegroundSurface {
+    val packageName: String
+    val enableText: String
+    fun unlocked(): Boolean
+    fun show(ticket: PromptTicket)
+    fun resolve(spec: IntentSpec): DraftPlan?
+    fun describe(plan: DraftPlan, caller: PhoneCaller): String
+    fun open(plan: DraftPlan, commit: () -> Boolean): SysResult
+}
+
+internal data class DraftPlan(
+    val spec: IntentSpec,
+    override val target: SystemTarget.Known,
+    val component: String,
+) : SystemLaunch {
+    override val packageName: String get() = target.app.packageName
+}
+
+private val dialFields = setOf("kind", "number")
+private val calendarFields = setOf("kind", "title", "begin", "end")
+private val restrictedIntent = PhoneToolCatalog.Tool(
+    PhoneToolCatalog.INTENT,
+    "Request the foreground Android dial pad (number) or calendar event editor (title, begin, optional end). " +
+        "Local native confirmation required. Never places a call or saves an event. Do not retry.",
+    mapOf(
+        "kind" to mapOf("type" to "string", "enum" to listOf("dial", "calendar")),
+        "number" to mapOf("type" to "string"),
+        "title" to mapOf("type" to "string"),
+        "begin" to mapOf("type" to "string", "description" to "Local YYYY-MM-DDThh:mm or YYYY-MM-DD"),
+        "end" to mapOf("type" to "string", "description" to "Local YYYY-MM-DDThh:mm or YYYY-MM-DD"),
+    ), listOf("kind"),
+).toJson()
+
+private fun refused() = ToolOutput("Foreground draft unavailable or declined. Do not retry automatically.", true)
+
+// Single-line, fully displayed draft fields. UI control and direction overrides can obscure the actual target.
+private val control = Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]")
+private fun validFields(args: Map<String, Any?>): Boolean {
+    val allowed = when (args["kind"]) {
+        "dial" -> dialFields
+        "calendar" -> calendarFields
+        else -> return false
+    }
+    return args.all { (key, value) ->
+        key in allowed && value is String && value.isNotBlank() && value.length <= 256 && !control.containsMatchIn(value)
+    }
+}
+
+/** One foreground admission per native opt-in. Neither the host nor the WebView can answer the dialog. */
+internal class ForegroundCore(
+    private val surface: ForegroundSurface,
+    private val clock: () -> Long,
+    private val changed: () -> Unit,
+) {
+    private val prompts = PromptArbiter(clock)
+    private val tasks = PhoneTasks(clock)
+    private val worker = SerialWorker("dsh-foreground")
+    private val retired = mutableSetOf<Pair<String, String>>()
+    @Volatile private var optIn: PromptTicket? = null
+    @Volatile private var readyUntil = 0L
+    @Volatile private var active: Invocation? = null
+
+    val server = McpServer(listOf(restrictedIntent), { _, _, _ -> refused() }, unavailableTool = { name ->
+        if (name == PhoneToolCatalog.INTENT && enabled()) null else refused()
+    })
+
+    private fun enabled() = clock() < readyUntil && surface.unlocked()
+
+    @Synchronized fun state(): String = when {
+        optIn != null -> "confirming"
+        active != null -> "pending"
+        tasks.isStopped() || retired.size >= MAX_RUNS -> "unavailable"
+        enabled() -> "ready"
+        else -> "off"
+    }
+
+    @Synchronized fun enable() {
+        if (state() != "off" || !surface.unlocked()) return
+        val request = ConfirmRequest(surface.enableText, null, null, false, allowRound = false)
+        val ticket = prompts.begin(null, this, PromptContent(PromptKind.NATIVE_CONFIRM, request.sentence, request),
+            30_000, surface::unlocked) ?: return
+        optIn = ticket
+        ticket.onFinished {
+            synchronized(this) {
+                if (ticket === optIn) {
+                    optIn = null
+                    if (ticket.finalResult().outcome == PromptOutcome.ALLOW_ONCE) {
+                        readyUntil = clock() + tasks.idleMs
+                        changed()
+                    }
+                }
+            }
+        }
+        surface.show(ticket)
+    }
+
+    @Synchronized fun stop() {
+        val pending = active
+        active = null
+        val wasEnabled = readyUntil != 0L
+        readyUntil = 0L
+        optIn = null
+        if (pending != null) {
+            tasks.stop("Foreground access revoked", PhoneTasks.StopSource.ENVIRONMENT)
+            worker.interruptCurrent(tasks)
+        }
+        prompts.stopAll()
+        if (wasEnabled) changed()
+    }
+
+    fun close() { stop(); worker.shutdown() }
+
+    @Synchronized fun disconnected(connection: Any) {
+        if (active?.connection === connection) stop()
+    }
+
+    @Synchronized fun end(end: McpServer.Dispatch.RunEnd): PhoneBridge.EndWork {
+        val key = end.sessionId to end.runId
+        if (retired.size < MAX_RUNS) retired += key
+        if (active?.key == key) stop()
+        return PhoneBridge.EndWork(end.ack()) {}
+    }
+
+    // Called under the launch socket lock, before scheduling. A queued call cannot adopt
+    // later opt-ins, another conversation, or a new engine's resources.
+    @Synchronized fun admit(call: McpServer.Dispatch.Call, connection: Any): PhoneCallWork {
+        fun deny() = PhoneCallWork({ McpServer.result(call.id, McpServer.toolResult(refused())) })
+        val caller = call.caller ?: return deny()
+        if (caller.runLifecycle != 1 || call.name != PhoneToolCatalog.INTENT || !validFields(call.args) ||
+            control.containsMatchIn(caller.sessionId) || !enabled() || active != null ||
+            retired.size >= MAX_RUNS || !retired.add(caller.sessionId to caller.runId)) return deny()
+        val owner = (tasks.begin() as? PhoneTasks.Begin.Go)?.owner ?: return deny()
+        val invocation = Invocation(connection, caller, owner)
+        tasks.callStarted()
+        active = invocation
+        return PhoneCallWork({
+            try {
+                call.run { _, input, _ -> invocation.run(input) }
+            } finally {
+                synchronized(this) {
+                    tasks.callEnded(owner)
+                    if (active === invocation) {
+                        active = null
+                        readyUntil = 0L
+                        tasks.finish(owner.taskId)
+                        changed()
+                    }
+                }
+            }
+        })
+    }
+
+    /** Exactly one owner, caller, deadline, resolved package/UID and draft span the wait and dispatch. */
+    private inner class Invocation(
+        val connection: Any,
+        val caller: PhoneCaller,
+        val owner: PhoneTasks.Owner,
+    ) : PhoneEnv, UserGate, SystemApi {
+        val key = caller.sessionId to caller.runId
+        private val deadline = minOf(readyUntil, clock() + 120_000)
+        private val zone = ZoneId.systemDefault()
+        private var approved: DraftPlan? = null
+        private val policies = PhonePolicies(autoDismissEnabled = false)
+        override val installedPackage get() = surface.packageName
+
+        override fun enabled() = active === this && clock() < deadline && surface.unlocked() && tasks.isCurrent(owner)
+        override fun isLocked() = !surface.unlocked()
+        override fun gate() = this
+        override fun policies() = policies
+        override fun driver(screen: PhoneScreen): PhoneDriver? = null
+        override fun a11yState() = A11yState.DISABLED
+        override fun backgroundUnavailable() = UNAVAILABLE
+        override fun notifyFix(kind: String) {}
+        override fun zone() = zone
+        override fun system() = this
+        override fun handoff(reason: String, timeoutMs: Long) = HandoffResult.UNAVAILABLE
+        override fun status(text: String?) {}
+        override fun apps() = emptyList<AppEntry>()
+        override fun isInstalled(pkg: String) = false
+        override fun prepareLaunch(app: AppEntry) = Either.Left(UNAVAILABLE)
+        override fun prepareUrl(url: String) = Either.Left(UNAVAILABLE)
+        override fun notify(title: String, text: String) = SysResult(false, UNAVAILABLE)
+        override fun clipboardGet() = SysResult(false, UNAVAILABLE)
+        override fun clipboardSet(text: String) = SysResult(false, UNAVAILABLE)
+
+        override fun prepareIntent(spec: IntentSpec, selectedApp: AppEntry?): Either<String, SystemLaunch> {
+            if (!enabled() || selectedApp != null || (spec !is IntentSpec.Calendar && spec !is IntentSpec.Dial))
+                return Either.Left(UNAVAILABLE)
+            val plan = surface.resolve(spec) ?: return Either.Left(UNAVAILABLE)
+            if (plan.packageName in SafetyRules.SYSTEM_PACKAGES) return Either.Left(UNAVAILABLE)
+            return Either.Right(plan)
+        }
+
+        override fun confirm(request: ConfirmRequest): Decision {
+            if (request.owner !== owner || request.allowRound || !enabled()) return Decision.DENY
+            val content = PromptContent(PromptKind.NATIVE_CONFIRM, request.sentence, request, caller.sessionId)
+            val ticket = prompts.begin(null, this, content, minOf(request.timeoutMs, deadline - clock()), ::enabled)
+                ?: return Decision.UNAVAILABLE
+            surface.show(ticket)
+            return when (ticket.await().outcome) {
+                PromptOutcome.ALLOW_ONCE -> Decision.ALLOW_ONCE
+                PromptOutcome.TIMEOUT -> Decision.TIMEOUT
+                PromptOutcome.STOPPED -> Decision.STOP
+                else -> Decision.DENY
+            }
+        }
+
+        fun run(input: Map<String, Any?>): ToolOutput {
+            if (!enabled()) return refused()
+            val core = PhoneCore(this, tasks, ActionLog(), worker)
+            val prepared = when (val result = core.prepareCall(PhoneToolCatalog.INTENT, input, owner)) {
+                is Either.Left -> return result.value
+                is Either.Right -> result.value
+            }
+            val plan = prepared.launch as? DraftPlan ?: return refused()
+            if (!enabled() || core.safety.checkOpen(plan.packageName, null) != null) return refused()
+            val verdict = core.safety.confirmationOnce(surface.describe(plan, caller), plan.packageName, null, "draft")
+            if (core.safety.resolve(verdict, SerialWorker.Scope(), owner) !is SafetyGate.Result.Go || !enabled())
+                return refused()
+            approved = plan
+            // Core re-resolves the handler after waiting. A changed plan fails, never re-prompts.
+            return core.call(prepared, worker, remainingMs = { deadline - clock() })
+        }
+
+        override fun launch(plan: SystemLaunch, dispatch: PhoneTasks.SystemDispatch): SysResult {
+            if (plan !is DraftPlan || plan != approved || !enabled()) return SysResult(false, UNAVAILABLE)
+            return surface.open(plan) { enabled() && dispatch.commitStart() }
+        }
+    }
+
+    companion object {
+        private const val UNAVAILABLE = "No eligible foreground handler. No automatic retries."
+        private const val MAX_RUNS = 256 // same bounded run history as PhoneTaskSessions
+    }
+}
