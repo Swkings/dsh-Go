@@ -1,0 +1,666 @@
+[
+  {
+    "schema": 1,
+    "id": "paper",
+    "name": "纸墨书卷",
+    "title": {
+      "zh": "纸墨书卷",
+      "en": "Paper & Ink"
+    },
+    "description": "宣纸的细颗粒、朱砂印章、宋体长文和书页间的三点分隔。",
+    "tags": [
+      "纸墨",
+      "阅读",
+      "衬线"
+    ],
+    "palette": {
+      "seed": "#A14732",
+      "seedDark": "#E4A58C",
+      "tintHue": 74.0,
+      "tintChroma": 0.3,
+      "glowOpacity": 0.0,
+      "light": {
+        "backdropTop": "#F7F4EC",
+        "backdropBottom": "#F3EEE2",
+        "surface": "#F7F4EC",
+        "onSurface": "#1F1D19",
+        "onSurfaceVariant": "#5A544B",
+        "outlineVariant": "#DDD6C8",
+        "userBubble": "#EAE3D4",
+        "onUserBubble": "#1F1E1B",
+        "codeWellBg": "#EFEBE1",
+        "codeWellHeader": "#E7E1D4",
+        "codeWellFg": "#24211C",
+        "codeWellBorder": "#D9D1C2",
+        "link": "#33577A",
+        "heading": "#2B221C",
+        "rule": "#A14732",
+        "userBubbleBorder": "#D9CFBD",
+        "composerFill": "#FBF8F1",
+        "composerBorder": "#D6CEC0",
+        "inlineCodeBg": "#EDE6D8",
+        "inlineCodeFg": "#873927",
+        "patternInk": "#5A4A3A",
+        "textTertiary": "#7D7467",
+        "syntaxKeyword": "#A14732",
+        "syntaxString": "#5F6F32",
+        "syntaxNumber": "#96611A",
+        "syntaxComment": "#968D7C",
+        "syntaxFunction": "#2F4F6F",
+        "syntaxType": "#7A4A63"
+      },
+      "dark": {
+        "backdropTop": "#181614",
+        "backdropBottom": "#141210",
+        "surface": "#181614",
+        "onSurface": "#ECE7DE",
+        "onSurfaceVariant": "#B4ACA0",
+        "outlineVariant": "#332E29",
+        "userBubble": "#2F2A25",
+        "onUserBubble": "#ECE9E2",
+        "codeWellBg": "#211E1B",
+        "codeWellHeader": "#282420",
+        "codeWellFg": "#EAE4DA",
+        "codeWellBorder": "#3A342E",
+        "heading": "#F2E7D8",
+        "rule": "#E4A58C",
+        "userBubbleBorder": "#423B33",
+        "composerFill": "#211E1A",
+        "composerBorder": "#3B352E",
+        "inlineCodeBg": "#2A2521",
+        "inlineCodeFg": "#E4A58C",
+        "patternInk": "#E8DCC8",
+        "textTertiary": "#92897D",
+        "syntaxKeyword": "#E4A58C",
+        "syntaxString": "#B5C28A",
+        "syntaxNumber": "#E0B872",
+        "syntaxComment": "#7F776B",
+        "syntaxFunction": "#9DB8D2",
+        "syntaxType": "#CFA6C0"
+      }
+    },
+    "surfaces": {
+      "preset": "paper",
+      "hairlineWidth": 1.0,
+      "pattern": "grain",
+      "patternOpacity": 0.05
+    },
+    "typography": {
+      "readingFont": "serif",
+      "headingFont": "serif",
+      "readingLineHeight": 1.72,
+      "headingScale": 1.12,
+      "readingLetterSpacing": 0.2,
+      "headingLetterSpacing": 0.6,
+      "headingWeight": 600
+    },
+    "shapes": {
+      "cornerScale": 0.7,
+      "borderWidth": 1.0,
+      "turnGap": 30.0
+    },
+    "components": {
+      "headerStyle": "ghost",
+      "composerStyle": "solidPaper",
+      "sendButtonStyle": "ink",
+      "useReadingFontForReply": true,
+      "suggestionCardStyle": "paper",
+      "codeBlockStyle": "outlined",
+      "sendButtonShape": "squircle",
+      "codeHeaderStyle": "plain",
+      "turnDivider": "dots",
+      "headingStyle": "underline",
+      "headerTitleFont": "heading",
+      "composerHint": {
+        "zh": "落笔…",
+        "en": "Write…"
+      }
+    },
+    "emptyState": {
+      "heroStyle": "seal",
+      "useReadingFontForGreeting": true,
+      "showConnectedSubtitle": false,
+      "heroGlyph": "墨",
+      "greeting": {
+        "zh": "见字如面",
+        "en": "Pen to paper"
+      }
+    }
+  },
+  {
+    "schema": 1,
+    "id": "bamboo-celadon",
+    "name": "竹韵青瓷",
+    "title": {
+      "zh": "竹韵青瓷",
+      "en": "Bamboo Celadon"
+    },
+    "description": "一汪青瓷釉色自天光晕开，暗浮水波与竹叶气泡，回复循着青竹细线落笔。",
+    "tags": [
+      "国风",
+      "青瓷",
+      "雅致"
+    ],
+    "palette": {
+      "seed": "#2B6A58",
+      "seedDark": "#7FC7B0",
+      "tintHue": 162.0,
+      "tintChroma": 0.42,
+      "glowOpacity": 0.62,
+      "light": {
+        "backdropTop": "#EBF4EF",
+        "backdropBottom": "#F7FAF8",
+        "glowPrimary": "#A2D6C4",
+        "glowSecondary": "#CBE2E8",
+        "userBubble": "#D9EAE2",
+        "onUserBubble": "#14322A",
+        "codeWellBg": "#E9F0EC",
+        "codeWellHeader": "#DFEAE4",
+        "codeWellBorder": "#C9DBD2",
+        "link": "#1F6A62",
+        "heading": "#194B3E",
+        "rule": "#4E9A82",
+        "userBubbleBorder": "#B4D3C6",
+        "composerFill": "#E6F7FBF8",
+        "composerBorder": "#BDD8CC",
+        "sendButton": "#2B6A58",
+        "onSendButton": "#F4FAF7",
+        "inlineCodeBg": "#E2EEE8",
+        "inlineCodeFg": "#1F5445",
+        "patternInk": "#2B6A58",
+        "chromeFill": "#CCF4FAF6",
+        "textTertiary": "#5D766D",
+        "syntaxKeyword": "#1F6B57",
+        "syntaxString": "#8A6A2A",
+        "syntaxNumber": "#9A5B3A",
+        "syntaxComment": "#8A9A92",
+        "syntaxFunction": "#2A5F86",
+        "syntaxType": "#4F5F9A"
+      },
+      "dark": {
+        "backdropTop": "#111A17",
+        "backdropBottom": "#17211D",
+        "glowPrimary": "#2E6B58",
+        "glowSecondary": "#2A4E59",
+        "userBubble": "#21332C",
+        "onUserBubble": "#E4EFEA",
+        "codeWellBg": "#1A2521",
+        "codeWellHeader": "#202E29",
+        "codeWellBorder": "#2E423B",
+        "link": "#7FC7B0",
+        "heading": "#9BE0C9",
+        "rule": "#7FC7B0",
+        "userBubbleBorder": "#345247",
+        "composerFill": "#E61B2924",
+        "composerBorder": "#324F44",
+        "sendButton": "#7FC7B0",
+        "onSendButton": "#0E261F",
+        "inlineCodeBg": "#1F2E29",
+        "inlineCodeFg": "#9AD6C2",
+        "patternInk": "#7FC7B0",
+        "chromeFill": "#CC182420",
+        "textTertiary": "#7D978D",
+        "syntaxKeyword": "#7FC7B0",
+        "syntaxString": "#D9C48A",
+        "syntaxNumber": "#E0A583",
+        "syntaxComment": "#6E8279",
+        "syntaxFunction": "#8FBDE0",
+        "syntaxType": "#A9B4E6"
+      }
+    },
+    "surfaces": {
+      "preset": "glass",
+      "chromeBlur": 14.0,
+      "cardOpacity": 0.72,
+      "hairlineWidth": 0.8,
+      "pattern": "waves",
+      "patternOpacity": 0.045,
+      "patternScale": 1.25,
+      "glowLayout": "center",
+      "backdropGradient": "radial"
+    },
+    "typography": {
+      "readingFont": "serif",
+      "headingFont": "serif",
+      "readingLineHeight": 1.66,
+      "headingScale": 1.08,
+      "readingLetterSpacing": 0.1,
+      "headingLetterSpacing": 1.0
+    },
+    "shapes": {
+      "cornerScale": 1.05,
+      "borderWidth": 0.8,
+      "turnGap": 26.0,
+      "bubbleCorners": "leaf"
+    },
+    "components": {
+      "userBubbleStyle": "outlined",
+      "assistantStyle": "leftRule",
+      "useReadingFontForReply": true,
+      "suggestionCardStyle": "paper",
+      "turnDivider": "fade",
+      "headingStyle": "marker",
+      "bulletStyle": "diamond",
+      "composerHint": {
+        "zh": "清风落墨…",
+        "en": "Share a thought…"
+      }
+    },
+    "emptyState": {
+      "heroStyle": "glyph",
+      "useReadingFontForGreeting": true,
+      "suggestionsDisplay": "grid",
+      "heroGlyph": "竹",
+      "heroScale": 1.1,
+      "greeting": {
+        "zh": "清风徐来",
+        "en": "A quiet breeze"
+      },
+      "subtitle": {
+        "zh": "慢慢说，不着急",
+        "en": "Take your time"
+      }
+    }
+  },
+  {
+    "schema": 1,
+    "id": "terminal-noir",
+    "name": "极夜终端",
+    "title": {
+      "zh": "极夜终端",
+      "en": "Terminal Noir"
+    },
+    "description": "切角荧光线框、精密工程坐标网格、全等宽排版，每句话自带终端提示符。",
+    "tags": [
+      "终端",
+      "等宽",
+      "极简"
+    ],
+    "palette": {
+      "seed": "#0D736A",
+      "seedDark": "#2DD4BF",
+      "tintHue": 192.0,
+      "tintChroma": 0.16,
+      "glowOpacity": 0.16,
+      "light": {
+        "backdropTop": "#F2F5F4",
+        "backdropBottom": "#ECF1F0",
+        "userBubble": "#E3ECEA",
+        "onUserBubble": "#102422",
+        "codeWellBg": "#E7ECEB",
+        "codeWellHeader": "#DBE3E1",
+        "codeWellBorder": "#C2CFCC",
+        "link": "#0D736A",
+        "heading": "#0D736A",
+        "rule": "#0D736A",
+        "userBubbleBorder": "#9DC4BE",
+        "composerFill": "#F8FAFA",
+        "composerBorder": "#8FB8B2",
+        "sendButton": "#0D736A",
+        "onSendButton": "#F2FBF9",
+        "inlineCodeBg": "#DFE9E7",
+        "inlineCodeFg": "#0B5F58",
+        "patternInk": "#0D736A",
+        "chromeFill": "#F0F4F7F6",
+        "textTertiary": "#5E7370",
+        "syntaxKeyword": "#0D736A",
+        "syntaxString": "#8A5A00",
+        "syntaxNumber": "#B0483A",
+        "syntaxComment": "#8B9997",
+        "syntaxFunction": "#1F5FA8",
+        "syntaxType": "#6A4FB0"
+      },
+      "dark": {
+        "backdropTop": "#0B1012",
+        "backdropBottom": "#10171B",
+        "surface": "#0B1012",
+        "onSurface": "#E2ECEB",
+        "onSurfaceVariant": "#94AEB0",
+        "outlineVariant": "#25353B",
+        "userBubble": "#142428",
+        "onUserBubble": "#D9F3EE",
+        "codeWellBg": "#11181B",
+        "codeWellHeader": "#182125",
+        "codeWellFg": "#DCEBE9",
+        "codeWellBorder": "#27373D",
+        "link": "#5EEAD4",
+        "heading": "#2DD4BF",
+        "rule": "#2DD4BF",
+        "userBubbleBorder": "#2A5B57",
+        "composerFill": "#10181C",
+        "composerBorder": "#29494C",
+        "sendButton": "#2DD4BF",
+        "onSendButton": "#06201E",
+        "inlineCodeBg": "#15242A",
+        "inlineCodeFg": "#5EEAD4",
+        "patternInk": "#2DD4BF",
+        "chromeFill": "#F00E1518",
+        "textTertiary": "#668085",
+        "syntaxKeyword": "#2DD4BF",
+        "syntaxString": "#FACC6B",
+        "syntaxNumber": "#F59E8B",
+        "syntaxComment": "#5F7378",
+        "syntaxFunction": "#7CC4FA",
+        "syntaxType": "#C4A7F5"
+      }
+    },
+    "surfaces": {
+      "preset": "outlined",
+      "hairlineWidth": 1.0,
+      "pattern": "grid",
+      "patternOpacity": 0.055,
+      "patternScale": 1.1
+    },
+    "typography": {
+      "uiFont": "mono",
+      "readingFont": "mono",
+      "headingFont": "mono",
+      "readingLineHeight": 1.5
+    },
+    "shapes": {
+      "cornerScale": 0.5,
+      "borderWidth": 1.0,
+      "turnGap": 20.0,
+      "inTurnGap": 6.0,
+      "gutter": 14.0,
+      "cornerStyle": "bevel",
+      "bubbleRadius": 10.0,
+      "cardRadius": 10.0,
+      "codeRadius": 8.0,
+      "composerRadius": 12.0
+    },
+    "components": {
+      "headerStyle": "outlined",
+      "composerStyle": "outlined",
+      "userBubbleStyle": "outlined",
+      "assistantStyle": "leftRule",
+      "useReadingFontForReply": true,
+      "suggestionCardStyle": "outlined",
+      "codeBlockStyle": "outlined",
+      "sendButtonShape": "square",
+      "codeHeaderStyle": "plain",
+      "turnDivider": "dashed",
+      "headingStyle": "accent",
+      "bulletStyle": "dash",
+      "headerTitleFont": "code",
+      "userLabel": {
+        "en": "you $"
+      },
+      "assistantLabel": {
+        "en": "dsh >"
+      },
+      "composerHint": {
+        "zh": "输入点什么…",
+        "en": "type something…"
+      }
+    },
+    "emptyState": {
+      "heroStyle": "glyph",
+      "suggestionsDisplay": "grid",
+      "heroGlyph": ">_",
+      "greeting": {
+        "zh": "就绪",
+        "en": "Ready"
+      }
+    }
+  },
+  {
+    "schema": 1,
+    "id": "sakura-card",
+    "name": "落樱手账",
+    "title": {
+      "zh": "落樱手账",
+      "en": "Sakura Journal"
+    },
+    "description": "斜向樱粉柔光与点阵手账纸，带小尾巴的气泡，每条回复像贴好的精美便签。",
+    "tags": [
+      "手账",
+      "卡片",
+      "柔和"
+    ],
+    "palette": {
+      "seed": "#B85A7C",
+      "seedDark": "#F2A7C3",
+      "tintHue": 342.0,
+      "tintChroma": 0.65,
+      "glowOpacity": 0.85,
+      "light": {
+        "backdropTop": "#FDF5F8",
+        "backdropBottom": "#F9EEF4",
+        "glowPrimary": "#F5BFD3",
+        "glowSecondary": "#E3D2F6",
+        "userBubble": "#F6E2EA",
+        "onUserBubble": "#361A26",
+        "assistantBubble": "#FFFAFC",
+        "onAssistantBubble": "#2A1D23",
+        "codeWellBg": "#FBF1F5",
+        "codeWellHeader": "#F6E4EC",
+        "codeWellBorder": "#EFD3DE",
+        "link": "#B85A7C",
+        "heading": "#943D5E",
+        "rule": "#D987A5",
+        "userBubbleBorder": "#EDC9D8",
+        "assistantBorder": "#F1D3DF",
+        "composerFill": "#E8FFF8FB",
+        "composerBorder": "#EDD0DC",
+        "sendButton": "#A6466A",
+        "onSendButton": "#FFF8FA",
+        "inlineCodeBg": "#F8E6EE",
+        "inlineCodeFg": "#8E3F5C",
+        "patternInk": "#B85A7C",
+        "chromeFill": "#D4FFF7FA",
+        "textTertiary": "#8E6E7B",
+        "syntaxKeyword": "#B85A7C",
+        "syntaxString": "#7A6FB0",
+        "syntaxNumber": "#B0704A",
+        "syntaxComment": "#A898A0",
+        "syntaxFunction": "#4F7FA8",
+        "syntaxType": "#8A5FA8"
+      },
+      "dark": {
+        "backdropTop": "#1B1418",
+        "backdropBottom": "#23191F",
+        "glowPrimary": "#7D3E56",
+        "glowSecondary": "#56426B",
+        "userBubble": "#392630",
+        "onUserBubble": "#F6E6ED",
+        "assistantBubble": "#261D22",
+        "onAssistantBubble": "#F0E4E9",
+        "codeWellBg": "#2A1F25",
+        "codeWellHeader": "#33262D",
+        "codeWellBorder": "#46333C",
+        "link": "#F2A7C3",
+        "heading": "#F6BCD2",
+        "rule": "#D985A7",
+        "userBubbleBorder": "#593A49",
+        "assistantBorder": "#45333D",
+        "composerFill": "#E6281D23",
+        "composerBorder": "#4B3641",
+        "sendButton": "#F2A7C3",
+        "onSendButton": "#331420",
+        "inlineCodeBg": "#33252C",
+        "inlineCodeFg": "#F2A7C3",
+        "patternInk": "#F2A7C3",
+        "chromeFill": "#CC241A1F",
+        "textTertiary": "#9F8491",
+        "syntaxKeyword": "#F2A7C3",
+        "syntaxString": "#C3B6F2",
+        "syntaxNumber": "#F0B894",
+        "syntaxComment": "#8A7780",
+        "syntaxFunction": "#9CC6EA",
+        "syntaxType": "#D4A9E8"
+      }
+    },
+    "surfaces": {
+      "preset": "glass",
+      "cardOpacity": 0.78,
+      "rimOpacity": 0.9,
+      "shadowOpacity": 0.5,
+      "pattern": "dots",
+      "patternOpacity": 0.11,
+      "patternScale": 0.8,
+      "backdropGradient": "diagonal"
+    },
+    "typography": {
+      "readingLineHeight": 1.6
+    },
+    "shapes": {
+      "cornerScale": 1.32,
+      "borderWidth": 0.6,
+      "bubbleCorners": "tail"
+    },
+    "components": {
+      "assistantStyle": "card",
+      "codeBlockStyle": "card",
+      "turnDivider": "fade",
+      "headingStyle": "marker",
+      "bulletStyle": "diamond",
+      "composerHint": {
+        "zh": "写点什么…",
+        "en": "Write something…"
+      }
+    },
+    "emptyState": {
+      "suggestionsDisplay": "grid",
+      "heroScale": 1.15,
+      "subtitle": {
+        "zh": "今天想记点什么？",
+        "en": "What would you like to note down?"
+      }
+    }
+  },
+  {
+    "schema": 1,
+    "id": "amber-cafe",
+    "name": "琥珀咖啡馆",
+    "title": {
+      "zh": "琥珀咖啡馆",
+      "en": "Amber Café"
+    },
+    "description": "头顶一盏琥珀暖灯，浮雕燕麦卡片配细腻纸纹，回复像写在杯垫上的一段话。",
+    "tags": [
+      "暖调",
+      "舒适",
+      "卡片"
+    ],
+    "palette": {
+      "seed": "#9A5B1F",
+      "seedDark": "#E8B272",
+      "tintHue": 52.0,
+      "tintChroma": 0.45,
+      "glowOpacity": 0.62,
+      "light": {
+        "backdropTop": "#FBF6EE",
+        "backdropBottom": "#F2E8D8",
+        "glowPrimary": "#F0CFA6",
+        "glowSecondary": "#EADBC4",
+        "userBubble": "#F0E2CC",
+        "onUserBubble": "#2C1E12",
+        "assistantBubble": "#FFFBF4",
+        "onAssistantBubble": "#271D15",
+        "codeWellBg": "#F2E9DA",
+        "codeWellHeader": "#E9DEC9",
+        "codeWellBorder": "#DDD0B8",
+        "link": "#9A5B1F",
+        "heading": "#7B4414",
+        "rule": "#C98A3C",
+        "userBubbleBorder": "#E2CEB1",
+        "assistantBorder": "#E6D8C0",
+        "composerFill": "#FFFCF6",
+        "composerBorder": "#E3D4BC",
+        "sendButton": "#9A5B1F",
+        "onSendButton": "#FFF9F0",
+        "inlineCodeBg": "#F0E4D0",
+        "inlineCodeFg": "#7A4514",
+        "patternInk": "#6B4423",
+        "chromeFill": "#FFFAF1",
+        "textTertiary": "#826E5B",
+        "syntaxKeyword": "#9A5B1F",
+        "syntaxString": "#5E7039",
+        "syntaxNumber": "#A8432E",
+        "syntaxComment": "#9A8E7C",
+        "syntaxFunction": "#3E5F7A",
+        "syntaxType": "#7A4A63"
+      },
+      "dark": {
+        "backdropTop": "#191410",
+        "backdropBottom": "#211A14",
+        "glowPrimary": "#704922",
+        "glowSecondary": "#4F3D2D",
+        "userBubble": "#33271D",
+        "onUserBubble": "#F3E9DE",
+        "assistantBubble": "#241D17",
+        "onAssistantBubble": "#EDE4D9",
+        "codeWellBg": "#221B15",
+        "codeWellHeader": "#2B221A",
+        "codeWellBorder": "#3E3227",
+        "link": "#E8B272",
+        "heading": "#F0C68E",
+        "rule": "#E8B272",
+        "userBubbleBorder": "#4C3A2B",
+        "assistantBorder": "#3E3125",
+        "composerFill": "#261E17",
+        "composerBorder": "#453629",
+        "sendButton": "#E8B272",
+        "onSendButton": "#2B1A09",
+        "inlineCodeBg": "#2B2119",
+        "inlineCodeFg": "#E8B272",
+        "patternInk": "#E8C9A0",
+        "chromeFill": "#231C16",
+        "textTertiary": "#978675",
+        "syntaxKeyword": "#E8B272",
+        "syntaxString": "#B9C78E",
+        "syntaxNumber": "#E89A7C",
+        "syntaxComment": "#857868",
+        "syntaxFunction": "#9FBAD0",
+        "syntaxType": "#D2A8C2"
+      }
+    },
+    "surfaces": {
+      "preset": "elevated",
+      "hairlineWidth": 0.8,
+      "shadowOpacity": 0.75,
+      "pattern": "grain",
+      "patternOpacity": 0.035,
+      "glowLayout": "top",
+      "backdropGradient": "diagonal"
+    },
+    "typography": {
+      "readingFont": "serif",
+      "headingFont": "serif",
+      "readingLineHeight": 1.64,
+      "headingWeight": 700
+    },
+    "shapes": {
+      "cornerScale": 1.1,
+      "borderWidth": 0.8,
+      "bubbleMaxWidth": 0.8
+    },
+    "components": {
+      "headerStyle": "minimal",
+      "composerStyle": "solidPaper",
+      "sendButtonStyle": "tonal",
+      "assistantStyle": "quote",
+      "useReadingFontForReply": true,
+      "suggestionCardStyle": "paper",
+      "sendButtonShape": "squircle",
+      "turnDivider": "hairline",
+      "headingStyle": "underline",
+      "bulletStyle": "square",
+      "composerHint": {
+        "zh": "慢慢聊…",
+        "en": "Take a seat…"
+      }
+    },
+    "emptyState": {
+      "layout": "compact",
+      "heroStyle": "badge",
+      "useReadingFontForGreeting": true,
+      "heroScale": 1.1,
+      "greeting": {
+        "zh": "坐一会儿，慢慢聊",
+        "en": "Stay a while"
+      }
+    }
+  }
+]
