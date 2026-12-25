@@ -72,6 +72,9 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 			e.SessionID = str(obj(args[0])["sessionId"])
 		case frame["event"] == "agent-preset/selected" && e.SessionID != "":
 			e.Type = "commands"
+		case frame["event"] == "api-session/added", frame["event"] == "api-session/removed":
+			// Re-read session/list for subagent routing and search projections.
+			e = Event{Type: "sessions"}
 		case frame["event"] == "api-session/status" && len(args) > 1:
 			e.Type = "status"
 			e.Running = args[1] == true
@@ -88,6 +91,9 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 }
 
 func (s *subscription) accepts(e Event) bool {
+	if s.sessions {
+		return e.Type == "sessions" || e.Type == "status"
+	}
 	if s.session == "" {
 		return false
 	}

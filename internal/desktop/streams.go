@@ -91,7 +91,7 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 		return s.watchTeam(id, args)
 	}
 	switch method {
-	case "goal", "terminal/attach", "terminal/retain", "job/list", "job/follow", "workspace/follow", "workspaceFiles/changes", "mcpManager/watch":
+	case "sessions", "goal", "terminal/attach", "terminal/retain", "job/list", "job/follow", "workspace/follow", "workspaceFiles/changes", "mcpManager/watch":
 	default:
 		return errors.New("dsh/unsupported-stream")
 	}
@@ -101,6 +101,9 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 			if st.ctx.Err() == nil {
 				s.emit(key, map[string]any{"value": data})
 			}
+		}
+		if method == "sessions" {
+			return c.WatchSessions(st.ctx, func(e dsh.Event) { emit(e) })
 		}
 		if method == "workspace/follow" {
 			return c.WatchWorkspaces(st.ctx, emit)

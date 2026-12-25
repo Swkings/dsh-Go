@@ -33,10 +33,11 @@ type mux struct {
 }
 
 type subscription struct {
-	session string
-	goal    bool
-	ctx     context.Context
-	queue   chan delivery
+	session  string
+	goal     bool
+	sessions bool
+	ctx      context.Context
+	queue    chan delivery
 }
 
 type delivery struct {
