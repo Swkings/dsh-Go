@@ -135,8 +135,12 @@ func (lib *scriptLibrary) parse(raw []byte, importing bool) ([]any, error) {
 		return nil, errInvalidScript
 	}
 	rows, _ := value.([]any)
-	if _, ok := value.(scriptRow); ok && importing {
-		rows = []any{value}
+	if document, ok := value.(scriptRow); ok && importing {
+		if _, typed := document["type"]; typed {
+			rows = []any{document}
+		} else {
+			rows = legacyScriptRows(document)
+		}
 	}
 	root := lib.index[""].raw
 	if rows == nil || lib.adopt(root, rows, importing) != nil {
