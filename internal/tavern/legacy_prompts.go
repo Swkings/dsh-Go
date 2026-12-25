@@ -16,6 +16,19 @@ type legacyPromptSettings struct {
 	Persona         *string
 	PersonaInPrompt *bool
 	Preset          json.RawMessage
+	PresetOverrides json.RawMessage
+}
+
+func (s legacyPromptSettings) overrides(base GenerationParams) GenerationParams {
+	if s.PresetOverrides == nil {
+		return base
+	}
+	// Objects merge by key. An explicit null or scalar replaces the entire carrier.
+	var values map[string]any
+	if json.Unmarshal(s.PresetOverrides, &values) != nil || values == nil {
+		return GenerationParams{}
+	}
+	return base.overlay(generationParams(values))
 }
 
 type legacyProfiles struct {

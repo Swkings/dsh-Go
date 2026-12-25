@@ -18,6 +18,7 @@ type worldDefaults struct {
 	UserName  string
 	Profile   Persona
 	Preset    *promptPreset
+	Overrides GenerationParams `json:",omitzero"`
 	Globals   fields
 	Regex     regexSettings
 }
@@ -50,6 +51,7 @@ func snapshotWorldDefaults(dir string, raw []byte) error {
 		}
 	}
 	cfg.UserName = settings.UserName
+	cfg.Overrides = settings.overrides(GenerationParams{})
 	if settings.Persona != nil {
 		cfg.Profile.Description = *settings.Persona
 	}

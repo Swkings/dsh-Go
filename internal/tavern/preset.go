@@ -22,7 +22,8 @@ const (
 // In particular a provider, custom header or script in imported JSON
 // must never become part of a library record or model configuration.
 type promptPreset struct {
-	Actions                                           *actionPreset `json:",omitempty"`
+	Params                                            GenerationParams `json:",omitzero"`
+	Actions                                           *actionPreset    `json:",omitempty"`
 	NewGroup, GroupNudge                              string
 	Regex                                             []regexRule `json:",omitempty"`
 	SPreset, BoundRegex                               bool        `json:",omitempty"`
@@ -148,7 +149,9 @@ func parsePreset(name string, raw []byte, stored bool) (promptPreset, error) {
 	if postfix, ok := data["continue_postfix"]; ok {
 		actions.Postfix = worldString(postfix)
 	}
+	params := generationParams(data)
 	p := promptPreset{
+		Params:      params,
 		Actions:     &actions,
 		Name:        cmp.Or(strings.TrimSpace(name), "未命名预设"),
 		NewChat:     read("new_chat_prompt", "[Start a new Chat]"),
@@ -158,8 +161,8 @@ func parsePreset(name string, raw []byte, stored bool) (promptPreset, error) {
 		Scenario:    read("scenario_format", ""),
 		Personality: read("personality_format", ""),
 		World:       read("wi_format", ""),
-		Context:     int(presetNumber(data["openai_max_context"], macroContextTokens)),
-		Response:    int(presetNumber(data["openai_max_tokens"], macroResponseTokens)),
+		Context:     *cmp.Or(params.Context, new(macroContextTokens)),
+		Response:    *cmp.Or(params.Response, new(macroResponseTokens)),
 		Squash:      presetTruthy(data["squash_system_messages"]),
 	}
 	p.Regex, p.SPreset, p.BoundRegex = presetRegex(data)

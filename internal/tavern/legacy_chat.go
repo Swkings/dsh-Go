@@ -237,6 +237,7 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 		return err
 	}
 	t[0].Regex = &profile
+	t[0].Overrides = settings.overrides(defaults.Overrides)
 	t[0].WorldConfig = cfg
 	if choice != (PromptChoice{}) {
 		t[0].Prompts = &choice

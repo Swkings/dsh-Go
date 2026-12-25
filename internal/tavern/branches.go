@@ -27,6 +27,7 @@ type node struct {
 	Books       *[]string         `json:",omitempty"`
 	World       *worldState       `json:",omitempty"`
 	WorldConfig *worldConfig      `json:",omitempty"`
+	Overrides   GenerationParams  `json:",omitzero"`
 	Prompts     *PromptChoice     `json:",omitempty"`
 	Regex       *regexProfile     `json:",omitempty"`
 	System      bool              `json:",omitempty"`
