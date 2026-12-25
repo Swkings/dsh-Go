@@ -2484,5 +2484,7 @@
   "从 DeepSeek 导入的对话，上下文上限至少为 65536，输出上限至少为 2000。": "For chats imported from DeepSeek, the context limit is at least 65536 and the output limit is at least 2000.",
   "「{0}」须为正整数。": "Enter a positive integer for {0}.",
   "请为「{0}」输入有限数值。": "Enter a finite number for {0}.",
-  "生成参数无效，请检查数值和长度。": "Invalid generation settings. Check the values and lengths."
+  "生成参数无效，请检查数值和长度。": "Invalid generation settings. Check the values and lengths.",
+  "是": "Yes",
+  "否": "No"
 }

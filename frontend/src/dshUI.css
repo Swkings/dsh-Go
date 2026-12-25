@@ -1,0 +1,34 @@
+.dsh-ui-card {
+  margin-block: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.dsh-ui-card [data-tone=good] { color: var(--good) }
+.dsh-ui-card [data-tone=bad] { color: var(--danger) }
+.dsh-ui-card [data-tone=info] { color: var(--accent) }
+.dsh-ui-card [data-tone=warn] { color: light-dark(#915516, #f0bd73) }
+.dsh-ui-card [data-tone=muted] { color: var(--muted) }
+.dsh-ui-title { display: block; margin-bottom: 12px }
+.dsh-ui-stack, .dsh-ui-row, .dsh-ui-card .dsh-ui-steps { display: flex; gap: 10px }
+.dsh-ui-stack, .dsh-ui-card .dsh-ui-steps { flex-direction: column }
+.dsh-ui-row { flex-wrap: wrap }
+.dsh-ui-row > * { flex: 1 1 9em; min-width: 0 }
+.dsh-ui-metric, .dsh-ui-compare, .dsh-ui-callout { background: var(--panel); border-radius: 10px; padding: 12px }
+.dsh-ui-metric strong { display: block; font-size: 1.4em; line-height: 1.3; margin-block: 4px }
+.dsh-ui-callout { border-inline-start: 3px solid currentColor }
+.dsh-ui-card .dsh-ui-steps { margin: 0; padding: 0; list-style: none }
+.dsh-ui-steps li { display: flex; align-items: baseline; gap: 10px }
+.dsh-ui-steps li > span { flex: 0 0 26%; font-size: 13px; font-weight: 600 }
+.dsh-ui-steps small { display: block }
+.dsh-ui-card .dsh-ui-table { max-width: 100%; margin: 0 }
+.dsh-ui-table :is(th,td) { min-width: 6em; vertical-align: top }
+.dsh-ui-card .dsh-ui-table .numeric { text-align: end }
+.dsh-ui-compare small { margin-inline-start: 8px; color: var(--accent) }
+.dsh-ui-compare dl { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0 0; font-size: 13px }
+.dsh-ui-compare dt { color: var(--muted) }
+.dsh-ui-compare dd { margin: 0; text-align: end }
+.dsh-ui-card .dsh-ui-source { margin: 12px 0 0; padding: 0; border: none }

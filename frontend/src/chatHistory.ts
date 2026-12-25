@@ -13,7 +13,8 @@ import { ReplyVersions, replyAnchors, type ReplyTarget, type ReplySelection } fr
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets, withoutAppNotes } from "./privacy"
 import { ReadAloud } from "./tools/speechRead"
-import { button, copyButton, el, errorText, icon, iconButton, markdown } from "./ui"
+import { button, copyButton, el, errorText, icon, iconButton } from "./ui"
+import { assistantMarkdown } from "./dshUI"
 
 function renderMessage(
   message: Message,
@@ -52,7 +53,7 @@ function renderMessage(
     row.append(bubble)
     if (quote && body.trim()) actions.append(quoteButton(source, body, quote))
   } else if (text && message.role === "assistant") {
-    const content = markdown(text)
+    const content = assistantMarkdown(text)
     row.append(content)
     if (quote && text.trim()) actions.append(quoteButton(content, text, quote))
   } else if (text) row.append(el("div", "plain", text))
@@ -202,7 +203,10 @@ export class ChatHistory {
     const expanded = new Set<string>()
     let anchor: HTMLElement | undefined
     for (const row of this.root.querySelectorAll<HTMLElement>(".message")) {
-      if (row.querySelector("details[open]")) expanded.add(row.dataset.seq!)
+      // Opening a card's source must never open the reasoning block on repaint.
+      row.querySelectorAll("details").forEach((detail, index) => {
+        if (detail.open) expanded.add(row.dataset.seq + ":" + index)
+      })
       if (!anchor && row.getBoundingClientRect().bottom > viewport.top) anchor = row
     }
     const top = anchor?.getBoundingClientRect().top
@@ -210,7 +214,9 @@ export class ChatHistory {
       ...this.records.flatMap(msg => {
         if (msg.role === "command") return this.commands.record(msg) ?? []
         const row = this.render(msg)
-        if (expanded.has(row.dataset.seq!)) row.querySelector("details")?.setAttribute("open", "")
+        row.querySelectorAll("details").forEach((detail, index) => {
+          if (expanded.has(row.dataset.seq + ":" + index)) detail.open = true
+        })
         return row
       }),
     )
