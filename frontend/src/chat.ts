@@ -6,6 +6,7 @@ import { api, type ChatEvent, type Message } from "./api"
 import { confirmCommand, executeCommand } from "./chatCommands"
 import type { SlashChoice } from "./slash"
 import { Composer, Draft } from "./composer"
+import { withQuote } from "./quote"
 import { sendFiles } from "./promptFiles"
 import { DraftStore } from "./draftStore"
 import { NewChatOptions } from "./newChatOptions"
@@ -39,6 +40,9 @@ export class Chat {
     },
     text => (this.status.textContent = text),
     target => this.openReply(target),
+    passage => {
+      if (!this.composer.quote(passage)) notify(tr("草稿正在发送，请稍后重试。"))
+    },
   )
   private timeline = new Timeline()
   private usage = new Usage()
@@ -131,7 +135,9 @@ export class Chat {
   }
 
   get hasDrafts() {
-    return [...this.drafts.values()].some(d => d.text || d.setup || d.images.length || d.files.length || d.loading)
+    return [...this.drafts.values()].some(
+      d => d.text || d.quote || d.setup || d.images.length || d.files.length || d.loading,
+    )
   }
 
   get sessionID() {
@@ -392,6 +398,7 @@ export class Chat {
   }
 
   private async command(input: Draft, choice: SlashChoice, line: string) {
+    if (input.quote) return false
     this.stopCall()
     this.stopReading()
     let id = this.active
@@ -420,7 +427,8 @@ export class Chat {
         // session/create returns before the initial session/follow snapshot.
         scope = this.scope || (await this.snapshot)
       }
-      if (!scope || this.scope !== scope || this.active !== id || document.hidden) return false
+      if (!scope || this.scope !== scope || this.active !== id || document.hidden || input.quote) return false
+      this.composer.lockQuote(input)
       const compact = this.cloud && line.trim() === "/compact" ? await this.compaction.start() : "unsupported"
       if (compact === "retain" || compact === "idle") return false
       if (compact === "unsupported") {
@@ -447,13 +455,21 @@ export class Chat {
     this.stopCall()
     this.stopReading()
     const current = this.active
+    const quote = input.quote
     const connection = input.files.length || input.setup ? await api.promptConnection() : ""
     if (this.drafts.get(current) !== input || this.active !== current)
       throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
     const id = await this.prepare(input, connection)
     if (!id) return
+    if (
+      quote !== input.quote ||
+      !input.requestID ||
+      (quote && (this.active !== id || this.drafts.get(id) !== input || this.root.hidden || document.hidden))
+    )
+      throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
+    this.composer.lockQuote(input)
     try {
-      const text = input.originalPrompt || input.text
+      const text = input.originalPrompt || withQuote(quote, input.text)
       if (connection) await sendFiles(connection, id, text, input.requestID, input.images, input.files)
       else await api.send(id, text, input.requestID, input.images)
       if (this.drafts.get(id) === input) {

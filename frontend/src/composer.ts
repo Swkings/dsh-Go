@@ -3,6 +3,7 @@ import { ArrowUp, FileText, FolderOpen, ImagePlus, Mic, Paperclip, Square, X } f
 import { api, type ChatSetup, type Image } from "./api"
 import { addFiles, formats, type PendingFile } from "./promptFiles"
 import { maskSecrets } from "./privacy"
+import { normalizeQuote, quoteChip } from "./quote"
 import { References } from "./references"
 import { SlashPicker, type SlashChoice } from "./slash"
 import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
@@ -15,6 +16,8 @@ export class Draft {
   images: Image[] = []
   files: PendingFile[] = []
   originalPrompt = ""
+  quote = ""
+  delivering = false
   requestID = ""
   sending = false
   loading = false
@@ -39,6 +42,7 @@ export class Composer {
   private synchronizing = false
   private closeSpeech?: () => void
   private draft = new Draft()
+  private quoteSlot = el("div", "quote-slot")
 
   constructor(
     send: (draft: Draft) => Promise<void>,
@@ -62,7 +66,8 @@ export class Composer {
         this.message,
         (id, scope) => api.commands(id, scope),
         (choice, line) => void this.perform(draft => command(draft, choice, line)),
-        () => !!(this.draft.images.length || this.draft.files.length || this.draft.originalPrompt),
+        () =>
+          !!(this.draft.images.length || this.draft.files.length || this.draft.originalPrompt || this.draft.quote),
       )
     this.message.placeholder = options.placeholder ?? tr("给 DSH 发送消息…")
     this.attach.hidden = options.images === false
@@ -143,6 +148,7 @@ export class Composer {
     bar.append(this.cancel, this.submit)
     if (this.references) form.append(this.references.root)
     if (this.slash) form.append(this.slash.root)
+    if (options.session) form.append(this.quoteSlot)
     this.uploading.setAttribute("role", "status")
     form.append(this.previews, this.uploading, this.message, picker, bar)
     this.problem.setAttribute("role", "alert")
@@ -153,7 +159,7 @@ export class Composer {
       if (this.submit.disabled || this.references?.pickHighlighted()) return
       const draft = this.draft
       const text = draft.text
-      if (this.slash && !draft.originalPrompt && text.trimStart().startsWith("/")) {
+      if (this.slash && !draft.originalPrompt && !draft.quote && text.trimStart().startsWith("/")) {
         if ((await this.slash.submit()) || draft !== this.draft || text !== draft.text) return
       }
       await this.perform(async draft => {
@@ -178,6 +184,7 @@ export class Composer {
       draft.problem = errorText(e)
     } finally {
       draft.sending = false
+      draft.delivering = false
       if (this.draft === draft) {
         this.fill(draft, !this.directory.parentElement!.hidden)
         this.message.focus()
@@ -190,6 +197,33 @@ export class Composer {
     this.slash?.close()
   }
 
+  quote(passage: string) {
+    if (this.draft.delivering) return false
+    const quote = normalizeQuote(maskSecrets(passage))
+    if (quote || !passage) {
+      this.closeSuggestions()
+      this.draft.originalPrompt = ""
+      this.draft.quote = quote
+      this.changed()
+      this.renderQuote()
+      this.focus()
+    }
+    return true
+  }
+
+  // Changes are still allowed while the Host is applying first-message
+  // settings. Lock only once a command or prompt is actually dispatched.
+  lockQuote(draft: Draft) {
+    draft.delivering = true
+    if (this.draft === draft) this.renderQuote()
+  }
+
+  private renderQuote() {
+    const { quote, delivering } = this.draft
+    this.quoteSlot.replaceChildren()
+    if (quote) this.quoteSlot.append(quoteChip(quote, delivering, () => this.quote("")))
+  }
+
   fill(draft: Draft, isNew: boolean) {
     this.closeSpeech?.()
     this.closeSpeech = undefined
@@ -198,6 +232,7 @@ export class Composer {
     this.directory.value = draft.cwd
     this.directory.parentElement!.hidden = !isNew
     this.update()
+    this.renderQuote()
     this.renderAttachments()
     this.resize()
   }
@@ -239,6 +274,7 @@ export class Composer {
     setIconTitle(this.attach, this.allowFiles ? tr("添加图片或文件") : tr("添加图片"))
     this.running(!this.cancel.hidden)
     this.update()
+    this.renderQuote()
     this.renderAttachments()
   }
 
@@ -276,7 +312,7 @@ export class Composer {
     this.submit.disabled =
       this.synchronizing ||
       this.attach.disabled ||
-      (!draft.text.trim() && !draft.images.length && !draft.files.length)
+      (!draft.originalPrompt && !draft.text.trim() && !draft.images.length && !draft.files.length)
   }
 
   private async add(files: FileList) {

@@ -8,13 +8,21 @@ import { Continuation } from "./continuation"
 import { reportFork } from "./fork"
 import { closeAttachment, renderAttachments } from "./attachment"
 import { latestReply, promptAction, type OpenBranch } from "./promptActions"
+import { quoteButton, userBubble } from "./quote"
 import { ReplyVersions, replyAnchors, type ReplyTarget, type ReplySelection } from "./replyVersions"
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets, withoutAppNotes } from "./privacy"
 import { ReadAloud } from "./tools/speechRead"
 import { button, copyButton, el, errorText, icon, iconButton, markdown } from "./ui"
 
-function renderMessage(message: Message, id: string, scope: string, reading: ReadAloud, thinking?: HTMLElement) {
+function renderMessage(
+  message: Message,
+  id: string,
+  scope: string,
+  reading: ReadAloud,
+  thinking?: HTMLElement,
+  quote?: (text: string) => void,
+) {
   const text = maskSecrets(message.role === "user" ? withoutAppNotes(message.text) : message.text)
   const row = el("article", "message " + message.role)
   row.dataset.seq = String(message.seq)
@@ -37,10 +45,18 @@ function renderMessage(message: Message, id: string, scope: string, reading: Rea
     row.append(author)
   }
   if (thinking) row.append(thinking)
-  if (text) row.append(message.role === "assistant" ? markdown(text) : el("div", "plain", text))
-  renderAttachments(row, id, scope, message)
   const actions = el("div", "message-actions")
   if (text) actions.append(copyButton(() => text))
+  if (text && message.role === "user") {
+    const { bubble, source, body } = userBubble(text)
+    row.append(bubble)
+    if (quote && body.trim()) actions.append(quoteButton(source, body, quote))
+  } else if (text && message.role === "assistant") {
+    const content = markdown(text)
+    row.append(content)
+    if (quote && text.trim()) actions.append(quoteButton(content, text, quote))
+  } else if (text) row.append(el("div", "plain", text))
+  renderAttachments(row, id, scope, message)
   if (text && message.role === "assistant" && typeof AudioContext !== "undefined")
     actions.append(reading.button(text))
   row.append(actions)
@@ -77,6 +93,7 @@ export class ChatHistory {
     private forked: OpenBranch,
     private status: (text: string) => void,
     openReply?: (target: ReplyTarget) => void,
+    private quote?: (text: string) => void,
   ) {
     this.root.setAttribute("role", "log")
     if (openReply) this.versions = new ReplyVersions(this.root, openReply)
@@ -244,7 +261,14 @@ export class ChatHistory {
       this.blocks.push(block)
       thinking = block.update(message.reasoning)
     }
-    const row = renderMessage(message, this.active, this.scope, this.reading, thinking)
+    const row = renderMessage(
+      message,
+      this.active,
+      this.scope,
+      this.reading,
+      thinking,
+      this.scope && !this.subagent ? this.quote : undefined,
+    )
     if (message.role === "user" && this.scope && !this.subagent)
       row
         .querySelector(".message-actions")!

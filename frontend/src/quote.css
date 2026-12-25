@@ -1,0 +1,41 @@
+.quote-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin-bottom: 8px;
+  padding-inline-start: 11px;
+  border-radius: 99px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 13px;
+  vertical-align: top;
+}
+.quote-chip > svg {
+  color: var(--accent);
+}
+.quote-chip .icon-button {
+  width: 37px;
+  height: 37px;
+  border-radius: 50%;
+}
+.quote-chip .quote-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.message.user .quote-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 9px;
+  font-size: 13px;
+  line-height: 1.55;
+  opacity: 0.82;
+}
+.message.user .quote-line + .quote-body:not(:empty) {
+  display: block;
+  margin-top: 6px;
+}

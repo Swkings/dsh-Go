@@ -1,6 +1,7 @@
 import { Pencil, RotateCcw } from "lucide"
 import { api, type Message } from "./api"
 import { Draft } from "./composer"
+import { normalizeQuote, splitQuote } from "./quote"
 import { reportFork } from "./fork"
 import { tr } from "./i18n"
 import { maskSecrets, withoutAppNotes } from "./privacy"
@@ -41,7 +42,9 @@ export function promptAction(
     action.disabled = true
     const draft = new Draft()
     try {
-      draft.text = maskSecrets(withoutAppNotes(prompt.text))
+      const { body, quote } = splitQuote(maskSecrets(withoutAppNotes(prompt.text)))
+      draft.text = body
+      draft.quote = normalizeQuote(quote)
       const refs = prompt.attachments ?? []
       if (resend) {
         // Fetch every image before making a persistent branch on the Host.
