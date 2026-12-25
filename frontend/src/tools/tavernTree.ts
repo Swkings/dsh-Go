@@ -51,7 +51,7 @@ export function showTree(
   jump: (target: number) => void,
 ) {
   dialog.classList.add("tavern-tree")
-  const info = el("p", "muted", tr("点选消息切换分支。隐藏的消息不会出现在聊天记录或模型提示词中，可在这里恢复。"))
+  const info = el("p", "muted", tr("点选消息切换分支。隐藏后，这条消息不再作为聊天历史发送，可在这里恢复。角色设定等处的副本仍可能发送。"))
   const state = el("p", "muted")
   state.setAttribute("role", "status")
   const list = el("ol", "tavern-tree-list")

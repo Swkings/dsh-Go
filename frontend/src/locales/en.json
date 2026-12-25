@@ -2436,7 +2436,7 @@
   "分支树": "Branch tree",
   "隐藏消息": "Hide message",
   "消息已隐藏，可在分支树中恢复。": "Message hidden. Restore it from the branch tree.",
-  "点选消息切换分支。隐藏的消息不会出现在聊天记录或模型提示词中，可在这里恢复。": "Select a message to switch branches. Hidden messages stay out of the transcript and model prompts. You can restore them here.",
+  "点选消息切换分支。隐藏后，这条消息不再作为聊天历史发送，可在这里恢复。角色设定等处的副本仍可能发送。": "Select a message to switch branches. Hidden messages are excluded from chat history sent to the model. You can restore them here. Copies in character settings or elsewhere may still be sent.",
   "当前分支": "Current branch",
   "已隐藏": "Hidden",
   "隐藏": "Hide",

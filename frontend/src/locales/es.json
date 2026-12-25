@@ -2436,7 +2436,7 @@
   "分支树": "Árbol de ramas",
   "隐藏消息": "Ocultar mensaje",
   "消息已隐藏，可在分支树中恢复。": "Mensaje oculto. Puedes restaurarlo desde el árbol de ramas.",
-  "点选消息切换分支。隐藏的消息不会出现在聊天记录或模型提示词中，可在这里恢复。": "Elige un mensaje para cambiar de rama. Los mensajes ocultos no aparecen en el chat ni se envían al modelo. Puedes restaurarlos aquí.",
+  "点选消息切换分支。隐藏后，这条消息不再作为聊天历史发送，可在这里恢复。角色设定等处的副本仍可能发送。": "Elige un mensaje para cambiar de rama. Los mensajes ocultos se excluyen del historial enviado al modelo. Puedes restaurarlos aquí. Las copias en la ficha del personaje u otros lugares aún pueden enviarse.",
   "当前分支": "Rama actual",
   "已隐藏": "Oculto",
   "隐藏": "Ocultar",
