@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 
+	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -29,7 +30,14 @@ func (s *Service) Companion(ctx context.Context, operation string, body map[stri
 	params := maps.Clone(body)
 	delete(params, "connection")
 	value, err := c.Companion(ctx, operation, params)
-	if current, _, _ := s.clientConnection(); current != c {
+	update := operation == "state" && body == nil && err == nil && s.widget != nil
+	if update {
+		// No Host I/O under switchMu. Keep the connection current through
+		// the synchronous Android widget write.
+		s.switchMu.Lock()
+		defer s.switchMu.Unlock()
+	}
+	if current, version, _ := s.clientConnection(); current != c || version != generation {
 		return nil, companionChanged
 	}
 	if err != nil {
@@ -37,6 +45,15 @@ func (s *Service) Companion(ctx context.Context, operation string, body map[stri
 	}
 	if operation == "state" {
 		value["connection"] = generation
+		if update {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			delete(value, "widgetError")
+			if !s.widget(mobile.CompanionActivity(value)) {
+				value["widgetError"] = "companion/widget-failed"
+			}
+		}
 	}
 	return value, nil
 }

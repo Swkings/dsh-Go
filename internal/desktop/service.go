@@ -33,6 +33,7 @@ type Service struct {
 	engine     mobile.Driver
 	exportFile mobile.Exporter
 	recorder   Recorder
+	widget     func(mobile.WidgetState) bool
 	switchMu   sync.Mutex
 	mu         sync.Mutex
 	client     *dsh.Client
@@ -93,6 +94,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		engine:     engine,
 		exportFile: platform.ExportFile,
 		recorder:   platform.Recorder,
+		widget:     mobile.WidgetUpdater(),
 		tavern:     tavern.Library{StoragePath: platform.StoragePath},
 		imports:    tavernImports{pick: platform.TavernPicker},
 		porch:      newPorch(),

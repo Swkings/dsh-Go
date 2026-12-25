@@ -4,11 +4,11 @@
 #include <pthread.h>
 #include <string.h>
 
-// Only the engine APK binds the application class. Cache it from the Java
+// Both APKs bind documents and widgets. Cache each class from the Java
 // caller, since Go worker threads use the bootstrap class loader.
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static JavaVM *vm;
-static jclass bridge, documents;
+static jclass bridge, documents, widget;
 static char *cache;
 
 static void bind_class(JNIEnv *env, jclass clazz, jclass *target) {
@@ -21,6 +21,10 @@ static void bind_class(JNIEnv *env, jclass clazz, jclass *target) {
 
 JNIEXPORT void JNICALL Java_com_wails_app_RuntimeBridge_bind(JNIEnv *env, jclass clazz) {
     bind_class(env, clazz, &bridge);
+}
+
+JNIEXPORT void JNICALL Java_com_wails_app_CompanionWidget_bind(JNIEnv *env, jclass clazz) {
+    bind_class(env, clazz, &widget);
 }
 
 JNIEXPORT void JNICALL Java_com_wails_app_DocumentExport_bind(JNIEnv *env, jclass clazz, jstring dir) {
@@ -79,6 +83,26 @@ char *dsh_mobile_command(const char *action) {
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (detach) (*vm)->DetachCurrentThread(vm);
     return reply;
+}
+
+int dsh_update_widget(const char *activity, long long remaining_ms) {
+    if (!bound(&widget)) return 0;
+    int detach;
+    JNIEnv *env = attach(&detach);
+    if (!env) return 0;
+    jboolean saved = JNI_FALSE;
+    if ((*env)->PushLocalFrame(env, 2) == JNI_OK) {
+        jmethodID update = (*env)->GetStaticMethodID(env, widget, "update", "(Ljava/lang/String;J)Z");
+        jstring name = update ? (*env)->NewStringUTF(env, activity) : NULL;
+        if (name) saved = (*env)->CallStaticBooleanMethod(env, widget, update, name, (jlong)remaining_ms);
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        saved = JNI_FALSE;
+    }
+    if (detach) (*vm)->DetachCurrentThread(vm);
+    return saved == JNI_TRUE;
 }
 
 extern void dsh_save_complete(int status);

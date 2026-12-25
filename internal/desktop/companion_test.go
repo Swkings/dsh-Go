@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,9 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/Swkings/dsh-Go/internal/mobile"
 )
 
 func TestCompanionConnection(t *testing.T) {
@@ -66,5 +70,89 @@ func TestCompanionConnection(t *testing.T) {
 	params["connection"] = current
 	if _, err := s.Companion(ctx, "clear", params); err != nil || params["connection"] != current || writes.Load() != 1 {
 		t.Fatal("wrong host, replay or mutated request", err)
+	}
+}
+
+func TestCompanionWidgetState(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var refuse, hold atomic.Bool
+	pending, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			http.SetCookie(w, &http.Cookie{Name: "dsh-auth-test", Value: "fixture"})
+			http.Redirect(w, r, "/test", http.StatusSeeOther)
+			return
+		case "/dsh-go/v1/companion", "/dsh-go/v1/companion/memories":
+			if refuse.Load() {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			if hold.Load() {
+				close(pending)
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"storeId":"private","revision":4,"asOf":900,"state":{"activity":"snack","activityUntil":3400,"thought":"private"},"widgetError":"private"}`)
+		default:
+			t.Error("unexpected endpoint")
+		}
+	}))
+	defer server.Close()
+	s := New(nil)
+	defer s.ServiceShutdown()
+	connect := func() {
+		t.Helper()
+		if _, err := s.Connect(ctx, server.URL+"/?token=fixture"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	connect()
+	var writes []mobile.WidgetState
+	s.widget = func(state mobile.WidgetState) bool {
+		writes = append(writes, state)
+		return len(writes) == 1
+	}
+	for _, want := range []any{nil, "companion/widget-failed"} {
+		value, err := s.Companion(ctx, "state", nil)
+		doc, _ := value.(map[string]any)
+		if err != nil || doc["revision"] != 4.0 || doc["widgetError"] != want {
+			t.Fatal("lost Host result or accepted spoofed error", err)
+		}
+	}
+	_, generation, _ := s.clientConnection()
+	for _, operation := range []string{"state", "memories"} {
+		if _, err := s.Companion(ctx, operation, map[string]any{"connection": generation, "storeId": "private"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuse.Store(true)
+	if value, err := s.Companion(ctx, "state", nil); value != nil || err == nil || err.Error() != "companion/forbidden" {
+		t.Fatal("lost Host error", err)
+	}
+	refuse.Store(false)
+
+	// A reconnect to the same Host and store is a different generation.
+	hold.Store(true)
+	done := make(chan error, 1)
+	go func() { _, err := s.Companion(ctx, "state", nil); done <- err }()
+	select {
+	case <-pending:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	connect()
+	close(release)
+	if err := <-done; !errors.Is(err, companionChanged) {
+		t.Fatal("stale Host snapshot", err)
+	}
+	want := mobile.WidgetState{Activity: "snack", RemainingMS: 2500}
+	if len(writes) != 2 || writes[0] != want || writes[1] != want {
+		t.Fatal("wrong widget payload, stale publication or unrequested update")
 	}
 }
