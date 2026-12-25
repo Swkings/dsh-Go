@@ -50,6 +50,18 @@ export interface BotTeam {
     "models": BotModel[] | null;
 }
 
+/**
+ * Only the outstanding choices follow a draft into a created session.
+ * Credentials and provider configuration stay on the Host.
+ */
+export interface ChatSetup {
+    "preset"?: string;
+    "permission"?: string;
+    "provider"?: string;
+    "model"?: string;
+    "reasoningEffort"?: string;
+}
+
 export interface CloudConnection {
     "name": string;
     "dsh": boolean;
@@ -87,6 +99,7 @@ export interface DraftPage {
 export interface DraftText {
     "id": string;
     "text": string;
+    "setup"?: ChatSetup | null;
 }
 
 export interface IssuerState {

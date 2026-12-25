@@ -140,8 +140,7 @@ func (s *Service) permissionCommand(ctx context.Context, args map[string]any) (a
 	line, _ := args["line"].(string)
 	files, _ := args["submittedAttachments"].([]any)
 	preset, ok := strings.CutPrefix(line, "/permission ")
-	if !ok || len(args) != 3 || strings.TrimSpace(id) == "" || files == nil || len(files) != 0 ||
-		preset == "" || preset != strings.TrimSpace(preset) || strings.ContainsAny(preset, "\r\n\u0085\u2028\u2029") {
+	if !ok || len(args) != 3 || strings.TrimSpace(id) == "" || files == nil || len(files) != 0 || !validChatChoice(preset) {
 		return nil, errors.New("dsh/unsupported-operation")
 	}
 	c, err := s.active()

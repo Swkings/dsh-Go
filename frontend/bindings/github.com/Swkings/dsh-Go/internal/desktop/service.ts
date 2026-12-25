@@ -38,6 +38,10 @@ export function Agent(op: string, args: { [_ in string]?: any } | null): $Cancel
     return $Call.ByID(3351174570, op, args);
 }
 
+export function ApplyChatOption(connection: string, id: string, option: $models.ChatSetup): $CancellablePromise<void> {
+    return $Call.ByID(900898808, connection, id, option);
+}
+
 export function ApplyProfile(id: string, selected: string[] | null): $CancellablePromise<dsh$0.ProfileResult[] | null> {
     return $Call.ByID(3823343048, id, selected);
 }
@@ -185,6 +189,10 @@ export function CopyHosted(id: string): $CancellablePromise<void> {
 
 export function Create(cwd: string, workspaceID: string): $CancellablePromise<string> {
     return $Call.ByID(4256732193, cwd, workspaceID);
+}
+
+export function CreateWithPreset(connection: string, cwd: string, preset: string): $CancellablePromise<string> {
+    return $Call.ByID(1276323214, connection, cwd, preset);
 }
 
 export function Credential(action: string, value: string): $CancellablePromise<$models.Credential> {

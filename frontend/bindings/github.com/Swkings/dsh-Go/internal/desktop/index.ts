@@ -11,6 +11,7 @@ export type {
     BotCommand,
     BotModel,
     BotTeam,
+    ChatSetup,
     CloudConnection,
     CloudLogoutResult,
     CloudStatus,
