@@ -25,12 +25,13 @@ type Porch struct {
 	ReadInvite func() (string, bool)
 	CopyInvite func(string) bool
 
-	mu       sync.Mutex
-	revision uint64
-	preview  *preview
-	now      func() time.Time
-	pulseDue time.Time
-	islands  islandClient
+	mu        sync.Mutex
+	departing bool
+	revision  uint64
+	preview   *preview
+	now       func() time.Time
+	pulseDue  time.Time
+	islands   islandClient
 }
 
 type record struct {
@@ -39,6 +40,8 @@ type record struct {
 	Claimed                                           *claimedIsland `json:",omitempty"`
 	Hidden, HostingPending, SharePulse, ReceiveGuests bool
 	HostDailyCap, PerNeighborDailyCap                 *int
+	VisitDays                                         int   `json:",omitempty"`
+	VisitClock                                        int64 `json:",omitempty"`
 	LastPulse                                         int64
 	Issued                                            map[string]*issued
 	Scanned, Blocked                                  map[string]bool
@@ -53,11 +56,12 @@ type record struct {
 
 type session struct {
 	*record
-	porch  *Porch
-	ctx    context.Context
-	self   *Identity
-	extra  map[string]any
-	author func(func(int64, string, string) error) error
+	porch     *Porch
+	ctx       context.Context
+	self      *Identity
+	extra     map[string]any
+	author    func(func(int64, string, string) error) error
+	automatic bool
 }
 
 type input struct {
@@ -68,6 +72,7 @@ type input struct {
 	Channel                      tavern.Channel
 	On                           *bool
 	Cap                          *int
+	Days                         *int
 }
 
 func (p *Porch) open(ctx context.Context) (*session, error) {
@@ -92,12 +97,7 @@ func (p *Porch) open(ctx context.Context) (*session, error) {
 	}
 	s := &session{record: r, porch: p, ctx: ctx, extra: make(map[string]any)}
 	if data == nil {
-		s.self, err = NewIdentity()
-		if err != nil {
-			return nil, err
-		}
-		r.Identity = s.self.Secret()
-		return s, s.save()
+		return s, nil
 	}
 	if json.Unmarshal(data, r) != nil {
 		return nil, errStorage
@@ -135,6 +135,10 @@ func (p *Porch) RunWithAuthor(ctx context.Context, action string, fields map[str
 	if err != nil || json.Unmarshal(data, &in) != nil {
 		return nil, errInvalid
 	}
+	paced := action == "pace" || action == "autoSync"
+	if paced && (in.Days == nil || *in.Days < 0 || *in.Days > 30 || action == "autoSync" && (!in.Consent || *in.Days == 0)) {
+		return nil, errInvalid
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -147,6 +151,20 @@ func (p *Porch) RunWithAuthor(ctx context.Context, action string, fields map[str
 		return nil, err
 	}
 	s.author = author
+	// A revoked or missing porch cannot be recreated by an old approval.
+	if paced && (s.self == nil || in.FishID != s.self.FishID || action == "autoSync" && *in.Days != s.VisitDays) {
+		return nil, errStale
+	}
+	if s.self == nil {
+		s.self, err = NewIdentity()
+		if err != nil {
+			return nil, err
+		}
+		s.Identity = s.self.Secret()
+		if err := s.save(); err != nil {
+			return nil, err
+		}
+	}
 	if s.expirePairs() {
 		if err := s.save(); err != nil {
 			return nil, err
@@ -165,6 +183,10 @@ func (s *session) run(action string, in input) error {
 		return nil
 	case "sync":
 		return s.sync()
+	case "autoSync":
+		return s.autoSync(in)
+	case "pace":
+		s.VisitDays = *in.Days
 	case "islandStats":
 		stats, err := s.porch.islands.request(s.ctx, islandStatsURL, "", nil)
 		if err != nil {

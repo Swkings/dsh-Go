@@ -107,7 +107,10 @@ func (s *session) sync() error {
 		s.issue(errLimited)
 	}
 	started := s.now()
-	frames, err := c.FetchMail(s.ctx, s.self)
+	frames, err := lookup(s, func() ([]Frame, error) { return c.FetchMail(s.ctx, s.self) })
+	if err == errStale {
+		return err
+	}
 	if err != nil {
 		s.issue(err)
 		return s.drain()

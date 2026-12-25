@@ -129,15 +129,22 @@ func (s *session) removeVisit(key string) {
 	s.Receipts[key] = true
 }
 
+func (s *session) outing() bool {
+	for _, v := range s.Visits {
+		if v.Role == "guest" {
+			return true
+		}
+	}
+	return s.porch.departing
+}
+
 func (s *session) startVisit(in input) error {
 	n := s.Neighbors[in.FishID]
 	if n == nil || s.Card == nil || s.Hidden {
 		return errGone
 	}
-	for _, v := range s.Visits {
-		if v.Role == "guest" {
-			return errors.New("social/outingUnderway")
-		}
+	if s.outing() {
+		return errors.New("social/outingUnderway")
 	}
 	now := s.porch.now()
 	if n.Trips.full(s.PerNeighborDailyCap, now) {
@@ -154,12 +161,19 @@ func (s *session) startVisit(in input) error {
 	if !visitField(in.Note, 40, true) {
 		return errVisit
 	}
-	card, err := s.porch.Client.GetCard(s.ctx, in.FishID)
+	// The opening isn't durable until the model replies. Hold this slot
+	// while generation (or an automatic lookup) releases the porch mutex.
+	s.porch.departing = true
+	defer func() { s.porch.departing = false }()
+	card, err := lookup(s, func() (*SignedCard, error) { return s.porch.Client.GetCard(s.ctx, in.FishID) })
 	if err != nil {
 		return err
 	}
 	phase := "active"
 	if card == nil {
+		if s.automatic {
+			return errGone
+		}
 		phase = "fallback"
 	} else if !matches(n.Peer, *card) {
 		return errGone
@@ -170,6 +184,14 @@ func (s *session) startVisit(in input) error {
 			return err
 		}
 		return errStale
+	}
+	if s.automatic && card.Canonical != n.Peer.Canonical {
+		return errStale
+	}
+	// A lookup that crosses midnight must reserve the actual admission day.
+	now = s.porch.now()
+	if n.Trips.full(s.PerNeighborDailyCap, now) {
+		return errors.New("social/dailyCapReached")
 	}
 	v := &visit{
 		ID: RandomID(), Role: "guest", Phase: phase, Guest: *s.Card, Host: n.Peer,
@@ -270,7 +292,11 @@ func (s *session) finish(key string, v *visit, report string) {
 	if v.Role == "host" {
 		kind = "received"
 	} else {
-		s.Neighbors[v.Host.Card.FishID].LastVisitAt = v.Finished
+		// Per-neighbor ordering and quota use admission. The schedule starts
+		// at completion, which may be a different local date.
+		n := s.Neighbors[v.Host.Card.FishID]
+		n.LastVisitAt = max(n.LastVisitAt, v.Started)
+		s.VisitClock = v.Finished
 	}
 	s.removeVisit(key)
 	s.drop(v.peer().Card.FishID, "decline."+key)

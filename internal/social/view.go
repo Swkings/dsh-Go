@@ -34,6 +34,7 @@ func (s *session) view() map[string]any {
 	out["receiveGuests"] = s.ReceiveGuests
 	out["hostDailyCap"] = s.HostDailyCap
 	out["perNeighborDailyCap"] = s.PerNeighborDailyCap
+	out["visitDays"] = s.VisitDays
 	out["outbox"] = len(s.Outbox)
 	if s.Card != nil {
 		out["card"] = publicCard(s.Card.Card)
