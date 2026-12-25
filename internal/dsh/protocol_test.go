@@ -101,6 +101,9 @@ func TestRPC(t *testing.T) {
 		case "/api/session/cancel":
 			response["rpcId"] = "invalid-request"
 			response["result"] = object{"ok": false, "error": object{"code": "session/not-found", "message": "gone"}}
+		case "/api/agentPresets/list":
+			w.WriteHeader(404) // Legacy Host without a preset catalog.
+			return
 		case "/api/session/create":
 			w.WriteHeader(403)
 			return

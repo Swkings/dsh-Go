@@ -93,10 +93,15 @@ func (c *Client) address(id string) object {
 }
 
 func (c *Client) Create(ctx context.Context, cwd, workspaceID string) (string, error) {
-	return c.createSession(ctx, cwd, workspaceID, "")
+	preset, err := c.chatDefault(ctx)
+	if err != nil {
+		return "", err
+	}
+	return c.createSession(ctx, cwd, workspaceID, preset)
 }
 
 var ErrChatPresetUnconfirmed = errors.New("dsh/chat-preset-unconfirmed")
+var errChatOptionInvalid = errors.New("dsh/chat-option-invalid")
 
 func InternalPreset(id string) bool {
 	return id == "dsh-go-diagnostics" || id == fullCompanionPreset
@@ -104,36 +109,44 @@ func InternalPreset(id string) bool {
 
 func (c *Client) CreateWithPreset(ctx context.Context, cwd, preset string) (string, error) {
 	if InternalPreset(preset) {
-		return "", errors.New("dsh/chat-option-invalid")
+		return "", errChatOptionInvalid
 	}
 	if preset == "" {
-		preset = c.chatDefault(ctx)
+		return c.Create(ctx, cwd, "")
 	}
 	return c.createSession(ctx, cwd, "", preset)
 }
 
 // An unloaded plugin or an internal default can leave ordinary chats without
 // a usable starting preset, even if the picker was never opened.
-func (c *Client) chatDefault(ctx context.Context) string {
+func (c *Client) chatDefault(ctx context.Context) (string, error) {
 	catalog, err := c.Call(ctx, "agentPresets/list", nil)
 	if err != nil {
-		return "" // Older Hosts may not expose the catalog.
+		return "", nil // Older Hosts may not expose the catalog.
 	}
 	first := ""
+	internalDefault := false
 	for _, raw := range list(obj(catalog)["presets"]) {
 		item := obj(raw)
 		id := str(item["id"])
-		if id == "" || InternalPreset(id) || item["broken"] != nil {
+		if InternalPreset(id) {
+			internalDefault = internalDefault || item["isDefault"] == true
+			continue
+		}
+		if id == "" || item["broken"] != nil {
 			continue
 		}
 		if item["isDefault"] == true {
-			return ""
+			return "", nil
 		}
 		if first == "" {
 			first = id
 		}
 	}
-	return first
+	if first == "" && internalDefault {
+		return "", errChatOptionInvalid
+	}
+	return first, nil
 }
 
 func (c *Client) createSession(ctx context.Context, cwd, workspaceID, preset string) (string, error) {
@@ -155,7 +168,10 @@ func (c *Client) createSession(ctx context.Context, cwd, workspaceID, preset str
 	if strings.TrimSpace(id) == "" {
 		return "", errProtocol
 	}
-	if preset != "" && str(obj(result)["agentPreset"]) != preset {
+	// A Host default can change between the catalog and creation. Older
+	// Hosts may omit the acknowledgement for an implicit ordinary preset.
+	selected := str(obj(result)["agentPreset"])
+	if selected != preset && (preset != "" || InternalPreset(selected)) {
 		return "", ErrChatPresetUnconfirmed
 	}
 	return id, nil
