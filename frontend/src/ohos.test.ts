@@ -5,6 +5,7 @@ import { Call, CancellablePromise, Create, Events, System } from "./ohos"
 import { applyLanguage, languages } from "./i18n"
 import { replayError } from "./replayReview"
 import { errorText } from "./ui"
+import { recordOnDevice } from "./tools/speechRecording"
 
 vi.mock("@wailsio/runtime", () => import("./ohos"))
 
@@ -96,6 +97,24 @@ test("abort and pagehide cancel each pending request once and ignore late frames
   window.dispatchEvent(new Event("pagehide"))
   expect(await Promise.all(errors)).toEqual(["CancelError", "CancelError"])
   expect(frames.slice(2)).toEqual([{ cancel: frames[0].id }, { cancel: frames[1].id }])
+})
+
+test("native recording cancels the pending request and releases its own capture through the generated binding", async () => {
+  const owner = new AbortController()
+  const started = vi.fn()
+  const error = vi.fn()
+  const capture = recordOnDevice("9", 35, owner.signal, started, error)
+  const id = frames[0].args[1]
+  expect(frames[0].args).toEqual(["9", id, "start", 35])
+  owner.abort()
+  await expect(capture).rejects.toHaveProperty("name", "CancelError")
+  expect(frames).toContainEqual({ cancel: frames[0].id })
+  const release = frames.find(frame => frame.args?.[2] === "cancel")!
+  expect(release.args).toEqual(["9", id, "cancel", 0])
+  receive({ id: release.id, result: 0 })
+  receive({ id: frames[0].id, result: 0 })
+  expect(started).not.toHaveBeenCalled()
+  expect(error).not.toHaveBeenCalled()
 })
 
 test("listeners are independent and malformed frames are never evaluated", async () => {

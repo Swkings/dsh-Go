@@ -103,7 +103,29 @@ beforeEach(() => {
 afterEach(() => {
   chat.stopReading()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   document.body.replaceChildren()
+})
+
+it("ArkWeb exposes dictation and playback but no call even if browser capture APIs exist", async () => {
+  vi.stubEnv("MODE", "ohos")
+  vi.stubGlobal("OfflineAudioContext", class {})
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } })
+  chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  document.body.replaceChildren(chat.root)
+  chat.open("a")
+  history()
+  expect(get('.composer [aria-label="语音输入"]')).not.toBeNull()
+  expect(get(".start-call")).toBeNull()
+  get(".read-aloud").click()
+  await vi.waitFor(() => expect(get(".read-dialog .primary")).not.toBeNull())
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+  get(".read-dialog .primary").click()
+  expect(output.resume).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(output.sources).toHaveLength(1))
+  window.dispatchEvent(new Event("pagehide"))
+  expect(output.close).toHaveBeenCalledOnce()
+  expect(output.sources[0].stop).toHaveBeenCalledOnce()
 })
 
 it("keeps spoken words and drops tables, code, app notes, addresses and images", () => {

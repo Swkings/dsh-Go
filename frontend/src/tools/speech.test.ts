@@ -12,6 +12,8 @@ const service = vi.hoisted(() => ({
   SpeechCancelPreparation: vi.fn(),
   SpeechConfigure: vi.fn(),
   SpeechTranscribe: vi.fn(),
+  SpeechRecording: vi.fn(),
+  SpeechTranscribeRecording: vi.fn(),
 }))
 const events = vi.hoisted(() => ({ On: vi.fn() }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
@@ -58,6 +60,8 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.resetAllMocks()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
 })
 const click = (label: string) => {
   const button = Array.from(document.querySelectorAll("button")).find(node => node.textContent === label)
@@ -86,7 +90,8 @@ async function select() {
   await vi.waitFor(() => expect(document.body.textContent).toContain("尚未上传"))
 }
 
-test("file is never uploaded without confirmation and the result only enters the draft", async () => {
+test.each(["test", "ohos"])("WAV requires confirmation and enters only the draft in %s", async mode => {
+  vi.stubEnv("MODE", mode)
   const insert = vi.fn()
   openSpeechInput(insert)
   await select()
@@ -104,6 +109,8 @@ test("file is never uploaded without confirmation and the result only enters the
     expect.stringMatching(/^UklGR/),
   )
   expect(document.querySelector("dialog")).toBeNull()
+  expect(service.SpeechRecording).not.toHaveBeenCalled()
+  expect(service.SpeechTranscribeRecording).not.toHaveBeenCalled()
 })
 test("the bridge requires a deliberate cloud choice, late transcription after switching drafts is discarded", async () => {
   service.SpeechCatalog.mockReturnValue(resolve({ ...target, bridge: "ready", catalog: null }))
@@ -174,6 +181,145 @@ test("leaving the page discards the recording and closes the microphone", async 
   window.dispatchEvent(new Event("pagehide"))
   await vi.waitFor(() => expect(track.stop).toHaveBeenCalledOnce())
   expect(service.SpeechTranscribe).not.toHaveBeenCalled()
+})
+
+const tick = () => vi.advanceTimersByTimeAsync(0)
+async function arkInput() {
+  vi.stubEnv("MODE", "ohos")
+  vi.useFakeTimers()
+  service.SpeechRecording.mockImplementation((_generation, _id, action) => resolve(action === "stop" ? 32044 : 0))
+  const insert = vi.fn()
+  const close = openSpeechInput(insert)
+  await tick()
+  expect(service.SpeechRecording).not.toHaveBeenCalled()
+  return { insert, close }
+}
+
+test("ArkWeb waits for native consent, limits duration, then confirms the cloud destination before consuming the id", async () => {
+  service.SpeechCatalog.mockReturnValue(resolve({ ...target, bridge: "ready", catalog: null }))
+  const { insert } = await arkInput()
+  const choice = document.querySelector("select")!
+  expect(choice.value).toBe("")
+  choice.value = "0"
+  choice.dispatchEvent(new Event("change"))
+  const permission = pending<number>()
+  service.SpeechRecording.mockReturnValueOnce(permission)
+  click("开始录音")
+  const id = service.SpeechRecording.mock.calls[0][1]
+  expect(id).toMatch(/^[\da-f-]{36}$/)
+  expect(service.SpeechRecording).toHaveBeenCalledExactlyOnceWith("7", id, "start", 117)
+  await vi.advanceTimersByTimeAsync(120000)
+  expect(document.body.textContent).toContain("等待麦克风授权")
+  expect(service.SpeechRecording).toHaveBeenCalledOnce()
+  permission.done(0)
+  await tick()
+  expect(document.body.textContent).toContain("剩余 117 秒")
+  await vi.advanceTimersByTimeAsync(117000)
+  expect(service.SpeechRecording).toHaveBeenLastCalledWith("7", id, "stop", 0)
+  expect(document.body.textContent).toContain("1.0 秒，尚未上传")
+  expect(document.body.textContent).toContain("可能产生费用")
+  expect(document.body.textContent).not.toContain(id)
+  expect(service.SpeechTranscribeRecording).not.toHaveBeenCalled()
+  service.SpeechTranscribeRecording.mockReturnValue(resolve("识别草稿"))
+  click("确认交给云端识别")
+  await tick()
+  expect(service.SpeechTranscribeRecording).toHaveBeenCalledExactlyOnceWith("7", "deepseek", "bridge", "", id)
+  expect(service.SpeechTranscribe).not.toHaveBeenCalled()
+  expect(insert).toHaveBeenCalledExactlyOnceWith("识别草稿")
+  expect(service.SpeechRecording).toHaveBeenCalledTimes(2)
+})
+
+test("ArkWeb discards without upload, uses a fresh id and cancels an unconfirmed clip on background", async () => {
+  const { getUserMedia } = mic()
+  await arkInput()
+  for (const action of ["discard", "hide"]) {
+    click("开始录音")
+    const id = service.SpeechRecording.mock.calls.at(-1)![1]
+    await tick()
+    click("停止录音")
+    await tick()
+    expect(service.SpeechRecording).toHaveBeenLastCalledWith("7", id, "stop", 0)
+    const stale = document.querySelector<HTMLButtonElement>("dialog .primary")!
+    if (action === "discard") {
+      click("丢弃")
+    } else {
+      expect(id).not.toBe(service.SpeechRecording.mock.calls[0][1])
+      vi.spyOn(document, "hidden", "get").mockReturnValueOnce(true)
+      document.dispatchEvent(new Event("visibilitychange"))
+      expect(document.querySelector("dialog")).toBeNull()
+      vi.restoreAllMocks()
+    }
+    stale.click()
+    expect(service.SpeechRecording).toHaveBeenLastCalledWith("7", id, "cancel", 0)
+    expect(service.SpeechTranscribeRecording).not.toHaveBeenCalled()
+  }
+  expect(getUserMedia).not.toHaveBeenCalled()
+})
+
+test.each(["start", "record", "stop", "upload"])("ArkWeb releases %s and ignores late replies", async phase => {
+  const { insert, close } = await arkInput()
+  const call = pending<number>()
+  const upload = pending<string>()
+  if (phase === "start") service.SpeechRecording.mockReturnValueOnce(call)
+  click("开始录音")
+  const id = service.SpeechRecording.mock.calls[0][1]
+  await tick()
+  if (phase === "stop") service.SpeechRecording.mockReturnValueOnce(call)
+  if (phase === "stop" || phase === "upload") {
+    click("停止录音")
+    await tick()
+  }
+  if (phase === "upload") {
+    service.SpeechTranscribeRecording.mockReturnValue(upload)
+    click("确认交给主机识别")
+    expect(service.SpeechTranscribeRecording).toHaveBeenCalledExactlyOnceWith("7", "local", "host-local", "zh", id)
+    click("停止等待")
+    expect(upload.cancel).toHaveBeenCalledOnce()
+  } else if (phase === "stop") close()
+  else if (phase === "start") click("取消")
+  else window.dispatchEvent(new Event("pagehide"))
+  if (phase === "stop" || phase === "start") expect(call.cancel).toHaveBeenCalledOnce()
+  call.done(32044)
+  upload.done("stale")
+  await vi.advanceTimersByTimeAsync(180000)
+  expect(service.SpeechRecording).toHaveBeenLastCalledWith("7", id, "cancel", 0)
+  expect(service.SpeechTranscribeRecording).toHaveBeenCalledTimes(phase === "upload" ? 1 : 0)
+  expect(service.SpeechTranscribe).not.toHaveBeenCalled()
+  expect(insert).not.toHaveBeenCalled()
+  expect(document.querySelector("dialog")).toBeNull()
+})
+
+test("ArkWeb maps denied permission to the existing explanation and keeps WAV available", async () => {
+  await arkInput()
+  service.SpeechRecording.mockRejectedValueOnce(new Error("speech/permission-denied"))
+  click("开始录音")
+  await tick()
+  expect(document.body.textContent).toContain("没有麦克风权限")
+  expect(document.querySelector("input[type=file]")).not.toBeNull()
+  expect(service.SpeechTranscribeRecording).not.toHaveBeenCalled()
+})
+
+test("ArkWeb releases an unconsumed recording on host change instead of retrying transcription", async () => {
+  await arkInput()
+  click("开始录音")
+  const id = service.SpeechRecording.mock.calls[0][1]
+  await tick()
+  click("停止录音")
+  await tick()
+  service.SpeechTranscribeRecording.mockRejectedValue(new Error("speech/target-changed"))
+  click("确认交给主机识别")
+  await tick()
+  expect(service.SpeechRecording).toHaveBeenLastCalledWith("7", id, "cancel", 0)
+  expect(service.SpeechTranscribeRecording).toHaveBeenCalledOnce()
+  expect(document.body.textContent).toContain("主机或识别服务已更换")
+})
+
+test("ArkWeb retains WAV only when the host allows less than one second", async () => {
+  service.SpeechCatalog.mockReturnValue(resolve({ ...target, catalog: { ...catalog, maxAudioBytes: 16044 } }))
+  await arkInput()
+  expect(document.body.textContent).not.toContain("开始录音")
+  expect(document.body.textContent).toContain("最长 0.5 秒")
+  expect(document.querySelector("input[type=file]")).not.toBeNull()
 })
 test("host preparations are observed, explicitly controlled, and never retried", async () => {
   const off = vi.fn()

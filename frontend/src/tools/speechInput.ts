@@ -1,9 +1,12 @@
 import { translatedLabels, tr } from "../i18n"
 import type { SpeechTarget } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/models"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
-import { button, copyButton, el, errorText, modal } from "../ui"
+import { button, copyButton, el, errorText, modal, notify } from "../ui"
 
 import { base64Audio, canRecord, readWave, record } from "./speechMedia"
+import { recordOnDevice } from "./speechRecording"
+
+type Clip = Uint8Array | Awaited<ReturnType<typeof recordOnDevice>>
 
 const errors = translatedLabels({
   "dsh/disconnected": "请先连接主机。",
@@ -13,6 +16,7 @@ const errors = translatedLabels({
   "speech/too-large": "音频超过主机的大小或时长限制。",
   "speech/invalid-audio": "请使用至少 0.3 秒的 16 kHz 单声道 PCM16 WAV 文件。",
   "speech/interrupted": "录音已中断，音频已丢弃。",
+  "speech/permission-denied": "没有麦克风权限。请检查系统及应用授权，或选择音频文件。",
   "speech/unauthorized": "主机拒绝访问，请检查登录和语音服务权限。",
   "speech/no-credential": "主机未配置语音服务凭据。",
   "speech/sign-in-required": "请先在主机登录 DeepSeek。",
@@ -77,9 +81,11 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
   dialog.append(body, notice)
   let closed = false
   let stop: (() => void) | undefined
+  let foreground: AbortController | undefined
   const close = () => {
     if (closed) return
     closed = true
+    foreground?.abort()
     stop?.()
     if (dialog.open) dialog.close()
     dialog.remove()
@@ -110,6 +116,8 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
       const controls = el("div", "tool-row")
       body.append(el("strong", "", target.host), choice, destination, controls)
       function reset(message = "") {
+        foreground?.abort()
+        foreground = undefined
         const route = options[Number.parseInt(choice.value, 10)]
         choice.disabled = false
         controls.replaceChildren()
@@ -139,18 +147,39 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
           if (selected) void acquire(route, () => readWave(selected, seconds))
         }
         const microphone = button(tr("开始录音"), undefined, "primary")
-        microphone.onclick = () =>
-          void acquire(route, (signal, started) => record(seconds, signal, started), recordingSeconds)
-        const mic = canRecord()
+        const native = import.meta.env.MODE === "ohos"
+        microphone.onclick = () => {
+          if (closed || !dialog.open || !controls.contains(microphone)) return
+          if (native) {
+            // Keep the native clip foreground-only even after Stop, while the user
+            // reviews its duration and destination. A WAV picker can leave the page.
+            foreground = new AbortController()
+            const { signal } = foreground
+            window.addEventListener("pagehide", close, { signal })
+            window.addEventListener("dsh:ohos-unavailable", close, { signal })
+            document.addEventListener(
+              "visibilitychange",
+              () => {
+                if (document.hidden) close()
+              },
+              { signal },
+            )
+          }
+          void acquire(
+            route,
+            (signal, started) =>
+              native
+                ? recordOnDevice(target.generation, recordingSeconds, signal, started, e => notify(speechError(e)))
+                : record(seconds, signal, started),
+            recordingSeconds,
+          )
+        }
+        const mic = native ? recordingSeconds >= 1 : canRecord()
         if (mic) controls.append(microphone)
+        controls.append(choose, file)
+        if (mic) controls.append(el("small", "muted", tr("录音最长 {0} 秒。", recordingSeconds)))
+        else if (!native) controls.append(el("small", "muted", tr("此窗口不支持录音，可直接选择文件。")))
         controls.append(
-          choose,
-          file,
-          el(
-            "small",
-            "muted",
-            mic ? tr("录音最长 {0} 秒。", recordingSeconds) : tr("此窗口不支持录音，可直接选择文件。"),
-          ),
           el(
             "small",
             "muted",
@@ -160,11 +189,11 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
       }
       async function acquire(
         route: Route,
-        read: (signal: AbortSignal, started: (finish: () => void) => void) => Promise<Uint8Array>,
+        read: (signal: AbortSignal, started: (finish: () => void) => void) => Promise<Clip>,
         seconds?: number,
       ) {
         choice.disabled = true
-        const cancel = new AbortController()
+        const cancel = foreground ?? new AbortController()
         const interrupt = () => {
           if (document.hidden || !dialog.open) cancel.abort()
         }
@@ -172,7 +201,7 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
         let timer: number | undefined
         let ticker: number | undefined
         stop = hide
-        if (seconds) {
+        if (seconds && !foreground) {
           document.addEventListener("visibilitychange", interrupt)
           window.addEventListener("pagehide", hide)
         }
@@ -218,7 +247,7 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
           if (stop === hide) stop = undefined
         }
       }
-      function confirm(route: Route, wav: Uint8Array) {
+      function confirm(route: Route, wav: Clip) {
         notice.textContent = tr("已选音频 {0} 秒，尚未上传。", ((wav.length - 44) / 32000).toFixed(1))
         const submit = button(
           route.location === "host-local" ? tr("确认交给主机识别") : tr("确认交给云端识别"),
@@ -226,19 +255,20 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
           "primary",
         )
         const discard = button(tr("丢弃"))
-        discard.onclick = () => reset()
+        discard.onclick = () => {
+          if (controls.contains(discard)) reset()
+        }
         controls.replaceChildren(submit, discard)
         submit.onclick = async () => {
+          if (closed || !dialog.open || !controls.contains(submit)) return
           const cancel = button(tr("停止等待"))
           controls.replaceChildren(cancel)
           notice.textContent = tr("正在识别…")
-          const pending = service.SpeechTranscribe(
-            target.generation,
-            route.provider,
-            route.location,
-            route.language,
-            base64Audio(wav),
-          )
+          const args = [target.generation, route.provider, route.location, route.language] as const
+          const pending =
+            "id" in wav
+              ? service.SpeechTranscribeRecording(...args, wav.id)
+              : service.SpeechTranscribe(...args, base64Audio(wav))
           stop = () => {
             void pending.cancel()
           }
@@ -246,6 +276,8 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
           try {
             const text = await pending
             stop = undefined
+            if ("id" in wav) wav.consumed()
+            foreground?.abort()
             if (closed || !dialog.open) return
             if (!text.trim()) return reset(tr("没有识别到文字。"))
             if (insert) {

@@ -39,12 +39,7 @@ function renderMessage(message: Message, id: string, scope: string, reading: Rea
   renderAttachments(row, id, scope, message)
   const actions = el("div", "message-actions")
   if (text) actions.append(copyButton(() => text))
-  if (
-    text &&
-    message.role === "assistant" &&
-    import.meta.env.MODE !== "ohos" &&
-    typeof AudioContext !== "undefined"
-  )
+  if (text && message.role === "assistant" && typeof AudioContext !== "undefined")
     actions.append(reading.button(text))
   row.append(actions)
   return row

@@ -86,13 +86,10 @@ export class Chat {
           typeof navigator.mediaDevices?.getUserMedia === "function"
             ? this.callButton
             : undefined,
-        speech:
-          import.meta.env.MODE === "ohos"
-            ? undefined
-            : insert => {
-                this.stopReading()
-                return openSpeechInput(insert)
-              },
+        speech: insert => {
+          this.stopReading()
+          return openSpeechInput(insert)
+        },
         edited: text => this.store?.change(this.active, text),
       },
     )
