@@ -1,0 +1,14 @@
+.tavern-group { width: min(540px, calc(100vw - 24px)); overflow-wrap: anywhere }
+.tavern-group[open] { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) }
+.tavern-group > header, .tavern-group p { margin: 0 }
+.tavern-group .muted, .tavern-helper small { font-size: 13px; color: var(--muted) }
+.tavern-group select, .tavern-group input { min-width: 0; max-width: 100% }
+.tavern-group .problem:empty { display: none }
+.tavern-group > .tool-row:last-child { position: sticky; bottom: 0; padding-block: 6px; background: var(--bg) }
+.tavern-member { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: var(--panel) }
+.tavern-member strong { min-width: 0 }
+.tavern-member .tool-row:first-child { flex-wrap: nowrap }
+.tavern-member input[type=range] { flex: 1; padding: 0 }
+.tavern-member output { min-width: 4ch; text-align: end; font-variant-numeric: tabular-nums }
+.tavern-helper > .tool-row { margin-top: 8px }
+.tavern-log .tavern-bubble { overflow-wrap: anywhere }

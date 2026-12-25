@@ -1,9 +1,7 @@
 import { tr, locale } from "../i18n"
-import { Events } from "@wailsio/runtime"
 import { BookOpenText, Search, Send, Square } from "lucide"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { Character, Chat } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
-import { requestID } from "../requestID"
 import type { Tool } from "../shell"
 import { button, el, errorText, markdown, modal, notify } from "../ui"
 import { field, row } from "./common"
@@ -14,6 +12,8 @@ import { branches, editCard } from "./tavernEditor"
 import { migrateTavern, worldBooks } from "./tavernMigration"
 import { editPrompts } from "./tavernPrompts"
 import { searchTavern } from "./tavernSearch"
+import { editGroup, groupSpeakers } from "./tavernGroup"
+import { modelChannels, startTurn } from "./tavernTurn"
 import "./tavern.css"
 
 function bubble(name: string, content: string, mine = false) {
@@ -87,13 +87,7 @@ export const tavern: Tool = {
     const error = el("p", "problem")
     const transcript = el("div", "tavern-log")
     transcript.setAttribute("role", "log")
-    const model = field(tr("模型名称"))
-    const endpoint = field(tr("OpenAI 兼容地址"), "url")
-    const key = field(tr("API 密钥（可选）"), "password")
-    key.autocomplete = "new-password"
-    endpoint.oninput = () => {
-      key.value = ""
-    }
+    const channels = modelChannels()
     const message = el("textarea")
     message.placeholder = tr("输入台词或动作…")
     message.setAttribute("aria-label", tr("酒馆消息"))
@@ -101,19 +95,6 @@ export const tavern: Tool = {
     const stop = button(tr("停止生成"), Square)
     stop.hidden = true
     stop.onclick = () => cancel?.()
-    const channel = el("details", "tavern-channel tool-card")
-    channel.open = true
-    channel.append(
-      el("summary", "", tr("模型连接")),
-      row(endpoint, model, key),
-      el(
-        "p",
-        "muted",
-        tr(
-          "支持 HTTPS 和本机 HTTP，可填完整 /chat/completions 地址。发送时，模型服务会收到角色设定、人设、预设提示词、命中的世界书内容、可见历史和本次输入。离开本页即清除密钥。",
-        ),
-      ),
-    )
     const controls = el("section", "tool-card")
     const rules = el("p", "muted")
     rules.setAttribute("role", "status")
@@ -148,7 +129,30 @@ export const tavern: Tool = {
         }
       })
     })
-    controls.append(rules, message, row(sender, stop, books, prompts))
+    function groupEditor(create: boolean) {
+      const owner = character
+      const selected = create ? undefined : chat
+      if (!owner || cancel || disposed) return
+      const view = dialog(create ? tr("新建群聊") : tr("群聊设置"))
+      editGroup(view, owner, characters, selected?.group ?? undefined, async (group, greetings) => {
+        const id = owner.card.id
+        const saved = selected
+          ? await service.TavernSetGroup(id, selected.id, group)
+          : await service.TavernNewGroup(id, persona.value, group, greetings)
+        if (disposed || !view.open || character !== owner) return
+        if (!selected) await loadShelf(id, saved.id)
+        else if (chat === selected) {
+          chat = saved
+          draw()
+        }
+      })
+    }
+    const speaker = el("select")
+    speaker.setAttribute("aria-label", tr("本轮发言角色"))
+    const configure = action(tr("群聊设置"), () => groupEditor(false))
+    const groupBar = row(speaker, configure)
+    const nextTurn = action(tr("下一轮"), () => generate(undefined, true))
+    controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts))
     const begin = action(
       tr("新建对话"),
       async () => {
@@ -165,7 +169,12 @@ export const tavern: Tool = {
       const imported = await service.TavernImportChat(selected.card.id)
       if (imported) await loadShelf(selected.card.id, imported.id)
     })
-    const settings = row(persona, begin, importChat)
+    const settings = row(
+      persona,
+      begin,
+      action(tr("新建群聊"), () => groupEditor(true)),
+      importChat,
+    )
     library.append(
       row(
         cards,
@@ -180,11 +189,14 @@ export const tavern: Tool = {
       settings,
       sessionPicker,
     )
-    root.append(library, channel, error, transcript, controls)
+    root.append(library, channels.root, error, transcript, controls)
 
     function draw() {
       search.hidden = controls.hidden = !chat
-      channel.hidden = !chat
+      channels.root.hidden = !chat
+      groupBar.hidden = nextTurn.hidden = !chat?.group
+      channels.helper.hidden = !chat?.group?.members?.some(m => m.modelRole === "helper")
+      if (chat?.group) groupSpeakers(speaker, chat.group, characters)
       transcript.replaceChildren()
       if (!chat || !character) {
         stage?.cue("assistant")
@@ -196,7 +208,8 @@ export const tavern: Tool = {
       rules.textContent = chat.regexSkipped
         ? tr("本次跳过了 {0} 条不兼容或超出处理限制的正则规则。", chat.regexSkipped)
         : ""
-      if (chat.title) sessions.selectedOptions[0].text = chat.title
+      if (chat.group) sessions.selectedOptions[0].text = tr("群聊 · {0}", chat.group.title)
+      else if (chat.title) sessions.selectedOptions[0].text = chat.title
       for (const [index, item] of (chat.messages ?? []).entries()) {
         const mine = item.role === "user"
         const branch = chat.branches?.[index]
@@ -236,6 +249,7 @@ export const tavern: Tool = {
       popup?.close()
       const current = ++loadID
       chat = undefined
+      sender.disabled = controls.inert = transcript.inert = search.disabled = false
       message.value = error.textContent = ""
       draw()
       if (!id || !character) return
@@ -285,7 +299,10 @@ export const tavern: Tool = {
           ),
         )
         for (const s of character.chats ?? []) {
-          sessions.add(new Option(new Date(s.updatedAt).toLocaleString(locale()) + " · " + s.id.slice(0, 6), s.id))
+          const label = s.groupTitle
+            ? tr("群聊 · {0}", s.groupTitle)
+            : new Date(s.updatedAt).toLocaleString(locale()) + " · " + s.id.slice(0, 6)
+          sessions.add(new Option(label, s.id))
         }
         if (chatID) sessions.value = chatID
         if (character.chats?.length) {
@@ -319,51 +336,47 @@ export const tavern: Tool = {
     cards.onchange = () => void selectCharacter()
     sessions.onchange = () => void open(sessions.value)
 
-    async function generate(target?: number) {
-      if (!character || !chat || cancel || (!target && !message.value.trim())) return
-      if (!endpoint.value.trim() || !model.value.trim()) {
-        channel.open = true
-        const missing = !endpoint.value.trim() ? endpoint : model
-        missing.focus()
+    async function generate(target?: number, next = false) {
+      if (!character || !chat || cancel || disposed || sender.disabled) return
+      const selected = chat
+      const owner = character.card
+      const text = next ? "" : message.value
+      if (!target && !next && !text.trim()) return
+      if (next && !speaker.value && selected.group?.activation === "manual") {
+        speaker.focus()
+        error.textContent = tr("手动模式下，请点名一位角色再继续。")
         return
       }
-      const text = message.value
-      const request = requestID()
-      const pending = el("p", "tavern-pending")
-      pending.dataset.pending = tr("正在生成…")
-      const reply = el("article", "tavern-bubble")
-      reply.append(el("strong", "", character.card.name), pending)
+      const models = channels.read(selected, target, speaker.value)
+      if (!models) return
       if (target) {
-        const index = chat.branches!.findIndex(branch => branch.node === target)
+        const index = selected.branches!.findIndex(branch => branch.node === target)
         for (const node of [...transcript.children].slice(index)) node.remove()
       } else {
         for (const button of transcript.querySelectorAll(":scope > button")) button.remove()
-        transcript.append(bubble(chat.user, text, true))
+        if (text) transcript.append(bubble(selected.user, text, true))
       }
-      transcript.append(reply)
       stage?.cue("thinking")
       transcript.inert = true
-      transcript.scrollTop = transcript.scrollHeight
       sender.hidden = prompts.disabled = books.disabled = library.disabled = message.readOnly = true
+      groupBar.inert = nextTurn.hidden = channels.root.inert = true
       stop.hidden = false
       error.textContent = ""
-      const off = Events.On("tavern:" + request, ({ data }) => {
-        const follow = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 30
-        pending.append(String(data))
-        if (follow) transcript.scrollTop = transcript.scrollHeight
-      })
-      const provider = { endpoint: endpoint.value.trim(), model: model.value.trim(), key: key.value.trim() }
-      const call = target
-        ? service.TavernRegenerate(character.card.id, chat.id, target, request, provider)
-        : service.TavernSend(character.card.id, chat.id, text, request, provider)
-      let stopped = false
+      const turn = startTurn(transcript, owner, selected, target, text, speaker.value, models)
+      let stopped: Promise<void> | undefined
       cancel = () => {
-        stopped = true
-        void call.cancel()
+        stopped ??= Promise.resolve(turn.call.cancel())
       }
       try {
-        chat = await call
-        if (!target) message.value = ""
+        chat = await turn.call
+        if (!target && !next) message.value = ""
+        if (
+          selected.group &&
+          !target &&
+          (chat.messages?.length ?? 0) === (selected.messages?.length ?? 0) + (text ? 1 : 0)
+        ) {
+          error.textContent = tr("本轮没有角色接话，可点名后点击「下一轮」。")
+        }
         sessions.selectedOptions[0].text = new Date().toLocaleString(locale()) + " · " + chat.id.slice(0, 6)
       } catch (e) {
         const reason = errorText(e)
@@ -372,11 +385,39 @@ export const tavern: Tool = {
           : reason.includes("tavern/prompt-budget")
             ? tr("固定提示词超出预设的上下文预算。请缩短提示词或更换预设。")
             : tavernError(e)
+        if (selected.group && !disposed) {
+          // Wails rejects the call before the native cancellation request completes.
+          if (stopped) await stopped
+          const reload = async () => {
+            const updated = await service.TavernChat(owner.id, selected.id)
+            if (disposed || chat !== selected) return
+            chat = updated
+            if (!next && turn.saved(updated)) message.value = ""
+            sender.disabled = controls.inert = transcript.inert = search.disabled = false
+            return true
+          }
+          try {
+            await reload()
+          } catch {
+            sender.disabled = controls.inert = search.disabled = true
+            error.append(
+              " ",
+              tr("暂时无法核对群聊记录，请刷新后再发送。"),
+              action(tr("刷新"), async () => {
+                if (await reload()) {
+                  error.textContent = ""
+                  draw()
+                }
+              }),
+            )
+          }
+        }
       } finally {
-        off()
+        turn.off()
         cancel = undefined
-        transcript.inert = false
+        transcript.inert = sender.disabled
         sender.hidden = prompts.disabled = books.disabled = library.disabled = message.readOnly = false
+        groupBar.inert = channels.root.inert = false
         stop.hidden = true
         if (!disposed) {
           draw()
@@ -398,7 +439,7 @@ export const tavern: Tool = {
       stage?.dispose()
       popup?.close()
       cancel?.()
-      key.value = ""
+      channels.clear()
     }
   },
 }

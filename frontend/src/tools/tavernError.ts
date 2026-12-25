@@ -1,12 +1,25 @@
-import { tr } from "../i18n"
+import { tr, translatedLabels } from "../i18n"
 import { errorText, notify } from "../ui"
 import { action } from "./common"
+
+const groupErrors = translatedLabels({
+  "tavern/group-title": "请输入群名。",
+  "tavern/group-members": "请检查发言名单中的角色和顺序。",
+  "tavern/group-limit": "每轮发言人数至少为 1。",
+  "tavern/group-talkativeness": "话量须在 0% 到 100% 之间。",
+  "tavern/group-activation": "请选择轮流方式。",
+  "tavern/group-model": "请检查成员的模型设置。",
+  "tavern/group-speaker": "该角色不可用，请重新点名。",
+  "tavern/group-director-unavailable": "暂不支持导演模式，请更换轮流方式。",
+  "tavern/group-not-found": "找不到群聊，请重新打开对话。",
+})
 
 // ArkWeb can receive a native file error containing the private staging path.
 // Only known codes and HTTP status numbers belong in a user-facing message.
 export function tavernError(error: unknown) {
-  if (import.meta.env.MODE !== "ohos") return errorText(error)
   const code = error instanceof Error ? error.message : String(error)
+  if (groupErrors[code]) return groupErrors[code]
+  if (import.meta.env.MODE !== "ohos") return errorText(error)
   switch (code) {
     case "ohos/bridge-unavailable":
     case "ohos/unsupported":
