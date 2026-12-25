@@ -2,6 +2,8 @@
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
+**Go development build** · The root project uses Wails v3.2.0. Run `wails3 task build` and `wails3 task run`. See the [build and migration plan](docs/design/go.md). The Flutter targets keep their own build commands.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-en-dark.webp">

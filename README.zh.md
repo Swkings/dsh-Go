@@ -2,6 +2,8 @@
   <a href="README.md">English</a> · <b>简体中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.ru.md">Русский</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a>
 </p>
 
+**Go 重构开发版** · 根目录使用 Wails v3.2.0。运行 `wails3 task build` 和 `wails3 task run`，详见[构建说明与迁移计划](docs/design/go.md)。原有 Flutter 各端保留独立构建入口。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-zh-dark.webp">
