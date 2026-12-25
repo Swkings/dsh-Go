@@ -122,7 +122,12 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
   dialog.showModal()
 }
 
-export async function worldBooks(dialog: HTMLDialogElement, cardID: string, chatID: string) {
+export async function worldBooks(
+  dialog: HTMLDialogElement,
+  cardID: string,
+  chatID: string,
+  saved: () => Promise<void>,
+) {
   const list = el("div", "tool-list")
   const error = el("p", "problem")
   const controls = el("fieldset", "tavern-library")
@@ -151,7 +156,11 @@ export async function worldBooks(dialog: HTMLDialogElement, cardID: string, chat
           row(
             action(
               book.active ? tr("停用") : tr("启用"),
-              () => refresh(() => service.TavernUseBook(cardID, chatID, book.id, !book.active)),
+              () =>
+                refresh(async () => {
+                  await service.TavernUseBook(cardID, chatID, book.id, !book.active)
+                  await saved()
+                }),
               book.active ? "" : "primary",
             ),
             action(tr("导出 JSON"), async () => {

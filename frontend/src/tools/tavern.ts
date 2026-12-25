@@ -5,6 +5,7 @@ import type {
   Character,
   Chat,
   PersonaLibrary,
+  Summary,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import type { Tool } from "../shell"
 import { button, el, errorText, markdown, modal, notify } from "../ui"
@@ -167,31 +168,41 @@ export const tavern: Tool = {
     }
     const deleteChat = action(tr("删除对话"), () => remove(true), "danger tavern-delete-chat")
     const deleteCharacter = action(tr("删除角色"), () => remove(false), "danger tavern-delete-character")
+    async function refreshSavedChat(owner: Character, id: string) {
+      const selected = chat
+      if (disposed) return
+      try {
+        const updated = await service.TavernChat(owner.card.id, id)
+        if (disposed) return
+        if (owner !== character || chat?.id !== id) {
+          updateSummary(owner, updated)
+          return
+        }
+        if (chat !== selected) return
+        const offset = transcript.scrollTop
+        chat = updated
+        draw()
+        transcript.scrollTop = offset
+      } catch {
+        if (owner === character && chat === selected && !disposed)
+          error.textContent = tr("设置已保存，暂时无法刷新消息。请重新打开对话。")
+      }
+    }
     const books = action(tr("世界书"), () => {
-      if (character && chat) return worldBooks(dialog(tr("世界书")), character.card.id, chat.id)
+      const owner = character
+      const id = chat?.id
+      if (!owner || !id) return
+      return worldBooks(dialog(tr("世界书")), owner.card.id, id, () => refreshSavedChat(owner, id))
     })
     const prompts = action(tr("预设与人设"), () => {
-      const selected = chat
-      if (!character || !selected) return
-      const cardID = character.card.id
+      const owner = character
+      const id = chat?.id
+      if (!owner || !id) return
       return editPrompts(
         dialog(tr("预设与人设")),
-        cardID,
-        selected.id,
-        async () => {
-          if (chat !== selected || disposed) return
-          try {
-            const updated = await service.TavernChat(cardID, selected.id)
-            if (chat !== selected || disposed) return
-            const offset = transcript.scrollTop
-            chat = updated
-            draw()
-            transcript.scrollTop = offset
-          } catch {
-            if (chat === selected && !disposed)
-              error.textContent = tr("设置已保存，暂时无法刷新消息。请重新打开对话。")
-          }
-        },
+        owner.card.id,
+        id,
+        () => refreshSavedChat(owner, id),
         refreshPersona,
       )
     })
@@ -310,6 +321,35 @@ export const tavern: Tool = {
     )
     root.append(library, channels.root, error, transcript, controls)
 
+    function sessionLabel(summary: Summary, title?: string) {
+      if (summary.groupTitle) return tr("群聊 · {0}", summary.groupTitle)
+      if (title) return maskSecrets(title)
+      return new Date(summary.updatedAt).toLocaleString(locale()) + " · " + summary.id.slice(0, 6)
+    }
+
+    function updateSummary(owner: Character, saved: Chat) {
+      const list = owner.chats
+      if (!list) return
+      const index = list.findIndex(item => item.id === saved.id)
+      if (index < 0) return
+      const summary = list[index]
+      if (saved.group) summary.groupTitle = saved.group.title
+      if (saved.updatedAt !== undefined && summary.updatedAt !== saved.updatedAt) {
+        summary.updatedAt = saved.updatedAt
+        // Match the host's recency order even on ties or a changed device clock.
+        list.sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      }
+      if (character !== owner) return
+      const option = sessions.options[index]
+      option.text = sessionLabel(summary, saved.title)
+      const next = list.indexOf(summary)
+      if (index === next) return
+      const selected = sessions.value
+      option.remove()
+      sessions.add(option, next)
+      sessions.value = selected
+    }
+
     function draw() {
       deleteChat.hidden = usage.hidden = tree.hidden = search.hidden = controls.hidden = !chat
       channels.root.hidden = !chat
@@ -323,14 +363,13 @@ export const tavern: Tool = {
         stage?.cue("assistant")
         return
       }
+      updateSummary(character, chat)
       const last = chat.messages?.at(-1)
       stage?.cue(last?.role === "user" ? "user" : "assistant", chat.branches?.at(-1)?.display ?? last?.content)
       rules.hidden = !chat.regexSkipped
       rules.textContent = chat.regexSkipped
         ? tr("本次跳过了 {0} 条不兼容或超出处理限制的正则规则。", chat.regexSkipped)
         : ""
-      if (chat.group) sessions.selectedOptions[0].text = tr("群聊 · {0}", chat.group.title)
-      else if (chat.title) sessions.selectedOptions[0].text = maskSecrets(chat.title)
       for (const [index, item] of (chat.messages ?? []).entries()) {
         const mine = item.role === "user"
         const branch = chat.branches?.[index]
@@ -469,12 +508,7 @@ export const tavern: Tool = {
             deleteCharacter,
           ),
         )
-        for (const s of character.chats ?? []) {
-          const label = s.groupTitle
-            ? tr("群聊 · {0}", s.groupTitle)
-            : new Date(s.updatedAt).toLocaleString(locale()) + " · " + s.id.slice(0, 6)
-          sessions.add(new Option(label, s.id))
-        }
+        for (const s of character.chats ?? []) sessions.add(new Option(sessionLabel(s), s.id))
         if (chatID) sessions.value = chatID
         if (character.chats?.length) {
           details.append(
@@ -565,7 +599,6 @@ export const tavern: Tool = {
         ) {
           error.textContent = tr("本轮没有角色接话，可点名后点击「下一轮」。")
         }
-        sessions.selectedOptions[0].text = new Date().toLocaleString(locale()) + " · " + chat.id.slice(0, 6)
       } catch (e) {
         const reason = errorText(e)
         error.textContent = stopped
