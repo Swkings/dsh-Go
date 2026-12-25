@@ -9,6 +9,10 @@ type stateSchemaCompiler struct {
 }
 
 func (c *stateSchemaCompiler) compile(value any, path string, depth int) *stateSchema {
+	return c.child(value, path, depth, &stateSchema{allowed: []string{"model", "rules", "user"}})
+}
+
+func (c *stateSchemaCompiler) child(value any, path string, depth int, parent *stateSchema) *stateSchema {
 	c.nodes++
 	if c.nodes > 2048 || depth > 64 {
 		c.limit = storyIssue("schema_limit", path, "Schema exceeds 2048 nodes or depth 64.")
@@ -17,9 +21,9 @@ func (c *stateSchemaCompiler) compile(value any, path string, depth int) *stateS
 	raw, ok := value.(storyObject)
 	if !ok {
 		c.issues = append(c.issues, storyIssue("schema_shape", path, "A schema node must be an object."))
-		return &stateSchema{blocked: true}
+		return &stateSchema{blocked: true, hidden: parent.hidden}
 	}
-	node := &stateSchema{}
+	node := &stateSchema{raw: raw, allowed: parent.allowed, hidden: parent.hidden, blocked: parent.blocked}
 	issue := func(kind, code, key, message string) {
 		if kind != "unknown" {
 			node.blocked = true
@@ -30,11 +34,20 @@ func (c *stateSchemaCompiler) compile(value any, path string, depth int) *stateS
 	}
 	invalid := func(key, message string) { issue("invalid", "schema_definition", key, message) }
 	if by, present := raw["x-dsh-by"]; present {
-		if _, ok := stateNames(by, "model", "rules", "user"); !ok {
+		names, ok := stateNames(by, "model", "rules", "user")
+		node.allowed = nil
+		if !ok {
 			issue("invalid", "schema_permission", "x-dsh-by", "Permissions must be an array of actor names.")
+		} else {
+			for _, actor := range parent.allowed {
+				if slices.Contains(names, actor) {
+					node.allowed = append(node.allowed, actor)
+				}
+			}
 		}
 	}
 	if hidden, present := raw["x-dsh-hidden"]; present {
+		node.hidden = node.hidden || hidden != false
 		if _, ok := hidden.(bool); !ok {
 			issue("invalid", "schema_hidden", "x-dsh-hidden", "Hidden must be boolean.")
 		}
@@ -125,10 +138,15 @@ func (c *stateSchemaCompiler) compile(value any, path string, depth int) *stateS
 		}
 	}
 	if expr, present := raw["x-dsh-derive"]; present {
+		node.derived = true
+		node.derivePath = path + "/x-dsh-derive"
 		for _, problem := range compileStoryExpression(expr) {
 			node.blocked = true
-			problem["path"] = path + "/x-dsh-derive"
+			problem["path"] = node.derivePath
 			c.issues = append(c.issues, problem)
+		}
+		if !node.blocked {
+			node.dependencies = stateDependencies(expr, nil)
 		}
 	}
 	if hasProps {
@@ -137,8 +155,9 @@ func (c *stateSchemaCompiler) compile(value any, path string, depth int) *stateS
 			invalid("properties", "properties must be an object.")
 		} else {
 			node.props = make(map[string]*stateSchema)
-			for _, key := range storyKeys(fields) {
-				node.props[key] = c.compile(fields[key], stateChild(path+"/properties", key), depth+1)
+			node.keys = storyKeys(fields)
+			for _, key := range node.keys {
+				node.props[key] = c.child(fields[key], stateChild(path+"/properties", key), depth+1, node)
 				if c.limit != nil {
 					return nil
 				}
@@ -146,7 +165,7 @@ func (c *stateSchemaCompiler) compile(value any, path string, depth int) *stateS
 		}
 	}
 	if hasItems {
-		node.items = c.compile(items, path+"/items", depth+1)
+		node.items = c.child(items, path+"/items", depth+1, node)
 	}
 	return node
 }

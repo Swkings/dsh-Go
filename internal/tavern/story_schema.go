@@ -36,6 +36,11 @@ func validateStoryState(definition, value any, exists bool) []any {
 }
 
 type stateSchema struct {
+	raw             storyObject
+	allowed, keys   []string
+	hidden, derived bool
+	dependencies    [][]string
+	derivePath      string
 	blocked         bool
 	types, required []string
 	closed          bool
@@ -49,19 +54,24 @@ var stateEscapes = strings.NewReplacer("~", "~0", "/", "~1")
 
 func stateChild(parent, key string) string { return parent + "/" + stateEscapes.Replace(key) }
 
-func stateEqual(a, b any) bool {
+func stateEqual(a, b any) bool { return stateSame(a, b, false) }
+
+// Only derivation observes the sign of zero. Receipts and ordinary writes
+// continue to compare numeric values independently of that sign.
+func stateSame(a, b any, signed bool) bool {
+	equal := func(x, y any) bool { return stateSame(x, y, signed) }
 	switch x := a.(type) {
 	case storyObject:
 		y, ok := b.(storyObject)
-		return ok && maps.EqualFunc(x, y, stateEqual)
+		return ok && maps.EqualFunc(x, y, equal)
 	case []any:
 		y, ok := b.([]any)
-		return ok && slices.EqualFunc(x, y, stateEqual)
+		return ok && slices.EqualFunc(x, y, equal)
 	case nil, bool, string:
 		return a == b
 	default:
 		left, right := stateNumber(a), stateNumber(b)
-		return left != nil && right != nil && left.Cmp(right) == 0
+		return left != nil && right != nil && left.Cmp(right) == 0 && (!signed || left.Signbit() == right.Signbit())
 	}
 }
 
