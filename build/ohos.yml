@@ -11,6 +11,7 @@ tasks:
     cmds:
       - python3 -B build/ohos/build.py check
       - python3 -B build/ohos/hap_test.py
+      - python3 -B build/ohos/engine_libs_test.py
   hap:
     desc: Assemble an unsigned arm64 HAP with the API 26 SDK and hvigor
     deps: [frontend]

@@ -208,7 +208,7 @@ Android 和 iOS 保存对话、回放、会话日志、工作区文件、酒馆�
 
 | 环境变量 | 输入 |
 |---|---|
-| `DSH_OHOS_NATIVE_LIBS` | `build-hap-libs.py` 生成的 `arm64-v8a` 目录，含 Node、宿主、flock、require_builtin 及所需的 C++ 运行库 |
+| `DSH_OHOS_NATIVE_LIBS` | `build-hap-libs.py` 生成的 `arm64-v8a` 目录，含 Node、宿主、flock、require_builtin 及所需的 C++ 运行库。提供 `libdsh_image_codec.so` 时，内置版会检查并打包原生图片编解码器 |
 | `DSH_OHOS_RUNTIME` | `compose-runtime.py` 生成的 `dsh-runtime-rawfile.zip`，保留未二次压缩的内层运行时 |
 | `DSH_NODE_HEADERS` | 与该引擎匹配的 Node 24.22.1 的 `src` 或 `include/node` 目录 |
 
