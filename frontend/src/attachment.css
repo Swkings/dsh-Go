@@ -1,0 +1,33 @@
+.message-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-block: 6px;
+}
+.message.user .message-attachments { justify-content: flex-end; max-width: 86%; }
+.message-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+button.message-attachment svg { color: var(--accent); }
+.message-attachment small { flex: none; }
+dialog.attachment-preview { width: min(980px, 94vw); }
+.attachment-stage { max-height: 72vh; overflow: auto; text-align: center; }
+button.attachment-zoom {
+  display: block;
+  padding: 0;
+  border: 0;
+  margin: 0 auto;
+  max-width: 100%;
+  cursor: zoom-in;
+}
+.attachment-zoom img { display: block; max-width: 100%; max-height: 72vh; }
+button.attachment-zoom.actual, .attachment-zoom.actual img { max-width: none; max-height: none; cursor: zoom-out; }
