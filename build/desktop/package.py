@@ -120,7 +120,7 @@ def windows_resources(stage, arch, info):
 
 def mac_resources(contents, info):
     plist = {
-        "CFBundleName": info["productName"], "CFBundleIdentifier": info["productIdentifier"],
+        "CFBundleName": contents.parent.stem, "CFBundleIdentifier": info["productIdentifier"],
         "CFBundleShortVersionString": info["version"], "CFBundleVersion": info["version"],
         "CFBundleExecutable": "dsh-go", "CFBundleIconFile": "app.icns", "CFBundlePackageType": "APPL",
         # The bundled Node binaries both declare macOS 13.5 in LC_BUILD_VERSION.
@@ -192,7 +192,7 @@ def package(platform, arch, installer=False):
     # Keep the staged Windows main and Wails templates out of Go's wildcard package scans.
     with tempfile.TemporaryDirectory(dir=OUTPUT, prefix=".stage-") as temp:
         stage = Path(temp)
-        bundle = stage / (info["productName"] + ".app" if platform == "darwin" else name)
+        bundle = stage / (info["productName"] + " (Wails).app" if platform == "darwin" else name)
         resources = bundle / "Contents/Resources" if platform == "darwin" else bundle
         binary = bundle / {"darwin": "Contents/MacOS/dsh-go", "windows": "dsh-go.exe", "linux": "dsh-go"}[platform]
         binary.parent.mkdir(parents=True)

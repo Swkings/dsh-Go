@@ -89,7 +89,7 @@ def verify(work, platform, arch, native):
     name = f"dsh-go-{info['version']}-{platform}-{arch}"
     archive = OUTPUT / f"{name}.zip"
     mac = platform == "darwin"
-    bundle = work / (info["productName"] + ".app" if mac else name)
+    bundle = work / (info["productName"] + " (Wails).app" if mac else name)
     resources = bundle / "Contents/Resources" if mac else bundle
     binary = bundle / ("Contents/MacOS/dsh-go" if mac else "dsh-go.exe")
     runtime = resources / ("node" if mac else "data/node")
@@ -119,7 +119,8 @@ def verify(work, platform, arch, native):
     check("\tdep\tgithub.com/wailsapp/wails/v3\tv3.2.0\t" in metadata, "Wrong Wails version")
     if mac:
         plist = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
-        check(plist["CFBundleIdentifier"] == info["productIdentifier"] and
+        check(plist["CFBundleName"] == bundle.stem and
+              plist["CFBundleIdentifier"] == info["productIdentifier"] and
               plist["CFBundleVersion"] == plist["CFBundleShortVersionString"] == info["version"] and
               plist["CFBundleExecutable"] == binary.name and
               (resources / plist["CFBundleIconFile"]).is_file(), "Bundle metadata mismatch")

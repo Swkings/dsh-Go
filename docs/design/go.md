@@ -103,6 +103,8 @@ wails3 task run
 | `wails3 task ohos:engine` | 同一 SDK 加上原生库和运行时，输出 `bin/.ohos/engine-hap/entry/build/default/outputs/default/entry-default-unsigned.hap` |
 | `wails3 task ohos:engine-task-keeping` | 仅用于具备连续任务授权的内置版分发，输出 `bin/.ohos/engine-task-keeping-hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。安装前仍需匹配的 ACL 和签名 |
 
+macOS 测试包解压为 `DSH Go (Wails).app`，可与原版 `DSH Go.app` 并存。两者的应用标识不同，保留原版应用以便回退。
+
 Linux 便携包解压到固定目录后运行 `./install-linux.sh`，安装当前用户的桌面入口。用户目录中的同名入口会优先于系统入口，更新旧便携包或换用 DEB 时，先在旧目录运行 `./install-linux.sh --uninstall`，再安装新版。
 
 Windows 安装包面向已有 Microsoft Edge WebView2 运行时的 Windows 10 或更新的 x64 系统。以当前用户身份安装到 `%LOCALAPPDATA%\Programs\DSH Go Wails`。可选桌面快捷方式和登录后最小化启动。快捷方式和卸载项与原 Flutter 版分开。更新前先退出应用并停止使用随包 Node 的任务。卸载保留用户数据和独立安装的命令行工具。
