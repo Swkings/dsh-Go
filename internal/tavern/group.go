@@ -1,7 +1,6 @@
 package tavern
 
 import (
-	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -106,8 +105,12 @@ func (l *Library) NewGroup(cardID, user string, group Group, greetings bool) (Ch
 	if err != nil {
 		return Chat{}, err
 	}
-	user = cmp.Or(strings.TrimSpace(user), "User")
-	t := tree{{Row: fields{"user_name": encoded(user), "character_name": encoded(host.Name), "chat_metadata": encoded(fields{})}, Title: group.Title, Group: &group}}
+	header, err := l.newHeader(host.Name, user)
+	if err != nil {
+		return Chat{}, err
+	}
+	header.Title, header.Group = group.Title, &group
+	t := tree{header}
 	var before, after macroVars
 	if greetings {
 		before, err = l.globalVars()
@@ -121,7 +124,7 @@ func (l *Library) NewGroup(cardID, user string, group Group, greetings bool) (Ch
 			if greeting == "" {
 				continue
 			}
-			m := newMacros(card, user)
+			m := newMacros(card, header.user())
 			m.group, m.global = roster, after
 			m.bindState(t, len(t)-1, id)
 			if err = m.configureRegex(l, card.profile); err != nil {
@@ -137,15 +140,7 @@ func (l *Library) NewGroup(cardID, user string, group Group, greetings bool) (Ch
 			after = m.global
 		}
 	}
-	// The shelf discovers .jsonl files. Publish it last to avoid exposing
-	// a group as a single chat if the application closes between writes.
-	if err = save(path+".tree", encoded(t)); err != nil {
-		return Chat{}, err
-	}
-	if err = l.saveTurn(path+".jsonl", t.jsonl(), before, after); err != nil {
-		return Chat{}, errors.Join(err, os.Remove(path+".tree"))
-	}
-	return l.displayChat(cardID, id, t, nil)
+	return l.publishTree(cardID, id, path, t, before, after)
 }
 
 func (c Card) groupGreeting() string {

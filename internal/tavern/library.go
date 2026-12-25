@@ -197,6 +197,25 @@ func (l *Library) Shelf() ([]Character, error) {
 	return shelf, nil
 }
 
+// An explicit name overrides the library default. A new chat retains its
+// own copy so later changes cannot alter a character's existing history.
+func (l *Library) newHeader(host, user string) (node, error) {
+	user = strings.TrimSpace(user)
+	var header node
+	if user == "" {
+		p, err := l.defaultPersona()
+		if err != nil {
+			return node{}, err
+		}
+		if p.ID != "" {
+			header.Prompts = &PromptChoice{Persona: p}
+			user = p.Name
+		}
+	}
+	header.Row = fields{"user_name": encoded(cmp.Or(user, "User")), "character_name": encoded(host), "chat_metadata": encoded(fields{})}
+	return header, nil
+}
+
 func (l *Library) New(cardID, user, history string) (Chat, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -209,7 +228,7 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 	if err != nil {
 		return Chat{}, err
 	}
-	path := filepath.Join(dir, id+".jsonl")
+	path := filepath.Join(dir, id)
 	if history != "" {
 		t, err := parseTree([]byte(history))
 		if err != nil {
@@ -219,10 +238,13 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		if err != nil {
 			return Chat{}, err
 		}
-		return view, save(path, []byte(history))
+		return view, save(path+".jsonl", []byte(history))
 	}
-	user = cmp.Or(strings.TrimSpace(user), "User")
-	t := tree{{Row: fields{"user_name": encoded(user), "character_name": encoded(card.Name), "chat_metadata": encoded(fields{})}}}
+	header, err := l.newHeader(card.Name, user)
+	if err != nil {
+		return Chat{}, err
+	}
+	t := tree{header}
 	before, err := l.globalVars()
 	if err != nil {
 		return Chat{}, err
@@ -235,7 +257,8 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		}
 		// Only the selected greeting may publish global writes. Each
 		// alternate starts with its own empty local variable environment.
-		m := newMacros(card, user)
+		m := newMacros(card, header.user())
+		m.persona = header.prompts().Persona.Description
 		m.chatID, m.global = id, maps.Clone(before)
 		if err = m.configureRegex(l, card.profile); err != nil {
 			return Chat{}, err
@@ -251,7 +274,10 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		}
 		t[0].Next = 1
 	}
-	if err = l.saveTurn(path, t.jsonl(), before, after); err != nil {
+	if header.Prompts != nil {
+		return l.publishTree(cardID, id, path, t, before, after)
+	}
+	if err = l.saveTurn(path+".jsonl", t.jsonl(), before, after); err != nil {
 		return Chat{}, err
 	}
 	return l.displayChat(cardID, id, t, selected)
@@ -273,4 +299,17 @@ func (l *Library) Open(cardID, id string) (Chat, error) {
 		chat.UndoToken = l.pendingDeletion(path, t)
 	}
 	return chat, err
+}
+
+func (l *Library) publishTree(cardID, id, path string, t tree, before, after macroVars) (Chat, error) {
+
+	// The shelf discovers .jsonl files. Publish it last to avoid exposing
+	// a group as a single chat if the application closes between writes.
+	if err := save(path+".tree", encoded(t)); err != nil {
+		return Chat{}, err
+	}
+	if err := l.saveTurn(path+".jsonl", t.jsonl(), before, after); err != nil {
+		return Chat{}, errors.Join(err, os.Remove(path+".tree"))
+	}
+	return l.displayChat(cardID, id, t, nil)
 }

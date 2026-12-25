@@ -30,10 +30,11 @@ type PromptChoice struct {
 }
 
 type PromptSettings struct {
-	User     string       `json:"user"`
-	Choice   PromptChoice `json:"choice"`
-	Presets  []Preset     `json:"presets"`
-	Personas []Persona    `json:"personas"`
+	User             string       `json:"user"`
+	Choice           PromptChoice `json:"choice"`
+	Presets          []Preset     `json:"presets"`
+	Personas         []Persona    `json:"personas"`
+	DefaultPersonaID string       `json:"defaultPersonaId"`
 }
 
 var (
@@ -133,42 +134,27 @@ func (l *Library) promptSettings(cardID, id string, next *PromptChoice) (PromptS
 	if err != nil {
 		return PromptSettings{}, err
 	}
-	out := PromptSettings{Presets: []Preset{}, Personas: []Persona{}}
-	for _, kind := range []string{"presets", "personas"} {
-		dir := filepath.Join(root, kind)
-		items, err := os.ReadDir(dir)
-		if errors.Is(err, os.ErrNotExist) {
+	library, err := listPersonas(root)
+	if err != nil {
+		return PromptSettings{}, err
+	}
+	out := PromptSettings{Presets: []Preset{}, Personas: library.Personas, DefaultPersonaID: library.DefaultPersonaID}
+	items, err := os.ReadDir(filepath.Join(root, "presets"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return PromptSettings{}, err
+	}
+	for _, item := range items {
+		key, ok := strings.CutSuffix(item.Name(), ".json")
+		if !ok || !idPattern.MatchString(key) {
 			continue
 		}
+		p, err := l.readPreset(key)
 		if err != nil {
 			return PromptSettings{}, err
 		}
-		for _, item := range items {
-			key, ok := strings.CutSuffix(item.Name(), ".json")
-			if !ok || !idPattern.MatchString(key) {
-				continue
-			}
-			if kind == "presets" {
-				p, err := l.readPreset(key)
-				if err != nil {
-					return PromptSettings{}, err
-				}
-				out.Presets = append(out.Presets, p.preview(key))
-			} else {
-				data, err := os.ReadFile(filepath.Join(dir, item.Name()))
-				if err != nil {
-					return PromptSettings{}, err
-				}
-				var p Persona
-				if json.Unmarshal(data, &p) != nil || p.ID != key {
-					return PromptSettings{}, errPersona
-				}
-				out.Personas = append(out.Personas, p)
-			}
-		}
+		out.Presets = append(out.Presets, p.preview(key))
 	}
 	slices.SortStableFunc(out.Presets, func(a, b Preset) int { return strings.Compare(a.Name, b.Name) })
-	slices.SortStableFunc(out.Personas, func(a, b Persona) int { return strings.Compare(a.Name, b.Name) })
 	if next != nil {
 		if next.PresetID != "" && !slices.ContainsFunc(out.Presets, func(p Preset) bool { return p.ID == next.PresetID }) {
 			return PromptSettings{}, errUnknownPreset
@@ -193,5 +179,9 @@ func (l *Library) promptSettings(cardID, id string, next *PromptChoice) (PromptS
 	}
 	out.User = t[0].user()
 	out.Choice = t[0].prompts()
+	// A changed or removed profile is now a chat-local snapshot.
+	if out.Choice.Persona.ID != "" && !slices.Contains(out.Personas, out.Choice.Persona) {
+		out.Choice.Persona.ID = ""
+	}
 	return out, nil
 }
