@@ -103,6 +103,28 @@
     return
   document.querySelector("dialog[open]").close()
   await step()
+  ;(await wait(".tavern-library button:enabled", "新建群聊")).click()
+  ;(await wait(".tavern-group input[type=text]")).value = "Harbor team"
+  ;(await wait(".tavern-group select")).value = "manual"
+  ;(await wait(".tavern-group button.primary", "新建群聊")).click()
+  await wait(".tavern-library select", "群聊 · Harbor team")
+  await wait(".tool-page button", "群聊设置")
+  const line = await wait('textarea[aria-label="酒馆消息"]')
+  line.value = "The tide is turning"
+  ;(await wait(".tool-page button.primary:enabled", "发送")).click()
+  await wait(".tavern-bubble", "The tide is turning")
+  while (line.value) await new Promise((resolve) => setTimeout(resolve, 50))
+  await step()
+  ;(await wait(".tool-page button:enabled", "群聊设置")).click()
+  ;(await wait(".tavern-group input[type=text]")).value = "Harbor watch"
+  ;(await wait(".tavern-group button.primary", "保存")).click()
+  await wait(".tavern-library select", "群聊 · Harbor watch")
+  await tool("创意工坊")
+  await wait(".ws-tile .ws-paper")
+  await tool("酒馆")
+  await wait(".tavern-library select", "群聊 · Harbor watch")
+  await wait(".tavern-bubble", "The tide is turning")
+  await step()
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
   ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()
