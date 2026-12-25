@@ -106,7 +106,7 @@ func TestDeepSeekImportedRequestBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := send(plain.ID)
-	if body.MaxTokens != nil || !slices.Contains(body.Messages, Message{"user", "我回来了 8192/4000/4192"}) {
+	if body.MaxTokens == nil || *body.MaxTokens != 4000 || !slices.Contains(body.Messages, Message{"user", "我回来了 8192/4000/4192"}) {
 		t.Fatal("overrode unrelated chat or preset")
 	}
 }

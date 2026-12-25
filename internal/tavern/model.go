@@ -184,12 +184,12 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 			next = ""
 		}
 	}
-	maxTokens := 0
-	if run.t[0].deepSeekSessionID() != "" {
-		maxTokens = turn.responseTokens
+	var params GenerationParams
+	if turn.preset != nil {
+		params = turn.preset.Params
 	}
 	usage := wireUsage{requested: channel.Model, startedAtMs: time.Now().UnixMilli()}
-	reply, err := channel.complete(ctx, messages, maxTokens, emit, &usage)
+	reply, err := channel.complete(ctx, messages, params, emit, &usage)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -270,8 +270,7 @@ func requestMessages(target string, messages []Message) any {
 	if last < 0 || messages[last].Role != "assistant" {
 		return messages
 	}
-	u, _ := url.Parse(target)
-	if !strings.EqualFold(u.Hostname(), "api.deepseek.com") {
+	if !deepSeekEndpoint(target) {
 		return messages
 	}
 	type wireMessage struct {
@@ -286,18 +285,16 @@ func requestMessages(target string, messages []Message) any {
 }
 
 func (channel Channel) Complete(ctx context.Context, messages []Message, emit func(string)) (string, error) {
-	return channel.complete(ctx, messages, 0, emit, nil)
+	return channel.complete(ctx, messages, GenerationParams{}, emit, nil)
 }
 
-func (channel Channel) complete(ctx context.Context, messages []Message, maxTokens int, emit func(string), usage *wireUsage) (string, error) {
+func (channel Channel) complete(ctx context.Context, messages []Message, params GenerationParams, emit func(string), usage *wireUsage) (string, error) {
 	target, err := endpoint(channel.Endpoint)
 	if err != nil {
 		return "", err
 	}
 	request := map[string]any{"model": channel.Model, "messages": requestMessages(target, messages), "stream": true}
-	if maxTokens > 0 {
-		request["max_tokens"] = maxTokens
-	}
+	params.applyRequest(target, request)
 	body, err := json.Marshal(request)
 	if err != nil {
 		return "", err

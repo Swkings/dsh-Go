@@ -131,9 +131,9 @@ func (l *Library) actorMacros(cardID, id string, t tree, leaf int, group *groupR
 	if err != nil {
 		return macroContext{}, nil, err
 	}
-	if t[0].deepSeekSessionID() != "" {
-		// Plain chats forward unbounded history. Imported conversations use
-		// ST's budgeted history even when no explicit preset was selected.
+	if params := t[0].effectiveParams(m.preset); params.Context != nil {
+		// A chat-local budget also needs ST history trimming when no
+		// library preset was selected. Only this turn's copy is adjusted.
 		if m.preset == nil {
 			p, err := parsePreset("", []byte("{}"), false)
 			if err != nil {
@@ -141,10 +141,8 @@ func (l *Library) actorMacros(cardID, id string, t tree, leaf int, group *groupR
 			}
 			m.preset = &p
 		}
-		m.preset.Context = max(m.preset.Context, deepSeekContext)
-		m.preset.Response = max(m.preset.Response, deepSeekReply)
-	}
-	if m.preset != nil {
+		m.preset.Params = params
+		m.preset.Context, m.preset.Response = *params.Context, *params.Response
 		m.contextTokens, m.responseTokens = m.preset.Context, m.preset.Response
 	}
 	err = m.bindRegex(l, t[0])
