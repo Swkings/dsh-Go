@@ -2,6 +2,7 @@
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,13 +41,28 @@ func (s snapshot) public() map[string]any {
 	}
 }
 
-func Command(action string) (map[string]any, error) {
+// ArkWeb owns an asynchronous engine channel per document. Android and iOS
+// keep using their process-wide JNI and Swift entry points.
+type Driver func(context.Context, string) (string, error)
+
+func (d Driver) request(ctx context.Context, action string) (snapshot, error) {
+	if d == nil {
+		return invoke(action)
+	}
+	data, err := d(ctx, action)
+	if err != nil {
+		return snapshot{}, err
+	}
+	return decode(data)
+}
+
+func (d Driver) Command(ctx context.Context, action string) (map[string]any, error) {
 	switch action {
 	case "status", "install", "start", "direct", "stop", "phone-enable", "phone-stop":
 	default:
 		return nil, errors.New("mobile/invalid-action")
 	}
-	state, err := invoke(action)
+	state, err := d.request(ctx, action)
 	if err != nil {
 		if action == "status" && errors.Is(err, errUnavailable) {
 			return snapshot{Phase: "unavailable"}.public(), nil
@@ -56,8 +72,8 @@ func Command(action string) (map[string]any, error) {
 	return state.public(), nil
 }
 
-func Credentials() (string, string, error) {
-	state, err := invoke("credentials")
+func (d Driver) Credentials(ctx context.Context) (string, string, error) {
+	state, err := d.request(ctx, "credentials")
 	if err != nil {
 		return "", "", err
 	}

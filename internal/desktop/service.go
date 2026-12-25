@@ -15,6 +15,7 @@ import (
 	"github.com/Swkings/dsh-Go/internal/forum"
 	"github.com/Swkings/dsh-Go/internal/gateway"
 	"github.com/Swkings/dsh-Go/internal/host"
+	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/Swkings/dsh-Go/internal/remote"
 	"github.com/Swkings/dsh-Go/internal/remote/account"
 	"github.com/Swkings/dsh-Go/internal/share"
@@ -29,6 +30,7 @@ type Service struct {
 	UpdateTray func(NativeLabels)
 	labels     NativeLabels
 	emit       func(string, any)
+	engine     mobile.Driver
 	switchMu   sync.Mutex
 	mu         sync.Mutex
 	client     *dsh.Client
@@ -61,8 +63,13 @@ type Service struct {
 }
 
 func New(emit func(string, any)) *Service {
+	return NewWithEngine(emit, nil)
+}
+
+func NewWithEngine(emit func(string, any), engine mobile.Driver) *Service {
 	s := &Service{
 		emit:       emit,
+		engine:     engine,
 		porch:      newPorch(),
 		drafts:     drafts{store: vault.Record("chat-drafts-v1")},
 		compaction: compactions{store: vault.Record("chat-compactions-v1")},

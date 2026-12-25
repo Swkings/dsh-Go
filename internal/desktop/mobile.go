@@ -7,16 +7,16 @@ import (
 	"github.com/Swkings/dsh-Go/internal/mobile"
 )
 
-func (s *Service) HasMobileEngine() bool { return mobile.Available() }
+func (s *Service) HasMobileEngine() bool { return s.engine != nil || mobile.Available() }
 
-func (s *Service) MobileEngine(_ context.Context, action string) (map[string]any, error) {
-	return mobile.Command(action)
+func (s *Service) MobileEngine(ctx context.Context, action string) (map[string]any, error) {
+	return s.engine.Command(ctx, action)
 }
 
 func (s *Service) ConnectMobile(ctx context.Context) (string, error) {
 	s.switchMu.Lock()
 	defer s.switchMu.Unlock()
-	base, token, err := mobile.Credentials()
+	base, token, err := s.engine.Credentials(ctx)
 	if err != nil {
 		return "", err
 	}

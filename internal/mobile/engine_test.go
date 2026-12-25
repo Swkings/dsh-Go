@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ func TestStateDoesNotExposeLaunchCredentials(t *testing.T) {
 	if err != nil || strings.Contains(string(public), "example") || strings.Contains(string(public), "3080") {
 		t.Fatal("private fields escaped the native boundary")
 	}
-	if _, err := Command("credentials"); err == nil || err.Error() != "mobile/invalid-action" {
+	if _, err := Driver(nil).Command(t.Context(), "credentials"); err == nil || err.Error() != "mobile/invalid-action" {
 		t.Fatal("public command accepted a private action")
 	}
 }
@@ -23,5 +24,24 @@ func TestStateDoesNotExposeLaunchCredentials(t *testing.T) {
 func TestInterruptedNativeResponseReturnsStableError(t *testing.T) {
 	if _, err := decode(`{"token":"example"`); err == nil || err.Error() != "mobile/invalid-state" {
 		t.Fatal("unexpected response error")
+	}
+}
+
+func TestNativeDriverKeepsCredentialsPrivate(t *testing.T) {
+	var calls []string
+	driver := Driver(func(ctx context.Context, action string) (string, error) {
+		calls = append(calls, action)
+		return `{"phase":"ready","port":8081,"token":"sample"}`, ctx.Err()
+	})
+	status, err := driver.Command(t.Context(), "status")
+	if err != nil || status["phase"] != "ready" || status["port"] != nil || status["token"] != nil {
+		t.Fatal("unexpected public engine state")
+	}
+	base, token, err := driver.Credentials(t.Context())
+	if err != nil || base != "http://127.0.0.1:8081" || token != "sample" {
+		t.Fatal("native loopback credentials missing")
+	}
+	if _, err := driver.Command(t.Context(), "credentials"); err == nil || strings.Join(calls, ",") != "status,credentials" {
+		t.Fatal("private command reached driver")
 	}
 }
