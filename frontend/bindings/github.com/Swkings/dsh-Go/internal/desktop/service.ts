@@ -612,6 +612,10 @@ export function TavernDeleteFrom(cardID: string, id: string, target: number): $C
     return $Call.ByID(1832832668, cardID, id, target);
 }
 
+export function TavernDeleteGlobalScript(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2598656396, id);
+}
+
 export function TavernDeleteMessage(cardID: string, id: string, target: number): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(2448331059, cardID, id, target);
 }
@@ -638,6 +642,14 @@ export function TavernExportCard(cardID: string, original: boolean): $Cancellabl
 
 export function TavernExportChat(cardID: string, id: string, original: boolean): $CancellablePromise<boolean> {
     return $Call.ByID(1724220603, cardID, id, original);
+}
+
+export function TavernExportGlobalScripts(id: string): $CancellablePromise<boolean> {
+    return $Call.ByID(3589902010, id);
+}
+
+export function TavernGlobalScripts(): $CancellablePromise<tavern$0.ScriptEntry[] | null> {
+    return $Call.ByID(2604611516);
 }
 
 export function TavernGroupRegenerate(cardID: string, id: string, target: number, requestID: string, channel: tavern$0.Channel, helper: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
@@ -670,6 +682,10 @@ export function TavernImportChat(cardID: string): $CancellablePromise<tavern$0.C
  */
 export function TavernImportDeepSeek(id: string, ids: string[] | null): $CancellablePromise<tavern$0.DeepSeekImported[] | null> {
     return $Call.ByID(2236489188, id, ids);
+}
+
+export function TavernImportGlobalScripts(): $CancellablePromise<boolean> {
+    return $Call.ByID(1115349127);
 }
 
 export function TavernImportPreset(): $CancellablePromise<tavern$0.Preset | null> {
@@ -742,6 +758,14 @@ export function TavernSetDefaultPersona(id: string): $CancellablePromise<void> {
 
 export function TavernSetDirector(cardID: string, id: string, enabled: boolean, every: number): $CancellablePromise<tavern$0.DirectorState> {
     return $Call.ByID(3683300057, cardID, id, enabled, every);
+}
+
+export function TavernSetGlobalScriptEnabled(id: string, enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1391751822, id, enabled);
+}
+
+export function TavernSetGlobalScriptOrder(folderID: string, ids: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2459313671, folderID, ids);
 }
 
 export function TavernSetGroup(cardID: string, id: string, group: tavern$0.Group): $CancellablePromise<tavern$0.Chat> {

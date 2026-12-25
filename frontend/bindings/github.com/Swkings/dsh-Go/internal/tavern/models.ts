@@ -213,6 +213,14 @@ export interface Recent {
     "updatedAt": number;
 }
 
+export interface ScriptEntry {
+    "id": string;
+    "name": string;
+    "folder": boolean;
+    "enabled": boolean;
+    "children": ScriptEntry[] | null;
+}
+
 export interface SearchHit {
     "node": number;
     "speaker": string;

@@ -12,6 +12,7 @@ type NativeLabels struct {
 	WorkspaceUpload string `json:"workspaceUpload"`
 	TavernBackup    string `json:"tavernBackup"`
 	TavernPreset    string `json:"tavernPreset"`
+	TavernScript    string `json:"tavernScript"`
 	Book            string `json:"book"`
 	Card            string `json:"card"`
 	Chat            string `json:"chat"`

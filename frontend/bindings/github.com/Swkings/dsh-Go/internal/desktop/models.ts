@@ -162,6 +162,7 @@ export interface NativeLabels {
     "workspaceUpload": string;
     "tavernBackup": string;
     "tavernPreset": string;
+    "tavernScript": string;
     "book": string;
     "card": string;
     "chat": string;

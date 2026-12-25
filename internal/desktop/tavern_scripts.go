@@ -1,0 +1,41 @@
+package desktop
+
+import (
+	"context"
+
+	"github.com/Swkings/dsh-Go/internal/tavern"
+)
+
+func (s *Service) TavernGlobalScripts() ([]tavern.ScriptEntry, error) {
+	return s.tavern.GlobalScripts()
+}
+
+func (s *Service) TavernImportGlobalScripts(ctx context.Context) (bool, error) {
+	name, raw, err := s.imports.read(ctx, "script", s.native().TavernScript, "*.json")
+	if err != nil || name == "" {
+		return false, err
+	}
+	_, err = s.tavern.ImportGlobalScripts(raw)
+	return err == nil, err
+}
+
+func (s *Service) TavernExportGlobalScripts(id string) (bool, error) {
+	raw, err := s.tavern.ExportGlobalScripts(id)
+	if err != nil {
+		return false, err
+	}
+	return s.saveTavernFile(raw, "scripts", "json")
+}
+
+func (s *Service) TavernSetGlobalScriptEnabled(id string, enabled bool) error {
+	_, err := s.tavern.SetGlobalScriptEnabled(id, enabled)
+	return err
+}
+
+func (s *Service) TavernSetGlobalScriptOrder(folderID string, ids []string) error {
+	return s.tavern.SetGlobalScriptOrder(folderID, ids)
+}
+
+func (s *Service) TavernDeleteGlobalScript(id string) error {
+	return s.tavern.DeleteGlobalScript(id)
+}

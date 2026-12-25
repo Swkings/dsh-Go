@@ -28,6 +28,7 @@ export type {
     PromptChoice,
     PromptSettings,
     Recent,
+    ScriptEntry,
     SearchHit,
     Summary,
     TreeNode
