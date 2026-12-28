@@ -355,28 +355,3 @@ func stateModelPlan(root *stateSchema, value any, exists bool) stateToolPlan {
 	items["anyOf"] = branches
 	return stateToolPlan{tool: tool, issues: issues, caps: caps}
 }
-
-func stateTool(definition storyObject, value any, exists, strict bool) (tool storyObject, issues []any) {
-	raw, ok := definition["schema"]
-	if !ok {
-		return nil, nil
-	}
-	var c stateSchemaCompiler
-	root := c.compile(raw, "/schema", 0)
-	if c.limit != nil {
-		issues = append(issues, c.limit)
-	}
-	issues = append(issues, c.issues...)
-	if root == nil || root.blocked {
-		// Both StateDefinition and its unavailable model plan report these issues.
-		return nil, append(issues, issues...)
-	}
-	var session stateSession
-	session.compileRules(definition)
-	issues = append(issues, session.Issues...)
-	plan := stateModelPlan(root, value, exists)
-	if plan.tool != nil && !strict {
-		delete(plan.tool["function"].(storyObject), "strict")
-	}
-	return plan.tool, append(issues, plan.issues...)
-}

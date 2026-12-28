@@ -13,13 +13,11 @@ type literalPrompt struct {
 }
 
 type stateTurn struct {
-	definition         storyObject
-	saved              fields
-	value, runtime     any
-	exists, hasRuntime bool
-	slots              []promptSlot
-	pending            map[string]*literalPrompt
-	issues             []any
+	session *stateSession
+	calls   *stateToolCalls
+	saved   fields
+	slots   []promptSlot
+	pending map[string]*literalPrompt
 }
 
 func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
@@ -31,31 +29,26 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 		return nil, err
 	}
 	saved := run.t.storyState(run.parent)
-	if saved["dshgoPackDefinitionConfigId"] != nil || run.t.protectedBranch(run.parent) || !validStoryLedger(saved["dshgoStateRuntime"]) {
+	if saved["dshgoPackDefinitionConfigId"] != nil || run.t.protectedBranch(run.parent) {
 		return nil, nil
 	}
 	vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
 	if vars == nil && saved["messageVariables"] != nil {
 		return nil, nil
 	}
-	var compiler stateSchemaCompiler
-	root := compiler.compile(definition["schema"], "/schema", 0)
-	if compiler.limit != nil || root.blocked {
+	value, exists := vars["dshgo"]
+	raw, ok := saved["dshgoStateRuntime"]
+	session := startStateSession(definition, value, exists, storyJSON(raw), ok)
+	if session.readOnly {
 		return nil, nil
 	}
-	p := &stateTurn{definition: definition, saved: saved}
-	p.value, p.exists = vars["dshgo"]
-	if !p.exists {
-		p.value, p.exists, p.issues = stateInitial(root, definition)
-	}
-	summary, role, depth, issues := stateProjection(definition, p.value, p.exists)
-	p.issues = append(p.issues, issues...)
+	p := &stateTurn{session: session, saved: saved}
+	summary, role, depth, issues := stateSummary(session.root, definition, session.Value, session.ValueExists)
+	session.Issues = append(session.Issues, issues...)
 	if text := trimWorldSpace(summary); text != "" {
 		p.slots = append(p.slots, promptSlot{Role: role, Content: text, Depth: depth, Order: 200, literal: &literalPrompt{}})
 	}
-	raw, ok := saved["dshgoStateRuntime"]
-	p.runtime, p.hasRuntime = storyJSON(raw), ok
-	ledger, _ := p.runtime.(storyObject)
+	ledger, _ := session.Runtime.(storyObject)
 	prompts, _ := ledger["pendingPrompts"].([]any)
 	p.pending = map[string]*literalPrompt{}
 	for _, item := range prompts {
@@ -64,7 +57,7 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 			source, _ := raw.(storyObject)
 			if source["kind"] != "legacy" {
 				if source["kind"] != "pack" {
-					p.issues = append(p.issues, storyIssue("state_prompt_source", "/dshgoStateRuntime/pendingPrompts", "Unsupported saved prompt source."))
+					session.Issues = append(session.Issues, storyIssue("state_prompt_source", "/dshgoStateRuntime/pendingPrompts", "Unsupported saved prompt source."))
 				}
 				continue
 			}

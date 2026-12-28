@@ -170,3 +170,23 @@ func TestStateProjectionExplicitPublicDerivation(t *testing.T) {
 		t.Fatal(summary)
 	}
 }
+
+func stateProjection(definition storyObject, value any, exists bool) (summary, role string, depth int, issues []any) {
+	var root *stateSchema
+	if raw, ok := definition["schema"]; ok {
+		var compiler stateSchemaCompiler
+		root = compiler.compile(raw, "/schema", 0)
+		if compiler.limit != nil {
+			issues = append(issues, compiler.limit)
+			root = nil
+		}
+		issues = append(issues, compiler.issues...)
+		if root != nil && !root.blocked {
+			var session stateSession
+			session.compileRules(definition)
+			issues = append(issues, session.Issues...)
+		}
+	}
+	summary, role, depth, extra := stateSummary(root, definition, value, exists)
+	return summary, role, depth, append(issues, extra...)
+}

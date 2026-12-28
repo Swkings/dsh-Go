@@ -44,22 +44,7 @@ func publicState(node *stateSchema, value any) (any, bool) {
 
 var statePlaceholder = regexp.MustCompile(`\{\{state(:[^}]*)?\}\}`)
 
-func stateProjection(definition storyObject, value any, exists bool) (summary, role string, depth int, issues []any) {
-	var root *stateSchema
-	if raw, ok := definition["schema"]; ok {
-		var compiler stateSchemaCompiler
-		root = compiler.compile(raw, "/schema", 0)
-		if compiler.limit != nil {
-			issues = append(issues, compiler.limit)
-			root = nil
-		}
-		issues = append(issues, compiler.issues...)
-		if root != nil && !root.blocked {
-			var session stateSession
-			session.compileRules(definition)
-			issues = append(issues, session.Issues...)
-		}
-	}
+func stateSummary(root *stateSchema, definition storyObject, value any, exists bool) (summary, role string, depth int, issues []any) {
 	_, _, pinIssues := statePaths(root, definition, value, exists)
 	issues = append(issues, pinIssues...)
 	depth, role = 1, "system"

@@ -178,6 +178,13 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 	if err != nil {
 		return nil, err
 	}
+	if turn.stateTurn != nil && !(generation == "continue" && turn.preset.actions().Prefill) {
+		target, err := endpoint(channel.Endpoint)
+		if err != nil {
+			return nil, err
+		}
+		turn.stateTurn.offerTool(deepSeekEndpoint(target))
+	}
 	if plan := run.director; plan != nil && (plan.Source != 0 || run.parent == 0) {
 		turn.applyDirector(plan.Output, plan.Allowed)
 	}
@@ -206,12 +213,15 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 		params = turn.preset.Params
 	}
 	usage := wireUsage{requested: channel.Model, startedAtMs: time.Now().UnixMilli()}
-	reply, err := channel.complete(ctx, messages, params, emit, &usage)
+	reply, err := channel.complete(ctx, messages, params, emit, &usage, turn.stateTurn)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if err != nil {
 		return nil, err
+	}
+	if reply == "" {
+		postfix = ""
 	}
 	return &modelAnswer{turn, globals, state, prefix + postfix + reply, usage.last, usage.finish}, nil
 }
@@ -315,16 +325,17 @@ func requestMessages(target string, messages []Message) any {
 }
 
 func (channel Channel) Complete(ctx context.Context, messages []Message, emit func(string)) (string, error) {
-	return channel.complete(ctx, messages, GenerationParams{}, emit, nil)
+	return channel.complete(ctx, messages, GenerationParams{}, emit, nil, nil)
 }
 
-func (channel Channel) complete(ctx context.Context, messages []Message, params GenerationParams, emit func(string), usage *wireUsage) (string, error) {
+func (channel Channel) complete(ctx context.Context, messages []Message, params GenerationParams, emit func(string), usage *wireUsage, state *stateTurn) (string, error) {
 	target, err := endpoint(channel.Endpoint)
 	if err != nil {
 		return "", err
 	}
 	request := map[string]any{"model": channel.Model, "messages": requestMessages(target, messages), "stream": true}
 	params.applyRequest(target, request)
+	calls := state.authorize(request, deepSeekEndpoint(target), messages)
 	body, err := json.Marshal(request)
 	if err != nil {
 		return "", err
@@ -337,14 +348,19 @@ func (channel Channel) complete(ctx context.Context, messages []Message, params 
 	media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if media == "application/json" {
 		var reply response
-		if json.NewDecoder(res.Body).Decode(&reply) != nil || reply.Error != nil ||
-			len(reply.Choices) == 0 || reply.Choices[0].Message.Content == "" || failedFinish(reply.Choices[0].Finish) {
+		var raw json.RawMessage
+		if json.NewDecoder(res.Body).Decode(&raw) != nil || json.Unmarshal(raw, &reply) != nil || reply.Error != nil ||
+			len(reply.Choices) == 0 || failedFinish(reply.Choices[0].Finish) {
+			return "", errInvalidReply
+		}
+		calls.observe(raw, false)
+		if reply.Choices[0].Message.Content == "" && !calls.hasOperations() {
 			return "", errInvalidReply
 		}
 		usage.observe(reply)
 		return reply.Choices[0].Message.Content, nil
 	}
-	return streamModelReply(res.Body, emit, usage)
+	return streamModelReply(res.Body, emit, usage, calls)
 }
 
 func (channel Channel) completionRequest(ctx context.Context, target string, body []byte, accept string) (*http.Response, error) {
@@ -395,10 +411,10 @@ var errInvalidReply = errors.New("tavern/invalid-model-reply")
 // HTTP chunks may split both UTF-8 characters and SSE lines. A dropped link
 // without a finish marker must never be stored as a complete turn.
 func streamReply(r io.Reader, emit func(string)) (string, error) {
-	return streamModelReply(r, emit, nil)
+	return streamModelReply(r, emit, nil, nil)
 }
 
-func streamModelReply(r io.Reader, emit func(string), usage *wireUsage) (string, error) {
+func streamModelReply(r io.Reader, emit func(string), usage *wireUsage, calls *stateToolCalls) (string, error) {
 	var reply strings.Builder
 	finished := false
 	done, err := readModelEvents(r, func(event []byte) error {
@@ -406,6 +422,7 @@ func streamModelReply(r io.Reader, emit func(string), usage *wireUsage) (string,
 		if json.Unmarshal(event, &frame) != nil || frame.Error != nil {
 			return errInvalidReply
 		}
+		calls.observe(event, true)
 		usage.observe(frame)
 		if len(frame.Choices) > 0 {
 			part := frame.Choices[0]
@@ -425,7 +442,7 @@ func streamModelReply(r io.Reader, emit func(string), usage *wireUsage) (string,
 	if err != nil {
 		return "", err
 	}
-	if (!done && !finished) || reply.Len() == 0 {
+	if (!done && !finished) || reply.Len() == 0 && !calls.hasOperations() {
 		return "", errInvalidReply
 	}
 	return reply.String(), nil
