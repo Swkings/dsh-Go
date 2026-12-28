@@ -8,7 +8,20 @@ Future<void> main(List<String> args) async {
   final engine = await TavernEngine.openDirectory(Directory(args[0]));
   try {
     final card = await engine.importCard(await File(args[1]).readAsBytes());
-    if (args.length == 2) return;
+    if (args.length == 2) {
+      final chat = await engine.createChat(card.id);
+      final registry = (await engine.readDirector(chat)).eventRules;
+      final first = await engine.setStateValue(chat, '/count', 2);
+      final next = await engine.setStateValue(chat, '/count', 3);
+      if (registry?['executable'] != true ||
+          !first.applied ||
+          !next.applied ||
+          (first.snapshot.values as Map)['cargo'] != 5 ||
+          (next.snapshot.values as Map)['cargo'] != 5) {
+        throw StateError('Failed to read event registry or settle the exported once rule.');
+      }
+      return;
+    }
     final pack = await engine.importGameplayPack(await File(args[2]).readAsBytes());
     final scope = TavernPackScopeTarget(kind: TavernGameplayScope.character, targetId: card.id);
     final result = await engine.updateGameplayBindings(

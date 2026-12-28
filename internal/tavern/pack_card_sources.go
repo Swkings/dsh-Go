@@ -21,7 +21,9 @@ func cardExportIssue(value any) error {
 	case storyObject:
 		for key, child := range v {
 			switch strings.ToLower(key) {
-			case "authorityrevision", "grants", "scriptgrants", "permissions", "secretslots", "dshgopackruntime", "dshgosecretruntime":
+			case "authorityrevision", "grants", "scriptgrants", "permissions", "secretslots", "dshgopackruntime", "dshgosecretruntime",
+				"packstategrant", "packpromptgrant", "packpromptproof", "packevents", "packstates", "packstories", "legacystories",
+				"dshgostateruntime", "dshgodirectoreventruntime", "dshgostoryruntime", "dshgopackdefinitionconfigid":
 				return errPackCardUnsupported
 			}
 			if strings.HasPrefix(key, "dshgo_export_sources") || privacy.Sensitive(key+":") {
@@ -154,6 +156,7 @@ func (l *Library) planPackCard(cardID, chatID string) (*cardExportPlan, error) {
 		active[row.bindingID] = row
 	}
 	winners := map[string]string{}
+	var declarations []packDefinitionSource
 	versions := map[PackRef]map[string][]byte{}
 	for _, s := range scopes {
 		for _, b := range s.Bindings {
@@ -177,6 +180,7 @@ func (l *Library) planPackCard(cardID, chatID string) (*cardExportPlan, error) {
 				versions[b.PackRef] = files
 			}
 			facts = append(facts, v.Digest, v.Availability, sha256.Sum256(encoded(v.Inspection)))
+			declarations = append(declarations, packDefinitionSource{row.bindingID, v.Manifest})
 			if err := p.applyPack(winners, row, v, files); err != nil {
 				return nil, err
 			}
@@ -186,8 +190,11 @@ func (l *Library) planPackCard(cardID, chatID string) (*cardExportPlan, error) {
 	for _, id := range winners {
 		distinct[id] = true
 	}
+	if err := p.projectRules(composed.state, declarations, active, distinct); err != nil {
+		return nil, err
+	}
 	p.options.Definitions = len(distinct)
-	if len(winners) > 0 {
+	if len(distinct) > 0 {
 		data["extensions"] = ext
 		ext["dshgo"] = own
 	}
@@ -225,17 +232,13 @@ func cardExportArchive(tx *sql.Tx, v PackVersion) (map[string][]byte, error) {
 	return archive.files, nil
 }
 
-// Source declarations override whole top-level fields except for director,
-// whose individual fields compose. Never flatten executable registries by
-// concatenation or transfer pack tools into the primary card's policy.
+// Registry and state fields keep their source indices until projectRules.
+// Pack tools never replace the primary card's policy.
 func (p *cardExportPlan) applyPack(winners map[string]string, row composedPack, v PackVersion, files map[string][]byte) error {
-	if patches, _ := v.Manifest["schemaPatches"].([]any); len(patches) > 0 {
-		return errPackCardUnsupported
-	}
 	decl, _ := v.Manifest["dshgo"].(storyObject)
 	for key, value := range decl {
 		switch key {
-		case "v", "tools":
+		case "v", "tools", "state":
 		case "story", "theme":
 			p.own[key] = value
 			winners[key] = row.bindingID
@@ -245,6 +248,9 @@ func (p *cardExportPlan) applyPack(winners map[string]string, row composedPack, 
 				return errPackCardUnsupported
 			}
 			for field, item := range fields {
+				if field == "eventRules" {
+					continue
+				}
 				if field != "every" {
 					return errPackCardUnsupported
 				}
@@ -261,7 +267,7 @@ func (p *cardExportPlan) applyPack(winners map[string]string, row composedPack, 
 		}
 	}
 	for _, ref := range row.references {
-		if !ref.resolved || ref.kind != "asset" || ref.pointer != "/theme/background" {
+		if !ref.resolved || ref.kind != "event" && !(ref.kind == "asset" && ref.pointer == "/theme/background") {
 			return errPackCardUnsupported
 		}
 	}

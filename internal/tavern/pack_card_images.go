@@ -24,8 +24,11 @@ func (p *cardExportPlan) resolveImages(dir, themeOwner string, active map[string
 	// Only a winning reference has a destination in a standalone JSON
 	// card. A shadowed asset or an unreferenced file must not ride along.
 	var background packReference
-	if refs := active[themeOwner].references; len(refs) > 0 {
-		background = refs[0]
+	for _, ref := range active[themeOwner].references {
+		if ref.kind == "asset" {
+			background = ref
+			break
+		}
 	}
 	filtered := p.resources[:0]
 	found := false

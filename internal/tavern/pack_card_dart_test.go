@@ -32,10 +32,10 @@ func TestDartTavernPackCardExport(t *testing.T) {
 		}
 		return path
 	}
-	_, picture := draftMediaFixture(t, exportHost)
+	_, picture := draftMediaFixture(t, exportRuleHost)
 	source := filepath.Join(dir, "source")
 	wantFile := filepath.Join(dir, "dart.json")
-	run(source, write("host.json", []byte(exportHost)), write("scene.dshpack", exportFixture(t, picture)), wantFile)
+	run(source, write("host.json", []byte(exportRuleHost)), write("scene.dshpack", exportRulesFixture(t, picture)), wantFile)
 	wantRaw, err := os.ReadFile(wantFile)
 	if err != nil {
 		t.Fatal(err)

@@ -55,6 +55,7 @@ type cardExportPlan struct {
 	card, data, ext, own storyObject
 	resources            []cardExportResource
 	reserved             map[string]bool
+	identities           map[cardExportIdentity]string
 	hostImages           []cardImageSlot
 	bookRows             []byte
 }

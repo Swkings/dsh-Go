@@ -121,13 +121,36 @@ func (p *cardExportPlan) reserveIDs() {
 }
 
 func (p *cardExportPlan) exportID(kind string, r cardExportResource, index int) string {
-	sum := legacyConfigDigest(storyObject{"kind": kind, "bindingId": r.binding, "resourceLocalId": r.local, "localId": r.ids[r.pointers[index]]})
+	return p.localName(kind, r.binding, r.local, r.ids[r.pointers[index]])
+}
+
+type cardExportIdentity struct{ kind, binding, resource, local string }
+
+// Cross-source event references can precede their handler. Repeated names
+// must get one destination. Non-resource identities hash a JSON null.
+func (p *cardExportPlan) localName(kind, binding, resource, local string) string {
+	if binding == "" {
+		return local
+	}
+	key := cardExportIdentity{kind, binding, resource, local}
+	if id := p.identities[key]; id != "" {
+		return id
+	}
+	var resourceID any
+	if resource != "" {
+		resourceID = resource
+	}
+	sum := legacyConfigDigest(storyObject{"kind": kind, "bindingId": binding, "resourceLocalId": resourceID, "localId": local})
 	base := fmt.Sprintf("dshgo_export_%s_%x", kind, sum[:10])
 	id := base
 	for suffix := 1; p.reserved[id]; suffix++ {
 		id = base + "-" + strconv.Itoa(suffix)
 	}
 	p.reserved[id] = true
+	if p.identities == nil {
+		p.identities = map[cardExportIdentity]string{}
+	}
+	p.identities[key] = id
 	return id
 }
 

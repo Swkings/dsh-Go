@@ -329,7 +329,7 @@ func TestPackCardReserveLegacyIDs(t *testing.T) {
 	r := cardExportResource{binding: "scope", local: "rules", pointers: []string{""}, ids: map[string]string{"": "row"}}
 	plan := cardExportPlan{reserved: map[string]bool{}}
 	base := plan.exportID("regex", r, 0)
-	plan.reserved = map[string]bool{}
+	plan = cardExportPlan{reserved: map[string]bool{}}
 	plan.ext = storyObject{"regex_scripts": []any{storyObject{"id": base}}}
 	plan.own = storyObject{"state": storyObject{"rules": []any{storyObject{"id": base + "-1"}}}}
 	plan.reserveIDs()
