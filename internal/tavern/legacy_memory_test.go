@@ -122,7 +122,7 @@ func TestLegacyDirectorMemoryValidity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if mem, err := readLegacyMemories(t.Context(), db, "c", 5, 100); err != nil || mem != nil {
+	if mem, err := readLegacyMemories(t.Context(), db, "c", 5, 100, nil); err != nil || mem != nil {
 		t.Fatal("absent table", err)
 	}
 	_, err = db.Exec(`CREATE TABLE memories(id TEXT PRIMARY KEY,chat_id TEXT,entry_json TEXT);
@@ -134,10 +134,10 @@ func TestLegacyDirectorMemoryValidity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mem, err := readLegacyMemories(t.Context(), db, "c", 8, 100); err != nil || mem != nil {
+	if mem, err := readLegacyMemories(t.Context(), db, "c", 8, 100, nil); err != nil || mem != nil {
 		t.Fatal("modern table missing origin", err)
 	}
-	m, err := readLegacyMemories(t.Context(), db, "c", 7, 100)
+	m, err := readLegacyMemories(t.Context(), db, "c", 7, 100, nil)
 	if err != nil || m == nil || len(m.Rows) != 1 || m.count(101) != 0 {
 		t.Fatal("strict millisecond expiry", err)
 	}
@@ -147,7 +147,7 @@ func TestLegacyDirectorMemoryValidity(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err = readLegacyMemories(ctx, db, "c", 7, 100); !errors.Is(err, context.Canceled) {
+	if _, err = readLegacyMemories(ctx, db, "c", 7, 100, nil); !errors.Is(err, context.Canceled) {
 		t.Fatal("ignored cancellation", err)
 	}
 }

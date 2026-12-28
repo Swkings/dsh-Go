@@ -273,6 +273,7 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 			t[target].Narrator = call.placement == regexNarrator
 			leaf = target
 		} else {
+			t.forgetSource(target)
 			n.Row["mes"] = encoded(text)
 			n.Swipe = text
 		}

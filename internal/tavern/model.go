@@ -215,6 +215,7 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 		turn.applyDirector(plan.Output, plan.Allowed)
 		books = run.t[0].Memories.withBook(books, turn.clock.now.UnixMilli())
 	}
+	books = run.t.withRemembered(books, run.parent, turn.clock.now.UnixMilli())
 	chat := run.t.chat(run.id)
 	messages, state, err := turn.worldPrompt(ctx, run.t, chat, text, books)
 	if err != nil {
@@ -282,6 +283,7 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 	reply := turn.applyRegex(turn.text, regexCall{placement: regexAI})
 	child := run.parent
 	if generation == "continue" {
+		run.t.forgetSource(child)
 		run.t[child].Row["mes"] = encoded(reply)
 		run.t[child].Swipe = reply
 		run.t[0].Revision++

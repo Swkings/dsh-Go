@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 )
 
-func readLegacyMemories(ctx context.Context, db *sql.DB, chatID string, version int, at int64) (*directorMemories, error) {
+func readLegacyMemories(ctx context.Context, db *sql.DB, chatID string, version int, at int64, index map[string]int) (*directorMemories, error) {
 	var available, hasOrigin bool
 	err := db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE c.name IN ('id','chat_id','entry_json'))=3,
 		count(*) FILTER (WHERE c.name='origin' COLLATE NOCASE)=1
@@ -23,12 +23,27 @@ func readLegacyMemories(ctx context.Context, db *sql.DB, chatID string, version 
 	if !available || !hasOrigin && version >= 8 {
 		return nil, nil
 	}
-	query := `SELECT id,entry_json FROM memories WHERE chat_id=? COLLATE BINARY
-		AND typeof(id)='text' AND typeof(entry_json)='text'`
+	source, filter := "NULL", ""
 	if hasOrigin {
-		query += " AND origin='legacy' COLLATE BINARY"
+		filter = " AND origin='legacy' COLLATE BINARY"
+		if version >= 8 {
+			// Map only a live, bound token. A matching message body or a reused
+			// node ID does not establish its sequence, epoch or content version.
+			source = "CASE WHEN origin='remember' THEN source_node_id END"
+			filter = ` AND (origin='legacy' COLLATE BINARY OR (
+				origin='remember' COLLATE BINARY AND source_validity='bound' COLLATE BINARY
+				AND typeof(source_node_id)='text' AND source_live_node_id=source_node_id COLLATE BINARY
+				AND typeof(source_seq)='integer' AND typeof(source_epoch)='integer'
+				AND typeof(source_content_version)='integer'
+				AND EXISTS(SELECT 1 FROM nodes n WHERE n.id=m.source_node_id COLLATE BINARY
+					AND n.chat_id=m.chat_id COLLATE BINARY AND n.deleted_by IS NULL
+					AND n.seq=m.source_seq AND n.source_epoch=m.source_epoch
+					AND n.content_version=m.source_content_version)))`
+		}
 	}
-	rows, err := db.QueryContext(ctx, query+" ORDER BY rowid", chatID)
+	query := "SELECT id,entry_json," + source + ` FROM memories m WHERE chat_id=? COLLATE BINARY
+		AND typeof(id)='text' AND typeof(entry_json)='text'` + filter + " ORDER BY m.rowid"
+	rows, err := db.QueryContext(ctx, query, chatID)
 	if err != nil {
 		return nil, cmp.Or(ctx.Err(), errDatabase)
 	}
@@ -40,7 +55,8 @@ func readLegacyMemories(ctx context.Context, db *sql.DB, chatID string, version 
 		}
 		var row directorMemory
 		var text string
-		if rows.Scan(&row.ID, &text) != nil {
+		var sourceID sql.NullString
+		if rows.Scan(&row.ID, &text, &sourceID) != nil {
 			return nil, cmp.Or(ctx.Err(), errDatabase)
 		}
 		row.Entry = json.RawMessage(text)
@@ -58,14 +74,24 @@ func readLegacyMemories(ctx context.Context, db *sql.DB, chatID string, version 
 			}
 			row.ExpiresAt = stamp
 		}
+		if sourceID.Valid {
+			row.Source = index[sourceID.String]
+			if row.Source == 0 {
+				continue
+			}
+		}
 		if _, ok := row.worldEntry(m.BookID); ok {
-			m.Rows = append(m.Rows, row)
+			if sourceID.Valid {
+				m.Facts = append(m.Facts, row)
+			} else {
+				m.Rows = append(m.Rows, row)
+			}
 		}
 	}
 	if rows.Err() != nil {
 		return nil, cmp.Or(ctx.Err(), errDatabase)
 	}
-	if len(m.Rows) == 0 {
+	if len(m.Rows) == 0 && len(m.Facts) == 0 {
 		return nil, nil
 	}
 	return m, nil
@@ -76,11 +102,15 @@ func (r directorMemory) worldEntry(book string) (worldEntry, bool) {
 		return worldEntry{}, false
 	}
 	raw := worldFields(r.Entry)
-	if raw.values["key"] == nil && raw.values["keywords"] != nil {
-		raw.set("key", raw.values["keywords"])
-	}
-	if raw.values["constant"] == nil && raw.values["pinned"] != nil {
-		raw.set("constant", raw.values["pinned"])
+	if r.Source != 0 {
+		raw.set("position", encoded(0))
+	} else {
+		if raw.values["key"] == nil && raw.values["keywords"] != nil {
+			raw.set("key", raw.values["keywords"])
+		}
+		if raw.values["constant"] == nil && raw.values["pinned"] != nil {
+			raw.set("constant", raw.values["pinned"])
+		}
 	}
 	raw.set("uid", encoded(r.ID))
 	raw.set("world", encoded(book))

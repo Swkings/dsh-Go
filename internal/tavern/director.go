@@ -99,7 +99,7 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	}
 	s := DirectorState{Running: len(l.directors[path]) > 0, Failure: record.Failure}
 	if memory := t[0].Memories; memory != nil {
-		s.MemoryEnabled, s.MemoryCount = memory.Enabled, memory.count(time.Now().UnixMilli())
+		s.MemoryEnabled, s.MemoryCount = memory.Enabled, t.memoryCount(time.Now().UnixMilli())
 	}
 	if l.directorSaveErrors[path] {
 		s.Failure = errShelfStorage.Error()

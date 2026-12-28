@@ -11,6 +11,7 @@ import (
 type directorMemories struct {
 	BookID   string
 	Rows     []directorMemory
+	Facts    []directorMemory `json:",omitempty"`
 	Enabled  bool
 	Revision uint64
 }
@@ -19,6 +20,7 @@ type directorMemory struct {
 	ID        string
 	Entry     json.RawMessage
 	ExpiresAt int64
+	Source    int `json:",omitempty"`
 }
 
 func (r directorMemory) active(at int64) bool {
@@ -48,17 +50,22 @@ func (m *directorMemories) withBook(books []worldBook, at int64) []worldBook {
 	if m == nil || !m.Enabled {
 		return books
 	}
-	var rows worldObject
-	for _, r := range m.Rows {
+	return addMemoryBook(books, "Memory", m.BookID, m.Rows, at)
+}
+
+func addMemoryBook(books []worldBook, name, bookID string, entries []directorMemory, at int64) []worldBook {
+	keys := make([]string, 0, len(entries))
+	rows := make(map[string]directorMemory, len(entries))
+	for _, r := range entries {
 		if r.active(at) {
-			rows.set(r.ID, r.Entry)
+			keys = append(keys, r.ID)
+			rows[r.ID] = r
 		}
 	}
-	orderWorldKeys(rows.keys)
-	book := worldBook{Name: "Memory", id: m.BookID, stName: m.BookID, source: "memory", directorMemory: true}
-	for _, id := range rows.keys {
-		row := directorMemory{ID: id, Entry: rows.values[id]}
-		if e, ok := row.worldEntry(m.BookID); ok {
+	orderWorldKeys(keys)
+	book := worldBook{Name: name, id: bookID, stName: bookID, source: "memory", directorMemory: true}
+	for _, id := range keys {
+		if e, ok := rows[id].worldEntry(bookID); ok {
 			book.Entries = append(book.Entries, e)
 		}
 	}
@@ -86,7 +93,7 @@ func (l *Library) SetDirectorMemory(cardID, id string, enabled bool) (DirectorSt
 	}
 	m := t[0].Memories
 	if enabled {
-		if m == nil || m.count(time.Now().UnixMilli()) == 0 {
+		if m == nil || t.memoryCount(time.Now().UnixMilli()) == 0 {
 			return DirectorState{}, errDirectorMemoryUnavailable
 		}
 		if _, _, err := l.directorSource(path, t, t.leaf()); err != nil {

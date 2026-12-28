@@ -25,9 +25,9 @@ func TestDartTavernDirectorMemory(t *testing.T) {
 	// Only the second database has an accepted, branch-bound remember fact.
 	// The public Dart director saw three references after reopen.
 	for _, tc := range []struct {
-		source  string
-		version int
-	}{{old, 4}, {upgraded, 18}} {
+		source         string
+		version, count int
+	}{{old, 4, 2}, {upgraded, 18, 3}} {
 		t.Run(filepath.Base(tc.source), func(t *testing.T) {
 			before, err := snapshotDigest(tc.source)
 			if err != nil {
@@ -36,7 +36,7 @@ func TestDartTavernDirectorMemory(t *testing.T) {
 			l := &Library{dir: t.TempDir()}
 			t.Cleanup(l.Close)
 			p, err := l.Preview(t.Context(), tc.source)
-			if err != nil || p.Version != tc.version || p.DirectorMemories != 2 || p.Chats != 1 {
+			if err != nil || p.Version != tc.version || p.DirectorMemories != tc.count || p.Chats != 1 {
 				t.Fatal("unexpected legacy memory selection", err)
 			}
 			if err := l.Confirm(t.Context(), p.ID); err != nil {
@@ -55,7 +55,7 @@ func TestDartTavernDirectorMemory(t *testing.T) {
 				t.Fatal(err)
 			}
 			state, err := l.Director(card, id)
-			if err != nil || state.MemoryCount != 2 || state.MemoryEnabled {
+			if err != nil || state.MemoryCount != tc.count || state.MemoryEnabled {
 				t.Fatal("migration granted access or changed the count", err)
 			}
 			path, _ := l.path(card, id)
@@ -64,6 +64,13 @@ func TestDartTavernDirectorMemory(t *testing.T) {
 				t.Fatal("missing private memory", err)
 			}
 			m := tree[0].Memories
+			if tc.source == upgraded {
+				if len(m.Facts) != 1 || m.Facts[0].Source != tree.leaf() {
+					t.Fatal("accepted fact lost its source")
+				}
+			} else if len(m.Facts) > 0 {
+				t.Fatal("unexpected fact in older schema")
+			}
 			if m.BookID != "dshgo:memory:main" || len(m.Rows) != 2 || m.Rows[0].ID != "private-z" || m.Rows[1].ID != "private-a" {
 				t.Fatal("Dart row order, identity or scope changed")
 			}
@@ -77,7 +84,7 @@ func TestDartTavernDirectorMemory(t *testing.T) {
 				t.Fatal("native priority or expiry changed")
 			}
 			grant, err := l.SetDirectorMemory(card, id, true)
-			if err != nil || !grant.MemoryEnabled || grant.MemoryCount != 2 || grant.Enabled != state.Enabled {
+			if err != nil || !grant.MemoryEnabled || grant.MemoryCount != tc.count || grant.Enabled != state.Enabled {
 				t.Fatal("independent grant unavailable", err)
 			}
 			if bytes.Contains(encoded([]any{p, shelf, chat, state, grant}), []byte("private-")) {
@@ -96,6 +103,9 @@ func TestDartTavernDirectorMemory(t *testing.T) {
 				if view, err := l.Director(card, clone.ID); err != nil || view.MemoryEnabled || view.MemoryCount != 0 {
 					t.Fatal("portable history recreated a private memory or grant", err)
 				}
+			}
+			if tc.source == upgraded {
+				exerciseRemembered(t, l, card, id, tree.leaf())
 			}
 		})
 	}

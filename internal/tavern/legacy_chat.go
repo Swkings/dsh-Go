@@ -96,7 +96,7 @@ func (m *migration) readDatabase(ctx context.Context) error {
 
 // Older stores persisted pending streams separately. Select the checkpoint
 // the Dart startup migration would adopt. Never run its cleanup SQL here.
-func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, header fields) (tree, error) {
+func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, header fields, index map[string]int) (tree, error) {
 	body := "text,reasoning"
 	filter := ""
 	pending, report := "0", "NULL"
@@ -118,7 +118,6 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 	}
 	defer rows.Close()
 	t := tree{{Row: header}}
-	index := map[string]int{}
 	depths := []int{0}
 	selected := []sql.NullString{chat.root}
 	for rows.Next() {
@@ -225,7 +224,8 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 	if err != nil {
 		return err
 	}
-	t, err := readNodes(ctx, db, m.preview.Version, chat, header)
+	index := map[string]int{}
+	t, err := readNodes(ctx, db, m.preview.Version, chat, header, index)
 	if err != nil {
 		return err
 	}
@@ -242,12 +242,12 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	t[0].Memories, err = readLegacyMemories(ctx, db, chat.id, m.preview.Version, time.Now().UnixMilli())
+	t[0].Memories, err = readLegacyMemories(ctx, db, chat.id, m.preview.Version, time.Now().UnixMilli(), index)
 	if err != nil {
 		return err
 	}
 	if memory := t[0].Memories; memory != nil {
-		m.preview.DirectorMemories += len(memory.Rows)
+		m.preview.DirectorMemories += len(memory.Rows) + len(memory.Facts)
 	}
 	if err := m.loadLegacyConfigs(ctx, db, t, chat, meta); err != nil {
 		return err

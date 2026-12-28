@@ -101,7 +101,9 @@ func (l *Library) prepareDirector(path string, job *directorJob) error {
 	if err != nil {
 		return err
 	}
-	books = t[0].Memories.withBook(books, time.Now().UnixMilli())
+	now := time.Now().UnixMilli()
+	books = t[0].Memories.withBook(books, now)
+	books = t.withRemembered(books, job.source, now)
 	job.memoryRevision = t[0].Memories.revision()
 	job.input.Catalog = directorCatalog(books, strategy)
 	record, err := readDirector(path)

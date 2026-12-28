@@ -84,6 +84,7 @@ func (l *Library) DeleteMessage(cardID, id string, target int) (Chat, error) {
 		}
 	}
 	t[target] = node{Deleted: true}
+	t.forgetSource(target)
 	chat, err := l.saveTreeEdit(cardID, id, path, t)
 	if err != nil {
 		return Chat{}, err
@@ -130,6 +131,7 @@ func (l *Library) DeleteFrom(cardID, id string, target int) (Deletion, error) {
 			t[i] = node{Deleted: true}
 		}
 	}
+	t.forgetSource(target)
 	chat, err := l.saveTreeEdit(cardID, id, path, t)
 	if err != nil {
 		return Deletion{}, err
