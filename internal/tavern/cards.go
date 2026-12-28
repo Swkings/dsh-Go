@@ -30,10 +30,59 @@ func decodeCard(id string, raw []byte) (Card, error) {
 	return parsed.Card, err
 }
 
+// CCv3 allows foreign fields. Struct decoding would let "Data", "Name" or
+// "Extensions" replace the selected character or supply executable settings.
+func v3CardData(raw []byte) (fields, bool) {
+	var outer, data fields
+	var spec string
+	if json.Unmarshal(raw, &outer) != nil || json.Unmarshal(outer["spec"], &spec) != nil || spec != "chara_card_v3" {
+		return nil, false
+	}
+	json.Unmarshal(outer["data"], &data)
+	return data, true
+}
+
+func decodeV3Card(id string, data fields) (macroCard, error) {
+	var card macroCard
+	var talk any
+	for key, dest := range map[string]any{
+		"id": &card.ID, "talkativeness": &talk,
+		"name": &card.Name, "description": &card.Description, "personality": &card.Personality,
+		"scenario": &card.Scenario, "first_mes": &card.Greeting, "mes_example": &card.Examples,
+		"system_prompt": &card.System, "post_history_instructions": &card.After,
+		"nickname": &card.Nickname, "alternate_greetings": &card.Alternates,
+	} {
+		if raw := data[key]; raw != nil && json.Unmarshal(raw, dest) != nil {
+			return macroCard{}, errCard
+		}
+	}
+	if strings.TrimSpace(card.Name) == "" {
+		return macroCard{}, errCard
+	}
+	card.ID = id
+	var ext, depth fields
+	json.Unmarshal(data["creator_notes"], &card.notes)
+	json.Unmarshal(data["character_version"], &card.version)
+	json.Unmarshal(data["extensions"], &ext)
+	json.Unmarshal(ext["depth_prompt"], &depth)
+	json.Unmarshal(depth["prompt"], &card.depth)
+	if talk == nil {
+		json.Unmarshal(ext["talkativeness"], &talk)
+	}
+	card.Talkativeness = cardTalkativeness(talk)
+	var rules any
+	json.Unmarshal(ext["regex_scripts"], &rules)
+	card.rules = regexRows(rules)
+	return card, nil
+}
+
 func decodeMacroCard(id string, raw []byte) (macroCard, error) {
 	raw, err := cardJSON(raw)
 	if err != nil {
 		return macroCard{}, err
+	}
+	if data, ok := v3CardData(raw); ok {
+		return decodeV3Card(id, data)
 	}
 	var envelope struct {
 		Spec string
@@ -43,7 +92,7 @@ func decodeMacroCard(id string, raw []byte) (macroCard, error) {
 		return macroCard{}, errCard
 	}
 	switch envelope.Spec {
-	case "chara_card_v2", "chara_card_v3":
+	case "chara_card_v2":
 		raw = envelope.Data
 	case "": // V1 fields are at the document root.
 	default:
@@ -71,9 +120,13 @@ func decodeMacroCard(id string, raw []byte) (macroCard, error) {
 	if data.Talk == nil {
 		data.Talk = details.Extensions.Talk
 	}
-	card.Talkativeness = 0.5
-	if n := worldNumber(data.Talk); data.Talk != nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
-		card.Talkativeness = min(1, max(0, n))
-	}
+	card.Talkativeness = cardTalkativeness(data.Talk)
 	return macroCard{Card: card, notes: details.CreatorNotes, version: details.Version, depth: details.Extensions.Depth.Prompt, rules: regexRows(details.Extensions.Rules)}, nil
+}
+
+func cardTalkativeness(value any) float64 {
+	if n := worldNumber(value); value != nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
+		return min(1, max(0, n))
+	}
+	return 0.5
 }

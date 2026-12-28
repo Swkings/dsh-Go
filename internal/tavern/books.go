@@ -49,6 +49,16 @@ func (l *Library) bookData(cardID, id string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		if card, ok := v3CardData(data); ok {
+			if card == nil {
+				return nil, errCard
+			}
+			book := card["character_book"]
+			if string(book) == "null" {
+				return nil, nil
+			}
+			return book, nil
+		}
 		var envelope struct {
 			Data struct {
 				Book json.RawMessage `json:"character_book"`
