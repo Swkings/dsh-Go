@@ -1,0 +1,201 @@
+package tavern
+
+import (
+	"bytes"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// PackCast records the original adoption. An edited or deleted character
+// is never replaced by replaying the same import.
+type PackCast struct {
+	Ref            PackRef `json:"ref"`
+	LocalCastID    string  `json:"localCastId"`
+	DomainID       string  `json:"domainId"`
+	OperationID    string  `json:"operationId"`
+	CharacterID    string  `json:"characterId"`
+	HistoryPending bool    `json:"historyPending"`
+}
+
+// Dart uses the authoring ledger for cast imports. Keep its operation IDs
+// independent of gameplay_operations, where version removals are recorded.
+const packCastSchema = `CREATE TABLE IF NOT EXISTS gameplay_cast_operations (
+  domain_id TEXT NOT NULL,
+  operation_id TEXT NOT NULL,
+  installed_pack_id TEXT NOT NULL,
+  pack_version TEXT NOT NULL,
+  local_cast_id TEXT NOT NULL,
+  character_id TEXT NOT NULL UNIQUE,
+  published INTEGER NOT NULL,
+  PRIMARY KEY (domain_id, operation_id),
+  FOREIGN KEY (installed_pack_id, pack_version)
+    REFERENCES gameplay_pack_versions(installed_pack_id, pack_version)
+)`
+
+func (s packStore) castOperation(domainID, operationID string) (*PackCast, bool, error) {
+	cast := PackCast{DomainID: domainID, OperationID: operationID}
+	var published bool
+	err := s.db.QueryRow(`SELECT installed_pack_id, pack_version, local_cast_id, character_id, published
+		FROM gameplay_cast_operations WHERE domain_id = ? AND operation_id = ?`, domainID, operationID).
+		Scan(&cast.Ref.InstalledPackID, &cast.Ref.PackVersion, &cast.LocalCastID, &cast.CharacterID, &published)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil || !idPattern.MatchString(cast.CharacterID) {
+		return nil, false, errPackStorage
+	}
+	return &cast, published, nil
+}
+
+// ReadPackCast only returns confirmed mappings. It never publishes a prepared import.
+func (l *Library) ReadPackCast(domainID, operationID string) (*PackCast, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s, err := l.packCatalog(false)
+	if errors.Is(err, errPackMissing) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer s.db.Close()
+	var exists bool
+	if s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='gameplay_cast_operations')").Scan(&exists) != nil {
+		return nil, errPackStorage
+	}
+	if !exists {
+		return nil, nil
+	}
+	cast, published, err := s.castOperation(domainID, operationID)
+	if !published {
+		return nil, err
+	}
+	return cast, nil
+}
+
+// ImportPackCast explicitly selects one castCard, including from a removed
+// version. A manifest cast member with the same local ID is a different source.
+func (l *Library) ImportPackCast(ref PackRef, localCastID, domainID, operationID string) (PackCast, error) {
+	if ref.InstalledPackID == "" || ref.PackVersion == "" || localCastID == "" || domainID == "" || operationID == "" {
+		return PackCast{}, errPackInvalid
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s, err := l.packCatalog(false)
+	if err != nil {
+		return PackCast{}, err
+	}
+	defer s.db.Close()
+	if _, err := s.db.Exec(packCastSchema); err != nil {
+		return PackCast{}, errPackStorage
+	}
+	cast, published, err := s.castOperation(domainID, operationID)
+	if err != nil {
+		return PackCast{}, err
+	}
+	if cast != nil && (cast.Ref != ref || cast.LocalCastID != localCastID) {
+		return PackCast{}, errPackOperation
+	}
+	if published {
+		return *cast, nil
+	}
+	var domain string
+	if s.db.QueryRow(packDomainSQL).Scan(&domain) != nil {
+		return PackCast{}, errPackStorage
+	}
+	if domain != domainID {
+		return PackCast{}, errPackRevision
+	}
+	raw, err := s.castCard(ref, localCastID)
+	if err != nil {
+		return PackCast{}, err
+	}
+	root, err := l.root()
+	if err != nil {
+		return PackCast{}, err
+	}
+	if cast == nil {
+		cast = &PackCast{Ref: ref, LocalCastID: localCastID, DomainID: domainID, OperationID: operationID, CharacterID: rand.Text()}
+		if err := s.prepareCast(root, *cast, raw); err != nil {
+			return PackCast{}, err
+		}
+	}
+	if err := s.publishCast(root, cast, raw); err != nil {
+		return PackCast{}, err
+	}
+	return *cast, nil
+}
+
+func (s packStore) castCard(ref PackRef, localID string) ([]byte, error) {
+	original, err := s.archive(ref)
+	if err != nil {
+		return nil, err
+	}
+	pack, err := decodePack(original)
+	if err != nil {
+		return nil, errPackStorage
+	}
+	for _, row := range packRows(pack.manifest["resources"]) {
+		if row["localId"] == localID && row["kind"] == "castCard" {
+			raw := pack.files[row["path"].(string)]
+			if _, err := decodeCard("", raw); err != nil {
+				return nil, errPackInvalid
+			}
+			return raw, nil
+		}
+	}
+	return nil, errPackMissing
+}
+
+func (s packStore) prepareCast(root string, cast PackCast, raw []byte) error {
+	stage := filepath.Join(root, ".pack-cast-"+cast.CharacterID)
+	if os.Mkdir(stage, 0700) != nil {
+		return errPackStorage
+	}
+	err := os.WriteFile(filepath.Join(stage, "card"), raw, 0600)
+	if err == nil {
+		_, err = s.db.Exec(`INSERT INTO gameplay_cast_operations
+			(domain_id, operation_id, installed_pack_id, pack_version, local_cast_id, character_id, published)
+			VALUES(?, ?, ?, ?, ?, ?, 0)`, cast.DomainID, cast.OperationID, cast.Ref.InstalledPackID,
+			cast.Ref.PackVersion, cast.LocalCastID, cast.CharacterID)
+	}
+	if err != nil {
+		os.RemoveAll(stage)
+		return errPackStorage
+	}
+	return nil
+}
+
+func (s packStore) publishCast(root string, cast *PackCast, raw []byte) error {
+	// A restart can land on either side of the directory rename. Only adopt the
+	// prepared original, never overwrite a destination or restore a deleted card.
+	stage := filepath.Join(root, ".pack-cast-"+cast.CharacterID)
+	target := filepath.Join(root, cast.CharacterID)
+	dir := stage
+	if _, err := os.Lstat(stage); errors.Is(err, os.ErrNotExist) {
+		dir = target
+	} else if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+		return errPackStorage
+	}
+	if shelfCard(dir) != nil {
+		return errPackStorage
+	}
+	if saved, err := os.ReadFile(filepath.Join(dir, "card")); err != nil || !bytes.Equal(saved, raw) {
+		return errPackStorage
+	}
+	if dir == stage {
+		// A staged card.json would override the selected envelope on the shelf.
+		if entries, err := os.ReadDir(stage); err != nil || len(entries) != 1 || os.Rename(stage, target) != nil {
+			return errPackStorage
+		}
+	}
+	// The character is already visible. Report that adoption even if its
+	// history marker must be completed by replaying the same operation.
+	_, err := s.db.Exec(`UPDATE gameplay_cast_operations SET published = 1
+		WHERE domain_id = ? AND operation_id = ?`, cast.DomainID, cast.OperationID)
+	cast.HistoryPending = err != nil
+	return nil
+}
