@@ -9,17 +9,21 @@ import (
 )
 
 type worldState struct {
-	Timed      json.RawMessage `json:"timedWorldInfo,omitempty"`
-	Decorators json.RawMessage `json:"decoratorState,omitempty"`
-	Greeting   *int            `json:"greetingIndex,omitempty"`
+	Timed       json.RawMessage `json:"timedWorldInfo,omitempty"`
+	Decorators  json.RawMessage `json:"decoratorState,omitempty"`
+	Greeting    *int            `json:"greetingIndex,omitempty"`
+	packRuntime json.RawMessage
+	packIssues  []string
 }
 
 type worldTimers struct {
-	state   worldState
-	count   int
-	timed   map[string]any
-	effects map[string]map[string]any
-	history map[string]any
+	state       worldState
+	count       int
+	timed       map[string]any
+	effects     map[string]map[string]any
+	history     map[string]any
+	pack        storyObject
+	packChanged bool
 }
 
 func trimWorldSpace(s string) string {
@@ -70,9 +74,16 @@ func worldMap(raw json.RawMessage) map[string]any {
 func (in *worldInput) timers(items []*worldItem) *worldTimers {
 	t := &worldTimers{count: len(in.Messages), state: in.Metadata, timed: worldMap(in.Metadata.Timed),
 		effects: map[string]map[string]any{}, history: worldMap(in.Metadata.Decorators)}
+	t.state.packRuntime, t.state.packIssues = nil, nil
+	if len(in.packSources) > 0 {
+		t.loadPackWorld(in.packRuntime, items, in.DryRun)
+	}
 	index := map[string]*worldItem{}
 	for _, e := range items {
 		e.delayed = worldTruthy(e.Delay) && float64(t.count) < worldNumber(e.Delay)
+		if e.pack != nil {
+			continue
+		}
 		index[strconv.FormatInt(e.hash, 10)] = e
 	}
 	for _, kind := range []string{"sticky", "cooldown"} {
@@ -142,15 +153,23 @@ func (t *worldTimers) check(kind string, index map[string]*worldItem) {
 	}
 }
 
-func (t *worldTimers) previous(e *worldItem) (map[string]any, int) {
+func (t *worldTimers) previous(e *worldItem) (map[string]any, int64) {
+	if e.pack != nil {
+		matches, _ := storyInt(e.pack.row["matches"])
+		return e.pack.row, matches
+	}
 	rec, _ := t.history[strconv.FormatInt(e.hash, 10)].(map[string]any)
 	matches, _ := rec["matches"].(float64)
-	return rec, max(0, int(matches))
+	return rec, max(0, int64(matches))
 }
 
 func (t *worldTimers) finish(hits []*worldItem, dryRun bool) worldState {
 	if !dryRun {
 		for _, e := range hits {
+			if e.pack != nil {
+				t.admitPackWorld(e)
+				continue
+			}
 			if worldTruthy(e.Sticky) && t.effects["sticky"][e.timerKey] == nil {
 				t.put("sticky", e, e.Sticky, false)
 			}
@@ -180,5 +199,8 @@ func (t *worldTimers) finish(hits []*worldItem, dryRun bool) worldState {
 	}
 	t.state.Timed = encoded(t.timed)
 	t.state.Decorators = encoded(t.history)
+	if t.packChanged {
+		t.state.packRuntime = encoded(t.pack)
+	}
 	return t.state
 }

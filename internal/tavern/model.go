@@ -289,6 +289,9 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 			return nil, err
 		}
 	}
+	if err = turn.state.publishPack(&run.t[child], false); err != nil {
+		return nil, err
+	}
 	schedule, err := run.directorTick(child, turn.finish)
 	if err != nil {
 		return nil, err

@@ -149,6 +149,9 @@ func (l *Library) Impersonate(ctx context.Context, cardID, id string, channel Ch
 		meta["chat_id_hash"] = state["stChatIdHash"]
 		leaf.Row["chat_metadata"] = encoded(meta)
 	}
+	if err = turn.state.publishPack(leaf, run.parent == 0); err != nil {
+		return "", err
+	}
 	if err = run.commit(ctx, turn.before, turn.global); err != nil {
 		return "", err
 	}

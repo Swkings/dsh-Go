@@ -132,6 +132,13 @@ func (m *macroContext) worldPrompt(ctx context.Context, t tree, chat Chat, text 
 		return messages, nil, err
 	}
 	in.prefetch = m.prefetch
+	if len(m.packSources) > 0 {
+		in.packSources = m.packSources
+		in.packRuntime = t.storyState(leaf)[packRuntimeKey]
+		if leaf == 0 && chat.Group == nil {
+			in.packRuntime = packWorldHeader(in.packRuntime)
+		}
+	}
 	result, err := in.evaluate(ctx, books)
 	if err != nil {
 		return nil, nil, err

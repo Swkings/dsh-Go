@@ -3,6 +3,7 @@ package tavern
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"math"
 	"slices"
 	"strconv"
@@ -40,6 +41,8 @@ type worldInput struct {
 	CharacterTags, ScanInjections                                  []string
 	DryRun                                                         bool
 	prefetch                                                       map[[2]string]bool
+	packSources                                                    map[[2]string]packWorldSource
+	packRuntime                                                    json.RawMessage
 	tokens                                                         func(string) int
 	expand                                                         func(string) string
 	random                                                         func() float64
@@ -53,6 +56,7 @@ type worldItem struct {
 	caseSensitive, wholeWords, groupScoring     bool
 	sticky, cooldown, delayed, failed, external bool
 	directives                                  worldDirectives
+	pack                                        *packWorldEntry
 }
 
 func worldOrder(a, b *worldItem) int { return cmp.Compare(b.Order, a.Order) }
@@ -126,6 +130,9 @@ func (in *worldInput) items(ctx context.Context, books []worldBook) ([]*worldIte
 			wholeWords:   enabled(row.MatchWholeWords, in.Settings.MatchWholeWords),
 			groupScoring: enabled(row.UseGroupScoring, in.Settings.GroupScoring),
 			external:     in.prefetch[row.identity()] && counts[row.identity()] == 1,
+		}
+		if source, ok := in.packSources[row.identity()]; ok {
+			e.pack = &packWorldEntry{source: source}
 		}
 		e.level, _ = row.DelayUntilRecursion.(float64)
 		if row.DelayUntilRecursion == true {

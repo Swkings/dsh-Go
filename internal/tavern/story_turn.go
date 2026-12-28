@@ -14,7 +14,7 @@ const (
 	eventKey = "dshgoDirectorEventRuntime"
 )
 
-var storySlots = []string{storyKey, eventKey, "messageVariables", "dshgoStateRuntime", "dshgoPackDefinitionConfigId"}
+var storySlots = []string{storyKey, eventKey, "messageVariables", "dshgoStateRuntime", "dshgoPackDefinitionConfigId", packRuntimeKey}
 
 func (n node) protected(state fields) bool {
 	return n.ProtectedState || state["dshgoSecretRuntime"] != nil || string(state["dshgoDirectorProtected"]) == "true"
