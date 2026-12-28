@@ -187,7 +187,9 @@ export function packLibrary(
       remove.onclick = () =>
         confirm(
           button(tr("确认移除"), undefined, "danger"),
-          tr("此版本将从默认列表隐藏。仍可查看、导出和选卡创建角色。再次导入相同文件不会恢复显示。"),
+          tr(
+            "此版本将从默认列表隐藏，所有绑定到此版本的世界书和正则规则将停止生效。仍可查看、导出和选卡创建角色。再次导入相同文件不会恢复显示。",
+          ),
           withdraw,
         )
       actions.append(globalBindings(ref), remove)
@@ -297,6 +299,9 @@ export function packLibrary(
         const code = error instanceof Error ? error.message : String(error)
         await load(ref, code.startsWith("tavern/pack-") ? undefined : { id, expected: availability })
         throw error
+      } finally {
+        // A lost acknowledgement can still mean the version was withdrawn.
+        await refreshChat()
       }
       await load(ref)
     }

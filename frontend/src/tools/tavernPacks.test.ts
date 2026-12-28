@@ -198,6 +198,39 @@ it("warns before either raw export and preserves removed resources without rende
   expect(q<HTMLInputElement>("dialog input").checked).toBe(true)
 })
 
+it.each([true, false])(
+  "refreshes the active transcript after withdrawal (acknowledged %s)",
+  async acknowledged => {
+    dispose?.()
+    const room = {
+      id: "chat",
+      updatedAt: 1,
+      user: "Ada",
+      messages: [{ role: "assistant", content: "Original text" }],
+      branches: [{ node: 1, choices: [] }],
+    }
+    service.TavernChat.mockResolvedValueOnce({
+      ...room,
+      branches: [{ ...room.branches[0], display: "Transformed text" }],
+    }).mockResolvedValue(room)
+    service.TavernShelf.mockResolvedValue([{ card: { id: "old", name: "Old" }, chats: [room] }])
+    await mount()
+    const message = q<HTMLTextAreaElement>("[aria-label=酒馆消息]")
+    message.value = "unsent"
+    expect(document.body.textContent).toContain("Transformed text")
+    await openPack()
+    await press("移除此版本")
+    expect(dialog().textContent).toContain("世界书和正则规则将停止生效")
+    if (!acknowledged) service.TavernRemovePack.mockRejectedValueOnce(new Error("reply lost"))
+    service.TavernPacks.mockResolvedValue([removed])
+    await press("确认移除")
+    expect(document.body.textContent).not.toContain("Transformed text")
+    expect(document.body.textContent).toContain("Original text")
+    expect(message.value).toBe("unsent")
+    expect(service.TavernChat).toHaveBeenCalledTimes(2)
+  },
+)
+
 it("confirms removal against the displayed revision and re-reads even after a lost response", async () => {
   service.TavernRemovePack.mockRejectedValueOnce(new Error("/private/staging/file"))
     .mockRejectedValueOnce(new Error("tavern/pack-revision-conflict"))
