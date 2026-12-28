@@ -1,7 +1,6 @@
 package tavern
 
 import (
-	"bytes"
 	"encoding/json"
 	"strconv"
 )
@@ -10,7 +9,7 @@ import (
 // its object key, and V3 duplicates keep the last row at the first id's slot.
 func packWorldBook(raw []byte) (worldBook, []string, error) {
 	var doc fields
-	if json.Unmarshal(bytes.TrimPrefix(raw, []byte("\uFEFF")), &doc) != nil || len(doc["entries"]) == 0 {
+	if json.Unmarshal(packResourceJSON(raw, "lorebook"), &doc) != nil || len(doc["entries"]) == 0 {
 		return worldBook{}, nil, errPackInvalid
 	}
 	rows := doc["entries"]

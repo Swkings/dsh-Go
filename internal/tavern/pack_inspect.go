@@ -8,6 +8,16 @@ import (
 	"unicode/utf8"
 )
 
+// Dart's UTF-8 decoder consumes one BOM. Its lorebook object reader then
+// consumes a second one. Keep the original bytes for digest and export.
+func packResourceJSON(raw []byte, kind string) []byte {
+	raw = bytes.TrimPrefix(raw, []byte("\uFEFF"))
+	if kind == "lorebook" {
+		raw = bytes.TrimPrefix(raw, []byte("\uFEFF"))
+	}
+	return raw
+}
+
 // Admission parses declared documents only. Unknown assets and unlisted
 // members stay in the original archive, unreachable through resource lookup.
 func inspectPack(pack decodedPack) (storyObject, error) {
@@ -20,7 +30,7 @@ func inspectPack(pack decodedPack) (storyObject, error) {
 		switch kind {
 		case "lorebook", "regex", "castCard":
 			var document any
-			if !utf8.Valid(raw) || json.Unmarshal(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")), &document) != nil {
+			if !utf8.Valid(raw) || json.Unmarshal(packResourceJSON(raw, kind), &document) != nil {
 				return nil, errPackInvalid
 			}
 			f := packFindings{checks: []any{}}
