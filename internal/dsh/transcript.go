@@ -16,6 +16,7 @@ type Event struct {
 	Timeline         map[string]any    `json:"timeline,omitempty"`
 	TimelineEditable bool              `json:"timelineEditable,omitempty"`
 	Scope            string            `json:"scope,omitempty"`
+	Pending          map[string]string `json:"pending,omitempty"`
 	Continuation     *int64            `json:"continuation,omitempty"`
 	Subagent         bool              `json:"subagent,omitempty"`
 	Cursor           int64             `json:"cursor"`

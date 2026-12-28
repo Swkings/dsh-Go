@@ -3,6 +3,7 @@ package dsh
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 type Answer struct {
@@ -13,6 +14,8 @@ type Answer struct {
 
 type pendingRequest struct {
 	Event
+	visibleAt   time.Time
+	attention   string
 	cancelReply context.CancelFunc
 	pet         *petApproval
 }
@@ -116,7 +119,10 @@ func (m *mux) publish(ctx context.Context, wireID string, e Event) {
 		// A Host's eventId is not unique across connections or even after
 		// cancellation. Only this pending occurrence's handle reaches Wails.
 		e.EventID = uuid()
-		m.pending[wireID] = pendingRequest{Event: e}
+		m.pending[wireID] = pendingRequest{
+			Event: e, visibleAt: time.Now().Add(attentionDelay), attention: attentionKind(e),
+		}
+		m.notifyAttentionLocked()
 	case "resolved":
 		request, ok := m.pending[wireID]
 		if !ok || (e.EventID != "" && e.EventID != request.EventID) {
@@ -128,6 +134,7 @@ func (m *mux) publish(ctx context.Context, wireID string, e Event) {
 			request.cancelReply()
 		}
 		delete(m.pending, wireID)
+		m.notifyAttentionLocked()
 	}
 	var recipients []*subscription
 	for _, s := range m.streams {

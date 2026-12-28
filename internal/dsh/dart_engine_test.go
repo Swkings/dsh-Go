@@ -126,8 +126,8 @@ func TestDartInteropEngine(t *testing.T) {
 	checkTitle("旧端确认")
 }
 
-func TestDartApprovalEngine(t *testing.T) {
-	config := dartPackages(t)
+func startApprovalEngine(t *testing.T) (string, string) {
+	t.Helper()
 	fixture, err := filepath.Abs("testdata/approval.mjs")
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,12 @@ func TestDartApprovalEngine(t *testing.T) {
 	if err := os.WriteFile(patch, body, 0600); err != nil {
 		t.Fatal(err)
 	}
-	base, secret := testengine.Start(t, "--patch", patch)
+	return testengine.Start(t, "--patch", patch)
+}
+
+func TestDartApprovalEngine(t *testing.T) {
+	config := dartPackages(t)
+	base, secret := startApprovalEngine(t)
 	peer := dartPeer{config, base, secret}
 	for _, decision := range []string{"rejected", "allowed-once"} {
 		t.Run(decision, func(t *testing.T) { peer.approval(t, decision) })
