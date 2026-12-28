@@ -519,6 +519,29 @@ test("a saved draft can be imported on its own without replacing the existing ca
   close()
 })
 
+test.each([0, 1])("standalone book drafts are not counted as character revisions (%i)", async cards => {
+  const close = await promptPage()
+  service.TavernConfirmMigration.mockClear().mockResolvedValueOnce(undefined)
+  service.TavernPreviewMigration.mockResolvedValueOnce({
+    ...catalogPreview,
+    id: "independent",
+    packs: 0,
+    bookDrafts: 2,
+    drafts: 2 + cards,
+  })
+  click("迁移旧版酒馆")
+  click("选择备份 ZIP")
+  const dialog = document.querySelector("dialog")!
+  await vi.waitFor(() => expect(dialog.textContent).toContain("新增 2 份独立世界书草稿"))
+  expect(dialog.textContent!.includes("新增 1 份单角色作者草稿")).toBe(!!cards)
+  expect(dialog.textContent).not.toContain("新增 2 份单角色作者草稿")
+  expect(dialog.querySelector(".tavern-book-drafts")).toBeTruthy()
+  expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
+  click("确认导入")
+  await vi.waitFor(() => expect(service.TavernConfirmMigration).toHaveBeenCalledExactlyOnceWith("independent"))
+  close()
+})
+
 const bindingPreview = {
   ...catalogPreview,
   id: "links",
@@ -615,6 +638,20 @@ test("retiring the migration review prevents a stale import", async () => {
   accept.click()
   await Promise.resolve()
   expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
+})
+
+test("distinguishes world book copies after masking their names", async () => {
+  const close = await promptPage()
+  service.TavernBooks.mockResolvedValueOnce([
+    { name: "Lights password=fixtureAlpha", id: "private-first", entries: 1, active: true },
+    { name: "Lights password=fixtureBeta", id: "private-second", entries: 1, active: false },
+  ])
+  click("世界书")
+  const dialog = document.querySelector("dialog")!
+  await vi.waitFor(() => expect(dialog.textContent).toContain("世界书 2 · 1 条"))
+  expect(dialog.textContent).toContain("世界书 1 · 1 条")
+  expect(dialog.innerHTML).not.toMatch(/fixtureAlpha|fixtureBeta|private-first|private-second/)
+  close()
 })
 
 test("leaving the world book dialog prevents a stale activation", async () => {

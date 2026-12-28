@@ -1,4 +1,6 @@
 import { tr } from "../i18n"
+import { maskSecrets } from "../privacy"
+import { bookDrafts } from "./tavernBookDrafts"
 import { bindingNotices } from "./tavernBindings"
 import { System } from "@wailsio/runtime"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
@@ -103,21 +105,37 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
           counts.append(
             el("p", "", tr("所有酒馆对话中的宏都能读取全局变量。发送消息时，变量值可能随提示词发给模型。")),
           )
-        if (p.drafts)
+        const bookCount = p.bookDrafts ?? 0
+        if (bookCount)
+          counts.append(
+            el("p", "", tr("新增 {0} 份独立世界书草稿。可在「世界书草稿」中另存为新书。", bookCount)),
+          )
+        if (p.drafts && p.drafts > bookCount)
           counts.append(
             el(
               "p",
               "",
               tr(
                 "新增 {0} 份单角色作者草稿。旧稿可能含私密声明和世界书原文，可从角色设定选择导出。当前角色卡和世界书保持不变。",
-                p.drafts,
+                p.drafts - bookCount,
               ),
             ),
           )
         if (p.skippedDrafts)
           counts.append(el("p", "muted", tr("跳过 {0} 份重复、没有可导出内容或暂不支持的草稿。", p.skippedDrafts)))
         const restore = bindingChoice(counts, p)
-        const additions = [p.cards, p.books, p.chats, p.presets, p.personas, p.globals, p.regexes, p.packs, p.bindings, p.drafts]
+        const additions = [
+          p.cards,
+          p.books,
+          p.chats,
+          p.presets,
+          p.personas,
+          p.globals,
+          p.regexes,
+          p.packs,
+          p.bindings,
+          p.drafts,
+        ]
         if (!additions.some(Boolean)) {
           counts.append(el("p", "", tr("没有新内容可导入。")))
           return
@@ -149,7 +167,7 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
     )
   const sources = row(select(true))
   if (!System.IsMobile()) sources.append(select(false))
-  choices.append(sources, preview)
+  choices.append(sources, preview, bookDrafts(dialog))
   dialog.append(
     el(
       "p",
@@ -162,7 +180,7 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
       "p",
       "muted",
       tr(
-        "导入角色、对话及分支、世界书、预设、人设、全局变量、正则规则、玩法包及其绑定、单角色作者草稿。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
+        "导入角色、对话及分支、世界书、预设、人设、全局变量、正则规则、玩法包及其绑定、单角色作者草稿和独立世界书草稿。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
       ),
     ),
     choices,
@@ -180,6 +198,7 @@ export async function worldBooks(
   const list = el("div", "tool-list")
   const error = el("p", "problem")
   const controls = el("fieldset", "tavern-library")
+  let copied = ""
   async function refresh(work?: () => Promise<unknown>) {
     if (!dialog.open) return
     controls.disabled = true
@@ -190,10 +209,19 @@ export async function worldBooks(
       const books = await service.TavernBooks(cardID, chatID)
       if (!dialog.open) return
       list.replaceChildren()
-      if (!books?.length) list.append(el("p", "muted", tr("当前没有世界书。可导入 SillyTavern 世界书 JSON。")))
+      if (!books?.length)
+        list.append(el("p", "muted", tr("当前没有世界书。可导入 SillyTavern 世界书 JSON。")))
+      const names = new Map<string, number>()
       for (const book of books ?? []) {
+        const name = maskSecrets(book.name).trim()
+        names.set(name, (names.get(name) ?? 0) + 1)
+      }
+      for (const [index, book] of (books ?? []).entries()) {
+        const name = maskSecrets(book.name).trim()
         const item = card(
-          book.name,
+          name && names.get(name) === 1
+            ? name
+            : [name, tr("世界书 {0} · {1} 条", index + 1, book.entries)].filter(Boolean).join(" · "),
           tr(
             "{0} · {1} 条 · {2}",
             book.embedded ? tr("角色内置") : tr("本地"),
@@ -201,6 +229,8 @@ export async function worldBooks(
             book.active ? tr("已启用") : tr("未启用"),
           ),
         )
+        if (book.id === copied && !book.active)
+          item.append(el("p", "muted", tr("已另存为未启用的新书，共 {0} 条。", book.entries)))
         item.append(
           row(
             action(
@@ -225,7 +255,14 @@ export async function worldBooks(
       controls.disabled = false
     }
   }
-  controls.append(row(action(tr("导入世界书"), () => refresh(() => service.TavernImportBook()))), list)
+  controls.append(
+    row(action(tr("导入世界书"), () => refresh(() => service.TavernImportBook()))),
+    bookDrafts(dialog, id => {
+      copied = id
+      return refresh()
+    }),
+    list,
+  )
   dialog.append(
     el(
       "p",
