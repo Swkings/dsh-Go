@@ -54,6 +54,7 @@ export function showFolderEditor(
   folders: readonly SessionFolder[],
   change: (operation: FolderEdit) => void,
   target?: { title: string; folderID: string },
+  preferences?: HTMLElement,
 ) {
   const heading = target ? tr("移到文件夹") : tr("管理文件夹")
   const dialog = modal(heading)
@@ -62,6 +63,7 @@ export function showFolderEditor(
   const home = el("div", "folder-home")
   const list = el("div", "folder-list")
   const add = button(tr("新建文件夹"), FolderPlus, "folder-new")
+  if (preferences) home.append(preferences)
   home.append(add, list)
   dialog.append(home)
 

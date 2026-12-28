@@ -19,6 +19,7 @@ import { pendingGroups, type SessionAttention } from "./sessionAttention"
 import type { SessionArchive } from "./sessionArchive"
 import { folderMark, showFolderEditor } from "./sessionFolderEditor"
 import { membership, organizeRows, SessionFolders, type DrawerItem } from "./sessionFolders"
+import { orderChoice } from "./sessionOrder"
 import { SessionReads } from "./sessionReads"
 import { highlight, SessionSearch } from "./sessionSearch"
 import { button, el, errorText, icon, iconButton, setIconTitle } from "./ui"
@@ -167,12 +168,14 @@ export class SessionList {
   // Cancel pending input before Go swaps connections.
   suspendSearch() {
     this.suspended = true
+    this.folders?.order.observe([])
     this.matches.set("")
   }
 
   resumeSearch() {
     this.suspended = false
     if (this.search.value) this.updateSearch()
+    else this.render()
   }
 
   focus() {
@@ -182,6 +185,7 @@ export class SessionList {
 
   setVisible(visible: boolean) {
     this.visible = visible
+    if (!visible) this.folders?.order.observe([])
     if (visible) {
       this.observe()
       this.render()
@@ -229,6 +233,7 @@ export class SessionList {
     this.attention = {}
     this.filter = undefined
     this.reads = undefined
+    this.folders?.order.observe([])
     this.folders = undefined
     this.rows = []
     this.pinned = []
@@ -350,7 +355,10 @@ export class SessionList {
       folderID: index.folder(session.sessionId),
     }
     const ids = session && index.targets(session.sessionId)
-    this.trackEditor(showFolderEditor(state.folders, change => state.change(change, ids), target))
+    const preferences = session ? undefined : orderChoice(state.created, created => state.setCreated(created))
+    this.trackEditor(
+      showFolderEditor(state.folders, change => state.change(change, ids), target, preferences),
+    )
   }
 
   private trackEditor(dialog: HTMLDialogElement) {
@@ -394,6 +402,8 @@ export class SessionList {
     const rows = this.matches.results(
       !terms.length && this.replies ? this.replies.collapse(eligible) : eligible,
     )
+    const order = !terms.length && this.folders?.created ? this.folders.order : undefined
+    order?.sort(rows)
     const pinned = new Map<string, number>()
     if (!terms.length && this.pinned.length) {
       for (const id of this.pinned) {
@@ -407,12 +417,18 @@ export class SessionList {
       }
     }
     // Archive membership belongs to each physical session, not its version group.
-    if (this.filter === "archived" || (!this.filter && terms.length))
-      rows.push(...this.matches.results(archived))
+    if (this.filter === "archived" || (!this.filter && terms.length)) {
+      const matches = this.matches.results(archived)
+      order?.sort(matches)
+      rows.push(...matches)
+    }
     const items: DrawerItem[] =
       !terms.length && !this.filter
         ? organizeRows(rows, this.folders?.folders ?? [], groupId, pinned, !!members, this.active)
         : rows
+    const canRead =
+      this.visible && !this.suspended && !this.problem && !this.syncProblem && !this.workspace.pending
+    this.folders?.order.observe(order && canRead ? items : [])
     const focused = [...this.results].find(([, button]) => button === document.activeElement)?.[0]
     this.results.clear()
     const focusFolder = this.list.querySelector<HTMLElement>(".session-folder-toggle:focus")?.dataset.folder
@@ -473,7 +489,7 @@ export class SessionList {
           ? tr("已置顶")
           : contentOnly
             ? tr("正文匹配")
-            : group(row.updatedAt)
+            : group(order?.time(row) ?? row.updatedAt)
       if (!filed && heading !== previous) {
         fragment.append(el("h3", "", heading))
         previous = heading

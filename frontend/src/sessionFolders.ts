@@ -3,6 +3,7 @@ import { api } from "./api"
 import { tr } from "./i18n"
 import { requestID } from "./requestID"
 import type { FolderEdit } from "./sessionFolderEditor"
+import { SessionOrder } from "./sessionOrder"
 import type { Match } from "./sessionSearch"
 
 type GroupID = (id: string) => string
@@ -72,9 +73,18 @@ export class SessionFolders {
   folders: SessionFolder[] = []
   ready = false
 
-  constructor(private changed: () => void) {}
-
   private loading = Promise.resolve()
+  readonly order: SessionOrder
+  created = false
+
+  constructor(private changed: () => void) {
+    this.order = new SessionOrder(changed)
+  }
+
+  setCreated(created: boolean) {
+    this.created = created
+    this.save()
+  }
 
   load() {
     this.loading = this.read()
@@ -85,6 +95,7 @@ export class SessionFolders {
     try {
       const saved = await api.loadSessionFolders()
       this.scope = saved.scope
+      this.created = saved.sort === "created"
       this.folders = saved.folders ?? []
     } catch {
       // Do not overwrite the existing archive if the keyring could not open it.
@@ -98,7 +109,7 @@ export class SessionFolders {
   }
 
   get problem() {
-    return this.failed ? tr("未能保存文件夹，本次连接仍可使用。") : ""
+    return this.failed ? tr("未能保存文件夹或排序，本次连接仍可使用。") : ""
   }
 
   flush() {
@@ -107,15 +118,16 @@ export class SessionFolders {
 
   private save() {
     const folders = this.folders
+    const created = this.created
     const scope = this.scope
     if (!scope) this.failed = true
     this.changed()
     if (!scope) return
     this.saving = this.saving.then(async () => {
-      if (folders !== this.folders) return
+      if (folders !== this.folders || created !== this.created) return
       const failed = this.failed
       try {
-        await api.saveSessionFolders({ scope, folders })
+        await api.saveSessionFolders({ scope, folders, sort: created ? "created" : "activity" })
         this.failed = false
       } catch {
         this.failed = true

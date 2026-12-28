@@ -111,6 +111,7 @@ it("moves existing physical ids together, uses a displayed branch for first assi
   await state.flush()
   expect(api.saveSessionFolders).toHaveBeenCalledExactlyOnceWith({
     scope: "primary",
+    sort: "activity",
     folders: [
       expect.objectContaining({ name: "Books", emoji: "📚" }),
       expect.objectContaining({ name: "Travel", sessionIds: ["branch"] }),
