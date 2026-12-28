@@ -23,11 +23,14 @@ func inspectPack(pack decodedPack) (storyObject, error) {
 			if !utf8.Valid(raw) || json.Unmarshal(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")), &document) != nil {
 				return nil, errPackInvalid
 			}
-			issues, err := inspectPackDocument(resource, document)
-			if err != nil {
+			f := packFindings{checks: []any{}}
+			if err := f.document(resource, document); err != nil {
 				return nil, err
 			}
-			row["regexDiagnostics"] = issues
+			row["regexDiagnostics"] = f.checks
+			if len(f.issues) > 0 {
+				row["issues"] = f.issues
+			}
 		default:
 			row["opaque"] = true
 		}
@@ -38,54 +41,54 @@ func inspectPack(pack decodedPack) (storyObject, error) {
 
 // The Dart catalog preserves fields that may have no live Go representation.
 // Validate the V3 envelope here and leave shelf validation to ImportPackCast.
-func inspectPackDocument(resource storyObject, value any) ([]any, error) {
+func (f *packFindings) document(resource storyObject, value any) error {
 	obj, _ := value.(storyObject)
 	switch resource["kind"] {
 	case "castCard":
 		if _, ok := obj["spec_version"].(string); obj["spec"] != "chara_card_v3" || !ok {
-			return nil, errPackInvalid
+			return errPackInvalid
 		}
 		data, _ := obj["data"].(storyObject)
 		if _, ok := data["name"].(string); !ok {
-			return nil, errPackInvalid
+			return errPackInvalid
 		}
-		extensions, _ := data["extensions"].(storyObject)
-		rules, _ := extensions["regex_scripts"].([]any)
-		issues := []any{}
-		for i, rule := range rules {
-			issues = append(issues, inspectPackRegex(rule, fmt.Sprintf("$.data.extensions.regex_scripts[%d]", i)))
-		}
-		return issues, nil
+		f.card(data)
 	case "lorebook":
 		targets, err := packBookPointers(obj["entries"])
 		if err != nil || !mappedPackEntries(resource, targets) {
-			return nil, errPackInvalid
+			return errPackInvalid
 		}
-		return []any{}, nil
+		f.book(obj, "$", targets)
 	default:
 		if obj != nil {
 			if len(packRows(resource["entries"])) > 0 && !mappedPackEntries(resource, map[string]bool{"": true}) {
-				return nil, errPackInvalid
+				return errPackInvalid
 			}
-			return []any{inspectPackRegex(obj, "$")}, nil
+			f.rule(obj, "$", true)
+			return nil
 		}
 		rules, ok := value.([]any)
 		if !ok {
-			return nil, errPackInvalid
+			return errPackInvalid
 		}
 		targets := map[string]bool{}
-		issues := make([]any, 0, len(rules))
 		for i, rule := range rules {
 			if _, ok := rule.(storyObject); ok {
 				targets["/"+strconv.Itoa(i)] = true
 			}
-			issues = append(issues, inspectPackRegex(rule, fmt.Sprintf("$[%d]", i)))
 		}
 		if !mappedPackEntries(resource, targets) {
-			return nil, errPackInvalid
+			return errPackInvalid
 		}
-		return issues, nil
+		for i, rule := range rules {
+			f.rule(rule, fmt.Sprintf("$[%d]", i), true)
+		}
+		return nil
 	}
+	for _, check := range f.checks {
+		f.regexIssue(check.(storyObject))
+	}
+	return nil
 }
 
 // V3 character books resolve duplicate ids to the last row. Older rows are
@@ -125,15 +128,16 @@ func packBookPointers(value any) (map[string]bool, error) {
 }
 
 func mappedPackEntries(resource storyObject, targets map[string]bool) bool {
+	mapped := map[string]bool{}
 	for _, row := range packRows(resource["entries"]) {
 		ptr := row["pointer"].(string)
 		if _, ok := targets[ptr]; !ok {
 			return false
 		}
-		delete(targets, ptr)
+		mapped[ptr] = true
 	}
-	for _, required := range targets {
-		if required {
+	for ptr, required := range targets {
+		if required && !mapped[ptr] {
 			return false
 		}
 	}
@@ -152,8 +156,12 @@ func inspectPackRegex(value any, path string) storyObject {
 		path += ".findRegex"
 		if rule[0].Substitute != 0 {
 			code, status = "runtime-check", "deferred"
+		} else if len(rule[0].Pattern) > regexInput {
+			code, status = "pattern-limit", "skipped"
+		} else if rule[0].Pattern == "" {
+			code, status = "invalid-pattern", "incompatible"
 		} else if re, _ := compileRegex(rule[0].Pattern); re == nil {
-			code, status = "unsupported-pattern", "incompatible"
+			code, status = "incompatible-pattern", "incompatible"
 		}
 	}
 	return storyObject{"code": code, "status": status, "path": path}

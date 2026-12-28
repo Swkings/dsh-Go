@@ -93,7 +93,7 @@ func TestPackInspectionDoesNotRunEffects(t *testing.T) {
 	}
 	version := PackVersion{Manifest: pack.manifest, Inspection: inspection}
 	version.describe()
-	if !slices.Equal(version.Resources[0].Issues, []string{"invalid-rule", "invalid-script", "unsupported-pattern"}) || !slices.Equal(version.Issues, []string{"card_events_version", "director_protected"}) {
+	if !slices.Equal(version.Resources[0].Issues, []string{"invalid-script", "incompatible-pattern", "runtime-check", "invalid-rule"}) || !slices.Equal(version.Issues, []string{"card_events_version", "director_protected"}) {
 		t.Fatal(version)
 	}
 }
