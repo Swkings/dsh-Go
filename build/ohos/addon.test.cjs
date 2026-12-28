@@ -632,6 +632,11 @@ if (target?.ssh) {
     await remote.call("SaveSessionSeen", bookmark)
     const project = {scope: before.scope, workspaceId: "private-workspace"}
     await remote.call("SaveWorkspaceSelection", project)
+    const folders = {scope: before.scope, folders: [
+      {id: "one", name: "private-folder", tint: 0, emoji: "📚", collapsed: true, sessionIds: ["first"]},
+    ]}
+    await remote.call("SaveSessionFolders", folders)
+    assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from(folders.folders[0].name)), false)
     assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from(project.workspaceId)), false)
     const generation = await remote.call("PromptConnection")
     assert.deepEqual(await remote.call("ReplyVersions", generation), {forks: [], recent: []})
@@ -654,6 +659,7 @@ if (target?.ssh) {
     assert.deepEqual(mobile.texts, [])
     assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
     assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: ""})
+    assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: []})
     await local.call("SaveDrafts", mobile.scope, [{id: "", text: "phone"}])
     local.channel.close()
 
@@ -664,6 +670,8 @@ if (target?.ssh) {
     assert.deepEqual(after.texts, changes)
     assert.deepEqual(await restored.call("LoadSessionSeen"), {...bookmark, scope: after.scope})
     assert.deepEqual(await restored.call("LoadWorkspaceSelection"), {...project, scope: after.scope})
+    assert.deepEqual(await restored.call("LoadSessionFolders"), {...folders, scope: after.scope})
+    await assert.rejects(restored.call("SaveSessionFolders", folders), /dsh\/disconnected/)
     await assert.rejects(restored.call("SaveWorkspaceSelection", project), /dsh\/disconnected/)
     await assert.rejects(restored.call("SaveSessionSeen", bookmark), /dsh\/disconnected/)
     await assert.rejects(restored.call("SaveDrafts", before.scope, changes), /dsh\/disconnected/)

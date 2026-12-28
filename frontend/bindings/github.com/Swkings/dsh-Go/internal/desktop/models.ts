@@ -248,6 +248,20 @@ export interface SSHProfile {
     "fingerprint": string;
 }
 
+export interface SessionFolder {
+    "id": string;
+    "name": string;
+    "tint": number | null;
+    "emoji": string;
+    "collapsed": boolean;
+    "sessionIds": string[] | null;
+}
+
+export interface SessionFolders {
+    "scope": string;
+    "folders": SessionFolder[] | null;
+}
+
 export interface SessionSeen {
     "scope": string;
     "baseline": number | null;

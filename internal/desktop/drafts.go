@@ -57,6 +57,7 @@ type draftArchive struct {
 	Replies   map[string]ReplyIndex       `json:"replyVersions"`
 	Seen      map[string]savedSessionSeen `json:"sessionSeen,omitempty"`
 	Workspace map[string]string           `json:"workspaceSelection,omitempty"`
+	Folders   map[string][]SessionFolder  `json:"sessionFolders,omitempty"`
 }
 
 func (d *drafts) read() (draftArchive, error) {
@@ -77,7 +78,7 @@ func (d *drafts) read() (draftArchive, error) {
 
 func (d *drafts) write(record draftArchive) error {
 	var payload any = record.Texts
-	if len(record.Replies) != 0 || len(record.Seen) != 0 || len(record.Workspace) != 0 {
+	if len(record.Replies) != 0 || len(record.Seen) != 0 || len(record.Workspace) != 0 || len(record.Folders) != 0 {
 		// Older clients require a replyVersions object in this format.
 		if record.Replies == nil {
 			record.Replies = make(map[string]ReplyIndex)

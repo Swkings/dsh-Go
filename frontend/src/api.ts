@@ -151,6 +151,8 @@ export const api = {
   executeCommand: service.ExecuteCommand,
   compaction: service.Compaction,
   unwatch: service.Unwatch,
+  loadSessionFolders: service.LoadSessionFolders,
+  saveSessionFolders: service.SaveSessionFolders,
   loadSessionSeen: service.LoadSessionSeen,
   saveSessionSeen: service.SaveSessionSeen,
   loadWorkspaceSelection: service.LoadWorkspaceSelection,

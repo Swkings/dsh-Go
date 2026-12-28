@@ -366,6 +366,10 @@ export function LoadDrafts(): $CancellablePromise<$models.DraftPage> {
     return $Call.ByID(3798521109);
 }
 
+export function LoadSessionFolders(): $CancellablePromise<$models.SessionFolders> {
+    return $Call.ByID(1268904904);
+}
+
 export function LoadSessionSeen(): $CancellablePromise<$models.SessionSeen> {
     return $Call.ByID(314342532);
 }
@@ -543,6 +547,14 @@ export function SaveReplay(reviewed: share$0.Draft): $CancellablePromise<boolean
 
 export function SaveSSHProfile(name: string, address: string, user: string, accepted: string): $CancellablePromise<void> {
     return $Call.ByID(4218390547, name, address, user, accepted);
+}
+
+/**
+ * The caller serializes complete snapshots. Removing a folder affects
+ * only this Host's local assignments, never the conversations themselves.
+ */
+export function SaveSessionFolders(update: $models.SessionFolders): $CancellablePromise<void> {
+    return $Call.ByID(2228472917, update);
 }
 
 /**
