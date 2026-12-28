@@ -3,6 +3,7 @@ package tavern
 import (
 	"archive/zip"
 	"bytes"
+	"compress/bzip2"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -62,6 +63,9 @@ func decodePack(raw []byte) (decodedPack, error) {
 	if len(archive.File) > packMaxEntries {
 		return decodedPack{}, errPackLimit
 	}
+	archive.RegisterDecompressor(12, func(r io.Reader) io.ReadCloser {
+		return io.NopCloser(bzip2.NewReader(r))
+	})
 	// Account for every entry, including directories and undeclared assets,
 	// before inflating anything. Unix link bits also matter on DOS headers.
 	remaining := uint64(packMaxBytes)

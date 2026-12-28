@@ -62,6 +62,49 @@ func TestPackCodecDart(t *testing.T) {
 
 const packCodecRoot = `{"formatVersion":1,"packId":"demo","packVersion":"1"}`
 
+// Dart archive 4.6.0 ZipEncoder with CompressionType.bzip2 on both entries.
+// The digest is from the original engine's decodeGameplayPack.
+func TestPackCodecDartBzip2(t *testing.T) {
+	const fixture = "UEsDBBQAAAgMAABAbl3+SsUqWAAAADUAAAAJAAAAcGFjay5qc29uQlpoOTFBWSZTWYQzY0cAABmfgBAEIBAAIAEALyvcCiAAVFGjIGjTI0EqmT1PSNNNqPU/VENF6VTliw1NIFJOTp8ZKo7FMl0LcbYcw4/F3JFOFCQhDNjRwFBLAwQU" +
+		"AAAIDAAAQG5dcStztC4AAAAGAAAABAAAAG5vdGVCWmg5MUFZJlNZCWKZAwAAAgBxAwAQAAEAACAgACGDQZoAtxxdyRThQkAlimQMUEsBAhQAFAAACAwAAEBuXf5KxSpYAAAANQAAAAkACQAAAAAAAAAAAKQBAAAAAHBhY2suanNv" +
+		"blVUBQABgKT3alBLAQIUABQAAAgMAABAbl1xK3O0LgAAAAYAAAAEAAkAAAAAAAAAAACkAX8AAABub3RlVVQFAAGApPdqUEsFBgAAAAACAAIAewAAAM8AAAAAAA=="
+	raw, err := base64.StdEncoding.DecodeString(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := decodePack(raw)
+	if err != nil || p.manifestRaw != packCodecRoot || string(p.files["note"]) != "酒馆" ||
+		p.digest != "40f35a031218653a78f4f7337dac22782c95fb682e6be9f88f27d68c3ca56bad" || !bytes.Equal(p.archive, raw) {
+		t.Fatal("Dart BZip2 archive", p.digest, err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := z.File[1].Open(); err != zip.ErrAlgorithm {
+		if r != nil {
+			r.Close()
+		}
+		t.Fatal("BZip2 registration leaked to other readers", err)
+	}
+	offset, err := z.File[1].DataOffset()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw[offset] ^= 1
+	if _, err := decodePack(raw); err != errPackInvalid {
+		t.Fatal("invalid BZip2 stream", err)
+	}
+	raw[offset] ^= 1
+	second := bytes.LastIndex(raw, []byte("PK\x01\x02"))
+	for _, crc := range []uint32{0, z.File[1].CRC32 ^ 1} {
+		binary.LittleEndian.PutUint32(raw[second+16:], crc)
+		if _, err := decodePack(raw); err != errPackInvalid {
+			t.Fatal("invalid ZIP CRC", crc, err)
+		}
+	}
+}
+
 type packCodecFile struct{ name, content string }
 
 func packCodecZIP(t *testing.T, files ...packCodecFile) []byte {
