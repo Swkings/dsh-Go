@@ -114,6 +114,9 @@ func (t tree) storyPanel(card fields, enabled bool) storyObject {
 	leaf := t.leaf()
 	cfg, ok := t.savedPackStory(leaf)
 	if !ok {
+		if state, verified := t.savedPackState(leaf); verified && state != nil {
+			return nil
+		}
 		return unresolvedStory()
 	}
 	view := t.storyView(card, leaf, cfg)

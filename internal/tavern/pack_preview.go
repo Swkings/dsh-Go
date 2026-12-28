@@ -224,7 +224,7 @@ func (r *PackStateReview) checkSaved(doc tree, root *stateSchema, protected, car
 		return
 	}
 	saved := doc.storyState(leaf)
-	if saved[packConfigKey] != nil && (cardState || !doc.acceptsPackStory(leaf)) {
+	if _, ok := doc.savedPackState(leaf); !ok && (cardState || !doc.acceptsPackStory(leaf)) {
 		r.issue("gameplay_state_unavailable")
 		return
 	}

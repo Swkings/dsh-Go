@@ -39,6 +39,7 @@ type stateView struct {
 	path       string
 	t          tree
 	definition storyObject
+	config     *packStateConfig
 	saved      fields
 }
 
@@ -90,7 +91,7 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 	}
 	// A previously opened editor can outlive a change to another binding
 	// scope. Recheck the current sources on both reads and writes.
-	_, sources, err := l.packDefinitions(path)
+	packs, sources, err := l.packDefinitions(path)
 	if err != nil {
 		return stateView{}, err
 	}
@@ -100,11 +101,13 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 			return v, nil
 		}
 	}
-	if v.saved["dshgoPackDefinitionConfigId"] != nil && (!t.acceptsPackStory(leaf) || card["stateDefinition"] != nil) {
+	previous, known := t.savedPackState(leaf)
+	v.config = t.currentPackState(card, packs, sources).onBranch(t, v.saved)
+	if !known && (v.config != nil || !t.acceptsPackStory(leaf) || card["stateDefinition"] != nil) {
 		v.refuse("gameplay_state_unavailable")
 		return v, nil
 	}
-	v.Revision = fmt.Sprintf("%x", sha256.Sum256(encoded([]any{cardID, id, card, t})))
+	v.Revision = fmt.Sprintf("%x", sha256.Sum256(encoded([]any{cardID, id, card, t, packs.digest()})))
 	v.Writable = leaf != 0
 	var extra struct {
 		DSHGo struct{ StateChanges, StateEffects, StateIssues []any }
@@ -116,17 +119,37 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 	if leaf == 0 {
 		v.refuse("empty-path")
 	}
-	v.definition, _ = storyJSON(card["stateDefinition"]).(storyObject)
-	if raw := card["stateDefinition"]; raw != nil && string(raw) != "null" && v.definition == nil {
-		v.refuse("state_shape")
-		return v, nil
-	}
-	if version := card["storyVersion"]; card["stateDefinition"] != nil && version != nil && !storyVersionOne(storyJSON(version)) {
-		v.refuse("state_version")
-		return v, nil
+	if v.config != nil {
+		// Show the definition that produced the value, but admit writes
+		// only after the current definition accepts that same saved value.
+		if previous != nil {
+			v.definition = previous.definition()
+		} else if v.config.id != "" {
+			v.definition = v.config.definition()
+		} else {
+			v.refuse("gameplay_state_unavailable")
+			v.Changes, v.Effects = nil, nil
+			return v, nil
+		}
+		if !v.config.permits(v.saved, false) {
+			v.refuse("gameplay_state_unavailable")
+		}
+	} else {
+		v.definition, _ = storyJSON(card["stateDefinition"]).(storyObject)
+		if raw := card["stateDefinition"]; raw != nil && string(raw) != "null" && v.definition == nil {
+			v.refuse("state_shape")
+			return v, nil
+		}
+		if version := card["storyVersion"]; card["stateDefinition"] != nil && version != nil && !storyVersionOne(storyJSON(version)) {
+			v.refuse("state_version")
+			return v, nil
+		}
 	}
 	if _, ok := v.definition["schema"]; ok {
 		v.readDefined()
+		if v.config != nil {
+			v.projectPackState()
+		}
 		v.CanAutomate = v.Writable
 		v.AutomaticEnabled = v.CanAutomate && !t[0].StateDisabled
 	} else {
@@ -186,7 +209,7 @@ func (v *stateView) readDefined() {
 	values, exists := v.Values, v.ValueExists
 	if exists {
 		v.Issues = append(v.Issues, stateRows(root.validate(values, "", nil))...)
-	} else {
+	} else if v.config == nil {
 		initial, available, issues := stateInitial(root, v.definition)
 		v.Issues = append(v.Issues, stateRows(issues)...)
 		if available && validStoryLedger(v.saved["dshgoStateRuntime"]) {

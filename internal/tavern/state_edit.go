@@ -44,11 +44,18 @@ func (l *Library) SetStateValue(cardID, id, revision, path, valueJSON string) (S
 	var result stateResult
 	if v.Legacy {
 		result = v.setLocal(path, value, op)
+	} else if v.config != nil {
+		session := startPackStateSession(v.config.composition, v.config.active, v.saved)
+		accepted := session.apply([]any{op}, "user", "user")
+		result = session.finish(accepted)
 	} else {
 		raw, exists := v.saved["dshgoStateRuntime"]
 		result = applyState(v.definition, v.Values, v.ValueExists, storyJSON(raw), exists, []any{op}, "user")
 	}
 	edit := StateEdit{Applied: result.Applied, Changed: result.Applied && result.Changed, Snapshot: v.StateSnapshot, Issues: stateRows(result.Issues), Receipts: stateRows(result.Receipts)}
+	if v.config != nil {
+		edit.projectPackEdit()
+	}
 	if !edit.Applied {
 		return edit, nil
 	}
@@ -98,6 +105,7 @@ func (v *stateView) commitEdit(result stateResult) error {
 		saved["variables"] = encoded(result.Value)
 	} else {
 		saved = v.saved
+		v.config.adopt(v.t, saved)
 		saveStateResult(saved, result, invocation)
 	}
 	if err := v.t[v.NodeID].writeState(saved, result, invocation); err != nil {
