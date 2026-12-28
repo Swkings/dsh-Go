@@ -2589,7 +2589,7 @@
   "原文件和包内资源可能含有隐私信息。导出时不会遮挡，请妥善保存并在分享前检查。": "The original file and its resources may contain private information. Exports are unredacted. Store them securely and check them before sharing.",
   "确认导出": "Confirm export",
   "移除此版本": "Remove this version",
-  "移除后不能再选择此版本。现有绑定不受影响，记录和原文件仍会保留，可随时导出。": "This version will no longer be available for new bindings. Existing bindings and records will stay intact. You can still export the original file.",
+  "此版本将从默认列表隐藏。仍可查看、导出和选卡创建角色。再次导入相同文件不会恢复显示。": "This version will be hidden from the default list. You can still view it, export it, or create characters from it. Importing the same file again will leave it hidden.",
   "确认移除": "Confirm removal",
   "玩法包格式无效，请检查 .dshpack 文件。": "Invalid pack format. Check the .dshpack file.",
   "玩法包或其中的资源超出限制。": "The pack or one of its resources exceeds the allowed limits.",

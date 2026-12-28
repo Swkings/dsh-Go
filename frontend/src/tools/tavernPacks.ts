@@ -157,7 +157,7 @@ export function packLibrary(dialog: HTMLDialogElement, updateShelf: CastShelf) {
       remove.onclick = () =>
         confirm(
           button(tr("确认移除"), undefined, "danger"),
-          tr("移除后不能再选择此版本。现有绑定不受影响，记录和原文件仍会保留，可随时导出。"),
+          tr("此版本将从默认列表隐藏。仍可查看、导出和选卡创建角色。再次导入相同文件不会恢复显示。"),
           withdraw,
         )
       actions.append(remove)

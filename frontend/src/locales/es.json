@@ -2589,7 +2589,7 @@
   "原文件和包内资源可能含有隐私信息。导出时不会遮挡，请妥善保存并在分享前检查。": "El archivo original y sus recursos pueden contener información privada. Al exportar se conserva sin ocultar. Guarda los archivos de forma segura y revísalos antes de compartirlos.",
   "确认导出": "Confirmar exportación",
   "移除此版本": "Retirar esta versión",
-  "移除后不能再选择此版本。现有绑定不受影响，记录和原文件仍会保留，可随时导出。": "Esta versión dejará de estar disponible para nuevos vínculos. Se conservarán los vínculos existentes, el historial y el archivo original, que podrás exportar en cualquier momento.",
+  "此版本将从默认列表隐藏。仍可查看、导出和选卡创建角色。再次导入相同文件不会恢复显示。": "Esta versión se ocultará de la lista predeterminada. Podrás verla, exportarla y crear personajes con ella. Si vuelves a importar el mismo archivo, seguirá oculta.",
   "确认移除": "Confirmar retirada",
   "玩法包格式无效，请检查 .dshpack 文件。": "El formato del paquete no es válido. Revisa el archivo .dshpack.",
   "玩法包或其中的资源超出限制。": "El paquete o uno de sus recursos supera los límites permitidos.",
