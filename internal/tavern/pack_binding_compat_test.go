@@ -16,10 +16,10 @@ type dartBindingResult struct {
 	Committed PackReceipt
 }
 
-func dartBindings(t *testing.T, root, dir, step string) dartBindingResult {
+func dartBindings(t *testing.T, root, dir, tool, step string) dartBindingResult {
 	t.Helper()
 	path := filepath.Join(dir, step+".json")
-	cmd := exec.CommandContext(t.Context(), "dart", "run", "tool/wails_bindings.dart", step, dir, path)
+	cmd := exec.CommandContext(t.Context(), "dart", "run", "tool/"+tool, step, dir, path)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "DART_SUPPRESS_ANALYTICS=true")
 	if err := cmd.Run(); err != nil {
@@ -58,7 +58,7 @@ func TestDartTavernBindings(t *testing.T) {
 	}
 	same := func(a, b any) bool { return bytes.Equal(encoded(a), encoded(b)) }
 	scope := PackScope{Kind: "global"}
-	created := dartBindings(t, root, dir, "seed").Committed
+	created := dartBindings(t, root, dir, "wails_bindings.dart", "seed").Committed
 	s := open()
 	start, err := s.scope(scope)
 	if err != nil || !same(start, created.Snapshot) || start.Token.Revision != 1 || len(start.Bindings) != 1 {
@@ -108,7 +108,7 @@ func TestDartTavernBindings(t *testing.T) {
 	if err := s.db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	dart := dartBindings(t, root, dir, "resume")
+	dart := dartBindings(t, root, dir, "wails_bindings.dart", "resume")
 	if !same(dart.Before, upgrade.Snapshot) || !same(dart.Replayed, upgrade) {
 		t.Fatal("Dart readback or replay changed the Go operation")
 	}
