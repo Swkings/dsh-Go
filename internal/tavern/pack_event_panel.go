@@ -38,7 +38,7 @@ func (t tree) packEventPanel(host hostGameplay, leaf int, saved fields) storyObj
 	}
 	valid := len(view.handlers) > 0
 	result := storyObject{"pack": true, "valid": valid, "executable": len(active.handlers) > 0,
-		"handlers": len(active.handlers), "consumed": consumed, "fired": fired, "pending": 0}
+		"handlers": len(active.handlers), "consumed": consumed, "fired": fired, "pending": len(host.events.pendingPrompts(active, t, leaf, saved))}
 	t[leaf].eventSummary(result, valid && previous != nil, nil, view.issues)
 	return result
 }

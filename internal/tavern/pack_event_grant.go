@@ -27,6 +27,15 @@ func (cfg *packEventConfig) promptRegistry(t tree, leaf int) string {
 	if !slices.ContainsFunc(c.handlers, hasPackPrompt) {
 		return ""
 	}
+	return cfg.promptRegistryFor(c)
+}
+
+// Local actions tolerate an invalid sibling domain, while prompts require
+// the complete active ledger to pass the branch check.
+func (cfg *packEventConfig) promptRegistryFor(c packEventComposition) string {
+	if len(c.handlers) != len(cfg.composition.handlers) {
+		return ""
+	}
 	return cfg.registry(c)
 }
 

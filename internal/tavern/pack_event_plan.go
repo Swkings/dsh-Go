@@ -62,7 +62,7 @@ func (cfg *packEventConfig) admitted(t tree, leaf int) packEventComposition {
 	if !slices.ContainsFunc(c.handlers, hasPackPrompt) {
 		return c
 	}
-	if grant := t[0].PackPromptGrant; grant != nil && grant.Registry == cfg.registry(c) && grant.ID != "" {
+	if grant := t[0].PackPromptGrant; grant != nil && grant.Registry != "" && grant.Registry == cfg.promptRegistryFor(c) && grant.ID != "" {
 		c.promptGrant = grant.ID
 	} else {
 		c.handlers = slices.DeleteFunc(slices.Clone(c.handlers), hasPackPrompt)

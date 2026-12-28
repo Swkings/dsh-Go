@@ -9,6 +9,7 @@ typedef _Json = Map<String, Object?>;
 // keeping an unmatched raw name before both bindings in the same batch.
 class _Provider extends TavernModelClient {
   late List<_Json> targets;
+  int delivered = 0;
 
   @override
   Stream<ModelDelta> generate({
@@ -18,8 +19,8 @@ class _Provider extends TavernModelClient {
     void Function(int attempt)? onRequestStarted,
   }) async* {
     final tools = (body['tools'] as List<Object?>? ?? []).cast<_Json>();
+    final messages = (body['messages']! as List<Object?>).cast<_Json>();
     if (tools.any((tool) => (tool['function']! as _Json)['name'] == 'direct')) {
-      final messages = (body['messages']! as List<Object?>).cast<_Json>();
       final input = jsonDecode(messages.last['content']! as String) as _Json;
       final capability = input['eventCapability']! as _Json;
       targets = (capability['eventMap']! as List<Object?>).cast<_Json>();
@@ -46,6 +47,7 @@ class _Provider extends TavernModelClient {
       yield ModelFinished('tool_calls');
       return;
     }
+    delivered = 'next {{user}}'.allMatches(jsonEncode(messages)).length;
     yield ModelText('Dart reply');
     yield ModelFinished('stop');
   }
@@ -65,6 +67,8 @@ Future<_Json> _turn(TavernEngine engine, _Provider provider, String chat) async 
     'events': run.events,
     'invocation': (audit['directorEventInvocation']! as _Json)['id'],
     'effects': audit['directorEventEffects'],
+    'delivered': provider.delivered,
+    'consumed': audit['directorEventPackPendingConsumed'],
     'ledger': (audit['tavernState']! as _Json)['dshgoPackRuntime'],
   };
 }

@@ -18,11 +18,11 @@ func (c packEventComposition) settle(raw json.RawMessage, proposals []eventPropo
 	}
 	targets := map[string][]packEventHandler{}
 	for _, h := range c.handlers {
-		// The shared judge also accepts prompts and chained events. Keep
-		// the entire handler outside this local-only path if any action differs.
+		// A mixed handler cannot run its local actions without prompt consent.
 		if slices.ContainsFunc(h.actions, func(raw any) bool {
 			a, _ := raw.(storyObject)
-			return a["type"] != "notice" && a["type"] != "unlock" || !stateActionValid(a)
+			allowed := a["type"] == "notice" || a["type"] == "unlock" || a["type"] == "prompt" && c.promptGrant != ""
+			return !allowed || !stateActionValid(a)
 		}) {
 			continue
 		}

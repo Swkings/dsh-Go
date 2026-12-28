@@ -11,7 +11,7 @@ func planPackEvent(t *testing.T, l *Library, card, chat string, targets int, pic
 	t.Helper()
 	helper := directorHelper(t, func(w http.ResponseWriter, _ *http.Request, in directorInput) {
 		body := string(encoded(in))
-		for _, private := range []string{"private-", "eventRules", "installedPackId", "bindingId", "go-event-v1-", "pack-events-v2-", "dshgoPackRuntime"} {
+		for _, private := range []string{"private-", "eventRules", "installedPackId", "bindingId", "go-event-v1-", "pack-events-v2-", "dshgoPackRuntime", "next {{user}}"} {
 			if strings.Contains(body, private) {
 				t.Error("private event information in planner request", private)
 			}

@@ -32,10 +32,8 @@ func (p *stateTurn) prepareEvents(card fields, plan *directorPlan) {
 	p.events = ev
 	prompts, _ := ev.ledger["pendingPrompts"].([]any)
 	for _, row := range stateRows(prompts) {
-		if text := trimWorldSpace(row["text"].(string)); text != "" {
-			mark := &literalPrompt{optional: true}
+		if mark := p.offerEventPrompt(row["text"].(string)); mark != nil {
 			ev.pending[row["id"].(string)] = mark
-			p.slots = append(p.slots, promptSlot{Role: "system", Content: text, Depth: 1, Order: 202, literal: mark})
 		}
 	}
 	proposals, issue := d.authorize(plan)
@@ -53,6 +51,16 @@ func (p *stateTurn) prepareEvents(card fields, plan *directorPlan) {
 		}
 	}
 	ev.proposals = proposals
+}
+
+func (p *stateTurn) offerEventPrompt(text string) *literalPrompt {
+	text = trimWorldSpace(text)
+	if text == "" {
+		return nil
+	}
+	mark := &literalPrompt{optional: true}
+	p.slots = append(p.slots, promptSlot{Role: "system", Content: text, Depth: 1, Order: 202, literal: mark})
+	return mark
 }
 
 func (ev *eventTurn) apply(session *stateSession, invocation string) {
@@ -91,19 +99,10 @@ func (ev *eventTurn) publish(t tree, child int, invocation string, accepted bool
 		return false
 	})
 	for i, raw := range effects {
-		effect := raw.(storyObject)
-		if _, set := effect["effectId"]; !set {
-			effect["invocationId"], effect["effectId"] = invocation, fmt.Sprintf("%s:effect:%d", invocation, i)
+		if prompt := stampEventEffect(raw.(storyObject), invocation, i); prompt != nil {
+			pending = append(pending, prompt)
+			runtime["pendingPrompts"] = pending
 		}
-		if effect["type"] != "prompt" {
-			continue
-		}
-		prompt := storyObject{"id": effect["effectId"]}
-		for _, key := range []string{"text", "invocationId", "source", "eventId", "runId", "handlerId", "actionIndex"} {
-			prompt[key] = effect[key]
-		}
-		pending = append(pending, prompt)
-		runtime["pendingPrompts"] = pending
 	}
 	if len(consumed) > 0 {
 		runtime["pendingPrompts"] = pending
@@ -120,10 +119,24 @@ func (ev *eventTurn) publish(t tree, child int, invocation string, accepted bool
 	if err := t[child].putMacroState(fields{eventKey: encoded(runtime)}); err != nil {
 		return err
 	}
-	return t[child].publishEventEffects(invocation, effects, consumed, ev.issues)
+	return t[child].publishEventEffects(invocation, effects, consumed, nil, ev.issues)
 }
 
-func (n *node) publishEventEffects(invocation string, effects []any, consumed []string, diagnostics []any) error {
+func stampEventEffect(effect storyObject, invocation string, index int) storyObject {
+	if _, set := effect["effectId"]; !set {
+		effect["invocationId"], effect["effectId"] = invocation, fmt.Sprintf("%s:effect:%d", invocation, index)
+	}
+	if effect["type"] != "prompt" {
+		return nil
+	}
+	prompt := storyObject{"id": effect["effectId"]}
+	for _, key := range []string{"text", "invocationId", "source", "eventId", "runId", "handlerId", "actionIndex"} {
+		prompt[key] = effect[key]
+	}
+	return prompt
+}
+
+func (n *node) publishEventEffects(invocation string, effects []any, consumed []string, packConsumed, diagnostics []any) error {
 	// Expectations and proposal data can contain hidden values. Keep the
 	// public effects and stable codes without exporting those receipts.
 	extra, own := fields{}, fields{}
@@ -133,6 +146,9 @@ func (n *node) publishEventEffects(invocation string, effects []any, consumed []
 	own["directorEventInvocation"] = encoded(storyObject{"version": 1, "id": invocation})
 	own["directorEventEffects"] = encoded(stateRows(effects))
 	own["directorEventPendingConsumed"] = encoded(append([]string{}, consumed...))
+	if packConsumed != nil {
+		own["directorEventPackPendingConsumed"] = encoded(packConsumed)
+	}
 	issues := []storyObject{}
 	for _, issue := range stateRows(diagnostics) {
 		issues = append(issues, storyObject{"code": issue["code"]})

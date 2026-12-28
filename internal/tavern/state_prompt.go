@@ -65,7 +65,7 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 		}
 	}
 	if directing && run.packs != nil && run.packs.events != nil {
-		if p.packEvents = run.preparePackEvents(); p.packEvents != nil {
+		if p.packEvents = run.preparePackEvents(p); p.packEvents != nil {
 			return p, nil
 		}
 	}

@@ -239,6 +239,15 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 	if turn.preset != nil {
 		params = turn.preset.Params
 	}
+	// Assembly may have yielded long enough for a binding to be withdrawn.
+	if p := turn.stateTurn; p != nil && p.packEvents != nil && len(p.packEvents.pending) != 0 {
+		run.lib.mu.Lock()
+		err = run.packs.check(run.lib)
+		run.lib.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+	}
 	usage := wireUsage{requested: channel.Model, startedAtMs: time.Now().UnixMilli()}
 	reply, err := channel.complete(ctx, messages, params, emit, &usage, turn.stateTurn)
 	if ctx.Err() != nil {
