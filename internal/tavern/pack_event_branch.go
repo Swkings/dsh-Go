@@ -29,10 +29,10 @@ func (c *packEventComposition) checkBranch(doc tree, leaf int, protected bool) {
 			return
 		}
 	}
-	c.checkEventState(saved)
+	c.checkEventState(saved, false)
 }
 
-func (c *packEventComposition) checkEventState(saved fields) {
+func (c *packEventComposition) checkEventState(saved fields, historical bool) {
 	vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
 	_, value := vars["dshgo"]
 	if saved[storyKey] != nil || saved[eventKey] != nil ||
@@ -60,6 +60,9 @@ func (c *packEventComposition) checkEventState(saved fields) {
 		if h.source != previous {
 			previous = h.source
 			issue = packEventLedgerIssue(bindings, h.source)
+			if historical && issue == "pack_runtime_identity" && worldResetEvents(bindings, h.source) {
+				issue = ""
+			}
 			if issue != "" {
 				c.issue(issue)
 			}
@@ -68,6 +71,20 @@ func (c *packEventComposition) checkEventState(saved fields) {
 			c.handlers = append(c.handlers, h)
 		}
 	}
+}
+
+// After resetOnce, the first world hit can advance the ledger even without
+// a director plan. It clears the old event domain but keeps the last event
+// snapshot. Only history may read that as zero consumption.
+func worldResetEvents(bindings storyObject, source packExecutionSource) bool {
+	row, _ := bindings[source.bindingID].(storyObject)
+	epoch, ok := stateNativeInt(row["onceEpoch"])
+	world, _ := row["worldInfo"].(storyObject)
+	entries, _ := world["entries"].(storyObject)
+	_, events := row["events"]
+	_, rules := row["rules"]
+	return ok && epoch > int64(source.onceEpoch) && row["installedPackId"] == source.installedPackID &&
+		len(entries) > 0 && !events && !rules
 }
 
 func packEventLedgerIssue(bindings storyObject, source packExecutionSource) string {

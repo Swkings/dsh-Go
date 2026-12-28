@@ -99,6 +99,6 @@ func (t tree) onlyPackEvents(leaf int) bool {
 	if !ok || c == nil || t.protectedBranch(leaf) {
 		return false
 	}
-	c.checkEventState(t.storyState(leaf))
+	c.checkEventState(t.storyState(leaf), true)
 	return len(c.handlers) != 0
 }

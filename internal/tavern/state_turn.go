@@ -95,6 +95,9 @@ func (l *Library) initializeGreetings(path string, t tree) error {
 // conditions. Only commit publishes the two state changes and the reply.
 func (p *stateTurn) settle(t tree, child int, normal bool) error {
 	invocation := rand.Text()
+	if p.packEvents != nil && normal {
+		return p.packEvents.publish(t, child, p.saved, invocation)
+	}
 	accepted := true
 	if p.session != nil {
 		runs := p.applyTools(normal)

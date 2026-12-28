@@ -8,18 +8,19 @@ import (
 
 var eventCode = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-func (t tree) eventPanel(card fields) storyObject {
+func (t tree) eventPanel(host hostGameplay) storyObject {
+	card := host.card
 	leaf := t.leaf()
 	saved := t.storyState(leaf)
 	d := cardEvents(card)
 	raw, exists := saved[eventKey]
 	if !d.defined && !exists {
-		return nil
+		return t.packEventPanel(host, leaf, saved)
 	}
 	if saved["dshgoPackDefinitionConfigId"] != nil {
 		return storyObject{"valid": false, "executable": false, "issues": []string{"gameplay_state_unavailable"}}
 	}
-	if card == nil || t.protectedBranch(leaf) {
+	if card == nil || host.story != nil && host.story.protected || t.protectedBranch(leaf) {
 		return storyObject{"valid": false, "executable": false, "issues": []string{"director_protected"}}
 	}
 	ledger, _ := storyJSON(raw).(storyObject)
@@ -32,11 +33,21 @@ func (t tree) eventPanel(card fields) storyObject {
 			issues = append(issues, issue)
 		}
 	}
+	count := func(key string) int { rows, _ := ledger[key].([]any); return len(rows) }
+	result := storyObject{
+		"valid": valid, "executable": d.executable, "handlers": len(d.handlers),
+		"consumed": count("consumed"), "fired": count("firedHandlers"), "pending": count("pendingPrompts"),
+	}
+	t[leaf].eventSummary(result, valid, issues, nil)
+	return result
+}
+
+func (n *node) eventSummary(result storyObject, valid bool, issues []any, codes []string) {
 	var extra struct {
 		DSHGo struct{ DirectorEventEffects, DirectorEventIssues []any }
 	}
-	json.Unmarshal(t[leaf].Row["extra"], &extra)
-	notices, unlocks, codes := []string{}, []string{}, []string{}
+	json.Unmarshal(n.Row["extra"], &extra)
+	notices, unlocks := []string{}, []string{}
 	if valid {
 		for _, effect := range stateRows(extra.DSHGo.DirectorEventEffects) {
 			switch effect["type"] {
@@ -60,10 +71,5 @@ func (t tree) eventPanel(card fields) storyObject {
 			codes = append(codes, code)
 		}
 	}
-	count := func(key string) int { rows, _ := ledger[key].([]any); return len(rows) }
-	return storyObject{
-		"valid": valid, "executable": d.executable, "handlers": len(d.handlers),
-		"consumed": count("consumed"), "fired": count("firedHandlers"), "pending": count("pendingPrompts"),
-		"notices": notices, "unlocks": unlocks, "issues": codes,
-	}
+	result["notices"], result["unlocks"], result["issues"] = notices, unlocks, append([]string{}, codes...)
 }

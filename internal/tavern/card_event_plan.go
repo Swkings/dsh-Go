@@ -67,8 +67,12 @@ func (d eventDefinition) authorize(plan *directorPlan) ([]eventProposal, storyOb
 	if plan == nil || !d.executable || len(plan.Output.Events) == 0 {
 		return nil, nil
 	}
-	if plan.EventDigest != plan.eventDigest(d.registryID()) {
-		return nil, storyIssue("director_event_capability_unavailable", "", "The stored plan does not match this card's admitted events.")
+	return plan.authorizeEvents(d.registryID())
+}
+
+func (plan *directorPlan) authorizeEvents(registry string) ([]eventProposal, storyObject) {
+	if registry == "" || plan.EventDigest != plan.eventDigest(registry) {
+		return nil, storyIssue("director_event_capability_unavailable", "", "The stored plan does not match the admitted events.")
 	}
 	proposals := make([]eventProposal, len(plan.Output.Events))
 	for i, event := range plan.Output.Events {

@@ -14,13 +14,14 @@ type literalPrompt struct {
 }
 
 type stateTurn struct {
-	events  *eventTurn
-	config  *packStateConfig
-	session *stateSession
-	calls   *stateToolCalls
-	saved   fields
-	slots   []promptSlot
-	pending map[string]*literalPrompt
+	packEvents *packEventTurn
+	events     *eventTurn
+	config     *packStateConfig
+	session    *stateSession
+	calls      *stateToolCalls
+	saved      fields
+	slots      []promptSlot
+	pending    map[string]*literalPrompt
 }
 
 func (p *stateTurn) hasSession() bool { return p != nil && p.session != nil }
@@ -60,6 +61,11 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 			if p.session == nil {
 				return nil, nil
 			}
+			return p, nil
+		}
+	}
+	if directing && run.packs != nil && run.packs.events != nil {
+		if p.packEvents = run.preparePackEvents(); p.packEvents != nil {
 			return p, nil
 		}
 	}

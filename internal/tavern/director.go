@@ -89,21 +89,16 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	if l.directorSaveErrors[path] {
 		s.Failure = errShelfStorage.Error()
 	}
-	card, every, err := l.directorCard(path)
+	host, err := l.hostGameplay(path, t)
 	if err != nil && !errors.Is(err, errDirectorProtected) {
 		return DirectorState{}, err
 	}
+	s.Every = host.every
 	if cfg := t[0].Director; cfg != nil {
 		s.Enabled, s.Every = cfg.Enabled, cfg.Every
-	} else {
-		_, sources, err := l.packDefinitions(path)
-		if err != nil {
-			return DirectorState{}, err
-		}
-		s.Every = packDirectorEvery(every, sources)
 	}
-	s.Story = t.storyPanel(card, s.Enabled)
-	s.Events = t.eventPanel(card)
+	s.Story = t.storyPanel(host.card, s.Enabled)
+	s.Events = t.eventPanel(host)
 	if plan := record.Latest; plan != nil {
 		s.Output, s.UpdatedAt = plan.Output, plan.UpdatedAt
 		_, eligible := l.eligibleDirector(path, t, t.leaf(), plan)

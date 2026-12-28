@@ -120,21 +120,25 @@ func (ev *eventTurn) publish(t tree, child int, invocation string, accepted bool
 	if err := t[child].putMacroState(fields{eventKey: encoded(runtime)}); err != nil {
 		return err
 	}
+	return t[child].publishEventEffects(invocation, effects, consumed, ev.issues)
+}
+
+func (n *node) publishEventEffects(invocation string, effects []any, consumed []string, diagnostics []any) error {
 	// Expectations and proposal data can contain hidden values. Keep the
 	// public effects and stable codes without exporting those receipts.
 	extra, own := fields{}, fields{}
-	if !readObject(t[child].Row["extra"], &extra) || !readObject(extra["dshgo"], &own) {
+	if !readObject(n.Row["extra"], &extra) || !readObject(extra["dshgo"], &own) {
 		return errShelfStorage
 	}
 	own["directorEventInvocation"] = encoded(storyObject{"version": 1, "id": invocation})
 	own["directorEventEffects"] = encoded(stateRows(effects))
 	own["directorEventPendingConsumed"] = encoded(append([]string{}, consumed...))
 	issues := []storyObject{}
-	for _, issue := range stateRows(ev.issues) {
+	for _, issue := range stateRows(diagnostics) {
 		issues = append(issues, storyObject{"code": issue["code"]})
 	}
 	own["directorEventIssues"] = encoded(issues)
 	extra["dshgo"] = encoded(own)
-	t[child].Row["extra"] = encoded(extra)
+	n.Row["extra"] = encoded(extra)
 	return nil
 }
