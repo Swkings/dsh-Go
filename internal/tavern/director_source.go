@@ -96,8 +96,8 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 	return card, every, nil
 }
 
-// Descendants don't invalidate a plan. Hash the complete prefix, including
-// hidden edits, but send only the last twelve visible lines to the helper.
+// Hash the complete prefix, including hidden edits, but send only the
+// last twelve visible lines to the helper.
 func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, string, error) {
 	card, _, err := l.directorCard(path)
 	if err != nil {
@@ -182,7 +182,13 @@ func (l *Library) eligibleDirector(path string, t tree, parent int, plan *direct
 	}
 	leaf := parent
 	for parent != 0 && parent != plan.Source {
-		parent = t[parent].Parent
+		// directorSource checks the original prefix. Undo can restore a
+		// protected descendant without changing that prefix or its hash.
+		n := t[parent]
+		if n.protected(n.macroState()) {
+			return nil, false
+		}
+		parent = n.Parent
 	}
 	if parent != plan.Source {
 		return nil, false
