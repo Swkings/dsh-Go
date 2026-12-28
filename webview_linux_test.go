@@ -466,7 +466,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 		return errors.New("WebView did not complete " + []string{
 			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
-			"Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
+			"Tavern pack draft preview", "Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
 			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "Tavern chat pack links", "Tavern alias edit",
 			"workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",

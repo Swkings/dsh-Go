@@ -365,6 +365,19 @@
   if (!eventSummary("1,1,1,0")) return
   document.querySelector("dialog[open].tavern-director").close()
   await step()
+  ;(await wait(".tavern-pack-draft-open:enabled")).click()
+  const draft = "dialog[open].tavern-pack-draft"
+  ;(await wait(draft + " .tavern-pack-draft-preview:enabled")).click()
+  await wait(draft + " .tavern-pack-draft-save:enabled")
+  const summary = await wait(draft + " .tavern-pack-draft-findings", "未选状态路径")
+  if (["Moon reef", "hiddenRoute", "private-berth"].some(value => summary.textContent.includes(value))) return
+  ;(await wait(draft + " .tavern-pack-draft-root")).click()
+  await wait(draft + " .tavern-pack-draft-save:disabled")
+  ;(await wait(draft + " .tavern-pack-draft-preview:enabled")).click()
+  await wait(draft + " .tavern-pack-draft-save:enabled")
+  if (summary.textContent.includes("未选状态路径")) return
+  document.querySelector(draft).close()
+  await step()
   const packs = "dialog[open].tavern-packs"
   const packEntry = packs + " .tavern-pack-entry:enabled"
   const packSelect = packs + " .tavern-pack-version"
