@@ -20,6 +20,14 @@ ASK = {
     "title": ("Ask a question", "问一句", "質問する", "질문하기", "Preguntar", "Задать вопрос"),
     "close": ("Close", "收起", "閉じる", "닫기", "Cerrar", "Закрыть"),
     "send": ("Send", "发送", "送信", "보내기", "Enviar", "Отправить"),
+    "preview": ("A preview of this reply will briefly appear over other apps.",
+                "本次回复的开头会在其他应用上方短暂显示。",
+                "今回の返信の冒頭が、他のアプリの上に短時間表示されます。",
+                "이번 답변의 첫 부분이 다른 앱 위에 잠시 표시됩니다.",
+                "El inicio de esta respuesta se mostrará brevemente sobre otras aplicaciones.",
+                "Начало этого ответа ненадолго появится поверх других приложений."),
+    "open_reply": ("Open full conversation", "打开完整对话", "会話全体を開く", "전체 대화 열기",
+                   "Abrir la conversación completa", "Открыть весь диалог"),
     "home": ("Open app", "返回应用", "アプリに戻る", "앱으로 돌아가기", "Abrir la app", "В приложение"),
     "review": ("Review in app", "回应用确认", "アプリで確認", "앱에서 확인", "Revisar en la app", "Проверить в приложении"),
     "stop": ("Stop pet", "停用桌宠", "ペットを停止", "펫 끄기", "Desactivar mascota", "Отключить питомца"),
@@ -56,7 +64,7 @@ def install(source, root, app, android):
         android + "value": "Show the user-selected animated pet and its task activity over other apps until dismissed",
     })
     for name in ("PetOverlay.java", "PetOverlayService.java", "PetOverlayPolicy.java", "PetSprite.java",
-                 "PetAsk.java", "PetAskButton.java", "PetAskPolicy.java"):
+                 "PetAsk.java", "PetAskButton.java", "PetAskPolicy.java", "PetReplyBubble.java", "PetReplyPolicy.java"):
         shutil.copyfile(HERE / name, source / "java/com/wails/app" / name)
     for index, (lang, values) in enumerate(STRINGS.items()):
         labels = ET.Element("resources")

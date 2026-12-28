@@ -43,6 +43,7 @@ public final class PetOverlayService extends Service {
     private final AppOpsManager.OnOpChangedListener permission =
             (op, pkg) -> main.post(() -> PetOverlay.changed(this));
     private final PetOverlayPolicy policy = new PetOverlayPolicy();
+    private final PetReplyBubble reply = new PetReplyBubble(main, this::canPreview, this::returnToApp);
     private final Runnable fade = this::updateAlpha;
     private boolean dimmed, paused;
     private BroadcastReceiver screen;
@@ -87,6 +88,7 @@ public final class PetOverlayService extends Service {
         filter.addAction(Intent.ACTION_USER_PRESENT);
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
+                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) reply.dismiss();
                 PetOverlay.changed(PetOverlayService.this);
             }
         };
@@ -120,6 +122,7 @@ public final class PetOverlayService extends Service {
 
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
+        reply.dismiss();
         dismissAsk();
         PetOverlay.changed(this);
     }
@@ -151,6 +154,18 @@ public final class PetOverlayService extends Service {
                 && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
+    private boolean canPreview() {
+        return live(null) && pet.isShown() && pet.getWindowVisibility() == View.VISIBLE && !PetAsk.injecting();
+    }
+
+    void preview(String token) {
+        if (!canPreview()) {
+            PetAsk.dismissPreview(token);
+            return;
+        }
+        reply.start(token, pet.getContext(), windows, layout, this::usableSize);
+    }
+
     void dismissAsk() {
         PetAsk panel = ask;
         ask = null;
@@ -158,6 +173,7 @@ public final class PetOverlayService extends Service {
     }
 
     void returnToApp() {
+        reply.dismiss();
         dismissAsk();
         try {
             startActivity(openApp());
@@ -168,6 +184,7 @@ public final class PetOverlayService extends Service {
 
     private boolean ask() {
         if (!live(null) || PetAsk.injecting()) return true;
+        reply.dismiss();
         try {
             ask = new PetAsk(this, pet.getContext(), windows);
             ask.open(usableSize().x);
@@ -178,6 +195,7 @@ public final class PetOverlayService extends Service {
     }
 
     private void hide() {
+        reply.dismiss();
         dismissAsk();
         if (pet == null) return;
         main.removeCallbacks(fade);
@@ -305,6 +323,7 @@ public final class PetOverlayService extends Service {
                 case MotionEvent.ACTION_MOVE:
                     float dx = event.getRawX() - x, dy = event.getRawY() - y;
                     if (!moving && Math.hypot(dx, dy) <= slop) return false;
+                    if (!moving) reply.dismiss();
                     moving = true;
                     view.cancelLongPress();
                     view.setPressed(false);

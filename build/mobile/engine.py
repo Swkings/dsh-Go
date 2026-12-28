@@ -155,7 +155,7 @@ def check_package(apk, abi, target, readelf):
         # Java class or an export stripped from the final APK.
         classes = ["com/wails/app/DocumentExport", "com/wails/app/CompanionWidget",
                    "com/wails/app/PetOverlay", "com/wails/app/PetOverlayService", "com/wails/app/PetSprite",
-                   "com/wails/app/PetAsk"]
+                   "com/wails/app/PetAsk", "com/wails/app/PetReplyBubble", "com/wails/app/PetReplyPolicy"]
         exports = ["DocumentExport_bind", "DocumentExport_complete", "CompanionWidget_bind", "PetOverlay_bind",
                    "PetAsk_exchange"]
         if target != "android":

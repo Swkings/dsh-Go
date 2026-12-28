@@ -54,7 +54,7 @@ public final class PetAsk extends ScrollView {
     private final PetOverlayService owner;
     private final WindowManager windows;
     private final SharedPreferences prefs;
-    private final TextView target, status;
+    private final TextView target, status, previewHint;
     private final LinearLayout replies;
     private final Button change, home;
     private final EditText input;
@@ -63,7 +63,7 @@ public final class PetAsk extends ScrollView {
     private boolean busy, loaded, fresh;
     private String offer = "";
 
-    private static boolean dark(Context ctx) {
+    static boolean dark(Context ctx) {
         return (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
     }
@@ -104,6 +104,10 @@ public final class PetAsk extends ScrollView {
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(PetAskPolicy.MAX_TEXT)});
         input.setEnabled(false);
         body.addView(input);
+        previewHint = label();
+        previewHint.setTextSize(13);
+        previewHint.setText(R.string.pet_ask_preview);
+        body.addView(previewHint);
         change = button(R.string.pet_ask_new, () -> select(fresh ? "current" : "new"));
         change.setEnabled(false);
         send = new PetAskButton(getContext(), getResources().getString(R.string.pet_ask_send),
@@ -216,7 +220,7 @@ public final class PetAsk extends ScrollView {
         }
     }
 
-    private static JSONObject call(String action, String offer, String text, String event, String decision, int index) {
+    static JSONObject call(String action, String offer, String text, String event, String decision, int index) {
         try {
             JSONObject request = new JSONObject().put("action", action).put("offer", offer);
             if ("send".equals(action)) request.put("text", text);
@@ -231,6 +235,14 @@ public final class PetAsk extends ScrollView {
 
     private static void release(String token) {
         if (!token.isEmpty()) CLOSER.execute(() -> call("close", token, "", "", "", -1));
+    }
+
+    static void dismissPreview(String token) {
+        if (!token.isEmpty()) CLOSER.execute(() -> call("dismissPreview", token, "", "", "", -1));
+    }
+
+    static void openPreview(String token) {
+        CLOSER.execute(() -> call("openPreview", token, "", "", "", -1));
     }
 
     private void select(String action) {
@@ -281,9 +293,15 @@ public final class PetAsk extends ScrollView {
                 boolean success = result != null && result.optString("issue").isEmpty();
                 // No later window can edit this draft until its own select callback, queued after this one.
                 if (success && sending) prefs.edit().remove("draft").apply();
-                if (!live()) return;
-                if (success) owner.dismissAsk();
-                else display(result, !sending);
+                String preview = success && sending ? result.optString("preview") : "";
+                if (!live()) {
+                    dismissPreview(preview);
+                    return;
+                }
+                if (success) {
+                    owner.dismissAsk();
+                    if (!preview.isEmpty()) owner.preview(preview);
+                } else display(result, !sending);
             });
         });
     }
@@ -314,6 +332,7 @@ public final class PetAsk extends ScrollView {
         home.setText(pending == null && !answerFailed ? R.string.pet_ask_home : R.string.pet_ask_review);
         replies.removeAllViews();
         input.setVisibility(pending == null && !answerFailed ? VISIBLE : GONE);
+        previewHint.setVisibility(input.getVisibility());
         send.setVisibility(input.getVisibility());
         if (answerFailed) return;
         if (pending != null) {
