@@ -57,25 +57,85 @@
     if (typeof fn !== "function") throw new TypeError()
     ready.push(fn)
   }
+  // One VM owns one script. These names are local, never subscriptions to
+  // the host's lifecycle or a way to request another button from it.
   const handlers = new Map()
+  const pending = new Set()
   const getButtonEvent = name => "dsh_button__" + ID + "__" + name
-  function eventOn(name, fn) {
-    if (typeof fn !== "function") throw new TypeError()
-    if (!handlers.has(name)) handlers.set(name, new Set())
-    const group = handlers.get(name)
-    group.add(fn)
-    return { stop: () => group.delete(fn) }
+  function eventKey(name) {
+    const text = String(name)
+    if (text.startsWith("dsh_button__")) return text
+    const key = text.toUpperCase()
+    return key === "CHAT_ID_CHANGED" ? "CHAT_CHANGED" : key
   }
+  function remove(key, matches) {
+    const group = handlers.get(key)
+    if (group) handlers.set(key, group.filter(h => !matches(h)))
+  }
+  function listen(name, fn, once, position) {
+    if (typeof fn !== "function") throw new TypeError()
+    const key = eventKey(name)
+    const group = handlers.get(key) || []
+    const i = group.findIndex(h => h.fn === fn)
+    const entry = i < 0 ? { fn, once } : group[i]
+    if (i < 0 || position) {
+      if (i >= 0) group.splice(i, 1)
+      if (position === "first") group.unshift(entry)
+      else group.push(entry)
+      handlers.set(key, group)
+    }
+    // A handle that expired cannot stop a later registration of the same fn.
+    return { stop: () => remove(key, h => h === entry) }
+  }
+  const eventOn = (name, fn) => listen(name, fn, false)
+  const eventOnce = (name, fn) => listen(name, fn, true)
+  const eventMakeFirst = (name, fn) => listen(name, fn, false, "first")
+  const eventMakeLast = (name, fn) => listen(name, fn, false, "last")
   const eventOnButton = (name, fn) => eventOn(getButtonEvent(name), fn)
+  const eventRemoveListener = (name, fn) => remove(eventKey(name), h => h.fn === fn)
+  function eventClearEvent(name) { handlers.delete(eventKey(name)) }
+  function eventClearListener(fn) {
+    for (const key of handlers.keys()) remove(key, h => h.fn === fn)
+  }
+  function eventClearAll() { handlers.clear() }
+  function eventEmit(name, ...args) {
+    const key = eventKey(name)
+    if (key.startsWith("dsh_button__")) throw new TypeError()
+    const group = handlers.get(key) || []
+    // Snapshot and retire one-shot listeners before any callback re-enters.
+    handlers.set(key, group.filter(h => !h.once))
+    const task = Promise.all(group.map(async h => h.fn.apply(null, args))).then(() => {})
+    pending.add(task)
+    // Keep failures for settleEvents even if the caller catches a rejection.
+    task.then(() => pending.delete(task), () => {})
+    return task
+  }
+  function eventEmitAndWait(name, ...args) { eventEmit(name, ...args) }
+  async function settleEvents() {
+    // Even an unawaited, nested dispatch must finish before publication.
+    while (pending.size) await Promise.all(pending)
+  }
+  const tavern_events = {}
+  for (const key of [
+    "MESSAGE_SENT", "MESSAGE_RECEIVED", "MESSAGE_EDITED", "MESSAGE_UPDATED", "MESSAGE_SWIPED", "MESSAGE_DELETED",
+    "GENERATION_STARTED", "GENERATION_AFTER_COMMANDS", "GENERATION_STOPPED", "GENERATION_ENDED", "CHAT_CHANGED",
+    "SETTINGS_UPDATED", "OAI_PRESET_CHANGED_AFTER",
+  ]) tavern_events[key] = key
   const SillyTavern = {
     getContext: () => SillyTavern,
+    eventTypes: tavern_events, event_types: tavern_events,
+    eventSource: {
+      on: eventOn, once: eventOnce, removeListener: eventRemoveListener, off: eventRemoveListener,
+      emit: eventEmit, makeFirst: eventMakeFirst, makeLast: eventMakeLast,
+    },
     get chat() {
       return rows.map(row => ({ name: row.name, mes: row.message, is_user: row.role === "user", is_system: false }))
     },
   }
   const TavernHelper = {
     getScriptId: () => ID, getScriptName: () => Name,
-    getButtonEvent, eventOnButton, eventOn, eventOnce: eventOn,
+    getButtonEvent, eventOnButton, eventOn, eventOnce, eventMakeFirst, eventMakeLast,
+    eventRemoveListener, eventClearEvent, eventClearListener, eventClearAll, eventEmit, eventEmitAndWait, tavern_events,
     getChatMessages, getLastMessageId, getContext: SillyTavern.getContext,
     getVariables, replaceVariables, updateVariablesWith, triggerSlash,
   }
@@ -83,10 +143,12 @@
   const AsyncFunction = (async () => {}).constructor
   await new AsyncFunction(Content)()
   for (const fn of ready) await fn()
+  await settleEvents()
   if (Button) {
     const group = handlers.get(getButtonEvent(Button))
-    if (!group?.size) throw new Error()
-    for (const fn of [...group]) await fn()
+    if (!group?.length) throw new Error()
+    for (const { fn } of [...group]) await fn()
+    await settleEvents()
   }
   return JSON.stringify(result)
 })
