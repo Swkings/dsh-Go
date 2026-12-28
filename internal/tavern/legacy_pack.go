@@ -14,11 +14,27 @@ import (
 	"unicode/utf8"
 )
 
+var errPackRecovery = errors.New("tavern/pack-recovery")
+
 // All open pack connections live under Library.mu. Work on a private copy
 // so a preview, a later validation failure or a stale confirmation cannot
 // write to the live catalog or discard local operations.
 func (m *migration) copyPackCatalog() (bool, error) {
 	path := filepath.Join(m.root, packDBName)
+	// A hot rollback journal must be recovered by SQLite against its own
+	// database. Otherwise it could undo the newly published catalog on open.
+	for _, suffix := range []string{"-journal", "-wal"} {
+		sidecar, err := os.Lstat(path + suffix)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || !sidecar.Mode().IsRegular() {
+			return false, errPackStorage
+		}
+		if sidecar.Size() != 0 {
+			return false, errPackRecovery
+		}
+	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
