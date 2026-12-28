@@ -5,7 +5,7 @@
 import { tr } from "./i18n"
 import { el } from "./ui"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
-export type Series = { name: string; values: (number | null)[] }
+export type Series = { name: string; values: (number | null)[]; line: boolean; right: boolean }
 
 export function point(value: unknown) {
   if (typeof value === "string") {
@@ -19,22 +19,28 @@ export function point(value: unknown) {
 
 export const barKind = (kind: unknown) => kind === "bar" || kind === "column" || kind === "columns"
 
-export function readSeries(raw: Data, count: number, stacked: boolean): Series[] {
+export function readSeries(raw: Data, count: number, type: string): Series[] {
   let rows = raw.series ?? raw.values
   if (rows && !Array.isArray(rows)) rows = object(rows).item ?? [rows]
   if (Array.isArray(rows) && rows.every(value => value == null || typeof value !== "object")) rows = [rows]
   return items(rows, 6).map((item, index) => {
     const info: Data = Array.isArray(item) ? { values: item } : object(item)
     const kind = info.kind ?? info.type
+    const right = info.axis === "right" || info.axis === "secondary" || info.axis === "y2"
+    const line = type === "bar" && (kind === "line" || kind === "spline" || kind === "area")
+    if (right && type !== "bar" && type !== "area" && type !== "line") throw invalid
     if (
-      info.axis === "right" ||
-      info.axis === "secondary" ||
-      info.axis === "y2" ||
-      (kind && kind !== raw.kind && !(stacked && barKind(kind)))
+      kind &&
+      kind !== raw.kind &&
+      !line &&
+      !(barKind(kind) && (type === "bar" || type === "hbar")) &&
+      kind !== type
     )
       throw invalid
     const values = items(info.values, count)
     return {
+      right,
+      line,
       name: text(info.name ?? "", 40).trim() || tr("第 {0} 组", index + 1),
       values: Array.from({ length: count }, (_, i) => point(values[i])),
     }

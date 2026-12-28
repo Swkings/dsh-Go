@@ -156,7 +156,7 @@ export function radar(raw: Data) {
   const categories = items(raw.categories, 12).map(v => text(v, 40))
   const count = categories.length
   if (count < 3) throw invalid
-  const series = readSeries(raw, count, false)
+  const series = readSeries(raw, count, "radar")
   const values = series.flatMap(s => s.values).filter(n => n != null)
   if (!values.length || series.length > 4) throw invalid
   let min = number(raw.min ?? Math.min(0, ...values)),

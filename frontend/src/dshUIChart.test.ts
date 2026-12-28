@@ -231,11 +231,11 @@ it("does not execute labels, action data or untrusted SVG; legends and table mat
 it.each([
   { kind: "gauge", value: { "=": "live.value" } },
   { series: [null, "Infinity", "bad"] },
-  { series: [{ axis: "right", values: [1, 2] }] },
+  { kind: "hbar", series: [{ axis: "right", values: [1, 2] }] },
   { kind: "line", values: [1, 2, 3], stacked: true },
   { kind: "stackedBar", series: [[1e308], [1e308]] },
-  { kind: "stackedBar", series: [[1], { kind: "line", values: [2] }] },
-  { kind: "stackedBar", series: [[1], { axis: "right", values: [2] }] },
+  { kind: "stackedBar", series: [[1], { kind: "unknown", values: [2] }] },
+  { kind: "stackedBar", series: [[1], { axis: "right", values: [1e308, -1e308] }] },
   { kind: "stackedBar", series: [[1], [{ "=": "data.n" }]] },
   { categories: Array(61).fill("x"), values: [0] },
   { series: Array(7).fill([1]) },
@@ -339,4 +339,90 @@ it.each([
   const view = draw(data)
   expect(view.querySelector("figure")).toBeNull()
   expect(view.querySelector("pre code")!.textContent).toContain(data.kind)
+})
+
+it.each(["hbar", "barh", "horizontal", "horizontalBar", "stackedHorizontal", "stackedHbar"])(
+  "draws diverging horizontal stacks in %s",
+  async kind => {
+    const view = draw({
+      kind,
+      stacked: true,
+      series: [
+        [2, -3, 5],
+        [-2, -1, 1],
+      ],
+    })
+    expect(values(view, "figcaption")).toEqual(["堆叠条形图"])
+    const bars = [...view.querySelectorAll(".dsh-ui-plot rect")]
+    expect(bars).toHaveLength(6)
+    const attr = (i: number, k: string) => Number(bars[i].getAttribute(k))
+    expect(attr(0, "x")).toBeCloseTo(attr(1, "x") + attr(1, "width"))
+    expect(attr(2, "x")).toBeCloseTo(attr(3, "x") + attr(3, "width"))
+    expect(attr(5, "x")).toBeCloseTo(attr(4, "x") + attr(4, "width"))
+    const table = await toggleData(view)
+    expect(values(table, "tbody tr:nth-child(2) td")).toEqual(["-3", "-1", "-4"])
+  },
+)
+
+it("aligns two scales and stacks only primary bars in a mixed chart", async () => {
+  const view = draw({
+    kind: "mixed",
+    unit: "件",
+    unitRight: "%",
+    stacked: true,
+    series: [
+      { name: "a", values: [10, 20, 15] },
+      { name: "b", values: [4, 10, 9] },
+      { name: "c", kind: "line", axis: "secondary", values: [45, 60, 80] },
+      { name: "d", kind: "line", values: [1, 2, 3] },
+    ],
+  })
+  expect(values(view, "figcaption")).toEqual(["组合图 · 左轴 件 · 右轴 %"])
+  expect(view.querySelectorAll(".dsh-ui-plot rect")).toHaveLength(6)
+  expect(view.querySelectorAll("circle")).toHaveLength(6)
+  expect(view.querySelectorAll("svg text[text-anchor=start]").length).toBe(
+    view.querySelectorAll("svg text[text-anchor=end]").length,
+  )
+  expect(values(await toggleData(view), "thead th")).toEqual([
+    "分类",
+    "a · 左轴",
+    "b · 左轴",
+    "c · 右轴",
+    "d · 左轴",
+    "合计",
+  ])
+  expect(values(view, "tbody tr:last-child td")).toEqual(["15", "9", "80", "3", "24"])
+})
+
+it("uses the right unit with a single axis when all series select it", () => {
+  const view = draw({ kind: "line", unit: "m", rightUnit: "kg", series: [{ axis: "y2", values: [1, 2, 3] }] })
+  expect(values(view, "figcaption")).toEqual(["折线图 · kg"])
+  expect(view.querySelectorAll("svg text[text-anchor=start]")).toHaveLength(0)
+})
+
+it("falls back to side-by-side marks when only one series can stack", async () => {
+  const view = draw({ kind: "stackedBar", series: [[2, 4, 6], { axis: "right", values: [1, 2, 3] }] })
+  expect(view.querySelectorAll(".dsh-ui-plot rect")).toHaveLength(6)
+  expect(values(await toggleData(view), "thead th")).not.toContain("合计")
+})
+
+it("breaks a stacked area's upper boundary where the lower layer changes sign", async () => {
+  const view = draw({
+    kind: "stackedArea",
+    categories: ["first", "last"],
+    series: [
+      [2, -2],
+      [1, 1],
+    ],
+  })
+  expect(values(view, "figcaption")).toEqual(["堆叠面积图"])
+  expect(view.querySelectorAll("path[fill-opacity]")).toHaveLength(4)
+  expect(view.querySelector("svg")!.outerHTML).not.toMatch(/NaN|Infinity/)
+  expect(values(await toggleData(view), "tbody tr:last-child td")).toEqual(["-2", "1", "-1"])
+})
+
+it("leaves an unstacked area's absent interval empty", () => {
+  const view = draw({ kind: "area", categories: ["jan", "feb", "mar", "apr"], values: [2, null, 3, 4] })
+  expect(view.querySelectorAll("path[fill-opacity]")).toHaveLength(1)
+  expect(view.querySelectorAll("circle")).toHaveLength(3)
 })
