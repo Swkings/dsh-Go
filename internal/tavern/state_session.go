@@ -21,6 +21,8 @@ type stateSession struct {
 	baseline                 any
 	baselineExists, readOnly bool
 	operations               int
+	actionCount, effectBytes int
+	ruleLimit                bool
 	writes                   []stateWriter
 	structural               map[string]bool
 }

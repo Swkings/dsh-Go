@@ -163,21 +163,20 @@ func (s *stateSession) judge(rule stateRule, fired []any) storyObject {
 func (s *stateSession) runRules(rules []stateRule) {
 	ledger, _ := s.Runtime.(storyObject)
 	fired, _ := ledger["firedRules"].([]any)
-	count, size := 0, 0
 	for _, rule := range rules {
 		judgment := s.judge(rule, fired)
 		if judgment["matched"] != true {
 			continue
 		}
-		successful, limit := false, false
+		successful := false
 		for j, raw := range rule.actions {
 			path := fmt.Sprintf("/rules/%d/do/%d", rule.index, j)
-			if count >= 256 {
+			if s.actionCount >= 256 {
 				s.Issues = append(s.Issues, storyIssue("rule_actions_limit", path, "Remaining rule actions are not executed; invocation limit is 256."))
-				limit = true
+				s.ruleLimit = true
 				break
 			}
-			count++
+			s.actionCount++
 			action := raw.(storyObject)
 			if action["type"] == "state" {
 				if s.apply(action["ops"].([]any), "rules", rule.key) {
@@ -189,10 +188,10 @@ func (s *stateSession) runRules(rules []stateRule) {
 			effect := storyCopy(action).(storyObject)
 			effect["ruleId"], effect["source"] = rule.key, "rules"
 			text, _ := directJSON(effect)
-			size += len(text)
-			if size > 256*1024 {
+			s.effectBytes += len(text)
+			if s.effectBytes > 256*1024 {
 				s.Issues = append(s.Issues, storyIssue("rule_effects_limit", path, "Remaining actions are not executed; effect UTF-8 limit is 256 KiB."))
-				limit = true
+				s.ruleLimit = true
 				break
 			}
 			s.Effects = append(s.Effects, effect)
@@ -205,7 +204,7 @@ func (s *stateSession) runRules(rules []stateRule) {
 			judgment["consumedOnce"] = true
 		}
 		judgment["actionAccepted"] = successful
-		if limit {
+		if s.ruleLimit {
 			break
 		}
 	}
