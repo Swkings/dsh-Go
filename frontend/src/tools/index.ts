@@ -26,6 +26,7 @@ import { terminal } from "./terminal"
 import { tasks, schedules } from "./tasks"
 import { workspaces, files } from "./workspace"
 import type { Tool } from "../shell"
+import { desktopSettings } from "./desktopSettings"
 import { computer, devices } from "./computer"
 import { ssh } from "./ssh"
 import { agents } from "./agents"
@@ -87,6 +88,6 @@ export const tools: Tool[] = ohos
     ]
   : System.IsMobile()
     ? [workspaces, tavern, ssh, ...common]
-    : [agents, workspaces, computer, hive, tavern, devices, ssh, remoteAccount, ...common]
+    : [agents, workspaces, computer, desktopSettings, hive, tavern, devices, ssh, remoteAccount, ...common]
 
 if (System.IsMobile() && (await api.hasMobileEngine())) tools.unshift(mobileEngine)

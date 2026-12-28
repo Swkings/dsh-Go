@@ -15,6 +15,20 @@
     await wait("nav button", title)
   }
   await language("zh", "所有工具")
+  await step()
+  const registration = async () => (await fetch("/test-desktop-login", { method: "POST" })).text()
+  await tool("桌面设置")
+  const startup = await wait(".desktop-autostart:enabled:not(:checked)")
+  await step()
+  startup.click()
+  await wait(".desktop-autostart:enabled:checked")
+  if ((await registration()) !== "on") return
+  await step()
+  await tool("桌面设置")
+  ;(await wait(".desktop-autostart:enabled:checked")).click()
+  await wait(".desktop-autostart:enabled:not(:checked)")
+  if ((await registration()) !== "off") return
+  await step()
   await tool("对话回放")
   const localFile = await (await fetch("/test-replay")).blob()
   const localPicker = await wait('.tool-page input[accept=".dshgo"]')

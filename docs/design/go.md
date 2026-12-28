@@ -106,6 +106,8 @@ wails3 task run
 | `wails3 task ohos:engine` | 同一 SDK 加上原生库和运行时，输出 `bin/.ohos/engine-hap/entry/build/default/outputs/default/entry-default-unsigned.hap` |
 | `wails3 task ohos:engine-task-keeping` | 仅用于具备连续任务授权的内置版分发，输出 `bin/.ohos/engine-task-keeping-hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。安装前仍需匹配的 ACL 和签名 |
 
+在「所有工具 → 桌面设置」可离线设置登录时启动客户端。Linux 使用当前用户的 `autostart/io.github.swkings.dshgo.desktop`，Windows 与安装器共用启动文件夹内的 `DSH Go (Wails).lnk`。两端使用 `--minimized`，没有托盘时仍显示主窗口。若同名项属于另一处安装，请先用该安装关闭登录启动。更换便携包位置或卸载前先关闭登录启动。macOS 仅支持打包的应用，待批准时需在系统设置中允许登录项并重新读取，也可撤销登记。这里显示本应用的登记状态，实际启动还取决于系统策略。
+
 在「这台电脑」可单独设置 Agent 主机开机或登录后自启。更新或卸载前，先保存所有设备上的工作，点「停止主机」并确认，等待主机停止后再退出客户端。这会中断本机 Agent、主机托管的 DSH 和相关连接。停止不改变自启设置。卸载后不再使用该主机时，先关闭自启。重新打开「这台电脑」会启动独立主机。
 
 macOS 测试包解压为 `DSH Go (Wails).app`，可与原版 `DSH Go.app` 并存。两者的应用标识不同，保留原版应用以便回退。
