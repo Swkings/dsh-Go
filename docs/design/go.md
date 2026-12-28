@@ -459,13 +459,15 @@ export PUB_HOSTED_URL=https://pub.flutter-io.cn
 export DSH_DART_TAVERN="$PWD/packages/dsh_tavern"
 export DSH_DART_PACKAGES="$PWD/packages/dsh_client/.dart_tool/package_config.json"
 export DSH_DART_REMOTE_PACKAGES="$PWD/packages/dsh_remote/.dart_tool/package_config.json"
-go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernBindings)$' ./internal/tavern
+go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernBindings|TavernBindingReferences)$' ./internal/tavern
 go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
 ```
 
 脚本库用例在临时目录中由旧引擎写入设置文件，Go 导入并逐字段对照旧引擎的导出，再用新建的 Dart 库读取 Go 导出。状态用例用原版引擎建卡和编辑，Go 迁移其 SQLite 后继续写入。两端对比初始值、限幅、派生与规则效果，再用旧引擎读回 Go 导出的 JSONL，检查一次性规则不会重复执行。角色卡事件用例分别由 Dart 和 Go 生成同一对话的两条分支，交叉导入和续写，核对已消费配对、一次性处理器和提示只投递一次。两个客户端使用本机固定模型响应。
 
 玩法包用例由 Dart 创建两个版本并移除首版。Go 迁移后比对原档、检查结果、资源字节与可用性修订，再由全新 Dart 库导入两个原包和 Go 编码的新版本。绑定用例让 Dart 和 Go 交替编辑同一临时库，核对操作重放、切版、计时冲突、重置与顺序。随后将该库迁入两个新目录，分别验证默认停用和显式沿用启用状态时发送的提示词。
+
+角色关联用例由 Dart 和 Go 轮流打开同一临时 SQLite 库，交叉重放创建、替换、切换版本与清空关联的操作。每端独立确认自己的角色导入，另一端只能读取引用。
 
 配对用例在本机回环地址启动独立的 Agent Host 和 DSH。Dart 和 Go 分别使用不同的一次性配对码，按完整公钥指纹确认同一台电脑。Go 重新连接并读取会话后，Dart 仍可用原身份重连。这里没有迁移任何设备私钥，也不覆盖跨公网的连接。
 
