@@ -27,6 +27,8 @@ export type {
     PackCast,
     PackCastRef,
     PackChange,
+    PackCompositionRow,
+    PackCompositionView,
     PackEdit,
     PackImport,
     PackMember,

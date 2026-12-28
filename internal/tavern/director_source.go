@@ -39,19 +39,19 @@ type directorInput struct {
 	Catalog    []directorCatalogEntry `json:"catalog"`
 }
 
-func (l *Library) directorCard(path string) (fields, int, error) {
-	raw, err := l.currentCard(filepath.Dir(path))
+func (l *Library) cardDefinitions(dir string) (fields, fields, error) {
+	raw, err := l.currentCard(dir)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	var data fields
 	if json.Unmarshal(raw, &data) != nil || data == nil {
-		return nil, 0, errCard
+		return nil, nil, errCard
 	}
 	if data["spec"] != nil {
 		var inner fields
 		if json.Unmarshal(data["data"], &inner) != nil || inner == nil {
-			return nil, 0, errCard
+			return nil, nil, errCard
 		}
 		data = inner
 	}
@@ -60,6 +60,14 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 	var ext, own fields
 	json.Unmarshal(data["extensions"], &ext)
 	json.Unmarshal(ext["dshgo"], &own)
+	return data, own, nil
+}
+
+func (l *Library) directorCard(path string) (fields, int, error) {
+	data, own, err := l.cardDefinitions(filepath.Dir(path))
+	if err != nil {
+		return nil, 0, err
+	}
 	var options fields
 	json.Unmarshal(own["director"], &options)
 	var every int

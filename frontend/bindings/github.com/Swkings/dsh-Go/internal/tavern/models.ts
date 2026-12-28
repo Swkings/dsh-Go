@@ -230,6 +230,28 @@ export interface PackChange {
     "changed": boolean;
 }
 
+export interface PackCompositionRow {
+    "bindingId": string;
+    "name": string;
+    "scope": string;
+    "definition": boolean;
+    "worldInfo": boolean;
+    "regex": boolean;
+    "references": number;
+    "resolved": number;
+    "cast": number;
+    "issues": string[] | null;
+}
+
+/**
+ * The panel reports resolution, never the definitions, their paths or values.
+ */
+export interface PackCompositionView {
+    "rows": PackCompositionRow[] | null;
+    "stateReferencesEligible": boolean;
+    "eventReferencesEligible": boolean;
+}
+
 export interface PackEdit {
     "kind": string;
     "clientKey"?: string;
@@ -287,6 +309,7 @@ export interface PackScopeView {
     "token": PackRevision;
     "bindings": BoundPack[] | null;
     "targets"?: PackAliasTarget[] | null;
+    "composition"?: PackCompositionView | null;
 }
 
 export interface PackTarget {

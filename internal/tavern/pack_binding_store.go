@@ -149,14 +149,18 @@ func readBindingSources(tx *sql.Tx, b *PackBinding) error {
 }
 
 func (s packStore) updateScope(scope PackScope, expected PackRevision, operationID string, edits []PackEdit, preview bool) (PackReceipt, error) {
-	if operationID == "" || expected.DomainID == "" || expected.Revision < 0 {
-		return PackReceipt{}, errPackEdit
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return PackReceipt{}, errPackStorage
 	}
 	defer tx.Rollback()
+	return updatePackScope(tx, scope, expected, operationID, edits, preview)
+}
+
+func updatePackScope(tx *sql.Tx, scope PackScope, expected PackRevision, operationID string, edits []PackEdit, preview bool) (PackReceipt, error) {
+	if operationID == "" || expected.DomainID == "" || expected.Revision < 0 {
+		return PackReceipt{}, errPackEdit
+	}
 	var request string
 	if !preview {
 		request = bindingRequest(scope, expected, operationID, edits)

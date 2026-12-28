@@ -7,9 +7,10 @@ type PackTarget struct {
 }
 
 type PackScopeView struct {
-	Token    PackRevision      `json:"token"`
-	Bindings []BoundPack       `json:"bindings"`
-	Targets  []PackAliasTarget `json:"targets,omitempty"`
+	Token       PackRevision         `json:"token"`
+	Bindings    []BoundPack          `json:"bindings"`
+	Targets     []PackAliasTarget    `json:"targets,omitempty"`
+	Composition *PackCompositionView `json:"composition,omitempty"`
 }
 
 type PackAliasTarget struct {

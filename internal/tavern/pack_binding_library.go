@@ -1,7 +1,6 @@
 package tavern
 
 import (
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"os"
@@ -82,11 +81,16 @@ func (l *Library) PreviewBindings(target PackTarget, expected PackRevision, edit
 		return PackScopeView{}, err
 	}
 	defer store.db.Close()
-	result, err := store.updateScope(scope, expected, rand.Text(), edits, true)
+	snapshot, composition, err := l.previewPackScope(store, target, scope, expected, edits)
 	if err != nil {
 		return PackScopeView{}, err
 	}
-	return store.bindingView(result.Snapshot)
+	view, err := store.bindingView(snapshot)
+	if err != nil {
+		return PackScopeView{}, err
+	}
+	view.Composition = composition
+	return view, nil
 }
 
 func (l *Library) SetBindings(target PackTarget, expected PackRevision, operationID string, edits []PackEdit) (PackChange, error) {
