@@ -11,6 +11,15 @@ it("chooses the first supported language and preserves the original system fallb
   expect(resolveLanguage("", [])).toBe("zh")
 })
 
+it("keeps each translation key unique before JSON parsing", async () => {
+  const files = import.meta.glob<string>("./locales/*.json", { query: "?raw", import: "default" })
+  for (const [path, read] of Object.entries(files)) {
+    const raw = await read()
+    const keys = raw.match(/^\s*"(?:\\.|[^"\\])*"\s*:/gm)
+    expect(keys?.length, path).toEqual(Object.keys(JSON.parse(raw)).length)
+  }
+})
+
 it("ships complete catalogs with the same placeholders, including Tavern macros", async () => {
   const files = import.meta.glob<Record<string, string>>("./locales/*.json", { import: "default" })
   const english = await files["./locales/en.json"]()
