@@ -53,20 +53,19 @@ func (l *Library) initializeGreetings(path string, t tree) error {
 
 // Settle declarative rules on a private candidate before evaluating story
 // conditions. Only commit publishes the two state changes and the reply.
-func (p *stateTurn) settle(leaf node) error {
-	for _, batch := range p.calls.batches() {
-		if len(batch.issues) != 0 {
-			p.session.Issues = append(p.session.Issues, batch.issues...)
-			continue
-		}
-		p.session.apply(batch.ops, "model", batch.source)
+func (p *stateTurn) settle(t tree, child int, normal bool) error {
+	runs := p.applyTools(normal)
+	ruleStart := len(p.session.Receipts)
+	var result stateResult
+	if normal {
+		result = p.session.finish(true)
 	}
-	result := p.session.finish(true)
+	runs.record(t, child, result, ruleStart, normal)
 	if !result.Applied {
 		return nil
 	}
 	p.consume(result)
 	invocation := rand.Text()
 	saveStateResult(p.saved, result, invocation)
-	return leaf.writeState(p.saved, result, invocation)
+	return t[child].writeState(p.saved, result, invocation)
 }

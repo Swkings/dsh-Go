@@ -103,6 +103,7 @@ func (v *stateView) commitEdit(result stateResult) error {
 	if err := v.t[v.NodeID].writeState(saved, result, invocation); err != nil {
 		return err
 	}
+	v.t.recordRun("state.user", v.NodeID, result.runResult(result.Receipts))
 	v.t[0].Revision++
 	return v.store()
 }

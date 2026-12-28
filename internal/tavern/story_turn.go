@@ -159,11 +159,14 @@ func (run *modelTurn) settleStory(child int) error {
 		delete(own, key)
 	}
 	value, issues := conditionDocument(card, saved)
+	result := storyObject{"committed": false, "issues": issues}
 	if len(issues) == 0 {
 		raw, exists := saved[storyKey]
 		invocation := rand.Text()
 		candidate := d.settle(storyJSON(raw), exists, value, invocation)
+		result["issues"] = candidate["issues"]
 		if candidate["valid"] == true {
+			result["committed"], result["changes"], result["effects"] = true, candidate["changes"], candidate["effects"]
 			saved[storyKey] = encoded(candidate["runtime"])
 			own["storyInvocation"] = encoded(storyObject{"version": 1, "id": invocation})
 			own["storyChanges"] = encoded(candidate["changes"])
@@ -181,5 +184,9 @@ func (run *modelTurn) settleStory(child int) error {
 	}
 	extra["dshgo"] = encoded(own)
 	t[child].Row["extra"] = encoded(extra)
-	return t[child].putMacroState(saved)
+	if err := t[child].putMacroState(saved); err != nil {
+		return err
+	}
+	t.recordRun("story.rules", child, result)
+	return nil
 }

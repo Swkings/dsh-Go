@@ -267,8 +267,9 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 	if err = run.t[child].putMacroState(turn.snapshot()); err != nil {
 		return nil, err
 	}
-	if turn.stateTurn != nil && (turn.finish == "stop" || turn.finish == "tool_calls") {
-		if err = turn.stateTurn.settle(run.t[child]); err != nil {
+	if turn.stateTurn != nil {
+		normal := turn.finish == "stop" || turn.finish == "tool_calls"
+		if err = turn.stateTurn.settle(run.t, child, normal); err != nil {
 			return nil, err
 		}
 	}

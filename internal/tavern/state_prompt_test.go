@@ -93,7 +93,7 @@ func TestStatePromptPresetBudgetAndProvenance(t *testing.T) {
 			t.Fatal(limit, got, err)
 		}
 		leaf := node{Row: fields{}}
-		if err = p.settle(leaf); err != nil {
+		if err = p.settle(tree{{}, leaf}, 1, true); err != nil {
 			t.Fatal(err)
 		}
 		ledger := storyJSON(leaf.macroState()["dshgoStateRuntime"]).(storyObject)
