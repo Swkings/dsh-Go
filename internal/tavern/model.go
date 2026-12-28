@@ -83,6 +83,7 @@ type modelTurn struct {
 	parent         int
 	group          *groupRoster
 	books          []worldBook
+	packs          *packTurn
 	director       *directorPlan
 	auxiliary      Channel
 	more           bool
@@ -106,6 +107,10 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	if err != nil {
 		return nil, err
 	}
+	packs, err := l.capturePacks(cardID, id, group, true)
+	if err != nil {
+		return nil, err
+	}
 	if l.busy == nil {
 		l.busy = make(map[string]bool)
 	}
@@ -114,7 +119,7 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	for t[parent].Next != 0 {
 		parent = t[parent].Next
 	}
-	return &modelTurn{lib: l, id: id, host: cardID, path: path + ".tree", t: t, parent: parent, group: group}, nil
+	return &modelTurn{lib: l, id: id, host: cardID, path: path + ".tree", t: t, parent: parent, group: group, packs: packs}, nil
 }
 
 func (run *modelTurn) end() {
@@ -126,13 +131,22 @@ func (run *modelTurn) end() {
 func (run *modelTurn) macros(actor string) (macroContext, macroVars, error) {
 	run.lib.mu.Lock()
 	defer run.lib.mu.Unlock()
-	return run.lib.actorMacros(actor, run.id, run.t, run.parent, run.group)
+	// A group may pause between speakers while bindings change in the UI.
+	if run.group != nil {
+		if err := run.packs.check(run.lib); err != nil {
+			return macroContext{}, nil, err
+		}
+	}
+	return run.lib.actorMacros(actor, run.id, run.t, run.parent, run.group, run.packs)
 }
 
 func (run *modelTurn) commit(ctx context.Context, before, after macroVars) error {
 	run.lib.mu.Lock()
 	defer run.lib.mu.Unlock()
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := run.packs.check(run.lib); err != nil {
 		return err
 	}
 	return run.lib.saveTurn(run.path, encoded(run.t), before, after)
@@ -150,6 +164,8 @@ func (run *modelTurn) generate(ctx context.Context, actor, text, generation stri
 }
 
 func (run *modelTurn) view(regex regexSet) (Chat, error) {
+	run.lib.mu.Lock()
+	defer run.lib.mu.Unlock()
 	return run.lib.storedChat(strings.TrimSuffix(run.path, ".tree"), run.host, run.id, run.t, regex)
 }
 

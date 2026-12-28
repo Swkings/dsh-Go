@@ -61,6 +61,9 @@ func (run *modelTurn) saveMessage(ctx context.Context, actor, model, text string
 	if err = ctx.Err(); err != nil {
 		return err
 	}
+	if err = run.packs.check(run.lib); err != nil {
+		return err
+	}
 	// Manual preparation writes globals even when the subsequent node save fails.
 	if _, err = run.lib.saveGlobals(globals, m.global); err != nil {
 		return err

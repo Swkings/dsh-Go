@@ -104,10 +104,14 @@ func (l *Library) chatMacros(cardID, id string, t tree, leaf int) (macroContext,
 	if err != nil {
 		return macroContext{}, nil, err
 	}
-	return l.actorMacros(cardID, id, t, leaf, group)
+	packs, err := l.capturePacks(cardID, id, group, false)
+	if err != nil {
+		return macroContext{}, nil, err
+	}
+	return l.actorMacros(cardID, id, t, leaf, group, packs)
 }
 
-func (l *Library) actorMacros(cardID, id string, t tree, leaf int, group *groupRoster) (macroContext, macroVars, error) {
+func (l *Library) actorMacros(cardID, id string, t tree, leaf int, group *groupRoster, packs *packTurn) (macroContext, macroVars, error) {
 	var card macroCard
 	if group != nil {
 		card = group.cards[cardID]
@@ -125,6 +129,7 @@ func (l *Library) actorMacros(cardID, id string, t tree, leaf int, group *groupR
 	}
 	m := newMacros(card, t[0].user())
 	m.group = group
+	m.packs, m.packSources = packs, packs.sources
 	m.global = maps.Clone(globals)
 	m.bindState(t, leaf, id)
 	m.preset, err = l.readPreset(t[0].prompts().PresetID)

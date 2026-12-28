@@ -113,6 +113,10 @@ func (l *Library) NewGroup(cardID, user string, group Group, greetings bool) (Ch
 		if err != nil {
 			return Chat{}, err
 		}
+		packs, err := l.capturePacks(cardID, "", roster, false)
+		if err != nil {
+			return Chat{}, err
+		}
 		after = maps.Clone(before)
 		for _, member := range group.Members {
 			card := roster.cards[member.CharacterID]
@@ -122,6 +126,7 @@ func (l *Library) NewGroup(cardID, user string, group Group, greetings bool) (Ch
 			}
 			m := newMacros(card, header.user())
 			m.group, m.global = roster, after
+			m.packs = packs
 			m.bindState(t, len(t)-1, id)
 			if err = m.configureRegex(l, card.profile); err != nil {
 				return Chat{}, err

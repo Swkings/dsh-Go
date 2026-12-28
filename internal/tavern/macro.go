@@ -24,10 +24,12 @@ type macroCard struct {
 }
 
 type macroContext struct {
-	stateTurn *stateTurn
-	group     *groupRoster
-	beat      string
-	prefetch  map[[2]string]bool
+	stateTurn   *stateTurn
+	packs       *packTurn
+	packSources map[[2]string]packWorldSource
+	group       *groupRoster
+	beat        string
+	prefetch    map[[2]string]bool
 	macroCard
 	regex                                   regexSet
 	preset                                  *promptPreset

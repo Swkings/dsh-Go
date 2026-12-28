@@ -256,6 +256,10 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		return Chat{}, err
 	}
 	after := before
+	packs, err := l.capturePacks(cardID, "", nil, false)
+	if err != nil {
+		return Chat{}, err
+	}
 	var selected regexSet
 	for _, greeting := range append([]string{card.Greeting}, card.Alternates...) {
 		if greeting == "" {
@@ -266,6 +270,7 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		m := newMacros(card, header.user())
 		m.persona = header.prompts().Persona.Description
 		m.chatID, m.global = id, maps.Clone(before)
+		m.packs = packs
 		if err = m.configureRegex(l, card.profile); err != nil {
 			return Chat{}, err
 		}
