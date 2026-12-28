@@ -108,6 +108,9 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 		if method == "sessions" {
 			return c.WatchSessions(st.ctx, func(e dsh.Event) { emit(e) })
 		}
+		if method == "mcpManager/watch" {
+			return c.WatchMCP(st.ctx, emit)
+		}
 		if method == "workspace/follow" {
 			return c.WatchWorkspaces(st.ctx, emit)
 		}
