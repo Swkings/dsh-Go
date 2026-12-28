@@ -1054,6 +1054,7 @@
   "{0} · 角色设定": "{0} · Character profile",
   "编辑角色卡": "Edit character card",
   "当前分支导出为 JSONL，包含候选消息。其他分支的后续记录需要切换后另行导出。": "The current branch exports as JSONL, including alternative messages. Switch to other branches to export their continuations separately.",
+  "初始记录和当前分支都可能包含原始模型请求、提示词和隐藏值。分享前请检查原文件。": "Both the original log and the current branch may contain the original requests sent to the model, prompts, and hidden values. Check the original file before sharing.",
   "导入 JSON / PNG / CHARX 角色卡，或新建角色": "Import a JSON, PNG, or CHARX character card or create a character",
   "已停止生成": "Generation stopped",
   "新建角色卡": "New character card",

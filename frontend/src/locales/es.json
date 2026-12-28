@@ -1054,6 +1054,7 @@
   "{0} · 角色设定": "{0} · Detalles del personaje",
   "编辑角色卡": "Editar tarjeta de personaje",
   "当前分支导出为 JSONL，包含候选消息。其他分支的后续记录需要切换后另行导出。": "La rama actual se exportará en JSONL con los mensajes alternativos. Para exportar la continuación de otra rama, cambia a ella y expórtala por separado.",
+  "初始记录和当前分支都可能包含原始模型请求、提示词和隐藏值。分享前请检查原文件。": "Tanto el historial original como la rama actual pueden contener las solicitudes originales enviadas al modelo, instrucciones y valores ocultos. Revisa el archivo original antes de compartirlo.",
   "导入 JSON / PNG / CHARX 角色卡，或新建角色": "Importa una tarjeta de personaje JSON, PNG o CHARX, o crea un personaje.",
   "已停止生成": "Generación detenida",
   "新建角色卡": "Nueva tarjeta de personaje",

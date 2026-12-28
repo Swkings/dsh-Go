@@ -114,10 +114,16 @@ it("uses native file methods and refreshes the shelf only after a successful imp
   await settle()
   expect(service.TavernExportCard).toHaveBeenCalledExactlyOnceWith("card", false)
   expect(select("#notice").textContent).toBe("")
+  const notes = select(".tavern-delete-chat").closest("details")!
+  expect(notes.textContent).toContain("初始记录和当前分支都可能包含原始模型请求、提示词和隐藏值。分享前请检查原文件。")
+  expect(notes.textContent).toContain("当前分支导出为 JSONL，包含候选消息。")
   click("导出当前分支")
   await settle()
   expect(service.TavernExportChat).toHaveBeenCalledExactlyOnceWith("card", "room", false)
   expect(select("#notice").textContent).toBe("对话已导出")
+  click("导出初始记录")
+  await settle()
+  expect(service.TavernExportChat).toHaveBeenLastCalledWith("card", "room", true)
 })
 
 it("allows only ZIP migration, requiring an explicit confirmation after preview", async () => {

@@ -601,6 +601,7 @@ export const tavern: Tool = {
         if (character.chats?.length) {
           details.append(
             row(exportChat(false), exportChat(true), deleteChat),
+            el("div", "muted", tr("初始记录和当前分支都可能包含原始模型请求、提示词和隐藏值。分享前请检查原文件。")),
             el("small", "muted", tr("当前分支导出为 JSONL，包含候选消息。其他分支的后续记录需要切换后另行导出。")),
           )
         }
