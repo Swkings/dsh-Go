@@ -43,28 +43,33 @@ func readLegacyGroup(ctx context.Context, db *sql.DB, chat oldChat, header *node
 		return errDatabase
 	}
 	header.Group = group
+	// Regenerating the first greeting or dropping the entire path returns
+	// to the group's original state, even for groups migrated with messages.
+	var state fields
+	if json.Unmarshal(initial, &state) != nil {
+		return errDatabase
+	}
+	for _, key := range storySlots {
+		if state[key] != nil && meta[key] == nil {
+			meta[key] = state[key]
+		}
+	}
+	header.ProtectedState = header.protected(state)
 	// A group without a greeting has no node checkpoint.
 	if !chat.root.Valid {
-		var state fields
 		var world worldState
-		if json.Unmarshal(initial, &state) != nil || json.Unmarshal(initial, &world) != nil {
+		if json.Unmarshal(initial, &world) != nil {
 			return errDatabase
 		}
 		if world.Timed != nil || world.Decorators != nil || world.Greeting != nil {
 			header.World = &world
 		}
 		for key, name := range map[string]string{"variables": "variables", "stChatId": "main_chat", "stChatIdHash": "chat_id_hash"} {
-			if state[key] != nil {
+			if state[key] != nil && meta[name] == nil {
 				meta[name] = state[key]
 			}
 		}
-		for _, key := range storySlots {
-			if state[key] != nil {
-				meta[key] = state[key]
-			}
-		}
-		header.ProtectedState = header.protected(state)
-		header.Row["chat_metadata"] = encoded(meta)
 	}
+	header.Row["chat_metadata"] = encoded(meta)
 	return nil
 }
