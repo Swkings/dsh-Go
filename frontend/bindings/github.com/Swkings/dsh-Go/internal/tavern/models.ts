@@ -191,6 +191,9 @@ export interface MigrationPreview {
     "globals": number;
     "regexes": number;
     "packs": number;
+    "bindings"?: number;
+    "enabledBindings"?: number;
+    "skippedBindings"?: number;
     "skipped": number;
 }
 
