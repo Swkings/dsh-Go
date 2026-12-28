@@ -23,6 +23,7 @@ func packCodes(codes []string, rows any) []string {
 }
 
 func (v *PackVersion) describe() {
+	v.Cast = packMembers(v.Manifest)
 	v.Name, _ = v.Manifest["name"].(string)
 	if strings.TrimSpace(v.Name) == "" {
 		v.Name = v.ExternalPackID

@@ -29,6 +29,7 @@ type PackResource struct {
 }
 
 type PackVersion struct {
+	Cast           []PackMember   `json:"cast"`
 	Name           string         `json:"name"`
 	Resources      []PackResource `json:"resources"`
 	Issues         []string       `json:"issues"`

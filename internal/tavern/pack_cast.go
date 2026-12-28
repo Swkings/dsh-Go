@@ -12,6 +12,7 @@ import (
 // PackCast records the original adoption. An edited or deleted character
 // is never replaced by replaying the same import.
 type PackCast struct {
+	FromManifest   bool    `json:"fromManifest"`
 	Ref            PackRef `json:"ref"`
 	LocalCastID    string  `json:"localCastId"`
 	DomainID       string  `json:"domainId"`
@@ -30,17 +31,33 @@ const packCastSchema = `CREATE TABLE IF NOT EXISTS gameplay_cast_operations (
   local_cast_id TEXT NOT NULL,
   character_id TEXT NOT NULL UNIQUE,
   published INTEGER NOT NULL,
+  from_manifest INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (domain_id, operation_id),
   FOREIGN KEY (installed_pack_id, pack_version)
     REFERENCES gameplay_pack_versions(installed_pack_id, pack_version)
 )`
 
-func (s packStore) castOperation(domainID, operationID string) (*PackCast, bool, error) {
+func (s packStore) castOperation(domainID, operationID string, write bool) (*PackCast, bool, error) {
+	// Catalogs created before manifest imports contain only resource receipts.
+	var hasSource bool
+	if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('gameplay_cast_operations') WHERE name='from_manifest')").Scan(&hasSource); err != nil {
+		return nil, false, errPackStorage
+	}
+	column := "from_manifest"
+	if !hasSource {
+		if write {
+			if _, err := s.db.Exec("ALTER TABLE gameplay_cast_operations ADD COLUMN from_manifest INTEGER NOT NULL DEFAULT 0"); err != nil {
+				return nil, false, errPackStorage
+			}
+		} else {
+			column = "0"
+		}
+	}
 	cast := PackCast{DomainID: domainID, OperationID: operationID}
 	var published bool
-	err := s.db.QueryRow(`SELECT installed_pack_id, pack_version, local_cast_id, character_id, published
+	err := s.db.QueryRow(`SELECT installed_pack_id, pack_version, local_cast_id, character_id, published, `+column+`
 		FROM gameplay_cast_operations WHERE domain_id = ? AND operation_id = ?`, domainID, operationID).
-		Scan(&cast.Ref.InstalledPackID, &cast.Ref.PackVersion, &cast.LocalCastID, &cast.CharacterID, &published)
+		Scan(&cast.Ref.InstalledPackID, &cast.Ref.PackVersion, &cast.LocalCastID, &cast.CharacterID, &published, &cast.FromManifest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -69,7 +86,7 @@ func (l *Library) ReadPackCast(domainID, operationID string) (*PackCast, error) 
 	if !exists {
 		return nil, nil
 	}
-	cast, published, err := s.castOperation(domainID, operationID)
+	cast, published, err := s.castOperation(domainID, operationID, false)
 	if !published {
 		return nil, err
 	}
@@ -79,6 +96,14 @@ func (l *Library) ReadPackCast(domainID, operationID string) (*PackCast, error) 
 // ImportPackCast explicitly selects one castCard, including from a removed
 // version. A manifest cast member with the same local ID is a different source.
 func (l *Library) ImportPackCast(ref PackRef, localCastID, domainID, operationID string) (PackCast, error) {
+	return l.importPackCast(ref, localCastID, domainID, operationID, false)
+}
+
+func (l *Library) ImportPackMember(ref PackRef, localCastID, domainID, operationID string) (PackCast, error) {
+	return l.importPackCast(ref, localCastID, domainID, operationID, true)
+}
+
+func (l *Library) importPackCast(ref PackRef, localCastID, domainID, operationID string, fromManifest bool) (PackCast, error) {
 	if ref.InstalledPackID == "" || ref.PackVersion == "" || localCastID == "" || domainID == "" || operationID == "" {
 		return PackCast{}, errPackInvalid
 	}
@@ -92,11 +117,11 @@ func (l *Library) ImportPackCast(ref PackRef, localCastID, domainID, operationID
 	if _, err := s.db.Exec(packCastSchema); err != nil {
 		return PackCast{}, errPackStorage
 	}
-	cast, published, err := s.castOperation(domainID, operationID)
+	cast, published, err := s.castOperation(domainID, operationID, true)
 	if err != nil {
 		return PackCast{}, err
 	}
-	if cast != nil && (cast.Ref != ref || cast.LocalCastID != localCastID) {
+	if cast != nil && (cast.Ref != ref || cast.LocalCastID != localCastID || cast.FromManifest != fromManifest) {
 		return PackCast{}, errPackOperation
 	}
 	if published {
@@ -109,7 +134,7 @@ func (l *Library) ImportPackCast(ref PackRef, localCastID, domainID, operationID
 	if domain != domainID {
 		return PackCast{}, errPackRevision
 	}
-	raw, err := s.castCard(ref, localCastID)
+	raw, err := s.castCard(ref, localCastID, fromManifest)
 	if err != nil {
 		return PackCast{}, err
 	}
@@ -118,7 +143,7 @@ func (l *Library) ImportPackCast(ref PackRef, localCastID, domainID, operationID
 		return PackCast{}, err
 	}
 	if cast == nil {
-		cast = &PackCast{Ref: ref, LocalCastID: localCastID, DomainID: domainID, OperationID: operationID, CharacterID: rand.Text()}
+		cast = &PackCast{FromManifest: fromManifest, Ref: ref, LocalCastID: localCastID, DomainID: domainID, OperationID: operationID, CharacterID: rand.Text()}
 		if err := s.prepareCast(root, *cast, raw); err != nil {
 			return PackCast{}, err
 		}
@@ -129,7 +154,7 @@ func (l *Library) ImportPackCast(ref PackRef, localCastID, domainID, operationID
 	return *cast, nil
 }
 
-func (s packStore) castCard(ref PackRef, localID string) ([]byte, error) {
+func (s packStore) castCard(ref PackRef, localID string, fromManifest bool) ([]byte, error) {
 	original, err := s.archive(ref)
 	if err != nil {
 		return nil, err
@@ -138,16 +163,27 @@ func (s packStore) castCard(ref PackRef, localID string) ([]byte, error) {
 	if err != nil {
 		return nil, errPackStorage
 	}
-	for _, row := range packRows(pack.manifest["resources"]) {
-		if row["localId"] == localID && row["kind"] == "castCard" {
-			raw := pack.files[row["path"].(string)]
-			if _, err := decodeCard("", raw); err != nil {
-				return nil, errPackInvalid
+	var raw []byte
+	if fromManifest {
+		raw, err = packMemberCard(pack.manifest, localID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		for _, row := range packRows(pack.manifest["resources"]) {
+			if row["localId"] == localID && row["kind"] == "castCard" {
+				raw = pack.files[row["path"].(string)]
+				break
 			}
-			return raw, nil
+		}
+		if raw == nil {
+			return nil, errPackMissing
 		}
 	}
-	return nil, errPackMissing
+	if _, err := decodeCard("", raw); err != nil {
+		return nil, errPackInvalid
+	}
+	return raw, nil
 }
 
 func (s packStore) prepareCast(root string, cast PackCast, raw []byte) error {
@@ -158,9 +194,9 @@ func (s packStore) prepareCast(root string, cast PackCast, raw []byte) error {
 	err := os.WriteFile(filepath.Join(stage, "card"), raw, 0600)
 	if err == nil {
 		_, err = s.db.Exec(`INSERT INTO gameplay_cast_operations
-			(domain_id, operation_id, installed_pack_id, pack_version, local_cast_id, character_id, published)
-			VALUES(?, ?, ?, ?, ?, ?, 0)`, cast.DomainID, cast.OperationID, cast.Ref.InstalledPackID,
-			cast.Ref.PackVersion, cast.LocalCastID, cast.CharacterID)
+			(domain_id, operation_id, installed_pack_id, pack_version, local_cast_id, character_id, published, from_manifest)
+			VALUES(?, ?, ?, ?, ?, ?, 0, ?)`, cast.DomainID, cast.OperationID, cast.Ref.InstalledPackID,
+			cast.Ref.PackVersion, cast.LocalCastID, cast.CharacterID, cast.FromManifest)
 	}
 	if err != nil {
 		os.RemoveAll(stage)
