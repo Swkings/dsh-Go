@@ -253,6 +253,11 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 	if err = run.t[child].putMacroState(turn.snapshot()); err != nil {
 		return nil, err
 	}
+	if turn.finish == "stop" || turn.finish == "tool_calls" {
+		if err = run.settleState(child); err != nil {
+			return nil, err
+		}
+	}
 	schedule, err := run.directorTick(child, turn.finish)
 	if err != nil {
 		return nil, err
