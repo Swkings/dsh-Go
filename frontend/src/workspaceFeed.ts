@@ -1,7 +1,7 @@
 import { subscribe } from "./api"
 import type { SessionArchive } from "./sessionArchive"
 
-interface Workspace {
+export interface Workspace {
   workspaceId: string
   path: string
   title: string
@@ -30,7 +30,10 @@ export class WorkspaceFeed {
   private stop?: () => void
   private page?: () => void
 
-  constructor(private organize: (pinned: string[], archived: string[]) => void) {}
+  constructor(
+    private organize: (pinned: string[], archived: string[]) => void,
+    private changed?: (spaces: ReadonlyMap<string, Workspace>) => void,
+  ) {}
 
   reset(connected: boolean, archive?: SessionArchive) {
     this.stop?.()
@@ -96,6 +99,7 @@ export class WorkspaceFeed {
         }
         if (frame.type !== "upsert" && frame.type !== "remove" && frame.type !== "order")
           this.organize(this.pinned, this.archived)
+        if (frame.type !== "pinned" && frame.type !== "archived") this.changed?.(this.spaces)
         this.page?.()
       },
       message => {

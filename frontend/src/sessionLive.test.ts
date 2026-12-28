@@ -332,3 +332,49 @@ it("serializes full snapshots and stops writing after a storage failure", async 
   list.select("")
   expect(marks()).toBe(0)
 })
+
+it("按工作区成员过滤活动和归档会话，主机更新与删除及时重算", async () => {
+  const choose = vi.fn()
+  list.reset(false)
+  list = new SessionList(open, vi.fn(), vi.fn(), choose)
+  list.reset(true)
+  const outside = { ...row, sessionId: "elsewhere", title: "Outside", running: true }
+  const old = { ...row, sessionId: "old", title: "Archived" }
+  api.sessions.mockResolvedValueOnce([outside, row, old])
+  await list.refresh()
+  list.organize(["elsewhere"], ["old"])
+  const a = { workspaceId: "a", title: "A", path: "/one", sessionIds: ["shared", "old"] }
+  const b = { workspaceId: "b", title: "B", path: "/two", sessionIds: ["elsewhere"] }
+  const spaces = new Map([["a", a], ["b", b]])
+  list.setWorkspaces(spaces)
+  const picker = list.root.querySelector<HTMLSelectElement>(".session-workspace")!
+  const rows = () => list.root.querySelector(".session-list")!.textContent
+  picker.value = "a"
+  picker.dispatchEvent(new Event("change"))
+  expect(choose).toHaveBeenLastCalledWith("a", "A · /one")
+  expect(rows()).toContain("First")
+  expect(rows()).not.toContain("Outside")
+  expect(list.root.querySelector<HTMLButtonElement>(".session-running-filter")!.hidden).toBe(true)
+  const archived = list.root.querySelector<HTMLButtonElement>(".session-archived-filter")!
+  archived.click()
+  expect(rows()).toContain("Archived")
+  expect(rows()).not.toContain("First")
+  archived.click()
+  spaces.set("a", { ...a, title: "Renamed", sessionIds: ["elsewhere"] })
+  list.setWorkspaces(spaces)
+  expect(choose).toHaveBeenLastCalledWith("a", "Renamed · /one")
+  expect(rows()).toContain("Outside")
+  expect(rows()).not.toContain("First")
+  expect(archived.hidden).toBe(true)
+  document.body.innerHTML = '<div id="notice"></div>'
+  spaces.delete("a")
+  list.setWorkspaces(spaces)
+  expect(picker.value).toBe("")
+  expect(choose).toHaveBeenLastCalledWith("", "")
+  expect(rows()).toContain("First")
+  picker.value = "b"
+  picker.dispatchEvent(new Event("change"))
+  list.reset(false)
+  expect(picker.hidden).toBe(true)
+  expect(choose).toHaveBeenLastCalledWith("", "")
+})

@@ -45,7 +45,7 @@ beforeEach(() => {
   api.executeCommand.mockResolvedValue({ kind: "success", commandId: "plan-1" })
 })
 
-async function start(draft: { id: string; text: string; setup?: ChatSetup } = initial) {
+async function start(draft: { id: string; text: string; setup?: ChatSetup } = initial, space = "") {
   api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [draft] })
   document.body.innerHTML = '<div id="notice"></div>'
   chat = new Chat(vi.fn(), refresh, vi.fn())
@@ -56,6 +56,7 @@ async function start(draft: { id: string; text: string; setup?: ChatSetup } = in
   input = chat.root.querySelector("textarea")!
   expect(input.value).toBe(draft.text)
   noDelivery()
+  if (space) chat.setWorkspace(space, "Selected project")
   input.form!.requestSubmit()
 }
 
@@ -192,4 +193,45 @@ it("默认首条消息沿用普通创建和文本投递", async () => {
   expect(api.createWithPreset).not.toHaveBeenCalled()
   expect(api.applyChatOption).not.toHaveBeenCalled()
   expect(api.sendWithFiles).not.toHaveBeenCalled()
+})
+
+it.each([undefined, { preset: "minimal" }])("新对话在选中工作区首发并确认预设 %j", async option => {
+  await start({ id: "", text, setup: option }, "project")
+  await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
+  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith(
+    "generation",
+    "",
+    "project",
+    option?.preset || "",
+  )
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.sendWithFiles).toHaveBeenCalledWith("generation", "new", text, expect.any(String), [], [])
+})
+
+it("核对主机时工作区切换保留原稿并停止本次发送", async () => {
+  let ready!: (connection: string) => void
+  api.promptConnection.mockReturnValueOnce(new Promise<string>(resolve => (ready = resolve)))
+  await start({ id: "", text }, "project")
+  await vi.waitFor(() => expect(api.promptConnection).toHaveBeenCalledOnce())
+  const directory = chat.root.querySelector<HTMLInputElement>(".directory input")!
+  expect(directory.value).toBe("Selected project")
+  expect(directory.disabled).toBe(true)
+  chat.setWorkspace("", "")
+  expect(directory.disabled).toBe(false)
+  ready("generation")
+  await vi.waitFor(() => expect(input.readOnly).toBe(false))
+  expect(input.value).toBe(text)
+  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.create).not.toHaveBeenCalled()
+  noDelivery()
+})
+
+it("工作区首条主机指令等待所建会话的快照", async () => {
+  await start({ id: "", text: "/plan off" }, "project")
+  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("new", -1))
+  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
+  noDelivery()
+  emit({ type: "snapshot", sessionId: "new", scope: "current", messages: [] })
+  await vi.waitFor(() => expect(input.value).toBe(""))
+  expect(api.executeCommand).toHaveBeenCalledExactlyOnceWith("new", "current", "/plan off")
 })

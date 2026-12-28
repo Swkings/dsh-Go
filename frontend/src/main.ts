@@ -50,8 +50,12 @@ const history = new SessionList(
     chat.setReplyIndex(replies.index, history.sessionIDs)
     updateTitle()
   },
+  (id, label) => chat.setWorkspace(id, label),
 )
-const workspaces = new WorkspaceFeed((pinned, archived) => history.organize(pinned, archived))
+const workspaces = new WorkspaceFeed(
+  (pinned, archived) => history.organize(pinned, archived),
+  spaces => history.setWorkspaces(spaces),
+)
 const replies = new ReplyStore(index => {
   history.setReplyIndex(index)
   chat.setReplyIndex(index, history.sessionIDs)

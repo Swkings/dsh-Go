@@ -707,6 +707,11 @@
   while (!path.value) await new Promise((resolve) => setTimeout(resolve, 50))
   path.value = await (await fetch("/test-workspace")).text()
   ;(await wait("dialog button.primary", "添加")).click()
+  await wait(".tool-card button", "新对话")
+  const project = await wait(".session-workspace:not([hidden])")
+  project.selectedIndex = 1
+  project.dispatchEvent(new Event("change"))
+  if (!project.value || !project.selectedOptions[0].text.includes(path.value)) return
   ;(await wait(".tool-card button", "新对话")).click()
   await step()
   ;(await wait(".session-row button[aria-current=true] + button")).click()
@@ -726,6 +731,7 @@
   ;(await wait("dialog[open] button.danger", "确定")).click()
   ;(await wait(".tool-page summary", "已归档")).click()
   if (document.querySelector(".session-list").textContent.includes("WebView session")) return
+  await step()
   ;(await wait(".tool-page details[open] button", "取消归档")).click()
   ;(await wait(".session-row button", "WebView session")).click()
   await step()
@@ -820,6 +826,19 @@
   await wait(".session-summary small", "消息预览测试")
   query.value = ""
   query.dispatchEvent(new Event("input"))
+  await step()
+  document.querySelector("button[data-id=workspaces]").click()
+  await wait(".tool-page .tool-row button", "WebView session")
+  ;(await wait(".tool-page .tool-row button", "归档")).click()
+  ;(await wait("dialog[open] button.danger", "确定")).click()
+  await wait(".tool-page summary", "已归档")
+  await step()
+  ;(await wait(".session-archived-filter:not([hidden])")).click()
+  ;(await wait(".session-row button", "WebView session")).click()
+  await step()
+  ;(await wait("dialog[open] button.primary", "恢复并打开")).click()
+  await wait(".session-row button[aria-current=true]", "WebView session")
+  await wait("button.message-attachment", "dot.png")
   await step()
   ask.value = "本机未发送的文字"
   ask.dispatchEvent(new Event("input"))

@@ -30,6 +30,7 @@ export class Composer {
   readonly root = el("div", "composer")
   private message = el("textarea")
   private directory = el("input")
+  private workspace = ""
   private previews = el("div", "previews")
   private uploading = el("small", "muted")
   private problem = el("p", "problem")
@@ -234,12 +235,19 @@ export class Composer {
     if (quote) this.quoteSlot.append(quoteChip(quote, delivering, () => this.quote("")))
   }
 
+  setWorkspace(label: string) {
+    this.workspace = label
+    this.directory.disabled = !!label
+    this.directory.title = label
+    this.directory.value = label || this.draft.cwd
+  }
+
   fill(draft: Draft, isNew: boolean) {
     this.closeSpeech?.()
     this.closeSpeech = undefined
     this.draft = draft
     this.message.value = draft.text
-    this.directory.value = draft.cwd
+    this.directory.value = this.workspace || draft.cwd
     this.directory.parentElement!.hidden = !isNew
     this.update()
     this.renderQuote()

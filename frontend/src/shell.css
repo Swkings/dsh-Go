@@ -73,6 +73,13 @@
 .sessions-head { min-height: 49px; padding-left: 11px; justify-content: space-between; }
 .sessions-head h2 { font-size: 13px; color: var(--muted); font-weight: 550; margin: 0; }
 .sessions-head svg { width: 15px; }
+.session-workspace {
+  min-width: 0;
+  margin: 0 4px 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
 .session-search {
   margin: 0 4px 6px;
   padding: 0 9px;

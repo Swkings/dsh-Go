@@ -77,6 +77,7 @@ export class Chat {
   private scope = ""
   private running = false
   private working = false
+  private workspaceID = ""
   private watching = Promise.resolve()
   private followBottom = true
   private snapshot = Promise.resolve("")
@@ -349,10 +350,21 @@ export class Chat {
     return this.watching
   }
 
+  setWorkspace(id: string, label: string) {
+    this.workspaceID = id
+    this.composer.setWorkspace(label)
+  }
+
   private async createFor(input: Draft, connection: string) {
-    const id = input.setup
-      ? await api.createWithPreset(connection, input.cwd, "", input.setup.preset || "")
-      : await api.create(input.cwd, "")
+    const id =
+      input.setup || this.workspaceID
+        ? await api.createWithPreset(
+            connection,
+            this.workspaceID ? "" : input.cwd,
+            this.workspaceID,
+            input.setup?.preset || "",
+          )
+        : await api.create(input.cwd, "")
     if (this.drafts.get("") !== input) return
     if (input.setup) {
       const { permission, provider, model, reasoningEffort } = input.setup
@@ -429,8 +441,10 @@ export class Chat {
         return false
       if (!id || input.setup) {
         const configured = !!input.setup
-        const connection = configured ? await api.promptConnection() : ""
-        if (this.drafts.get(id) !== input || this.active !== id) return false
+        const workspace = this.workspaceID
+        const connection = configured || workspace ? await api.promptConnection() : ""
+        if (this.drafts.get(id) !== input || this.active !== id || (!id && workspace !== this.workspaceID))
+          return false
         const created = await this.prepare(input, connection)
         if (!configured) this.refresh()
         if (!created || created !== this.active || this.root.hidden || document.hidden) return false
@@ -489,8 +503,14 @@ export class Chat {
             current: () => this.active === current && this.scope === scope && this.drafts.get(current) === input,
           }
         : undefined
-    const connection = input.files.length || input.setup ? await api.promptConnection() : ""
-    if (this.drafts.get(current) !== input || this.active !== current)
+    const workspace = this.workspaceID
+    const connection =
+      input.files.length || input.setup || (!current && workspace) ? await api.promptConnection() : ""
+    if (
+      this.drafts.get(current) !== input ||
+      this.active !== current ||
+      (!current && workspace !== this.workspaceID)
+    )
       throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
     const id = await this.prepare(input, connection)
     if (!id) return

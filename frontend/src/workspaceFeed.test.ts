@@ -48,3 +48,18 @@ it("工作区与最近对话复用同一订阅，离开页面不丢归档更新�
   feed.reset(false)
   expect(subscribe.mock.results[2].value).toHaveBeenCalledOnce()
 })
+
+it("侧栏同步顺序、增删及替换，换主机后忽略旧工作区", () => {
+  const orders: string[][] = []
+  const feed = new WorkspaceFeed(vi.fn(), spaces => orders.push([...spaces.keys()]))
+  feed.reset(true)
+  const [, , next] = subscribe.mock.lastCall!
+  next({ type: "baseline", value: { items: [{ workspaceId: "a" }] } })
+  next({ type: "upsert", workspace: { workspaceId: "b" } })
+  next({ type: "order", workspaceIds: ["b", "a"] })
+  next({ type: "remove", workspaceId: "a" })
+  next({ type: "replace", value: { items: [] } })
+  feed.reset(false)
+  next({ type: "upsert", workspace: { workspaceId: "late" } })
+  expect(orders).toEqual([["a"], ["a", "b"], ["b", "a"], ["b"], []])
+})
