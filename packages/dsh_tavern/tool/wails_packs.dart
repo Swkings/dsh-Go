@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:dsh_tavern/dsh_tavern.dart';
+import 'package:dsh_tavern/src/io/gameplay_pack_codec.dart' show gameplayPackResources;
 
 final _at = DateTime.utc(2026, 11, 14);
 
@@ -41,7 +42,8 @@ Uint8List _pack(int version) {
 
 Future<Map<String, Object?>> _snapshot(TavernEngine engine, TavernPackVersion version) async {
   final resources = <String, String>{};
-  for (final id in ['\uFEFFrules', 'cast', 'asset']) {
+  for (final row in gameplayPackResources(version.manifest)) {
+    final id = row['localId']! as String;
     final resource = await engine.readGameplayPackResource(version.ref, id);
     resources[id] = base64Encode(resource!.bytes);
   }
