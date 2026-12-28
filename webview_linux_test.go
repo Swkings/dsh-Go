@@ -465,7 +465,11 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 								`{"type":"chart","kind":"bubble","series":[[1,3,1],[2,5,4]],"trend":true},` +
 								`{"type":"chart","kind":"radar","categories":["A","B","C"],"series":[1,2,3]},` +
 								`{"type":"chart","kind":"gauge","value":75,"target":80},` +
-								`{"type":"chart","kind":"heatmap","matrix":[[1,2],[-3,null]]}]}` + "\n~~~"}}})
+								`{"type":"chart","kind":"heatmap","matrix":[[1,2],[-3,null]]},` +
+								`{"type":"chart","kind":"combo","categories":["A","B"],"series":[[2,3],{"kind":"line","axis":"right","values":[60,80]}]},` +
+								`{"type":"chart","kind":"stackedArea","categories":["A","B"],"series":[[2,-2],[1,1]]},` +
+								`{"type":"chart","kind":"gantt","tasks":[{"name":"Departure","date":"2026-01-01"}]},` +
+								`{"type":"chart","kind":"waterfall","steps":[["Start",10],["Change",-2],{"name":"Net","total":true}]}]}` + "\n~~~"}}})
 						if err != nil {
 							w.WriteHeader(http.StatusInternalServerError)
 							return

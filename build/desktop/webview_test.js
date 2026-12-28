@@ -54,6 +54,12 @@
   if (!heat.style.backgroundColor) return
   ;(await wait(".replay-body [data-kind=scatter] .dsh-ui-chart-data summary")).click()
   await wait(".replay-body [data-kind=scatter] .dsh-ui-chart-data[open] td", "4")
+  await wait(".replay-body [data-kind=bar] svg circle")
+  const area = await wait(".replay-body [data-kind=area] svg")
+  if (area.querySelectorAll("path[fill-opacity]").length !== 4) return
+  await wait(".replay-body [data-kind=gantt] svg rect[transform]")
+  ;(await wait(".replay-body [data-kind=waterfall] .dsh-ui-chart-data summary")).click()
+  await wait(".replay-body [data-kind=waterfall] .dsh-ui-chart-data[open] td", "8")
   const seek = await wait(".replay-controls input")
   seek.value = "1"
   seek.dispatchEvent(new Event("input"))
