@@ -77,21 +77,28 @@ Future<void> main(List<String> args) async {
   final engine = await TavernEngine.openDirectory(root);
   try {
     final draft = (await engine.readAuthoringDraft(id))!;
-    final request = TavernGameplayExportRequest.packFromDraft(
-      draftId: draft.id,
-      draftRevision: draft.draftRevision,
-      physicalResourceId: draft.sources.single.physicalResourceId,
-      changeIds: [for (final change in draft.changes) change.id],
-      packId: 'saved',
-      packVersion: '1',
-      schemaRoots: const ['/a~1b~0c'],
-      draftResources: const [],
-      at: DateTime.utc(2026, 11, 14),
-    );
-    final preview = await engine.previewGameplayExport(request);
-    final archive = await engine.exportGameplayPackFromDraft(request, expectedPreviewId: preview.previewId);
-    await File(args[1]).writeAsBytes(archive);
+    Future<void> single(String suffix, List<String> changes, List<String> roots) async {
+      final request = TavernGameplayExportRequest.packFromDraft(
+        draftId: draft.id,
+        draftRevision: draft.draftRevision,
+        physicalResourceId: draft.sources.single.physicalResourceId,
+        changeIds: changes,
+        packId: 'saved',
+        packVersion: '1',
+        schemaRoots: roots,
+        draftResources: const [],
+        at: DateTime.utc(2026, 11, 14),
+      );
+      final preview = await engine.previewGameplayExport(request);
+      final archive = await engine.exportGameplayPackFromDraft(request, expectedPreviewId: preview.previewId);
+      await File('${args[1]}$suffix').writeAsBytes(archive);
+    }
+
+    await single('', [for (final c in draft.changes) c.id], ['/a~1b~0c']);
+    await single('.partial', ['obsolete', 'schema'], ['/a~1b~0c']);
+    await single('.base', [], []);
     await _exportBooks(engine, books, File('${args[1]}.books'));
+    await _exportBooks(engine, books, File('${args[1]}.books.partial'), ['own', 'extra', 'entry']);
     await _saveNewBooks(root, engine, args[1]);
   } finally {
     await engine.close();
@@ -147,12 +154,12 @@ Future<void> _saveMultiple(Directory root, String path) async {
         change('world', world, '/book/name', 'Revised'),
       ],
     );
-    for (final (i, target) in [a, b].indexed) {
+    Future<void> primary(TavernAuthoringTarget target, String suffix, List<String> changes) async {
       final request = TavernGameplayExportRequest.packFromDraft(
         draftId: draft.id,
         draftRevision: draft.draftRevision,
         physicalResourceId: target.physicalResourceId,
-        changeIds: [for (final c in draft.changes) c.id],
+        changeIds: changes,
         packId: 'multiple',
         packVersion: '1',
         schemaRoots: const [],
@@ -170,8 +177,19 @@ Future<void> _saveMultiple(Directory root, String path) async {
       );
       final preview = await engine.previewGameplayExport(request);
       await File(
-        '$path.primary.$i',
+        '$path.primary.$suffix',
       ).writeAsBytes(await engine.exportGameplayPackFromDraft(request, expectedPreviewId: preview.previewId));
+    }
+
+    for (final (i, target) in [a, b].indexed) {
+      await primary(target, '$i', [for (final c in draft.changes) c.id]);
+    }
+    await primary(b, 'partial', ['second', 'first']);
+    try {
+      await primary(b, 'rejected', ['second']);
+      throw StateError('Missing cross-source dependency was accepted.');
+    } on TavernAuthoringException catch (e) {
+      if (e.code != 'missing_dependency') rethrow;
     }
     Future<TavernAuthoringSaveAsReceipt> save(TavernAuthoringTarget target, String operation) =>
         engine.saveAuthoringAsNew(
@@ -313,7 +331,7 @@ Future<void> _saveNewBooks(Directory root, TavernEngine engine, String path) asy
   }
 }
 
-Future<void> _exportBooks(TavernEngine engine, String id, File file) async {
+Future<void> _exportBooks(TavernEngine engine, String id, File file, [List<String>? changes]) async {
   final draft = (await engine.readAuthoringDraft(id))!;
   final request = TavernGameplayExportRequest.packFromDraft(
     draftId: draft.id,
@@ -321,7 +339,7 @@ Future<void> _exportBooks(TavernEngine engine, String id, File file) async {
     physicalResourceId: draft.sources
         .singleWhere((s) => s.target.kind == TavernAuthoringTargetKind.character)
         .physicalResourceId,
-    changeIds: [for (final change in draft.changes) change.id],
+    changeIds: changes ?? [for (final change in draft.changes) change.id],
     packId: 'saved',
     packVersion: '1',
     schemaRoots: const [],

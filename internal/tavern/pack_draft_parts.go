@@ -12,6 +12,8 @@ type PackDraftRequest struct {
 	CardID        string   `json:"cardId"`
 	DraftID       string   `json:"draftId,omitempty"`
 	DraftRevision int      `json:"draftRevision,omitempty"`
+	SelectChanges bool     `json:"selectChanges,omitempty"`
+	ChangeNumbers []int    `json:"changeNumbers,omitempty"`
 	PackID        string   `json:"packId"`
 	PackVersion   string   `json:"packVersion"`
 	SchemaRoots   []string `json:"schemaRoots"`

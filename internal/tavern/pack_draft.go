@@ -9,11 +9,12 @@ import (
 )
 
 type PackDraftPreview struct {
-	PreviewID     string   `json:"previewId"`
-	HasDefinition bool     `json:"hasDefinition"`
-	Resources     int      `json:"resources"`
-	Entries       int      `json:"entries"`
-	Issues        []string `json:"issues"`
+	PreviewID      string   `json:"previewId"`
+	HasDefinition  bool     `json:"hasDefinition"`
+	Resources      int      `json:"resources"`
+	Entries        int      `json:"entries"`
+	Issues         []string `json:"issues"`
+	AppliedChanges *int     `json:"appliedChanges,omitempty"`
 }
 
 var (
@@ -70,6 +71,9 @@ func (l *Library) draftSources(req PackDraftRequest) ([]byte, [][]byte, error) {
 	if len(req.BookIDs) >= packMaxEntries {
 		return nil, nil, errPackLimit
 	}
+	if req.SelectChanges && req.DraftID == "" || !req.SelectChanges && req.ChangeNumbers != nil {
+		return nil, nil, errDraftSelection
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	dir, err := l.directory(req.CardID)
@@ -80,6 +84,11 @@ func (l *Library) draftSources(req PackDraftRequest) ([]byte, [][]byte, error) {
 		draft, err := readAuthorDraft(dir, req.CardID, req.DraftID)
 		if err != nil || req.DraftRevision != draft.Revision {
 			return nil, nil, errPackDraftStale
+		}
+		if req.SelectChanges {
+			if err := draft.replay(req); err != nil {
+				return nil, nil, err
+			}
 		}
 		books, err := draft.selectedBooks(req.DraftID, req.BookIDs)
 		return draft.Data, books, err
@@ -105,6 +114,10 @@ func (l *Library) draftSources(req PackDraftRequest) ([]byte, [][]byte, error) {
 }
 
 func (l *Library) capturePackDraft(req PackDraftRequest) (PackDraftPreview, []byte, error) {
+	if req.SelectChanges {
+		req.ChangeNumbers = slices.Clone(req.ChangeNumbers)
+		slices.Sort(req.ChangeNumbers)
+	}
 	card, books, err := l.draftSources(req)
 	if err != nil {
 		return PackDraftPreview{}, nil, err
@@ -128,6 +141,9 @@ func (l *Library) capturePackDraft(req PackDraftRequest) (PackDraftPreview, []by
 	v := PackVersion{Manifest: manifest, Inspection: inspection}
 	v.describe()
 	preview := PackDraftPreview{HasDefinition: present, Resources: len(v.Resources), Issues: v.Issues}
+	if req.SelectChanges {
+		preview.AppliedChanges = new(len(req.ChangeNumbers))
+	}
 	ext, _ := manifest["dshgo"].(storyObject)
 	state, _ := ext["state"].(storyObject)
 	if _, exists := state["schema"]; exists && len(req.SchemaRoots) == 0 {

@@ -19,27 +19,27 @@ func authorBookSetID(source [32]byte, raw []byte) string {
 	return legacyID("author-books:"+string(source[:]), string(raw))
 }
 
-func (m *migration) stageAuthorBooks(id string, raw []byte) error {
+func (m *migration) stageAuthorPart(id, suffix string, raw []byte) error {
 	dir, err := authorBookDir(m.root)
 	if err != nil {
 		return err
 	}
-	added, err := m.stageAuthorFile(dir, id+".bookset", raw)
+	added, err := m.stageAuthorFile(dir, id+suffix, raw)
 	if added || err != nil {
 		return err
 	}
-	existing, err := readAuthorBooks(dir, id)
+	existing, err := readAuthorPart(dir, id, suffix)
 	if err != nil || !bytes.Equal(existing, raw) {
 		return errPackStorage
 	}
 	return nil
 }
 
-func readAuthorBooks(dir, id string) ([]byte, error) {
+func readAuthorPart(dir, id, suffix string) ([]byte, error) {
 	if !idPattern.MatchString(id) {
 		return nil, errPackDraftStale
 	}
-	path := filepath.Join(dir, id+".bookset")
+	path := filepath.Join(dir, id+suffix)
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errPackDraftStale
@@ -52,7 +52,7 @@ func (d *authorDraftFile) loadSharedBooks(root, draftID string) error {
 	if err != nil {
 		return err
 	}
-	raw, err := readAuthorBooks(dir, d.BookSet)
+	raw, err := readAuthorPart(dir, d.BookSet, ".bookset")
 	var books []authorSharedBook
 	if err != nil || authorBookSetID(d.Source, raw) != d.BookSet || json.Unmarshal(raw, &books) != nil || len(books) == 0 {
 		return errPackDraftStale

@@ -47,15 +47,20 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 			books = encoded(shared)
 			bookSet = authorBookSetID(source, books)
 		}
+		history := m.projectAuthorHistory(text, projections)
+		var historyID string
+		if len(history) > 0 {
+			historyID = authorHistoryID(source, history)
+		}
 		// Multiple primary choices still represent one saved revision.
 		added := false
-		for _, p := range projections {
+		for i, p := range projections {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			p.file.Revision, p.file.UpdatedAt = revision, updatedAt
 			p.file.Source, p.file.BookSet = source, bookSet
-			ok, err := m.stageAuthorProjection(p.owner, encoded(p.file))
+			ok, err := m.stageAuthorProjection(p, historyID, i+1)
 			if err != nil {
 				return err
 			}
@@ -66,8 +71,16 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 			continue
 		}
 		if bookSet != "" {
-			if err := m.stageAuthorBooks(bookSet, books); err != nil {
+			if err := m.stageAuthorPart(bookSet, ".bookset", books); err != nil {
 				return err
+			}
+		}
+		if historyID != "" {
+			m.preview.SelectableDrafts++
+			if m.includeHistory {
+				if err := m.stageAuthorPart(historyID, ".history", history); err != nil {
+					return err
+				}
 			}
 		}
 		m.preview.Drafts++
@@ -81,7 +94,8 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func (m *migration) stageAuthorProjection(old string, raw []byte) (bool, error) {
+func (m *migration) stageAuthorProjection(p authorProjection, history string, primary int) (bool, error) {
+	old, raw := p.owner, encoded(p.file)
 	if old == "" {
 		dir, err := authorBookDir(m.root)
 		if err != nil {
@@ -93,7 +107,25 @@ func (m *migration) stageAuthorProjection(old string, raw []byte) (bool, error) 
 	if !found {
 		return false, nil
 	}
-	name := authorDraftID(legacyID("card", old), raw) + ".draft"
+	cardID := legacyID("card", old)
+	name := authorDraftID(cardID, raw) + ".draft"
+	if history != "" {
+		// Opting in changes the file contents, not the identity of the
+		// captured revision. Re-import must not duplicate or upgrade it.
+		p.file.History, p.file.Primary = history, primary
+		full := encoded(p.file)
+		other := authorDraftID(cardID, full) + ".draft"
+		if m.includeHistory {
+			name, other, raw = other, name, full
+		}
+		if card.existing {
+			if _, err := os.Lstat(filepath.Join(card.destination, other)); err == nil {
+				return false, nil
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return false, errPackStorage
+			}
+		}
+	}
 	if card.existing {
 		return m.stageAuthorFile(card.destination, name, raw)
 	}

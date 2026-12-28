@@ -39,6 +39,7 @@ type MigrationPreview struct {
 	Skipped         int    `json:"skipped"`
 
 	DirectorMemories int `json:"directorMemories"`
+	SelectableDrafts int `json:"selectableDrafts,omitempty"`
 }
 
 type legacySelection struct {
@@ -62,6 +63,7 @@ type migration struct {
 	regexLibraries            map[string]bool
 	replacePackCatalog        bool
 	enableBindings            bool
+	includeHistory            bool
 	packIDs, migratedBindings map[string]string
 }
 
@@ -106,6 +108,10 @@ func (l *Library) Confirm(ctx context.Context, id string) error {
 }
 
 func (l *Library) ConfirmMigration(ctx context.Context, id string, enableBindings bool) error {
+	return l.ConfirmMigrationWithHistory(ctx, id, enableBindings, false)
+}
+
+func (l *Library) ConfirmMigrationWithHistory(ctx context.Context, id string, enableBindings, includeHistory bool) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	selected := l.selection
@@ -125,7 +131,7 @@ func (l *Library) ConfirmMigration(ctx context.Context, id string, enableBinding
 		return err
 	}
 	defer os.RemoveAll(stage)
-	plan, err := l.prepareMigration(ctx, selected.source, stage, enableBindings)
+	plan, err := l.prepareMigrationWithHistory(ctx, selected.source, stage, enableBindings, includeHistory)
 	if err != nil {
 		return err
 	}
@@ -185,13 +191,17 @@ func (l *Library) prepare(ctx context.Context, source, stage string) (*migration
 }
 
 func (l *Library) prepareMigration(ctx context.Context, source, stage string, enableBindings bool) (*migration, error) {
+	return l.prepareMigrationWithHistory(ctx, source, stage, enableBindings, false)
+}
+
+func (l *Library) prepareMigrationWithHistory(ctx context.Context, source, stage string, enableBindings, includeHistory bool) (*migration, error) {
 	root, err := l.root()
 	if err != nil {
 		return nil, err
 	}
 	m := &migration{
 		root: root, snapshot: stage, cards: map[string]stagedCard{}, books: map[string]string{},
-		enableBindings: enableBindings, packIDs: map[string]string{}, migratedBindings: map[string]string{},
+		enableBindings: enableBindings, includeHistory: includeHistory, packIDs: map[string]string{}, migratedBindings: map[string]string{},
 	}
 	info, err := os.Lstat(source)
 	if err != nil {

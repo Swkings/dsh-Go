@@ -12,15 +12,16 @@ import (
 )
 
 type PackAuthorDraft struct {
-	ID            string     `json:"id"`
-	Revision      int        `json:"revision"`
-	Changes       int        `json:"changes"`
-	UpdatedAt     int64      `json:"updatedAt"`
-	HasDefinition bool       `json:"hasDefinition"`
-	Books         []BookInfo `json:"books,omitempty"`
-	Multiple      bool       `json:"multiple,omitempty"`
-	CanSaveCard   bool       `json:"canSaveCard,omitempty"`
-	SaveBookIDs   []string   `json:"saveBookIds,omitempty"`
+	ID            string            `json:"id"`
+	Revision      int               `json:"revision"`
+	Changes       int               `json:"changes"`
+	ChangeOptions []PackDraftChange `json:"changeOptions,omitempty"`
+	UpdatedAt     int64             `json:"updatedAt"`
+	HasDefinition bool              `json:"hasDefinition"`
+	Books         []BookInfo        `json:"books,omitempty"`
+	Multiple      bool              `json:"multiple,omitempty"`
+	CanSaveCard   bool              `json:"canSaveCard,omitempty"`
+	SaveBookIDs   []string          `json:"saveBookIds,omitempty"`
 }
 
 // Data holds only the candidate's unwrapped data.extensions.dshgo. Books
@@ -36,6 +37,9 @@ type authorDraftFile struct {
 	Multiple  bool     `json:",omitempty"`
 	Candidate []byte   `json:",omitempty"`
 	BookSet   string   `json:",omitempty"`
+	History   string   `json:",omitempty"`
+	Primary   int      `json:",omitempty"`
+	history   *authorHistory
 	saveBooks map[string][]byte
 }
 
@@ -90,6 +94,11 @@ func readAuthorDraft(dir, cardID, id string) (authorDraftFile, error) {
 			}
 		}
 	}
+	if draft.History != "" {
+		if err := draft.loadHistory(filepath.Dir(dir)); err != nil {
+			return authorDraftFile{}, err
+		}
+	}
 	return draft, nil
 }
 
@@ -124,6 +133,9 @@ func listAuthorDrafts(dir, cardID string) ([]PackAuthorDraft, error) {
 		_, present := stateLookup(storyJSON(draft.Data), []string{"extensions", "dshgo"})
 		item := PackAuthorDraft{ID: id, Revision: draft.Revision, Changes: draft.Changes, UpdatedAt: draft.UpdatedAt, HasDefinition: present}
 		item.Multiple = draft.Multiple
+		if draft.history != nil {
+			item.ChangeOptions = draft.history.options(draft.Primary)
+		}
 		item.CanSaveCard = draft.Multiple && len(draft.Candidate) != 0
 		for i, raw := range draft.Books {
 			var book worldBook
@@ -136,6 +148,10 @@ func listAuthorDrafts(dir, cardID string) ([]PackAuthorDraft, error) {
 				return nil, errPackDraftStale
 			}
 			bookID := authorBookID(id, i)
+			// A final title may itself be an edit the user will deselect.
+			if draft.history != nil {
+				book.Name = ""
+			}
 			item.Books = append(item.Books, BookInfo{ID: bookID, Name: book.Name, Entries: len(book.Entries)})
 			if draft.saveBooks[bookID] != nil {
 				item.SaveBookIDs = append(item.SaveBookIDs, bookID)

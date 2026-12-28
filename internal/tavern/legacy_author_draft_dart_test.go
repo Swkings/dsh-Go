@@ -85,6 +85,94 @@ func TestDartTavernAuthorDraft(t *testing.T) {
 	checkDartAuthorBooks(t, l, card, multi, result+".books")
 	checkDartSaveAuthorBook(t, l.dir, result)
 	checkDartAuthorPrimaries(t, result)
+	checkDartAuthorHistory(t, source, result)
+}
+
+func checkDartAuthorHistory(t *testing.T, source, result string) {
+	t.Helper()
+	for _, multi := range []bool{false, true} {
+		l := &Library{dir: t.TempDir()}
+		t.Cleanup(l.Close)
+		path, count := source, 2
+		if multi {
+			path, count = result+".multi", 1
+		}
+		m, err := l.Preview(t.Context(), path)
+		if err != nil || m.SelectableDrafts != count {
+			t.Fatal("missing selectable Dart revision", m.SelectableDrafts, err)
+		}
+		if err := l.ConfirmMigrationWithHistory(t.Context(), m.ID, false, true); err != nil {
+			t.Fatal(err)
+		}
+		cards, err := l.Shelf()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var card string
+		for _, row := range cards {
+			if !multi || row.Card.Name == "Second" {
+				card = row.Card.ID
+			}
+		}
+		drafts, err := l.PackAuthorDrafts(card)
+		if err != nil || len(drafts) != count {
+			t.Fatal("missing selectable projections", err)
+		}
+		for _, draft := range drafts {
+			if len(draft.ChangeOptions) != draft.Changes || bytes.Contains(encoded(draft), []byte("private-")) {
+				t.Fatal("unsafe or incomplete summary")
+			}
+			req := PackDraftRequest{CardID: card, DraftID: draft.ID, DraftRevision: draft.Revision, PackID: "saved", PackVersion: "1", SelectChanges: true}
+			verify := func(suffix string) {
+				t.Helper()
+				data, err := os.ReadFile(result + suffix)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want, err := decodePack(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p, err := l.PreviewPackDraft(req)
+				if err != nil || p.AppliedChanges == nil || *p.AppliedChanges != len(req.ChangeNumbers) {
+					t.Fatal("selection not acknowledged", suffix, err)
+				}
+				raw, err := l.ExportPackDraft(req, p.PreviewID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := decodePack(raw)
+				if err != nil || !stateEqual(got.manifest, want.manifest) || len(got.files) != len(want.files) {
+					t.Fatal("selection differs from Dart", suffix, err)
+				}
+				for name, file := range want.files {
+					if name != "pack.json" && !bytes.Equal(got.files[name], file) {
+						t.Fatal("book data differs from Dart", suffix)
+					}
+				}
+			}
+			switch {
+			case multi:
+				req.PackID = "multiple"
+				req.BookIDs = []string{draft.Books[0].ID}
+				req.ChangeNumbers = []int{3}
+				if _, err := l.PreviewPackDraft(req); !errors.Is(err, errDraftDependency) {
+					t.Fatal("missing other primary dependency accepted")
+				}
+				req.ChangeNumbers = []int{3, 2}
+				verify(".primary.partial")
+			case len(draft.Books) > 0:
+				req.BookIDs = []string{draft.Books[2].ID, draft.Books[0].ID}
+				req.ChangeNumbers = []int{4, 3, 2}
+				verify(".books.partial")
+			default:
+				verify(".base")
+				req.SchemaRoots = []string{"/a~1b~0c"}
+				req.ChangeNumbers = []int{5, 1}
+				verify(".partial")
+			}
+		}
+	}
 }
 
 func checkDartAuthorPrimaries(t *testing.T, path string) {
