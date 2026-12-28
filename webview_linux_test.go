@@ -222,7 +222,8 @@ func webviewPacks(t *testing.T) func() {
 		archive := zip.NewWriter(&buf)
 		for name, content := range map[string]string{
 			"pack.json": `{"formatVersion":1,"packId":"port.manual","name":"Port manual","packVersion":"` + v.version +
-				`","resources":[{"localId":"` + v.localID + `","kind":"castCard","path":"crew.json"}]}`,
+				`","dshgo":{"cast":[{"id":"` + v.localID + `","card":{"name":"Port guide","first_mes":"Follow the lights"}}]},` +
+				`"resources":[{"localId":"` + v.localID + `","kind":"castCard","path":"crew.json"}]}`,
 			"crew.json": "\ufeff" + `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"` + v.name + `"},"unknown":false}` + "\r\n",
 		} {
 			entry, err := archive.Create(name)
@@ -256,11 +257,16 @@ func webviewPacks(t *testing.T) func() {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pilots := 0
+		pilots, guides := 0, 0
 		for _, c := range shelf {
 			switch c.Card.Name {
 			case "Pier lookout":
 				t.Fatal("created an unselected cast member")
+			case "Port guide":
+				guides++
+				if c.Card.Greeting != "Follow the lights" || len(c.Chats) != 0 {
+					t.Fatal("manifest member not preserved")
+				}
 			case "Harbor pilot":
 				pilots++
 				card, _, err := reopened.ExportCard(c.Card.ID, true)
@@ -269,8 +275,8 @@ func webviewPacks(t *testing.T) func() {
 				}
 			}
 		}
-		if pilots != 1 {
-			t.Fatalf("created %d pilots, want one", pilots)
+		if pilots != 1 || guides != 1 {
+			t.Fatalf("created %d pilots and %d guides, want one of each", pilots, guides)
 		}
 	}
 }
