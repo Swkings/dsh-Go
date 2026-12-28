@@ -21,7 +21,7 @@ import { ChatHistory } from "./chatHistory"
 import { Usage } from "./usage"
 import { Inbox } from "./inbox"
 import { maskSecrets } from "./privacy"
-import { requestCard, updateApproval, relabelRequest } from "./requests"
+import { pendingQuestions, requestCard, updateApproval, relabelRequest } from "./requests"
 import { button, el, errorText, iconButton, notify, setIconTitle } from "./ui"
 
 export class Chat {
@@ -58,6 +58,7 @@ export class Chat {
   private status = el("div", "chat-status")
   private jump = iconButton(tr("回到底部"), ArrowDown)
   private requests = new Map<string, HTMLElement>()
+  private updateQuestions = () => this.composer.setQuestions(pendingQuestions(this.requests))
   private drafts = new Map<string, Draft>()
   private welcome = el("div", "new-chat")
   private options = new NewChatOptions(draft => {
@@ -451,11 +452,14 @@ export class Chat {
       }
       this.refresh()
     }
-    if (this.drafts.get(id) === input) {
-      this.store?.change(id, "", input.setup)
-      void this.flushDrafts()
-    }
+    this.clearStoredDraft(id, input)
     return true
+  }
+
+  private clearStoredDraft(id: string, input: Draft) {
+    if (this.drafts.get(id) !== input) return
+    this.store?.change(id, "", input.setup)
+    void this.flushDrafts()
   }
 
   private async send(input: Draft) {
@@ -464,10 +468,20 @@ export class Chat {
     const current = this.active
     const quote = input.quote
     const scope = this.scope
+    const mode = this.composer.delivery!.mode
+    if (mode === "answer") {
+      const answer = this.composer.answer
+      if (!answer || answer.disabled || this.root.hidden || document.hidden)
+        throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
+      this.composer.lockQuote(input)
+      await answer.submit(input.text.trim())
+      this.clearStoredDraft(current, input)
+      return
+    }
     const turn =
       this.running && scope
         ? {
-            mode: this.composer.delivery!.mode,
+            mode,
             scope,
             current: () => this.active === current && this.scope === scope && this.drafts.get(current) === input,
           }
@@ -493,10 +507,7 @@ export class Chat {
           if (turn.mode === "interrupt" && actual === "steer") notify(tr("没能停下本轮，已作为插话发送"))
         }
       } else await api.send(id, text, input.requestID, input.images)
-      if (this.drafts.get(id) === input) {
-        this.store?.change(id, "")
-        void this.flushDrafts()
-      }
+      this.clearStoredDraft(id, input)
       if (id === this.active) this.bottom(true)
     } finally {
       if (id === this.active) this.inbox.refresh()
@@ -507,12 +518,13 @@ export class Chat {
   private clearRequests() {
     this.requests.clear()
     this.pending.replaceChildren()
+    this.composer.setQuestions()
     this.waiting(0)
     updatePet("idle", false, "reset")
   }
 
   private synchronizing() {
-    this.composer.delivery?.show(false)
+    this.composer.running(false)
     this.scope = ""
     this.usage.update()
     this.compaction.bind("", "")
@@ -615,8 +627,9 @@ export class Chat {
           if (event.type === "approval") updateApproval(existing, event)
           return
         }
-        const card = requestCard(event)
+        const card = requestCard(event, this.updateQuestions)
         this.requests.set(event.eventId, card)
+        this.updateQuestions()
         this.pending.append(card)
         this.waiting(this.requests.size)
         this.activity()
@@ -626,6 +639,7 @@ export class Chat {
         if (event.eventId) {
           this.requests.get(event.eventId)?.remove()
           this.requests.delete(event.eventId)
+          this.updateQuestions()
           this.waiting(this.requests.size)
           this.activity()
         }

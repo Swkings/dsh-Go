@@ -44,14 +44,24 @@ function question(form: HTMLFormElement, item: Question, index: number) {
   }
 }
 
-// Preserve the form, in-flight answer and user's edits across locale changes
-// or a delayed tool/call. No second copy of the pending queue lives here.
-const renderers = new WeakMap<HTMLElement, (next?: ChatEvent) => void>()
+export type PendingQuestions = {
+  answer?: { readonly disabled: boolean; submit(text: string): Promise<void> }
+}
+
+// Keep the composer's answer bound to the same form, lock and opaque
+// occurrence handle as the card, including after a language change.
+const controls = new WeakMap<HTMLElement, { render(next?: ChatEvent): void; questions?: PendingQuestions }>()
 export function relabelRequest(form: HTMLElement) {
-  renderers.get(form)?.()
+  controls.get(form)?.render()
 }
 export function updateApproval(form: HTMLElement, event: ChatEvent) {
-  renderers.get(form)?.(event)
+  controls.get(form)?.render(event)
+}
+export function pendingQuestions(cards: ReadonlyMap<string, HTMLElement>): PendingQuestions | undefined {
+  for (const form of cards.values()) {
+    const questions = controls.get(form)?.questions
+    if (questions) return cards.size === 1 ? questions : {}
+  }
 }
 
 function literal(text: string) {
@@ -77,7 +87,7 @@ function approvalBody(body: HTMLElement, event: ChatEvent) {
   if (reason) body.append(el("pre", "", literal(reason)))
 }
 
-export function requestCard(event: ChatEvent) {
+export function requestCard(event: ChatEvent, changed?: () => void) {
   const form = el("form", "request-card")
   const heading = el("h3")
   const approval = event.type === "approval"
@@ -113,13 +123,13 @@ export function requestCard(event: ChatEvent) {
     accept.textContent = approval ? tr("仅允许这一次") : tr("提交回答")
     problem.textContent = status()
   }
-  renderers.set(form, render)
   render()
 
   async function reply(decision: string, values: Answer[] = []) {
     decline.disabled = accept.disabled = true
     status = () => tr("正在等待主机确认…")
     problem.textContent = status()
+    changed?.()
     try {
       await api.respond(event.eventId!, decision, values)
     } catch (e) {
@@ -128,8 +138,25 @@ export function requestCard(event: ChatEvent) {
       status = stale ? () => tr("请求已失效，请查看当前主机上的待处理请求。") : () => issue
       problem.textContent = status()
       decline.disabled = accept.disabled = stale
+      changed?.()
+      return status()
     }
   }
+
+  const questions: PendingQuestions | undefined = approval ? undefined : {}
+  if (questions && event.questions?.length === 1) {
+    const id = event.questions[0].id
+    questions.answer = {
+      get disabled() {
+        return accept.disabled
+      },
+      async submit(text) {
+        const failure = await reply("answer", [{ id, selected: [], custom: text }])
+        if (failure !== undefined) throw new Error(failure)
+      },
+    }
+  }
+  controls.set(form, { render, questions })
 
   // Permission always requires an explicit click. Never submit it on Enter.
   form.onsubmit = e => e.preventDefault()

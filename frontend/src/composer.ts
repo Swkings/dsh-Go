@@ -8,6 +8,7 @@ import { References } from "./references"
 import { SlashPicker, type SlashChoice } from "./slash"
 import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
 import { requestID } from "./requestID"
+import type { PendingQuestions } from "./requests"
 import { TurnDelivery } from "./turnDelivery"
 
 export class Draft {
@@ -40,6 +41,7 @@ export class Composer {
   readonly references?: References
   readonly slash?: SlashPicker
   readonly delivery?: TurnDelivery
+  private questions?: PendingQuestions
   private microphone = iconButton(tr("语音输入"), Mic)
   private synchronizing = false
   private closeSpeech?: () => void
@@ -63,7 +65,7 @@ export class Composer {
     const form = el("form")
     if (options.session) {
       this.references = new References(this.message)
-      this.delivery = new TurnDelivery(this.submit)
+      this.delivery = new TurnDelivery(this.submit, () => this.update())
       this.root.append(this.delivery.root)
     }
     const command = options.command
@@ -166,11 +168,13 @@ export class Composer {
       const draft = this.draft
       const text = draft.text
       if (this.slash && !draft.originalPrompt && !draft.quote && text.trimStart().startsWith("/")) {
-        if ((await this.slash.submit()) || draft !== this.draft || text !== draft.text) return
+        const answer = this.answer
+        if ((await this.slash.submit()) || draft !== this.draft || text !== draft.text || answer !== this.answer)
+          return
       }
       await this.perform(async draft => {
         // A retry of unchanged input must use the original receipt ID.
-        draft.requestID ||= requestID()
+        if (!this.answer) draft.requestID ||= requestID()
         await send(draft)
         return true
       })
@@ -261,6 +265,15 @@ export class Composer {
     this.update()
   }
 
+  setQuestions(questions?: PendingQuestions) {
+    this.questions = questions
+    this.update()
+  }
+
+  get answer() {
+    return this.delivery?.mode === "answer" ? this.questions?.answer : undefined
+  }
+
   restoreText(text: string) {
     if (this.draft.sending || this.draft.loading) return false
     this.message.value += (this.message.value ? "\n" : "") + text
@@ -278,7 +291,8 @@ export class Composer {
     setIconTitle(this.cancel, tr("停止生成"))
     setIconTitle(this.microphone, tr("语音输入"))
     setIconTitle(this.attach, this.allowFiles ? tr("添加图片或文件") : tr("添加图片"))
-    this.running(!this.cancel.hidden)
+    if (this.delivery) this.delivery.relabel()
+    else this.running(!this.cancel.hidden)
     this.update()
     this.renderQuote()
     this.renderAttachments()
@@ -286,7 +300,7 @@ export class Composer {
 
   running(value: boolean) {
     this.cancel.hidden = !value
-    if (this.delivery) return this.delivery.show(value)
+    if (this.delivery) return this.update()
     this.submit.title = value ? tr("排队发送") : tr("发送")
     this.submit.setAttribute("aria-label", this.submit.title)
   }
@@ -315,10 +329,22 @@ export class Composer {
     this.message.readOnly = this.directory.readOnly = draft.sending
     this.attach.disabled = draft.loading || draft.sending
     this.microphone.disabled = draft.sending
-    if (this.delivery) this.delivery.select.disabled = draft.sending
+    if (this.delivery) {
+      const plain =
+        !draft.images.length &&
+        !draft.files.length &&
+        !draft.quote &&
+        !draft.originalPrompt &&
+        !draft.setup &&
+        !draft.requestID
+      this.delivery.show(!this.cancel.hidden, !!this.questions, plain && !!this.questions?.answer)
+      this.delivery.select.disabled = draft.sending
+      this.message.placeholder = this.answer ? tr("输入回答…") : tr("给 DSH 发送消息…")
+    }
     this.cancel.inert = this.synchronizing || (draft.sending && this.delivery?.mode === "interrupt")
     this.submit.disabled =
       this.synchronizing ||
+      !!this.answer?.disabled ||
       this.attach.disabled ||
       (!draft.originalPrompt && !draft.text.trim() && !draft.images.length && !draft.files.length)
   }
