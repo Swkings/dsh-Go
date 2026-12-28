@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -23,8 +24,9 @@ type Profile struct {
 }
 
 type ProfileSetting struct {
-	Namespace, Field string
-	Value            any
+	Namespace string `json:"namespace"`
+	Field     string `json:"field"`
+	Value     any    `json:"value"`
 }
 
 func (p *Profile) Settings() []ProfileSetting { return slices.Clone(p.settings) }
@@ -153,11 +155,51 @@ func DecodeProfile(data []byte) (*Profile, error) {
 			p.settings = append(p.settings, item)
 		}
 	}
-	slices.SortFunc(p.settings, func(a, b ProfileSetting) int {
+	SortProfileSettings(p.settings)
+	return p, nil
+}
+
+func SortProfileSettings(items []ProfileSetting) {
+	slices.SortFunc(items, func(a, b ProfileSetting) int {
 		if a.Namespace != b.Namespace {
 			return strings.Compare(a.Namespace, b.Namespace)
 		}
 		return strings.Compare(a.Field, b.Field)
 	})
-	return p, nil
+}
+
+// A v1 profile carries only portable user overrides, never the engine's
+// schema, inherited values, host identity or unreviewed namespaces.
+func ProfileCode(settings []ProfileSetting) (string, error) {
+	if len(settings) == 0 {
+		return "", review
+	}
+	sections := make(map[string]map[string]any)
+	for _, item := range settings {
+		if !item.Accepts(item.Value) {
+			return "", review
+		}
+		fields := sections[item.Namespace]
+		if fields == nil {
+			fields = make(map[string]any)
+			sections[item.Namespace] = fields
+		}
+		if _, ok := fields[item.Field]; ok {
+			return "", review
+		}
+		fields[item.Field] = item.Value
+	}
+	body, err := json.Marshal(map[string]any{"v": 1, "kind": "profile", "created": time.Now().UTC().Format(time.RFC3339Nano), "settings": sections})
+	if err != nil {
+		return "", invalid
+	}
+	return encodeCode(body)
+}
+
+func EncodeProfile(settings []ProfileSetting) ([]byte, error) {
+	code, err := ProfileCode(settings)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]any{"dshgo": 1, "kind": "profile", "code": code})
 }

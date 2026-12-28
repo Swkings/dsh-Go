@@ -106,3 +106,34 @@ func TestProfileWrongTypesNeverReachPreview(t *testing.T) {
 		t.Fatalf("unsafe profile values: %v", err)
 	}
 }
+
+func TestProfileExport(t *testing.T) {
+	settings := []ProfileSetting{
+		{"ui-sidebar-documentpreview", "newFilePreview", false},
+		{"ui-theme", "fontSize", float64(16)},
+		{"ui-theme", "preference", "dark"},
+	}
+	file, err := EncodeProfile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope struct {
+		V    int `json:"dshgo"`
+		Kind string
+		Code string
+	}
+	if json.Unmarshal(file, &envelope) != nil || envelope.V != 1 || envelope.Kind != "profile" {
+		t.Fatal("not a v1 profile file")
+	}
+	for _, source := range [][]byte{file, []byte(envelope.Code)} {
+		p, err := DecodeProfile(source)
+		if err != nil || !reflect.DeepEqual(p.Settings(), settings) || p.Skipped != 0 {
+			t.Fatal("mismatched profile", err)
+		}
+	}
+	for _, invalid := range [][]ProfileSetting{nil, {settings[0], settings[0]}, {{"ui-theme", "preference", "other"}}, {{"account", "preference", "dark"}}, {{"ui-theme", "fontSize", []any{12}}}} {
+		if _, err := EncodeProfile(invalid); err != review {
+			t.Fatal("expected review failure", err)
+		}
+	}
+}

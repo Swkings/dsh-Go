@@ -38,6 +38,10 @@ func Save(path string, d Draft) error {
 	if err != nil {
 		return err
 	}
+	return WriteFile(path, b)
+}
+
+func WriteFile(path string, b []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".dshgo-*")
 	if err != nil {
 		return writeFailed
