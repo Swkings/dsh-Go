@@ -11,6 +11,7 @@ const service = vi.hoisted(() => ({
   TavernPacks: vi.fn(),
   TavernImportPack: vi.fn(),
   TavernImportPackCast: vi.fn(),
+  TavernImportPackMember: vi.fn(),
   TavernReadPackCast: vi.fn(),
   TavernExportPack: vi.fn(),
   TavernExportPackResource: vi.fn(),
@@ -37,7 +38,16 @@ const pack = {
 const previous = { ...pack, ref: { ...pack.ref, packVersion: "9" }, resources: null, issues: null }
 const removed = { ...pack, removed: true, availability: { domainId: "domain", revision: 4 } }
 const created = { card: { id: "child", name: "<i>Bird</i> password=sample-only" }, chats: [] }
-const receipt = { ref: pack.ref, localCastId: "bird", characterId: created.card.id, historyPending: false }
+const receipt = {
+  ref: pack.ref,
+  localCastId: "bird",
+  fromManifest: false,
+  characterId: created.card.id,
+  historyPending: false,
+}
+const member = { localId: "bird", name: "<i>Finch</i> password=sample-only" }
+const finch = { card: { id: "finch", name: "Finch" }, chats: [] }
+const memberReceipt = { ...receipt, fromManifest: true, characterId: finch.card.id }
 const cards = () => q<HTMLSelectElement>("[aria-label=选择角色]")
 const q = <T extends HTMLElement = HTMLButtonElement>(selector: string) => document.querySelector<T>(selector)!
 const dialog = () => q<HTMLDialogElement>("dialog")
@@ -366,6 +376,88 @@ it("does not treat a rejected creation as an unanswered request", async () => {
   expect(dialog().textContent).toContain("创建独立角色")
   expect(service.TavernReadPackCast).not.toHaveBeenCalled()
   expect(service.TavernShelf).toHaveBeenCalledOnce()
+})
+
+it("selects one manifest member from a removed version, separately from raw resources", async () => {
+  const version = { ...removed, cast: [member, { localId: "other", name: "Other" }] }
+  service.TavernPacks.mockImplementation(async include => (include ? [version] : []))
+  service.TavernImportPackMember.mockImplementation(async (_, __, domainId, operationId) => ({
+    ...memberReceipt,
+    domainId,
+    operationId,
+  }))
+  service.TavernShelf.mockResolvedValue([finch])
+  await click(".tavern-packs-open")
+  await click("dialog input[type=checkbox]")
+  await click(".tavern-pack-entry")
+  expect(dialog().textContent).toContain("清单角色 · 2")
+  expect(dialog().textContent).toContain("包内资源 · 2")
+  expect(dialog().querySelectorAll(".tavern-pack-member")).toHaveLength(2)
+  expect(dialog().querySelectorAll(".tavern-pack-resource")).toHaveLength(2)
+  expect(dialog().querySelector(".tavern-pack-member .tavern-pack-export-resource")).toBeNull()
+  await click(".tavern-pack-member-create")
+  expect(dialog().textContent).toContain("<i>Finch</i> password=••••••")
+  expect(dialog().textContent).toContain("不复制素材或其他成员")
+  expect(dialog().textContent).not.toContain("Other")
+  expect(dialog().textContent).not.toContain("cast/<img>.json")
+  expect(dialog().querySelector("i")).toBeNull()
+  await press("取消")
+  expect(service.TavernImportPackMember).not.toHaveBeenCalled()
+  await click(".tavern-pack-member-create")
+  await click(".tavern-pack-member-confirm")
+  expect(service.TavernImportPackMember).toHaveBeenCalledExactlyOnceWith(
+    pack.ref,
+    "bird",
+    "domain",
+    expect.any(String),
+  )
+  expect(service.TavernImportPackCast).not.toHaveBeenCalled()
+  expect(dialog().textContent).toContain("已创建独立角色「Finch」")
+  expect(cards().value).toBe("finch")
+})
+
+it("keeps independent requests for same-ID manifest members and card resources", async () => {
+  service.TavernPacks.mockResolvedValue([{ ...pack, cast: [member] }])
+  service.TavernImportPackMember.mockRejectedValue(new Error("tavern/pack-storage"))
+  service.TavernReadPackCast.mockResolvedValueOnce(null).mockImplementationOnce(async (domainId, operationId) => ({
+    ...memberReceipt,
+    domainId,
+    operationId,
+  }))
+  service.TavernShelf.mockResolvedValueOnce([created]).mockResolvedValueOnce([created, finch])
+  await openPack()
+  await click(".tavern-pack-member-create")
+  await click(".tavern-pack-member-confirm")
+  const id = service.TavernImportPackMember.mock.calls[0][3]
+  expect(service.TavernReadPackCast).toHaveBeenCalledExactlyOnceWith("domain", id)
+  expect(q(".tavern-pack-member-create").textContent).toBe("重试创建")
+  expect(q(".tavern-pack-cast").textContent).toBe("创建独立角色")
+  await click(".tavern-pack-cast")
+  expect(dialog().textContent).toContain("不会复制包内其他资源")
+  await click(".tavern-pack-cast-confirm")
+  expect(service.TavernImportPackCast.mock.calls[0][3]).not.toBe(id)
+  expect(cards().value).toBe("child")
+  await click(".tavern-pack-member-create")
+  expect(service.TavernImportPackMember).toHaveBeenLastCalledWith(pack.ref, "bird", "domain", id)
+  expect(service.TavernReadPackCast).toHaveBeenLastCalledWith("domain", id)
+  expect(cards().value).toBe("finch")
+  expect(cards().options).toHaveLength(2)
+})
+
+it("rejects a resource receipt returned by a manifest history lookup", async () => {
+  service.TavernPacks.mockResolvedValue([{ ...pack, cast: [member] }])
+  service.TavernImportPackMember.mockRejectedValue(new Error("tavern/pack-storage"))
+  service.TavernReadPackCast.mockImplementation(async (domainId, operationId) => ({
+    ...receipt,
+    domainId,
+    operationId,
+  }))
+  await openPack()
+  await click(".tavern-pack-member-create")
+  await click(".tavern-pack-member-confirm")
+  expect(dialog().textContent).toContain("操作标识已用于")
+  expect(service.TavernShelf).toHaveBeenCalledOnce()
+  expect(dialog().textContent).not.toContain("已创建独立角色")
 })
 
 it.each([

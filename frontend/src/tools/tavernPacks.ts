@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type {
+  PackMember,
   PackRef,
   PackResource,
   PackRevision,
@@ -153,13 +154,27 @@ export function packLibrary(dialog: HTMLDialogElement, updateShelf: CastShelf) {
     const actions = row(save)
     if (!pack.removed) {
       const remove = button(tr("移除此版本"), undefined, "danger")
-      remove.onclick = () => confirm("remove", withdraw)
+      remove.onclick = () =>
+        confirm(
+          button(tr("确认移除"), undefined, "danger"),
+          tr("移除后不能再选择此版本。现有绑定不受影响，记录和原文件仍会保留，可随时导出。"),
+          withdraw,
+        )
       actions.append(remove)
     }
     show(row(back(), el("strong", "", title)), row(el("span", "", tr("版本")), picker))
     if (pack.name !== pack.externalPackId) body.append(el("p", "", maskSecrets(pack.externalPackId)))
     body.append(el("small", "muted", tr("内容摘要 · {0}", maskSecrets(pack.digest))), actions)
     if (pack.issues?.length) body.append(issues(pack.issues))
+    if (pack.cast?.length) {
+      body.append(el("h3", "", tr("清单角色 · {0}", pack.cast.length)))
+      for (const member of pack.cast) {
+        const item = el("article", "tavern-pack-member")
+        item.append(row(el("strong", "", maskSecrets(member.name)), castButton(member)))
+        if (member.name !== member.localId) item.append(el("p", "", maskSecrets(member.localId)))
+        body.append(item)
+      }
+    }
     body.append(el("h3", "", tr("包内资源 · {0}", pack.resources?.length ?? 0)))
     for (const resource of pack.resources ?? []) {
       const item = el("article", "tavern-pack-resource")
@@ -169,53 +184,63 @@ export function packLibrary(dialog: HTMLDialogElement, updateShelf: CastShelf) {
       const info = [kind, maskSecrets(resource.path)]
       if (resource.entries) info.push(tr("条目映射 · {0}", resource.entries))
       const head = row(el("strong", "", maskSecrets(resource.localId)), exportOne)
-      if (resource.kind === "castCard") {
-        const cast = packCast(pack, resource.localId)
-        const create = button(cast.label, undefined, "tavern-pack-cast")
-        const adopt = async () => {
-          try {
-            const message = await cast.create(dialog, updateShelf)
-            if (dialog.open) detail(pack, versions, pending)
-            return message
-          } catch (error) {
-            await load(ref, pending)
-            throw error
-          }
-        }
-        create.onclick = () => (cast.retry ? run(adopt) : confirm("cast", adopt, resource))
-        head.append(create)
-      }
+      if (resource.kind === "castCard") head.append(castButton(resource))
       item.append(head, el("p", "", info.join(" · ")))
       if (resource.issues?.length) item.append(issues(resource.issues))
       body.append(item)
     }
 
-    function confirm(kind: "remove" | "export" | "cast", task: PackAction, resource?: PackResource) {
-      const remove = kind === "remove"
-      const cast = kind === "cast"
-      const note = cast
-        ? tr("只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。")
-        : remove
-          ? tr("移除后不能再选择此版本。现有绑定不受影响，记录和原文件仍会保留，可随时导出。")
-          : tr("原文件和包内资源可能含有隐私信息。导出时不会遮挡，请妥善保存并在分享前检查。")
+    function castButton(source: PackMember | PackResource) {
+      const member = "name" in source
+      const cast = packCast(pack, source.localId, member)
+      const create = button(cast.label, undefined, member ? "tavern-pack-member-create" : "tavern-pack-cast")
+      const adopt = async () => {
+        try {
+          const message = await cast.create(dialog, updateShelf)
+          if (dialog.open) detail(pack, versions, pending)
+          return message
+        } catch (error) {
+          await load(ref, pending)
+          throw error
+        }
+      }
+      create.onclick = () => {
+        if (cast.retry) return run(adopt)
+        const style = member ? "primary tavern-pack-member-confirm" : "primary tavern-pack-cast-confirm"
+        const note = member
+          ? tr("只为选中的清单成员创建独立角色，不复制素材或其他成员。切换玩法包版本不会覆盖新角色。")
+          : tr("只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。")
+        confirm(button(tr("确认创建"), undefined, style), note, adopt, source)
+      }
+      return create
+    }
+
+    function confirm(
+      accept: HTMLButtonElement,
+      note: string,
+      task: PackAction,
+      source?: PackResource | PackMember,
+    ) {
       const cancel = button(tr("取消"))
-      const accept = cast
-        ? button(tr("确认创建"), undefined, "primary tavern-pack-cast-confirm")
-        : button(remove ? tr("确认移除") : tr("确认导出"), undefined, remove ? "danger" : "primary")
       cancel.onclick = () => detail(pack, versions, pending)
       accept.onclick = () => {
         if (body.contains(accept)) void run(task)
       }
       show(el("strong", "", title + " · " + versionLabel(pack)), el("p", "", maskSecrets(pack.externalPackId)))
-      if (resource)
-        body.append(el("strong", "", maskSecrets(resource.localId)), el("p", "", maskSecrets(resource.path)))
+      if (source) {
+        const name = "name" in source ? source.name : source.localId
+        const caption = "path" in source ? source.path : source.localId
+        body.append(el("strong", "", maskSecrets(name)))
+        if (caption !== name) body.append(el("p", "", maskSecrets(caption)))
+      }
       body.append(el("p", "", note), row(cancel, accept))
       cancel.focus()
     }
 
     function exportFile(resource?: PackResource) {
       confirm(
-        "export",
+        button(tr("确认导出"), undefined, "primary"),
+        tr("原文件和包内资源可能含有隐私信息。导出时不会遮挡，请妥善保存并在分享前检查。"),
         async () => {
           const saved = resource
             ? await service.TavernExportPackResource(ref, resource.localId)

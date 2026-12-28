@@ -2558,6 +2558,8 @@
   "请检查角色卡中的剧情设定。": "Check the story settings on the character card.",
   "脚本": "Scripts",
   "玩法包": "Gameplay packs",
+  "清单角色 · {0}": "Characters in the manifest · {0}",
+  "只为选中的清单成员创建独立角色，不复制素材或其他成员。切换玩法包版本不会覆盖新角色。": "Only the selected manifest member will become a standalone character. Assets and other members won’t be copied. Switching pack versions won’t overwrite the new character.",
   "创建独立角色": "Create standalone character",
   "只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。": "Only the selected card will be used. Other pack resources won’t be copied. Switching pack versions won’t overwrite the new character.",
   "确认创建": "Confirm creation",

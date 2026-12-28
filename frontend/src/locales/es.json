@@ -2558,6 +2558,8 @@
   "请检查角色卡中的剧情设定。": "Revisa la configuración de la historia en la ficha del personaje.",
   "脚本": "Scripts",
   "玩法包": "Paquetes de juego",
+  "清单角色 · {0}": "Personajes del manifiesto · {0}",
+  "只为选中的清单成员创建独立角色，不复制素材或其他成员。切换玩法包版本不会覆盖新角色。": "Solo se creará un personaje independiente a partir del miembro seleccionado en el manifiesto. No se copiarán los recursos ni los demás miembros. Cambiar de versión no sobrescribirá al nuevo personaje.",
   "创建独立角色": "Crear personaje independiente",
   "只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。": "Solo se usará la tarjeta seleccionada. No se copiarán los demás recursos del paquete. Cambiar de versión no sobrescribirá al nuevo personaje.",
   "确认创建": "Confirmar creación",

@@ -2,6 +2,7 @@ import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desk
 import type {
   Character,
   PackCast,
+  PackRef,
   PackVersion,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import { tr } from "../i18n"
@@ -14,9 +15,14 @@ export type CastShelf = (shelf: Character[], id: string) => void
 // Closing the dialog must not turn an unanswered request into another character.
 const unresolved = new Map<string, Intent>()
 
-export function packCast(pack: PackVersion, localID: string) {
+// The manifest and the resource list can both declare the same local ID.
+function castKey(ref: PackRef, localID: string, fromManifest: boolean) {
+  return JSON.stringify([ref.installedPackId, ref.packVersion, fromManifest, localID])
+}
+
+export function packCast(pack: PackVersion, localID: string, fromManifest: boolean) {
   const { ref } = pack
-  const key = JSON.stringify([ref.installedPackId, ref.packVersion, localID])
+  const key = castKey(ref, localID, fromManifest)
   const prior = unresolved.get(key)
   const label = !prior
     ? tr("创建独立角色")
@@ -32,7 +38,8 @@ export function packCast(pack: PackVersion, localID: string) {
     const { domain, operation } = intent
     if (!intent.receipt || intent.receipt.historyPending) {
       try {
-        intent.receipt = await service.TavernImportPackCast(ref, localID, domain, operation)
+        const importCast = fromManifest ? service.TavernImportPackMember : service.TavernImportPackCast
+        intent.receipt = await importCast(ref, localID, domain, operation)
       } catch (error) {
         const code = error instanceof Error ? error.message : String(error)
         if (!intent.receipt && code.startsWith("tavern/pack-") && code !== "tavern/pack-storage") {
@@ -47,6 +54,10 @@ export function packCast(pack: PackVersion, localID: string) {
 
     if (!dialog.open) return
     const receipt = intent.receipt
+    if (castKey(receipt.ref, receipt.localCastId, receipt.fromManifest) !== key) {
+      unresolved.delete(key)
+      throw new Error("tavern/pack-operation-conflict")
+    }
     const shelf = await service.TavernShelf().catch(() => null)
     if (!dialog.open) return
     const created = shelf?.find(entry => entry.card.id === receipt.characterId)
