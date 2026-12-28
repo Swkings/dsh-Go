@@ -95,12 +95,7 @@ on:
       - 'packages/dsh_tavern/test/fixtures/**'
       - 'packages/dsh_tavern/lib/**'
       - 'packages/dsh_tavern/pubspec.*'
-      - 'packages/dsh_tavern/tool/wails_script_library.dart'
-      - 'packages/dsh_tavern/tool/wails_state.dart'
-      - 'packages/dsh_tavern/tool/wails_events.dart'
-      - 'packages/dsh_tavern/tool/wails_packs.dart'
-      - 'packages/dsh_tavern/tool/wails_bindings.dart'
-      - 'packages/dsh_tavern/tool/wails_binding_refs.dart'
+      - 'packages/dsh_tavern/tool/wails_*.dart'
       - '.github/workflows/wails.yml'
   workflow_dispatch:
 
@@ -173,7 +168,7 @@ jobs:
           (cd packages/dsh_client && dart pub get --enforce-lockfile)
           (cd packages/dsh_remote && dart pub get --enforce-lockfile)
           (cd packages/dsh_tavern && dart pub get --enforce-lockfile)
-          go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernPackDraft|TavernPackHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
+          go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernPackDraft|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
           go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
       - name: Test ArkWeb page and Wails calls through Linux N-API
         run: wails3 task ohos:check
