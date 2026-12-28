@@ -3,6 +3,12 @@ package tavern
 // cardDefinitions returns nil for both a missing and an invalid extension.
 // Only absence is an eligible host for a pack-only event registry.
 func (c *packEventComposition) checkHost(data, own fields) {
+	if c.native != nil {
+		card, _ := storyJSON(encoded(own)).(storyObject)
+		if issue := packEventCarrierIssue(card, true); issue != "" {
+			c.reject(issue)
+		}
+	}
 	if !c.present || own != nil {
 		return
 	}
@@ -37,7 +43,8 @@ func (c *packEventComposition) checkEventState(saved fields, historical bool) {
 	}
 	raw := saved[packRuntimeKey]
 	if raw == nil {
-		if (c.hostState != nil || c.legacy.defined) && saved[packConfigKey] != nil {
+		// Pack state can be initialized on a greeting before any event runs.
+		if c.native == nil && (c.hostState != nil || c.legacy.defined) && saved[packConfigKey] != nil {
 			c.reject("pack_runtime_shape")
 		}
 		return

@@ -60,6 +60,12 @@ func (cfg *packStateConfig) permits(previous *packStateConfig, saved fields, ini
 		return false
 	}
 	value, exists := vars["dshgo"]
+	if cfg.events != nil || previous != nil && previous.events != nil {
+		if previous == nil {
+			return initializing && !exists && saved[packConfigKey] == nil && saved[packRuntimeKey] == nil && saved["dshgoStateRuntime"] == nil
+		}
+		return cfg.sameEventState(previous, saved)
+	}
 	if !exists {
 		return initializing && saved[packConfigKey] == nil
 	}

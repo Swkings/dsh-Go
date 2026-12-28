@@ -9,21 +9,23 @@ import (
 	"testing"
 )
 
-// Dart binds one Go archive twice. Replay both plans against the admitted
-// identities so each engine calculates its own wire names and consumption.
+// Dart binds the Go archive twice unless it owns the root schema.
+// Replay both plans against the admitted identities so each engine
+// calculates its own wire names and consumption.
 func TestDartTavernPackEvents(t *testing.T) {
 	root := os.Getenv("DSH_DART_TAVERN")
 	if root == "" {
 		t.Skip("DSH_DART_TAVERN unset, Dart tavern not run")
 	}
-	for _, mode := range []string{"local", "ordinary state", "combined", "story host", "story pack"} {
+	for _, mode := range []string{"local", "ordinary state", "native", "combined", "story host", "story pack"} {
 		t.Run(mode, func(t *testing.T) { compareDartPackEvents(t, root, mode) })
 	}
 }
 
 func compareDartPackEvents(t *testing.T, root, mode string) {
 	combined := mode == "combined" || mode == "story host"
-	ordinary := mode == "ordinary state" || combined
+	native := mode == "native"
+	ordinary := mode == "ordinary state" || combined || native
 	ext := storyFixture(t, localPackEvents)
 	card := storyFixture(t, ordinaryEventHost)
 	var host storyObject
@@ -42,6 +44,11 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		// including the repeated handler's final state operation.
 		host["story"] = storyFixture(t, `{"acts":[{"id":"dock","when":{"==":[{"var":"cargo"},16]}},{"id":"sea"}]}`)
 	}
+	manifest := storyObject{"formatVersion": 1, "packId": "bells", "packVersion": "1", "dshgo": ext}
+	if native {
+		manifest = nativeEventManifest(t, "1")
+		ext, host = manifest["dshgo"].(storyObject), nil
+	}
 	registry := ext["director"].(storyObject)["eventRules"].(storyObject)
 	first := packRows(registry["rules"])[0]
 	first["do"] = append(first["do"].([]any), storyObject{"type": "prompt", "text": "next {{user}}"})
@@ -51,7 +58,6 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 	for _, rule := range packRows(registry["rules"]) {
 		rule["name"] = "航标 🌊 <&>"
 	}
-	manifest := storyObject{"formatVersion": 1, "packId": "bells", "packVersion": "1", "dshgo": ext}
 	archive, err := encodePack(manifest, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +83,10 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		cmd.Args = append(cmd.Args, path)
 		bindings++
 	}
-	if ordinary {
+	if native {
+		cmd.Args = append(cmd.Args, "native")
+		bindings = 1
+	} else if ordinary {
 		path := filepath.Join(dir, "card.json")
 		if err := os.WriteFile(path, encoded(storyObject{"spec": "chara_card_v3", "spec_version": "3.0", "data": card}), 0600); err != nil {
 			t.Fatal(err)
@@ -103,7 +112,8 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 			Ledger                     storyObject
 			HostLedger                 storyObject
 			HostConsumed               []any
-			Value, Runtime             storyObject
+			Value                      storyObject
+			Runtime                    any
 			StateEffects               []any
 			Story                      storyObject
 			StoryEffects               []any
@@ -127,18 +137,27 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		perSource = 3 // The skipped rule is evaluated against the staged state.
 		wantEffects = []int{4, 0}
 	}
-	if len(c.handlers) != perSource*2 {
+	packTargets := 2
+	if native {
+		packTargets = 1
+		wantEffects = []int{2, 0}
+	}
+	if len(c.handlers) != perSource*packTargets {
 		t.Fatal("wrong composed handler count", len(c.handlers))
 	}
 	var targets []any
 	wantCargo := []int{11, 14}
+	if native {
+		wantCargo = []int{7, 9}
+	}
 	if combined {
 		wantEffects = []int{6, 0}
 		wantCargo = []int{16, 19}
 		name := c.legacy.handlers[0].name
 		targets = append(targets, storyObject{"name": name, "wireName": name, "source": storyObject{"kind": "legacy"}})
 	}
-	for _, h := range []packEventHandler{c.handlers[0], c.handlers[perSource]} {
+	for j := 0; j < len(c.handlers); j += perSource {
+		h := c.handlers[j]
 		targets = append(targets, storyObject{"name": h.name, "wireName": h.wireName, "source": h.source.identity()})
 	}
 	cfg := &packEventConfig{c, c.snapshot(directorPacks{dart.Snapshot}, sources)}
@@ -148,12 +167,16 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		if !ok {
 			t.Fatal("missing state defaults")
 		}
-		doc[0].Row["chat_metadata"] = encoded(storyObject{"messageVariables": storyObject{"dshgo": initial}})
+		saved := fields{"messageVariables": encoded(storyObject{"dshgo": initial})}
+		if native {
+			c.native.adopt(doc, saved)
+		}
+		doc[0].Row["chat_metadata"] = encoded(saved)
 		doc[0].PackStateGrant = &packEventGrant{Registry: cfg.stateRegistry(doc, 0), ID: "state"}
 	}
 	doc[0].PackPromptGrant = &packEventGrant{Registry: cfg.promptRegistry(doc, 0), ID: "local"}
 	for i, turn := range dart.Turns {
-		if !stateEqual(targets, turn.Targets) || len(turn.Events) != 4 || len(turn.Effects) != wantEffects[i] || turn.Delivered != len(targets)*i {
+		if !stateEqual(targets, turn.Targets) || len(turn.Events) != packTargets+2 || len(turn.Effects) != wantEffects[i] || turn.Delivered != len(targets)*i {
 			t.Fatal("Dart target or once count", i, len(turn.Targets), len(turn.Events), len(turn.Effects), turn.Delivered)
 		}
 		proposals := make([]eventProposal, len(turn.Events))
@@ -176,7 +199,10 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 			slot.literal.sent = true
 		}
 		child := doc.append(leaf, fields{})
-		if ordinary {
+		if native {
+			p.config = c.native
+			p.addSession(startPackStateSession(c.native.composition, c.native.active, saved), c.native.definition())
+		} else if ordinary {
 			p.prepareSession(c.hostState)
 		}
 		if err := p.settleInvocation(doc, child, true, turn.Invocation); err != nil {

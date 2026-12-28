@@ -20,7 +20,7 @@ func (c packEventComposition) promptProof(row storyObject) string {
 }
 
 func (cfg *packEventConfig) pendingPrompts(c packEventComposition, t tree, leaf int, saved fields) []packEventPrompt {
-	if c.promptGrant == "" || storyJSON(saved[packConfigKey]) != cfg.snapshot.configID() {
+	if c.promptGrant == "" || storyJSON(saved[packConfigKey]) != cfg.configID() {
 		return nil
 	}
 	issued := map[string]bool{}

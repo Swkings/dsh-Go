@@ -10,7 +10,7 @@ func (t tree) packEventPanel(host hostGameplay, leaf int, saved fields) storyObj
 	if host.card == nil || host.story != nil && host.story.protected || t.protectedBranch(leaf) {
 		return storyObject{"pack": true, "valid": false, "executable": false, "issues": []string{"director_protected"}}
 	}
-	if !verified && (host.events == nil || !host.events.composition.acceptsStoryHistory(t, leaf)) {
+	if !verified && (host.events == nil || !host.events.composition.acceptsEventHistory(t, leaf, saved)) {
 		return storyObject{"pack": true, "valid": false, "executable": false, "issues": []string{"gameplay_state_unavailable"}}
 	}
 	active := host.events.admitted(t, leaf)

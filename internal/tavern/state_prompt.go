@@ -61,6 +61,9 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 			if p.session == nil {
 				return nil, nil
 			}
+			if directing && cfg.events != nil {
+				p.packEvents = run.preparePackEvents(p)
+			}
 			return p, nil
 		}
 	}

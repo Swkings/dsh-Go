@@ -25,7 +25,7 @@ class _Provider extends TavernModelClient {
       final capability = input['eventCapability']! as _Json;
       targets = (capability['eventMap']! as List<Object?>).cast<_Json>();
       final packs = targets.where((target) => (target['source']! as _Json)['kind'] == 'pack').toList();
-      if (packs.length != 2) throw StateError('Expected two admitted pack targets.');
+      if (packs.isEmpty) throw StateError('Expected admitted pack targets.');
       yield ModelToolFragment(
         index: 0,
         id: 'plan',
@@ -108,7 +108,8 @@ Future<void> main(List<String> args) async {
       expected: (await engine.readGameplayBindings(scope)).token,
       operationId: 'bind',
       edits: [
-        for (final key in ['a', 'b']) TavernPackBindingCreate(clientKey: key, packRef: pack.ref),
+        for (final key in ['a', if (args.length != 4 || args[3] != 'native') 'b'])
+          TavernPackBindingCreate(clientKey: key, packRef: pack.ref),
         if (story != null) TavernPackBindingCreate(clientKey: 'story', packRef: story.ref),
       ],
     );

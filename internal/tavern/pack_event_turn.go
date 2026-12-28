@@ -37,6 +37,10 @@ func packEventRuntime(world *worldState, saved fields) []byte {
 
 func (ev *packEventTurn) apply(world *worldState, saved fields, invocation string, session *stateSession) {
 	raw := packEventRuntime(world, saved)
+	// The staged once rules already include this turn's world timers.
+	if session != nil && session.PackRuntime != nil {
+		raw = session.PackRuntime
+	}
 	if ev.issue != nil {
 		ev.result.runtime = storyJSON(raw)
 		ev.result.issues = []any{ev.issue}
@@ -69,7 +73,9 @@ func (ev *packEventTurn) publish(t tree, child int, saved fields, invocation str
 	}
 	if len(consumed) > 0 || result.valid && result.changed {
 		delta[packRuntimeKey] = encoded(result.runtime)
-		ev.config.snapshot.adopt(t, delta)
+		if ev.composition.native == nil {
+			ev.config.snapshot.adopt(t, delta)
+		}
 	}
 	changed := len(delta) > 0
 	t.recordRun("director.event_apply", child, storyObject{"committed": changed, "effects": result.effects, "issues": result.issues})

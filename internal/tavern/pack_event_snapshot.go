@@ -88,6 +88,13 @@ func (t tree) savedPackEvents(leaf int) (*packEventComposition, bool) {
 	if json.Unmarshal(raw, &id) != nil || id == "" {
 		return nil, false
 	}
+	if _, mixed := t[0].PackStates[id]; mixed {
+		state, valid := t.savedPackState(leaf)
+		if !valid || state.events == nil {
+			return nil, false
+		}
+		return &state.nativeEvents().composition, true
+	}
 	s, found := t[0].PackEvents[id]
 	if !found || s.configID() != id {
 		return nil, false

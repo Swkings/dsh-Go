@@ -19,6 +19,10 @@ func (c packEventComposition) acceptsStoryHistory(t tree, leaf int) bool {
 }
 
 func (c packEventComposition) acceptsEventHistory(t tree, leaf int, saved fields) bool {
+	if c.native != nil {
+		previous, ok := t.savedPackState(leaf)
+		return ok && c.native.permits(previous, saved, false)
+	}
 	if saved[packConfigKey] == nil {
 		return true
 	}
@@ -26,7 +30,7 @@ func (c packEventComposition) acceptsEventHistory(t tree, leaf int, saved fields
 	if !ok {
 		return c.acceptsStoryHistory(t, leaf)
 	}
-	if !stateEqual(previous.hostState, c.hostState) || previous.legacy.fingerprint != c.legacy.fingerprint {
+	if previous.native != nil || !stateEqual(previous.hostState, c.hostState) || previous.legacy.fingerprint != c.legacy.fingerprint {
 		return false
 	}
 	// Binding the first stateless story after local events is symmetric

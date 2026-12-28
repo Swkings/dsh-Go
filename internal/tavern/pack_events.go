@@ -12,6 +12,7 @@ type packEventHandler struct {
 }
 
 type packEventComposition struct {
+	native        *packStateConfig
 	hostStory     storyObject
 	story         *storyDefinition
 	storyFromPack bool
@@ -86,6 +87,12 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 	count := 0
 	reserved := map[string]bool{"group.speaker": true}
 	director, _ := card["director"].(storyObject)
+	// Preview the same root declaration that will be frozen on the branch.
+	if c.story == nil && c.hostState == nil && director["eventRules"] == nil && slices.ContainsFunc(sources, func(s packDefinitionSource) bool { return len(packRows(s.manifest["schemaPatches"])) > 0 }) {
+		if native := composePackStateConfig(nil, packs, sources, false).nativeEvents(); native != nil {
+			return native.composition
+		}
+	}
 	if raw, declared := director["eventRules"]; declared {
 		c.legacy = parseEventDefinition(raw, storyDefault(card, "v", 1))
 		if !c.legacy.executable {
@@ -160,25 +167,29 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 			c.handlers = nil
 			return c
 		}
-		wires := map[string]string{}
-		for _, h := range d.handlers {
-			if code := packEventHandlerIssue(h, c.hostState != nil); code != "" {
-				c.issue(code)
-				continue
-			}
-			wire := wires[h.name]
-			if wire == "" {
-				stem := fmt.Sprintf("dshgo.pack.event:%x", legacyConfigDigest(storyObject{"source": identity.identity(), "name": h.name}))
-				wire = stem
-				for suffix := 1; reserved[wire]; suffix++ {
-					wire = fmt.Sprintf("%s:%d", stem, suffix)
-				}
-				reserved[wire], wires[h.name] = true, wire
-			}
-			c.handlers = append(c.handlers, packEventHandler{h, identity, wire})
-		}
+		c.addPackHandlers(d, identity, reserved)
 	}
 	return c
+}
+
+func (c *packEventComposition) addPackHandlers(d eventDefinition, identity packExecutionSource, reserved map[string]bool) {
+	wires := map[string]string{}
+	for _, h := range d.handlers {
+		if code := packEventHandlerIssue(h, c.hostState != nil); code != "" {
+			c.issue(code)
+			continue
+		}
+		wire := wires[h.name]
+		if wire == "" {
+			stem := fmt.Sprintf("dshgo.pack.event:%x", legacyConfigDigest(storyObject{"source": identity.identity(), "name": h.name}))
+			wire = stem
+			for suffix := 1; reserved[wire]; suffix++ {
+				wire = fmt.Sprintf("%s:%d", stem, suffix)
+			}
+			reserved[wire], wires[h.name] = true, wire
+		}
+		c.handlers = append(c.handlers, packEventHandler{h, identity, wire})
+	}
 }
 
 func packEventCarrierIssue(own storyObject, host bool) string {

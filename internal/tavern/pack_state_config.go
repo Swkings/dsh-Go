@@ -9,6 +9,7 @@ import (
 
 type packStateConfig struct {
 	id          string
+	events      *packEventComposition
 	story       *storyDefinition
 	composition packStateComposition
 	active      packRuleSources
@@ -32,6 +33,7 @@ type packStateDeclaration struct {
 	InstalledPackID, BindingID string
 	OnceEpoch                  int
 	State, SchemaPatches       json.RawMessage `json:",omitempty"`
+	EventRules                 json.RawMessage `json:",omitempty"`
 }
 
 func (s packStateSnapshot) configID() string {
@@ -51,7 +53,7 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 	active := activePackRules(packs, sources)
 	var snapshot packStateSnapshot
 	story := storyJSON(card["story"])
-	var replaced bool
+	var replaced, events, otherDeclarations bool
 	director, _ := storyJSON(card["director"]).(storyObject)
 	blocked := director["secretSlots"] != nil || director["eventRules"] != nil
 	for _, source := range sources {
@@ -65,7 +67,7 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 		}
 		options, _ := own["director"].(storyObject)
 		// A later null can clear the story, never another source's secrets.
-		if source.protected() || options["eventRules"] != nil || !storyVersionOne(storyDefault(own, "v", 1)) {
+		if source.protected() || !storyVersionOne(storyDefault(own, "v", 1)) {
 			blocked = true
 		}
 		// An untargeted event is an inert effect. Only an explicit reference
@@ -77,6 +79,15 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 			}
 		}
 		row := packStateDeclaration{InstalledPackID: p.installedPackID, BindingID: p.bindingID, OnceEpoch: p.onceEpoch}
+		if raw := options["eventRules"]; raw != nil {
+			if events || card["story"] != nil || card["stateDefinition"] != nil || replaced || len(packRows(source.manifest["references"])) != 0 {
+				blocked = true
+			}
+			events = true
+			row.EventRules = encoded(raw)
+		} else if len(own) > 0 || len(packRows(source.manifest["references"])) > 0 {
+			otherDeclarations = true
+		}
 		if state, present := own["state"]; present {
 			row.State = encoded(state)
 		}
@@ -91,7 +102,7 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 	if !declared && !fallback {
 		return nil
 	}
-	if blocked || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
+	if blocked || events && otherDeclarations || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
 		return &packStateConfig{fallback: !declared}
 	}
 	if raw := card["stateDefinition"]; raw != nil {
@@ -143,6 +154,14 @@ func (s packStateSnapshot) compile(id string) *packStateConfig {
 	}
 	cfg.composition = composePackState(host, sources)
 	if cfg.composition.eligible && cfg.composition.executable {
+		for _, row := range s.Bindings {
+			if row.EventRules != nil {
+				cfg.events = s.compileStateEvents(cfg.composition, row, active[row.BindingID])
+				if cfg.events == nil {
+					return cfg
+				}
+			}
+		}
 		cfg.id, cfg.active, cfg.snapshot = id, active, s
 	}
 	return cfg

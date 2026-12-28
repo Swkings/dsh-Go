@@ -34,6 +34,11 @@ func (l *Library) hostGameplay(path string, t tree) (hostGameplay, error) {
 	host := hostGameplay{card: card, packs: packs, every: packDirectorEvery(every, sources)}
 	host.state = t.currentPackState(card, packs, sources)
 	host.story = t.composePackStory(card, packs, sources, host.state)
+	if native := host.state.nativeEvents(); native != nil {
+		native.composition.checkHost(data, own)
+		host.events = native
+		return host, nil
+	}
 	if len(sources) != 0 {
 		dshgo, _ := storyJSON(encoded(own)).(storyObject)
 		c := composePackEvents(dshgo, packs, sources)
@@ -87,7 +92,7 @@ func (cfg *packEventConfig) registry(c packEventComposition) string {
 	if len(c.handlers) == 0 {
 		return ""
 	}
-	id := cfg.snapshot.configID()
+	id := cfg.configID()
 	if id == "" {
 		return ""
 	}

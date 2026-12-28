@@ -43,7 +43,7 @@ func (t tree) eventHostState(leaf int, card, saved fields) bool {
 		return false
 	}
 	c, ok := t.savedPackEvents(leaf)
-	if !ok || c == nil || c.storyFromPack || c.hostState == nil && !c.legacy.defined && c.story == nil ||
+	if !ok || c == nil || c.native != nil || c.storyFromPack || c.hostState == nil && !c.legacy.defined && c.story == nil ||
 		!sameEventStory(c.story, storyFor(card)) || !stateEqual(c.hostState, cardStateDefinition(card)) || !c.validHostValue(saved) {
 		return false
 	}
