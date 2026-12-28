@@ -836,6 +836,9 @@
   folderName.dispatchEvent(new Event("input"))
   folderName.form.requestSubmit()
   await wait(".session-row.filed", "WebView session")
+  ;(await wait(".session-folder-manage:not([hidden])")).click()
+  ;(await wait(".session-sort input[value=created]")).click()
+  document.querySelector("dialog.session-folder-editor[open]").close()
   document.querySelector("button[data-id=workspaces]").click()
   await wait(".tool-page .tool-row button", "WebView session")
   ;(await wait(".tool-page .tool-row button", "归档")).click()
@@ -863,6 +866,10 @@
   link.form.requestSubmit()
   ;(await wait(".session-folder-toggle[aria-expanded=false]", "WebView folder")).click()
   await wait(".session-row.filed button", "WebView session")
+  ;(await wait(".session-folder-manage:not([hidden])")).click()
+  if (!document.querySelector(".session-sort input[value=created]:checked")) return
+  ;(await wait(".session-sort input[value=activity]")).click()
+  document.querySelector("dialog.session-folder-editor[open]").close()
   if (project.hidden || project.value !== chosenWorkspace) return
   // Inspect storage before opening the restored chat could mark it seen again.
   if (!(await seen())) return
