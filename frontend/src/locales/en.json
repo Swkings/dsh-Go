@@ -2690,7 +2690,7 @@
   "本对话中的玩法包事件需要此授权。关闭自动导演或状态自动更新会暂停执行。含提示的规则还需单独授权。": "Gameplay pack events in this chat need this permission. Turning off auto director or automatic state updates pauses events. Rules with prompts also need separate permission.",
   "当前分支暂时无法使用此状态授权，仍可关闭授权。": "This permission can’t be used on the current branch right now. You can still revoke it.",
   "更换版本或调整绑定后需重新确认。切换此授权会使旧计划失效并撤销事件提示授权，重新授权不会补发旧提示。": "Confirm again after changing versions or bindings. Changing this permission invalidates previous plans and revokes event prompt permission. Restoring permission won’t send old prompts.",
-  "回复正常完成后，酒馆先处理工具调用和普通规则，再由玩法包事件按主持卡权限修改状态。主模型可能收到更新后的公开状态摘要。状态和提示原文可能随对话导出到 JSONL，分享前请检查。": "After a complete reply, Tavern processes tool calls and regular rules first. Pack events can then change state within the host card’s permissions. The main model may receive an updated public state summary. JSONL exports can include state and full prompts. Check before sharing.",
+  "回复正常完成后，酒馆先处理工具调用和普通规则，再由玩法包事件按当前状态定义的权限修改状态。主模型可能收到更新后的公开状态摘要。状态和提示原文可能随对话导出到 JSONL，分享前请检查。": "After a complete reply, Tavern processes tool calls and regular rules first. Pack events can then change state within the permissions of the active state definition. The main model may receive an updated public state summary. JSONL exports can include state and full prompts. Check before sharing.",
   "玩法包事件提示": "Gameplay pack event prompts",
   "确认开启玩法包事件提示": "Confirm and enable pack event prompts",
   "仅授权当前对话所选的适用玩法包。关闭自动导演会暂停执行和投递。更换版本或调整绑定后需重新确认。": "Only eligible packs selected for this chat get permission. Turning off auto director pauses execution and delivery. Confirm again after changing versions or bindings.",

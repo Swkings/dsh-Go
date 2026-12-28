@@ -297,7 +297,7 @@ it("grants state events before prompt delivery and never turns on auto director 
     "自动导演",
     "状态自动更新",
     "含提示",
-    "主持卡权限",
+    "当前状态定义的权限",
     "公开状态摘要",
     "主模型",
     "JSONL",

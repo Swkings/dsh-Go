@@ -79,7 +79,7 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
     "pack-state-events",
     tr("确认允许事件修改状态"),
     tr(
-      "回复正常完成后，酒馆先处理工具调用和普通规则，再由玩法包事件按主持卡权限修改状态。主模型可能收到更新后的公开状态摘要。状态和提示原文可能随对话导出到 JSONL，分享前请检查。",
+      "回复正常完成后，酒馆先处理工具调用和普通规则，再由玩法包事件按当前状态定义的权限修改状态。主模型可能收到更新后的公开状态摘要。状态和提示原文可能随对话导出到 JSONL，分享前请检查。",
     ),
   )
   const prompts = permission(
