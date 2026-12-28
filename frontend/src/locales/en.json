@@ -2733,6 +2733,7 @@
   "右轴": "Right axis",
   "左轴": "Left axis",
   "函数图像": "Function plot",
+  "部分数据缺失或无法计算。": "Some values are missing or could not be calculated.",
   "散点值": "Data point",
   "标注点": "Marked point",
   "初始采样": "Initial sample",

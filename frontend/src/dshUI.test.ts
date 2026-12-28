@@ -167,7 +167,7 @@ it.each([
   JSON.stringify({ type: "unknown" }),
   JSON.stringify([metric, { type: "confirm" }]),
   JSON.stringify({ ...metric, action: { id: "a" } }),
-  JSON.stringify({ ...metric, value: { "=": "data.n" } }),
+  JSON.stringify({ ...metric, value: { "=": "data.n()" } }),
   JSON.stringify({ type: "table", columns: ["a"], rows: [["a", "b"]] }),
   JSON.stringify({ type: "steps", items: Array(13).fill("step") }),
   JSON.stringify({ type: "stack", children: Array(17).fill(metric) }),

@@ -4,6 +4,7 @@ import { copyGrid } from "./dshUICsv"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
 import { plot } from "./dshUIPlot"
+import { cardTemplate, resolveCard } from "./dshUILive"
 import { checklist, quiz, type PickState } from "./dshUIPractice"
 import { timer, type ClockState } from "./dshUITimer"
 import { disposeTimers } from "./dshUITimerHost"
@@ -127,21 +128,13 @@ const progress = new WeakMap<Element, Map<number, CardProgress>>()
 function cardFor(source: string, saved?: CardProgress) {
   if (source.length > 16384 || new TextEncoder().encode(source).length > 16384) throw invalid
   const json: unknown = JSON.parse(source)
-  const root = Array.isArray(json) ? { type: "stack", children: json } : object(json)
+  const template = cardTemplate(Array.isArray(json) ? { type: "stack", children: json } : object(json))
+  const { root, data, incomplete } = resolveCard(template)
   const picks = new Map<number, PickState>()
   const clocks = new Map<number, ClockState>()
-  const data = root.data == null || Array.isArray(root.data) ? null : object(root.data)
-  let hasPlot = false
   let nodes = 0
   function render(node: Data, depth: number): HTMLElement {
-    if (
-      depth > 6 ||
-      ++nodes > 40 ||
-      (node.data != null && !(depth === 1 && data) && !(node.type === "chart" && Array.isArray(node.data))) ||
-      node.calc != null ||
-      node.bind != null ||
-      node.action != null
-    )
+    if (depth > 6 || ++nodes > 40 || (node.data != null && !(node.type === "chart" && Array.isArray(node.data))))
       throw invalid
     switch (node.type) {
       case "row":
@@ -187,7 +180,6 @@ function cardFor(source: string, saved?: CardProgress) {
       case "chart":
         return chart(node)
       case "plot":
-        hasPlot = true
         return plot(node, data)
       case "table":
         return table(node)
@@ -200,7 +192,7 @@ function cardFor(source: string, saved?: CardProgress) {
   const card = el("section", "dsh-ui-card")
   if (root.title != null) card.append(el("strong", "dsh-ui-title", text(root.title, 80)))
   card.append(render(root, 1))
-  if (data && !hasPlot) throw invalid
+  if (incomplete) card.append(el("small", "dsh-ui-incomplete", tr("部分数据缺失或无法计算。")))
   return { card, picks, clocks }
 }
 

@@ -90,14 +90,20 @@ it("keeps unsupported formulas and excess rows in the original code", () => {
     draw("waterfall", {
       steps: [
         ["a", 1],
-        ["b", { "=": "data.b" }],
+        ["b", { "=": "data.b()" }],
       ],
     }),
   ])
     expect(view.querySelector("figure")).toBeNull()
 })
 
-it("allows a chart data array without enabling model bindings or calculations", async () => {
+it("shows missing formula results as gaps and reports the incomplete data", async () => {
+  const view = draw("waterfall", { steps: [["a", 1], ["b", { "=": "data.b" }]] })
+  expect(view.querySelector(".dsh-ui-incomplete")).not.toBeNull()
+  expect((await table(view))[1]).toEqual(["b", "—", "1"])
+})
+
+it("keeps chart data arrays distinct from calc inputs", async () => {
   expect(
     await table(
       draw("funnel", {

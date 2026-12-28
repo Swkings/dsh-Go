@@ -120,10 +120,10 @@ it("preserves source for excess items, invalid formulas, actions and unsupported
     { marks: Array(9).fill({ x: 0, y: 1 }) },
     { fn: "x", action: "submit" },
     { fn: "x", bind: "data.k" },
-    { fn: "k", calc: { k: "2" } },
+    { fn: "k", calc: { k: 2 } },
     { fn: "x", data: [] },
     { type: "stack", children: [{ type: "plot", fn: "x", data: { k: 2 } }] },
-    { type: "metric", label: "x", value: 2, data: { k: 2 } },
+    { type: "metric", label: "x", value: 2, data: "k" },
   ]) {
     const view = draw(raw)
     expect(view.querySelector(".dsh-ui-card")).toBeNull()

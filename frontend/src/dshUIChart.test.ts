@@ -236,7 +236,7 @@ it.each([
   { kind: "stackedBar", series: [[1e308], [1e308]] },
   { kind: "stackedBar", series: [[1], { kind: "unknown", values: [2] }] },
   { kind: "stackedBar", series: [[1], { axis: "right", values: [1e308, -1e308] }] },
-  { kind: "stackedBar", series: [[1], [{ "=": "data.n" }]] },
+  { kind: "stackedBar", series: [[1], [{ "=": "data.n()" }]] },
   { categories: Array(61).fill("x"), values: [0] },
   { series: Array(7).fill([1]) },
   { series: [{ "=": "data.n" }] },
