@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Fei2411 and the DS Bot contributors
 // SPDX-License-Identifier: Apache-2.0
-// Adapted the axes from dsh_ui_chart.dart for read-only SVG. See THIRD_PARTY_NOTICES.md.
+// Adapted the axes and stacks from dsh_ui_chart.dart and dsh_ui_chart_xy.dart for read-only SVG.
+// See THIRD_PARTY_NOTICES.md.
 import { tr } from "./i18n"
 import { el } from "./ui"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
@@ -18,14 +19,21 @@ function point(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : null
 }
 
-function readSeries(raw: Data, count: number): Series[] {
+const barKind = (kind: unknown) => kind === "bar" || kind === "column" || kind === "columns"
+
+function readSeries(raw: Data, count: number, stacked: boolean): Series[] {
   let rows = raw.series ?? raw.values
   if (rows && !Array.isArray(rows)) rows = object(rows).item ?? [rows]
   if (Array.isArray(rows) && rows.every(value => value == null || typeof value !== "object")) rows = [rows]
   return items(rows, 6).map((item, index) => {
     const info: Data = Array.isArray(item) ? { values: item } : object(item)
     const kind = info.kind ?? info.type
-    if (info.axis === "right" || info.axis === "secondary" || info.axis === "y2" || (kind && kind !== raw.kind))
+    if (
+      info.axis === "right" ||
+      info.axis === "secondary" ||
+      info.axis === "y2" ||
+      (kind && kind !== raw.kind && !(stacked && barKind(kind)))
+    )
       throw invalid
     const values = items(info.values, count)
     return {
@@ -75,15 +83,33 @@ function ticks(values: number[], bars: boolean) {
   return points
 }
 
-function cartesian(categories: string[], series: Series[], bars: boolean) {
-  const axis = ticks(
-    series.flatMap(row => row.values).filter(v => v != null),
-    bars,
+// Each sign grows away from zero. The net total belongs in the table,
+// never in the axis range: a loss must not shorten a positive stack.
+function stackBars(series: Series[], count: number) {
+  const up = Array<number>(count).fill(0)
+  const down = Array<number>(count).fill(0)
+  const totals = Array<number | null>(count).fill(null)
+  const bases = series.map(row =>
+    row.values.map((value, i) => {
+      if (value == null) return 0
+      const side = value < 0 ? down : up
+      const from = side[i]
+      side[i] += value
+      if (!Number.isFinite(side[i])) throw invalid
+      totals[i] = (totals[i] ?? 0) + value
+      return from
+    }),
   )
+  return { bases, range: [...up, ...down], totals }
+}
+
+function cartesian(categories: string[], series: Series[], bars: boolean, stack?: ReturnType<typeof stackBars>) {
+  const axis = ticks(stack?.range ?? series.flatMap(row => row.values).filter(v => v != null), bars)
   const lo = axis[0],
     hi = axis.at(-1)!
   const y = (v: number) => 12 + 152 * ((hi - v) / (hi - lo))
-  const span = Math.max(288, categories.length * (bars ? series.length * 9 + 12 : 21))
+  const slots = stack ? 1 : series.length
+  const span = Math.max(288, categories.length * (bars ? slots * 9 + 12 : 21))
   const step = span / categories.length
   const x = (i: number) => 60 + (i + 0.5) * step
   const plot = svg("svg", { viewBox: "0 0 " + (span + 72) + " 198", "aria-hidden": "true" })
@@ -111,25 +137,29 @@ function cartesian(categories: string[], series: Series[], bars: boolean) {
     plot.append(label)
   })
   series.forEach((row, j) => {
-    const width = (step * 0.75) / series.length
+    const width = (step * 0.75) / slots
     const fill = color(j)
     let path = ""
     row.values.forEach((value, i) => {
       if (value == null) return
-      const px = x(i),
-        py = y(value)
+      const px = x(i)
       if (bars) {
+        const from = stack?.bases[j][i] ?? 0
+        const bottom = y(from)
+        const top = y(from + value)
+        const size = stack ? Math.min(width - 2, 28) : width - 2
         plot.append(
           svg("rect", {
-            x: px - step * 0.375 + j * width + 1,
-            y: Math.min(py, y(0)),
-            width: width - 2,
-            height: Math.abs(y(0) - py),
-            rx: 2,
+            x: stack ? px - size / 2 : px - step * 0.375 + j * width + 1,
+            y: Math.min(top, bottom),
+            width: size,
+            height: Math.abs(bottom - top),
+            rx: stack ? 0 : 2,
             fill,
           }),
         )
       } else {
+        const py = y(value)
         path += (row.values[i - 1] == null ? "M" : "L") + px + " " + py
         plot.append(svg("circle", { cx: px, cy: py, r: 3, fill }))
       }
@@ -208,21 +238,24 @@ function dataTable(categories: string[], series: Series[], title: string) {
 
 export function chart(raw: Data) {
   const kind = raw.kind ?? "bar"
-  if (typeof kind !== "string" || raw.stacked === true || raw.stacked === "true") throw invalid
+  if (typeof kind !== "string") throw invalid
+  const namedStack = ["stacked", "stackedBar", "stackedColumn"].includes(kind)
+  const stacked = namedStack || raw.stacked === true || raw.stacked === "true"
   const type = ["pie", "donut", "ring", "doughnut"].includes(kind)
     ? "donut"
     : ["line", "spline"].includes(kind)
       ? "line"
-      : ["bar", "column", "columns"].includes(kind)
+      : barKind(kind) || namedStack
         ? "bar"
         : null
-  if (!type) throw invalid
+  if (!type || (stacked && type !== "bar")) throw invalid
   const categories = items(raw.categories, 60).map(name => text(name, 40))
-  const series = readSeries(raw, categories.length)
+  const series = readSeries(raw, categories.length, stacked)
   const drawn = type === "donut" ? [series[0]] : series
   if (!drawn.some(row => row.values.some(n => n != null))) throw invalid
+  const stack = stacked && series.length > 1 ? stackBars(series, categories.length) : undefined
   const title = [
-    type === "bar" ? tr("柱状图") : type === "line" ? tr("折线图") : tr("环形图"),
+    stack ? tr("堆叠柱状图") : type === "bar" ? tr("柱状图") : type === "line" ? tr("折线图") : tr("环形图"),
     type === "donut" ? series[0].name : "",
     text(raw.unit ?? "", 12),
   ]
@@ -232,7 +265,7 @@ export function chart(raw: Data) {
   figure.dataset.kind = type
   figure.append(
     el("figcaption", "", title),
-    ...(type === "donut" ? donut(categories, series[0]) : cartesian(categories, series, type === "bar")),
+    ...(type === "donut" ? donut(categories, series[0]) : cartesian(categories, series, type === "bar", stack)),
   )
   if (raw.caption != null) figure.append(el("small", "", text(raw.caption)))
   const details = el("details", "dsh-ui-chart-data")
@@ -241,7 +274,17 @@ export function chart(raw: Data) {
   details.ontoggle = () => {
     if (!details.open) return
     details.ontoggle = null
-    details.append(dataTable(categories, series, title))
+    const columns = [...series]
+    if (stack) {
+      const values = stack.totals.map(total => {
+        if (total == null || Number.isInteger(total)) return total
+        // Only tidy float noise like 0.1 + 0.2, preserving significant digits on large totals.
+        const tidy = Number(total.toPrecision(12))
+        return Math.abs(total - tidy) <= Number.EPSILON * Math.abs(total) ? tidy : total
+      })
+      columns.push({ name: tr("合计"), values })
+    }
+    details.append(dataTable(categories, columns, title))
   }
   figure.append(details)
   return figure

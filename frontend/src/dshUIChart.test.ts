@@ -88,6 +88,70 @@ it("renders signed grouped bars and exposes the complete, labelled table", async
   expect(view.querySelector(".dsh-ui-source[open]")).toBeNull()
 })
 
+it("stacks gains and losses on separate sides of zero and keeps source values beside their net totals", async () => {
+  const view = draw({
+    kind: "bar",
+    stacked: true,
+    unit: "元",
+    series: [
+      { name: "收入", values: [2, -3] },
+      { name: "支出", values: [-2, 4] },
+      { name: "调整", values: [5, -3] },
+      { name: "税费", values: [-3, 4] },
+    ],
+  })
+  expect(view.querySelector("figcaption")?.textContent).toBe("堆叠柱状图 · 元")
+  expect(values(view, "svg text").slice(0, -3)).toEqual(["-10", "-5", "0", "5", "10"])
+  const bars = [...view.querySelectorAll(".dsh-ui-plot rect")]
+  expect(bars).toHaveLength(8)
+  const attr = (index: number, name: string) => Number(bars[index].getAttribute(name))
+  const bottom = (index: number) => attr(index, "y") + attr(index, "height")
+  const zero = Number(view.querySelector(".dsh-ui-plot line[stroke='var(--muted)']")!.getAttribute("y1"))
+  expect(attr(0, "x")).toBe(attr(6, "x"))
+  expect(attr(0, "x")).toBeLessThan(attr(1, "x"))
+  expect(bottom(0)).toBeCloseTo(zero)
+  expect(attr(2, "y")).toBeCloseTo(zero)
+  expect(bottom(4)).toBeCloseTo(attr(0, "y"))
+  expect(attr(6, "y")).toBeCloseTo(bottom(2))
+  expect(bottom(7)).toBeCloseTo(attr(3, "y"))
+  expect(attr(5, "y")).toBeCloseTo(bottom(1))
+  expect(view.querySelector("table")).toBeNull()
+  await toggleData(view)
+  expect(values(view, "thead th")).toEqual(["分类", "收入", "支出", "调整", "税费", "合计"])
+  expect(values(view, "tbody tr:first-child td")).toEqual(["2", "-2", "5", "-3", "2"])
+  expect(values(view, "tbody tr:last-child td")).toEqual(["—", "—", "—", "—", "—"])
+  expect(view.querySelector(".dsh-ui-source code")?.textContent).toContain('"stacked":true')
+})
+
+it.each([
+  { kind: "stacked" },
+  { kind: "stackedBar" },
+  { kind: "stackedColumn" },
+  { kind: "columns", stacked: "true" },
+  { stacked: true },
+])("recognizes stacked aliases and treats a single series as ordinary bars (%#)", data => {
+  const view = draw({ ...data, series: [{ kind: "bar", values: [1, 2, 3] }, [4, 5, 6]] })
+  expect(view.querySelector("figcaption")?.textContent).toBe("堆叠柱状图")
+  expect(view.querySelectorAll(".dsh-ui-plot rect")).toHaveLength(6)
+  expect(draw({ ...data, values: [1, 2, 3] }).querySelector("figcaption")?.textContent).toBe("柱状图")
+})
+
+it("uses localized stack totals and keeps untrusted labels inert", async () => {
+  await applyLanguage("en")
+  const label = "<image href='https://example.invalid/unused'/>"
+  const view = draw({
+    kind: "stackedBar",
+    series: [{ name: "<script>x</script>", values: ["0.1", 2, 1000000000000.25] }, [0.2, -2, 0.5]],
+    caption: label,
+  })
+  expect(view.querySelector("figcaption")?.textContent).toBe("Stacked bar chart")
+  await toggleData(view)
+  expect(view.querySelector("script, image, img, a, [href], [onclick]")).toBeNull()
+  expect(view.querySelector("table")?.getAttribute("aria-label")).toBe("Stacked bar chart")
+  expect(values(view, "thead th").slice(1)).toEqual(["<script>x</script>", "Series 2", "Total"])
+  expect(values(view, "tbody td:last-child")).toEqual(["0.3", "0", "1000000000000.75"])
+})
+
 it("accepts array shorthands and skips missing line segments without drawing a false zero", async () => {
   const view = draw({
     kind: "line",
@@ -162,7 +226,11 @@ it.each([
   { kind: "gauge", values: [1, 2, 3] },
   { series: [null, "Infinity", "bad"] },
   { series: [{ axis: "right", values: [1, 2] }] },
-  { values: [1, 2, 3], stacked: true },
+  { kind: "line", values: [1, 2, 3], stacked: true },
+  { kind: "stackedBar", series: [[1e308], [1e308]] },
+  { kind: "stackedBar", series: [[1], { kind: "line", values: [2] }] },
+  { kind: "stackedBar", series: [[1], { axis: "right", values: [2] }] },
+  { kind: "stackedBar", series: [[1], [{ "=": "data.n" }]] },
   { categories: Array(61).fill("x"), values: [0] },
   { series: Array(7).fill([1]) },
   { series: [{ "=": "data.n" }] },
