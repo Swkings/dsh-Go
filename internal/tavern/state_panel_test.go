@@ -147,3 +147,17 @@ func TestStatePanelReadOnlyAndPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestStateExactEditorValues(t *testing.T) {
+	const cardJSON = `{"name":"Clock","first_mes":"tick","extensions":{"dshgo":{"state":{
+		"schema":{"type":"object","properties":{"clock":{"type":"integer","default":9007199254740993}}}}}}}`
+	l, card, id := directorLibrary(t, cardJSON, "{}\n"+`{"mes":"old"}`)
+	before := stateRead(t, l, card, id)
+	if !before.InitialValuesAvailable || before.ValueJSON != `{"clock":9007199254740993}` {
+		t.Fatal("preview changed the integer", before.ValueJSON)
+	}
+	got, err := l.SetStateValue(card, id, before.Revision, "/clock", "9007199254740995")
+	if err != nil || !got.Applied || got.Snapshot.ValueJSON != `{"clock":9007199254740995}` {
+		t.Fatal("readback changed the integer", got.Snapshot.ValueJSON, err)
+	}
+}

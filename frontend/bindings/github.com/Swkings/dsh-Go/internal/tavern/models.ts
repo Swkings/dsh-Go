@@ -279,6 +279,7 @@ export interface StateSnapshot {
     "canAutomate": boolean;
     "automaticEnabled": boolean;
     "writable": boolean;
+    "valueJSON": string;
     "values": any;
     "initialValues": any;
     "schema": any;

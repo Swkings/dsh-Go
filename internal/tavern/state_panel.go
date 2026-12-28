@@ -17,6 +17,7 @@ type StateSnapshot struct {
 	CanAutomate            bool          `json:"canAutomate"`
 	AutomaticEnabled       bool          `json:"automaticEnabled"`
 	Writable               bool          `json:"writable"`
+	ValueJSON              string        `json:"valueJSON"`
 	Values                 any           `json:"values"`
 	InitialValues          any           `json:"initialValues"`
 	Schema                 any           `json:"schema"`
@@ -132,6 +133,13 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 		}
 	}
 	v.Initialized = v.ValueExists
+	// WebView numbers lose integer precision before the editor sees them.
+	// Preserve the complete subtree even when editing a sibling field.
+	if v.ValueExists {
+		v.ValueJSON = string(encoded(v.Values))
+	} else if v.InitialValuesAvailable {
+		v.ValueJSON = string(encoded(v.InitialValues))
+	}
 	return v, nil
 }
 
