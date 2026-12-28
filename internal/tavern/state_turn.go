@@ -94,9 +94,16 @@ func (l *Library) initializeGreetings(path string, t tree) error {
 // Settle declarative rules on a private candidate before evaluating story
 // conditions. Only commit publishes the two state changes and the reply.
 func (p *stateTurn) settle(t tree, child int, normal bool) error {
-	invocation := rand.Text()
-	if p.packEvents != nil && normal {
-		return p.packEvents.publish(t, child, p.saved, invocation)
+	return p.settleInvocation(t, child, normal, rand.Text())
+}
+
+func (p *stateTurn) settleInvocation(t tree, child int, normal bool, invocation string) error {
+	applyEvents := func(session *stateSession) {
+		if p.packEvents != nil {
+			p.packEvents.apply(t[child].World, p.saved, invocation, session)
+		} else {
+			p.events.apply(session, invocation)
+		}
 	}
 	accepted := true
 	if p.session != nil {
@@ -105,7 +112,7 @@ func (p *stateTurn) settle(t tree, child int, normal bool) error {
 		var result stateResult
 		if normal {
 			p.session.adoptPackWorld(t[child].World)
-			result = p.session.finishTurn(true, p.events, invocation)
+			result = p.session.finishTurn(true, applyEvents)
 		}
 		runs.record(t, child, result, ruleStart, normal)
 		accepted = result.Applied
@@ -123,7 +130,10 @@ func (p *stateTurn) settle(t tree, child int, normal bool) error {
 			}
 		}
 	} else if normal {
-		p.events.apply(nil, invocation)
+		applyEvents(nil)
+	}
+	if p.packEvents != nil && normal {
+		return p.packEvents.publish(t, child, p.saved, invocation, accepted)
 	}
 	if p.events != nil && normal {
 		return p.events.publish(t, child, invocation, accepted)

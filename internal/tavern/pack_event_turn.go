@@ -6,12 +6,13 @@ type packEventTurn struct {
 	proposals   []eventProposal
 	issue       storyObject
 	pending     []packEventPrompt
+	result      eventResult
 }
 
 func (run *modelTurn) preparePackEvents(p *stateTurn) *packEventTurn {
 	cfg := run.packs.events
 	c := cfg.admitted(run.t, run.parent)
-	if len(c.handlers) == 0 {
+	if len(c.handlers) == 0 || c.hostState != nil && p.session == nil {
 		return nil
 	}
 	ev := &packEventTurn{config: cfg, composition: c}
@@ -25,21 +26,35 @@ func (run *modelTurn) preparePackEvents(p *stateTurn) *packEventTurn {
 	return ev
 }
 
-func (ev *packEventTurn) publish(t tree, child int, saved fields, invocation string) error {
+func packEventRuntime(world *worldState, saved fields) []byte {
 	raw := saved[packRuntimeKey]
-	world := t[child].World
 	if world != nil && world.packRuntime != nil {
 		raw = world.packRuntime
 	}
-	var result eventResult
+	return raw
+}
+
+func (ev *packEventTurn) apply(world *worldState, saved fields, invocation string, session *stateSession) {
+	raw := packEventRuntime(world, saved)
 	if ev.issue != nil {
-		result.runtime = storyJSON(raw)
-		result.issues = []any{ev.issue}
+		ev.result.runtime = storyJSON(raw)
+		ev.result.issues = []any{ev.issue}
 	} else {
-		result = ev.composition.settle(raw, ev.proposals, invocation)
+		ev.result = ev.composition.settleWithState(raw, ev.proposals, invocation, session)
+	}
+}
+
+func (ev *packEventTurn) publish(t tree, child int, saved fields, invocation string, accepted bool) error {
+	world := t[child].World
+	result := ev.result
+	if !accepted {
+		// State validation rejects the entire new candidate, never delivery
+		// of a previous prompt already present in the completed request.
+		issue := storyIssue("director_event_state_not_committed", "", "The state changes were not committed.")
+		result = eventResult{runtime: storyJSON(packEventRuntime(world, saved)), issues: append(result.issues, issue)}
 	}
 	consumed := ev.finishPrompts(&t[child], result, invocation)
-	changed := len(consumed) > 0 || result.valid && len(result.effects) > 0
+	changed := len(consumed) > 0 || result.valid && result.changed
 	t.recordRun("director.event_apply", child, storyObject{"committed": changed, "effects": result.effects, "issues": result.issues})
 	if !changed {
 		return nil

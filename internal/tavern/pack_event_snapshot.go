@@ -7,8 +7,9 @@ import (
 )
 
 type packEventSnapshot struct {
-	Sources  [32]byte
-	Bindings []packEventDeclaration
+	Sources   [32]byte
+	Bindings  []packEventDeclaration
+	HostState json.RawMessage `json:",omitempty"`
 }
 
 type packEventDeclaration struct {
@@ -24,6 +25,9 @@ func (c packEventComposition) snapshot(packs directorPacks, sources []packDefini
 		return packEventSnapshot{}
 	}
 	s := packEventSnapshot{Sources: packs.digest()}
+	if c.hostState != nil {
+		s.HostState = encoded(c.hostState)
+	}
 	active := activePackRules(packs, sources)
 	for _, src := range sources {
 		p, ok := active[src.bindingID]
@@ -87,7 +91,11 @@ func (t tree) savedPackEvents(leaf int) (*packEventComposition, bool) {
 		own := storyObject{"director": storyObject{"eventRules": storyJSON(row.EventRules)}}
 		sources = append(sources, packDefinitionSource{row.BindingID, storyObject{"dshgo": own}})
 	}
-	c := composePackEvents(nil, directorPacks{scope}, sources)
+	var host storyObject
+	if s.HostState != nil {
+		host = storyObject{"state": storyJSON(s.HostState)}
+	}
+	c := composePackEvents(host, directorPacks{scope}, sources)
 	if len(c.handlers) == 0 {
 		return nil, false
 	}
@@ -96,7 +104,7 @@ func (t tree) savedPackEvents(leaf int) (*packEventComposition, bool) {
 
 func (t tree) onlyPackEvents(leaf int) bool {
 	c, ok := t.savedPackEvents(leaf)
-	if !ok || c == nil || t.protectedBranch(leaf) {
+	if !ok || c == nil || c.hostState != nil || t.protectedBranch(leaf) {
 		return false
 	}
 	c.checkEventState(t.storyState(leaf), true)

@@ -103,7 +103,8 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 	}
 	previous, known := t.savedPackState(leaf)
 	v.config = t.currentPackState(card, packs, sources).onBranch(t, v.saved)
-	if !known && (v.config != nil || card["stateDefinition"] != nil || !t.acceptsPackStory(leaf) && !t.onlyPackEvents(leaf)) {
+	eventState := !known && v.config == nil && t.eventHostState(leaf, card, v.saved)
+	if !known && !eventState && (v.config != nil || card["stateDefinition"] != nil || !t.acceptsPackStory(leaf) && !t.onlyPackEvents(leaf)) {
 		v.refuse("gameplay_state_unavailable")
 		return v, nil
 	}
@@ -151,7 +152,7 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 	}
 	if _, ok := v.definition["schema"]; ok {
 		v.readDefined()
-		if v.config != nil {
+		if v.config != nil || eventState {
 			v.projectPackState()
 		}
 		v.CanAutomate = v.Writable

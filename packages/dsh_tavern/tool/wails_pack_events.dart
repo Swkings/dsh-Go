@@ -61,6 +61,7 @@ Future<_Json> _turn(TavernEngine engine, _Provider provider, String chat) async 
   final file = (await engine.exportChat(chat)).first;
   final message = StChatDocument.decode(file.fileName, file.bytes).messages.last;
   final audit = (message['extra']! as _Json)['dshgo']! as _Json;
+  final saved = audit['tavernState']! as _Json;
   return {
     'runId': run.id,
     'targets': provider.targets,
@@ -69,7 +70,10 @@ Future<_Json> _turn(TavernEngine engine, _Provider provider, String chat) async 
     'effects': audit['directorEventEffects'],
     'delivered': provider.delivered,
     'consumed': audit['directorEventPackPendingConsumed'],
-    'ledger': (audit['tavernState']! as _Json)['dshgoPackRuntime'],
+    'ledger': saved['dshgoPackRuntime'],
+    'value': (saved['messageVariables'] as _Json?)?['dshgo'],
+    'runtime': saved['dshgoStateRuntime'],
+    'stateEffects': audit['stateEffects'],
   };
 }
 
@@ -85,7 +89,9 @@ Future<void> main(List<String> args) async {
       'director': {'enabled': true, 'every': 1000},
     });
     final card = await engine.importCard(
-      utf8.encode('{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Guide","first_mes":"Welcome"}}'),
+      args.length == 4
+          ? await File(args[3]).readAsBytes()
+          : utf8.encode('{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Guide","first_mes":"Welcome"}}'),
     );
     final pack = await engine.importGameplayPack(await File(args[1]).readAsBytes());
     const scope = TavernPackScopeTarget(kind: TavernGameplayScope.global);

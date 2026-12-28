@@ -12,6 +12,9 @@ type packEventHandler struct {
 }
 
 type packEventComposition struct {
+	hostState   storyObject
+	root        *stateSchema
+	stateGrant  string
 	promptGrant string
 	present     bool
 	handlers    []packEventHandler
@@ -54,8 +57,16 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 		}
 	}
 	// Legacy handlers retain their own authorization and consumption domain.
-	if code := packEventCarrierIssue(card); code != "" {
+	if code := packEventCarrierIssue(card, true); code != "" {
 		c.issue(code)
+	}
+	if raw, declared := card["state"]; declared {
+		c.hostState, _ = raw.(storyObject)
+		var compiler stateSchemaCompiler
+		c.root = compiler.compile(c.hostState["schema"], "/schema", 0)
+		if compiler.limit != nil || !ordinaryEventState(c.root) {
+			c.issue("not_composed")
+		}
 	}
 	director, _ := card["director"].(storyObject)
 	if _, legacy := director["eventRules"]; legacy {
@@ -71,7 +82,7 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 			continue
 		}
 		own, _ := source.manifest["dshgo"].(storyObject)
-		if code := packEventCarrierIssue(own); code != "" {
+		if code := packEventCarrierIssue(own, false); code != "" {
 			c.reject(code)
 			return c
 		}
@@ -108,7 +119,7 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 			return c
 		}
 		for _, h := range d.handlers {
-			if code := packEventHandlerIssue(h); code != "" {
+			if code := packEventHandlerIssue(h, c.hostState != nil); code != "" {
 				c.issue(code)
 				continue
 			}
@@ -119,7 +130,7 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 	return c
 }
 
-func packEventCarrierIssue(own storyObject) string {
+func packEventCarrierIssue(own storyObject, host bool) string {
 	if !storyVersionOne(storyDefault(own, "v", 1)) {
 		return "dshgo_source_version"
 	}
@@ -130,7 +141,7 @@ func packEventCarrierIssue(own storyObject) string {
 	if director["secretSlots"] != nil {
 		return "state-protected"
 	}
-	if _, state := own["state"]; state || own["story"] != nil {
+	if _, state := own["state"]; state && !host || own["story"] != nil {
 		return "not_composed"
 	}
 	return ""
@@ -138,12 +149,16 @@ func packEventCarrierIssue(own storyObject) string {
 
 // Effects-only conditions see a present null root in Dart. Never evaluate
 // against unrelated message variables, nor partially accept mixed actions.
-func packEventHandlerIssue(h eventHandler) string {
+func packEventHandlerIssue(h eventHandler, state bool) string {
 	if len(h.actions) == 0 || slices.ContainsFunc(h.actions, func(raw any) bool {
 		kind := raw.(storyObject)["type"]
-		return kind != "notice" && kind != "unlock" && kind != "prompt"
+		return kind != "notice" && kind != "unlock" && kind != "prompt" && !(state && kind == "state")
 	}) {
 		return "card_event_action"
+	}
+	if state {
+		// Guards read the result of the ordinary rules, never the pre-turn value.
+		return ""
 	}
 	value, issues := evaluateStoryExpression(h.when, nil)
 	if len(issues) > 0 || !storyTruthy(value) {

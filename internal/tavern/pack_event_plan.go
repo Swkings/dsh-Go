@@ -58,11 +58,11 @@ type eventTarget struct {
 // Keep the admitted handler list local. The planner only needs a name and
 // its exact source-specific selector, without private actions or source IDs.
 func (cfg *packEventConfig) admitted(t tree, leaf int) packEventComposition {
-	c := cfg.onBranch(t, leaf)
+	c := cfg.admitState(t, leaf)
 	if !slices.ContainsFunc(c.handlers, hasPackPrompt) {
 		return c
 	}
-	if grant := t[0].PackPromptGrant; grant != nil && grant.Registry != "" && grant.Registry == cfg.promptRegistryFor(c) && grant.ID != "" {
+	if grant := t[0].PackPromptGrant; grant != nil && grant.Registry != "" && grant.Registry == cfg.grantRegistry(c) && grant.ID != "" {
 		c.promptGrant = grant.ID
 	} else {
 		c.handlers = slices.DeleteFunc(slices.Clone(c.handlers), hasPackPrompt)
@@ -93,6 +93,9 @@ func (cfg *packEventConfig) registry(c packEventComposition) string {
 		refs = append(refs, [2]string{h.wireName, h.id})
 	}
 	parts := []any{id, refs}
+	if c.stateGrant != "" {
+		parts = append(parts, "state", c.stateGrant)
+	}
 	if c.promptGrant != "" {
 		parts = append(parts, c.promptGrant)
 	}

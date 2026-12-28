@@ -12,8 +12,9 @@ import (
 // Node zero holds the document header. A parent remembers its own choice,
 // so switching back to a sibling restores the entire path beneath it.
 type node struct {
-	PackPromptGrant *packPromptGrant `json:",omitempty"`
-	PackPromptProof []string         `json:",omitempty"`
+	PackStateGrant  *packEventGrant `json:",omitempty"`
+	PackPromptGrant *packEventGrant `json:",omitempty"`
+	PackPromptProof []string        `json:",omitempty"`
 
 	LegacyStories  map[string]legacyPackStory   `json:",omitempty"`
 	PackEvents     map[string]packEventSnapshot `json:",omitempty"`

@@ -9,9 +9,12 @@ import (
 )
 
 type DirectorState struct {
-	PackPromptsAvailable bool   `json:"packPromptsAvailable"`
-	PackPromptsEnabled   bool   `json:"packPromptsEnabled"`
-	PackPromptsRegistry  string `json:"packPromptsRegistry"`
+	PackStateEventsAvailable bool   `json:"packStateEventsAvailable"`
+	PackStateEventsEnabled   bool   `json:"packStateEventsEnabled"`
+	PackStateEventsRegistry  string `json:"packStateEventsRegistry"`
+	PackPromptsAvailable     bool   `json:"packPromptsAvailable"`
+	PackPromptsEnabled       bool   `json:"packPromptsEnabled"`
+	PackPromptsRegistry      string `json:"packPromptsRegistry"`
 
 	MemoryEnabled bool `json:"memoryEnabled"`
 	MemoryCount   int  `json:"memoryCount"`
@@ -111,6 +114,11 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	}
 	s.Story = t.storyPanel(host.card, s.Enabled)
 	s.Events = t.eventPanel(host)
+	s.PackStateEventsRegistry = host.events.stateRegistry(t, t.leaf())
+	s.PackStateEventsAvailable = s.PackStateEventsRegistry != ""
+	if grant := t[0].PackStateGrant; grant != nil {
+		s.PackStateEventsEnabled = !s.PackStateEventsAvailable || grant.Registry == s.PackStateEventsRegistry
+	}
 	s.PackPromptsRegistry = host.events.promptRegistry(t, t.leaf())
 	s.PackPromptsAvailable = s.PackPromptsRegistry != ""
 	if grant := t[0].PackPromptGrant; grant != nil {

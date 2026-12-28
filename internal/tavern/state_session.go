@@ -121,16 +121,18 @@ func (s *stateSession) initialize(definition storyObject) *stateSession {
 }
 
 func (s *stateSession) finish(settle bool) stateResult {
-	return s.finishTurn(settle, nil, "")
+	return s.finishTurn(settle, nil)
 }
 
-func (s *stateSession) finishTurn(settle bool, events *eventTurn, invocation string) stateResult {
+func (s *stateSession) finishTurn(settle bool, events func(*stateSession)) stateResult {
 	valid := !s.readOnly
 	if settle && valid && s.ValueExists {
 		valid = s.recalculate()
 		if valid {
 			s.runRules(s.rules)
-			events.apply(s, invocation)
+			if events != nil {
+				events(s)
+			}
 		}
 	}
 	s.Changes = s.changes()

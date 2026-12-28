@@ -24,7 +24,7 @@ func (c *packEventComposition) checkBranch(doc tree, leaf int, protected bool) {
 	}
 	saved := doc.storyState(leaf)
 	if saved[packConfigKey] != nil {
-		if _, ok := doc.savedPackEvents(leaf); !ok {
+		if prev, ok := doc.savedPackEvents(leaf); !ok || !stateEqual(prev.hostState, c.hostState) {
 			c.reject("gameplay_state_unavailable")
 			return
 		}
@@ -33,15 +33,15 @@ func (c *packEventComposition) checkBranch(doc tree, leaf int, protected bool) {
 }
 
 func (c *packEventComposition) checkEventState(saved fields, historical bool) {
-	vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
-	_, value := vars["dshgo"]
-	if saved[storyKey] != nil || saved[eventKey] != nil ||
-		saved["dshgoStateRuntime"] != nil || saved["messageVariables"] != nil && vars == nil || value {
+	if !c.validHostValue(saved) {
 		c.reject("gameplay_state_unavailable")
 		return
 	}
 	raw := saved[packRuntimeKey]
 	if raw == nil {
+		if c.hostState != nil && saved[packConfigKey] != nil {
+			c.reject("pack_runtime_shape")
+		}
 		return
 	}
 	root, _ := storyJSON(raw).(storyObject)

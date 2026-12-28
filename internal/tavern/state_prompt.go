@@ -64,18 +64,19 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 			return p, nil
 		}
 	}
+	plain := saved[packConfigKey] == nil || run.t.eventHostState(run.parent, card, saved)
+	if plain && !header.StateDisabled {
+		if d := cardStateDefinition(card); d != nil {
+			p.prepareSession(d)
+		}
+	}
 	if directing && run.packs != nil && run.packs.events != nil {
 		if p.packEvents = run.preparePackEvents(p); p.packEvents != nil {
 			return p, nil
 		}
 	}
-	if saved[packConfigKey] != nil {
+	if !plain {
 		return nil, nil
-	}
-	if !header.StateDisabled {
-		if d := cardStateDefinition(card); d != nil {
-			p.prepareSession(d)
-		}
 	}
 	if directing {
 		p.prepareEvents(card, run.replyPlan())

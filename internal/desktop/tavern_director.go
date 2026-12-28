@@ -29,3 +29,11 @@ func (s *Service) TavernSetDirectorPackPrompts(
 ) (tavern.DirectorState, error) {
 	return s.tavern.SetDirectorPackPrompts(cardID, id, enabled, expectedRegistry)
 }
+
+func (s *Service) TavernSetDirectorPackStateEvents(
+	cardID, id string,
+	enabled bool,
+	expectedRegistry string,
+) (tavern.DirectorState, error) {
+	return s.tavern.SetDirectorPackStateEvents(cardID, id, enabled, expectedRegistry)
+}

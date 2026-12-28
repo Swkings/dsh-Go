@@ -132,6 +132,9 @@ export interface DirectorReference {
 }
 
 export interface DirectorState {
+    "packStateEventsAvailable": boolean;
+    "packStateEventsEnabled": boolean;
+    "packStateEventsRegistry": string;
     "packPromptsAvailable": boolean;
     "packPromptsEnabled": boolean;
     "packPromptsRegistry": string;

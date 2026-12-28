@@ -8,6 +8,10 @@ import (
 // Only the caller can authenticate the plan and branch. Resolve exact wire
 // targets before applying the native proposal byte limits to their local names.
 func (c packEventComposition) settle(raw json.RawMessage, proposals []eventProposal, invocation string) eventResult {
+	return c.settleWithState(raw, proposals, invocation, nil)
+}
+
+func (c packEventComposition) settleWithState(raw json.RawMessage, proposals []eventProposal, invocation string, session *stateSession) eventResult {
 	value := storyJSON(raw)
 	root, _ := value.(storyObject)
 	bindings, _ := root["bindings"].(storyObject)
@@ -17,11 +21,16 @@ func (c packEventComposition) settle(raw json.RawMessage, proposals []eventPropo
 		bindings = nil
 	}
 	targets := map[string][]packEventHandler{}
+	allowState := session != nil && c.hostState != nil && c.stateGrant != ""
 	for _, h := range c.handlers {
+		if c.hostState != nil && !allowState {
+			continue
+		}
 		// A mixed handler cannot run its local actions without prompt consent.
 		if slices.ContainsFunc(h.actions, func(raw any) bool {
 			a, _ := raw.(storyObject)
-			allowed := a["type"] == "notice" || a["type"] == "unlock" || a["type"] == "prompt" && c.promptGrant != ""
+			allowed := a["type"] == "notice" || a["type"] == "unlock" ||
+				a["type"] == "prompt" && c.promptGrant != "" || a["type"] == "state" && allowState
 			return !allowed || !stateActionValid(a)
 		}) {
 			continue
@@ -40,6 +49,10 @@ func (c packEventComposition) settle(raw json.RawMessage, proposals []eventPropo
 	s := eventSettlement{eventResult: eventResult{
 		exists: raw != nil, runtime: value, receipts: []any{}, effects: []any{}, issues: []any{},
 	}}
+	if allowState {
+		s.session, s.allowState = session, true
+		s.actionCount, s.effectBytes, s.limited = session.actionCount, session.effectBytes, session.ruleLimit
+	}
 	if invocation == "" {
 		s.issues = append(s.issues, storyIssue("card_event_capability", "", "An invocation id is required."))
 	}
@@ -88,6 +101,7 @@ func (c packEventComposition) settle(raw json.RawMessage, proposals []eventPropo
 			}
 			s.judgeProposal(receipt, p, rules[wire], remaining)
 			if s.exists {
+				s.changed = true
 				source.appendEventDelta(bindings, s.runtime.(storyObject))
 			}
 		}
@@ -96,10 +110,13 @@ func (c packEventComposition) settle(raw json.RawMessage, proposals []eventPropo
 		}
 		remaining -= min(remaining, len(handlers))
 	}
-	if raw == nil && len(s.effects) > 0 {
+	if allowState {
+		session.actionCount, session.effectBytes, session.ruleLimit = s.actionCount, s.effectBytes, s.limited
+	}
+	if raw == nil && s.changed {
 		value = storyObject{"v": 1, "bindings": bindings}
 	}
-	s.runtime, s.exists = value, raw != nil || len(s.effects) > 0
+	s.runtime, s.exists = value, raw != nil || s.changed
 	return s.eventResult
 }
 

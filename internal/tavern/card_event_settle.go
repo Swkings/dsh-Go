@@ -7,6 +7,7 @@ type eventProposal struct {
 }
 
 type eventResult struct {
+	changed                   bool
 	valid, exists             bool
 	runtime                   any
 	receipts, effects, issues []any

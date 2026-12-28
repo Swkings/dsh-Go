@@ -114,7 +114,7 @@ func (t tree) storyPanel(card fields, enabled bool) storyObject {
 	leaf := t.leaf()
 	cfg, ok := t.savedPackStory(leaf)
 	if !ok {
-		if state, verified := t.savedPackState(leaf); verified && state != nil || card != nil && t.onlyPackEvents(leaf) {
+		if state, verified := t.savedPackState(leaf); verified && state != nil || card != nil && (t.onlyPackEvents(leaf) || t.eventHostState(leaf, card, t.storyState(leaf))) {
 			return nil
 		}
 		return unresolvedStory()

@@ -197,7 +197,7 @@ func (l *Library) previewComposition(tx *sql.Tx, target PackTarget, draft, prior
 	}
 	view := c.view()
 	if target.ChatID != "" && checkState {
-		view.State.checkSaved(doc, c.state.root, c.protected, own["state"] != nil)
+		view.State.checkSaved(doc, c.state, c.protected, own)
 	}
 	view.BookConflict, err = l.previewPackBooks(tx, target.CardID, doc, group, snapshots)
 	return view, err
@@ -232,16 +232,19 @@ func priorPackProtection(tx *sql.Tx, prior, draft PackSnapshot) (bool, error) {
 	return false, nil
 }
 
-func (r *PackStateReview) checkSaved(doc tree, root *stateSchema, protected, cardState bool) {
+func (r *PackStateReview) checkSaved(doc tree, state packStateComposition, protected bool, own fields) {
 	leaf := doc.leaf()
 	if protected || doc.protectedBranch(leaf) {
 		r.issue("state-protected")
 		return
 	}
 	saved := doc.storyState(leaf)
-	if _, ok := doc.savedPackState(leaf); !ok && (cardState || !doc.acceptsPackStory(leaf)) {
-		r.issue("gameplay_state_unavailable")
-		return
+	if _, ok := doc.savedPackState(leaf); !ok && (own["state"] != nil || !doc.acceptsPackStory(leaf)) {
+		host, _, err := projectDirectorCard(nil, own)
+		if err != nil || !stateEqual(state.state, storyJSON(own["state"])) || !doc.eventHostState(leaf, host, saved) {
+			r.issue("gameplay_state_unavailable")
+			return
+		}
 	}
 	// The saved value belongs to the chat, not to any one proposed binding.
 	// Never fill missing fields from init, defaults or derivations here.
@@ -259,7 +262,7 @@ func (r *PackStateReview) checkSaved(doc tree, root *stateSchema, protected, car
 		r.issue("value_missing")
 		return
 	}
-	for _, issue := range stateValidate(root, value) {
+	for _, issue := range stateValidate(state.root, value) {
 		r.issue(issue.(storyObject)["code"].(string))
 	}
 }
