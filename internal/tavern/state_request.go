@@ -12,7 +12,7 @@ func (p *stateTurn) offerTool(strict bool) {
 // Only the final model request can authorize writes. DeepSeek's assistant
 // prefix and function calling cannot be active on the same request.
 func (p *stateTurn) authorize(request map[string]any, deepSeek bool, messages []Message) *stateToolCalls {
-	if p == nil || p.session.plan.tool == nil {
+	if !p.hasSession() || p.session.plan.tool == nil {
 		return nil
 	}
 	if deepSeek {

@@ -178,7 +178,7 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 	if err != nil {
 		return nil, err
 	}
-	if turn.stateTurn != nil && !(generation == "continue" && turn.preset.actions().Prefill) {
+	if turn.stateTurn.hasSession() && !(generation == "continue" && turn.preset.actions().Prefill) {
 		target, err := endpoint(channel.Endpoint)
 		if err != nil {
 			return nil, err

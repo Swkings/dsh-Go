@@ -1,6 +1,7 @@
 package tavern
 
 import (
+	"errors"
 	"slices"
 	"strings"
 )
@@ -13,6 +14,7 @@ type literalPrompt struct {
 }
 
 type stateTurn struct {
+	events  *eventTurn
 	session *stateSession
 	calls   *stateToolCalls
 	saved   fields
@@ -20,29 +22,52 @@ type stateTurn struct {
 	pending map[string]*literalPrompt
 }
 
+func (p *stateTurn) hasSession() bool { return p != nil && p.session != nil }
+
 func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
-	if generation == "impersonate" || run.t[0].StateDisabled {
+	header := run.t[0]
+	directing := header.Director != nil && header.Director.Enabled
+	if generation == "impersonate" || header.StateDisabled && !directing {
 		return nil, nil
 	}
-	definition, err := run.lib.stateDefinition(strings.TrimSuffix(run.path, ".tree"))
-	if err != nil || definition == nil {
+	card, _, err := run.lib.directorCard(strings.TrimSuffix(run.path, ".tree"))
+	if errors.Is(err, errDirectorProtected) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	saved := run.t.storyState(run.parent)
 	if saved["dshgoPackDefinitionConfigId"] != nil || run.t.protectedBranch(run.parent) {
 		return nil, nil
 	}
-	vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
-	if vars == nil && saved["messageVariables"] != nil {
+	p := &stateTurn{saved: saved}
+	if !header.StateDisabled {
+		if d := cardStateDefinition(card); d != nil {
+			p.prepareSession(d)
+		}
+	}
+	if directing {
+		p.prepareEvents(card, run.director)
+	}
+	if p.session == nil && p.events == nil {
 		return nil, nil
+	}
+	return p, nil
+}
+
+func (p *stateTurn) prepareSession(definition storyObject) {
+	vars, _ := storyJSON(p.saved["messageVariables"]).(storyObject)
+	if vars == nil && p.saved["messageVariables"] != nil {
+		return
 	}
 	value, exists := vars["dshgo"]
-	raw, ok := saved["dshgoStateRuntime"]
+	raw, ok := p.saved["dshgoStateRuntime"]
 	session := startStateSession(definition, value, exists, storyJSON(raw), ok)
 	if session.readOnly {
-		return nil, nil
+		return
 	}
-	p := &stateTurn{session: session, saved: saved}
+	p.session = session
 	summary, role, depth, issues := stateSummary(session.root, definition, session.Value, session.ValueExists)
 	session.Issues = append(session.Issues, issues...)
 	if text := trimWorldSpace(summary); text != "" {
@@ -68,7 +93,6 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 			p.slots = append(p.slots, promptSlot{Role: "system", Content: text, Depth: 1, Order: 201, literal: literal})
 		}
 	}
-	return p, nil
 }
 
 func (p *stateTurn) consume(result stateResult) {

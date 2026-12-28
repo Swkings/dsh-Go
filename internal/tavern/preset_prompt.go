@@ -102,7 +102,7 @@ func (m *macroContext) assemble(chat Chat, in worldInput, out worldSections) ([]
 		newChat = p.NewGroup
 	}
 	remaining := p.Context - p.Response - 3
-	if m.stateTurn != nil && m.stateTurn.session.plan.tool != nil {
+	if m.stateTurn.hasSession() && m.stateTurn.session.plan.tool != nil {
 		tools, _ := directJSON(storyObject{"tools": []any{m.stateTurn.session.plan.tool}})
 		remaining -= promptCost(Message{"user", tools})
 	}

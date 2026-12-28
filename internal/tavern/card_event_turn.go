@@ -1,0 +1,141 @@
+package tavern
+
+import (
+	"fmt"
+	"slices"
+)
+
+// A turn freezes the admitted proposal batch and the branch's prompt ledger
+// before the main request. The helper can finish a different plan mid-stream.
+type eventTurn struct {
+	definition eventDefinition
+	ledger     storyObject
+	proposals  []eventProposal
+	condition  any
+	issues     []any
+	pending    map[string]*literalPrompt
+	result     eventResult
+}
+
+func (p *stateTurn) prepareEvents(card fields, plan *directorPlan) {
+	d := cardEvents(card)
+	raw, exists := p.saved[eventKey]
+	if !d.defined && !exists || d.defined && !d.executable {
+		return
+	}
+	ledger := storyJSON(raw)
+	if exists && eventRuntimeIssue(ledger) != nil {
+		return
+	}
+	ev := &eventTurn{definition: d, pending: map[string]*literalPrompt{}}
+	ev.ledger, _ = ledger.(storyObject)
+	p.events = ev
+	prompts, _ := ev.ledger["pendingPrompts"].([]any)
+	for _, row := range stateRows(prompts) {
+		if text := trimWorldSpace(row["text"].(string)); text != "" {
+			mark := &literalPrompt{optional: true}
+			ev.pending[row["id"].(string)] = mark
+			p.slots = append(p.slots, promptSlot{Role: "system", Content: text, Depth: 1, Order: 202, literal: mark})
+		}
+	}
+	proposals, issue := d.authorize(plan)
+	if issue != nil {
+		ev.issues = append(ev.issues, issue)
+		return
+	}
+	if len(proposals) == 0 {
+		return
+	}
+	if p.session == nil {
+		ev.condition, ev.issues = conditionDocument(card, p.saved)
+		if len(ev.issues) > 0 {
+			return
+		}
+	}
+	ev.proposals = proposals
+}
+
+func (ev *eventTurn) apply(session *stateSession, invocation string) {
+	if ev == nil || len(ev.proposals) == 0 {
+		return
+	}
+	var runtime any
+	if ev.ledger != nil {
+		runtime = ev.ledger
+	}
+	ev.result = settleEvents(ev.definition, runtime, ev.ledger != nil, ev.proposals, invocation, session, ev.condition, session != nil)
+	ev.issues = append(ev.issues, ev.result.issues...)
+}
+
+// Confirm only prompts retained by the final assembly. A reply may deliver
+// an old prompt even if the new state candidate cannot be committed.
+func (ev *eventTurn) publish(t tree, child int, saved fields, invocation string, accepted bool) error {
+	runtime := ev.ledger
+	var effects []any
+	if !accepted {
+		ev.issues = append(ev.issues, storyIssue("director_event_state_not_committed", "", "The state changes were not committed."))
+	} else if ev.result.valid {
+		effects = ev.result.effects
+		if ev.result.exists {
+			runtime = ev.result.runtime.(storyObject)
+		}
+	}
+	var consumed []string
+	pending, _ := runtime["pendingPrompts"].([]any)
+	pending = slices.DeleteFunc(pending, func(item any) bool {
+		id := item.(storyObject)["id"].(string)
+		if mark := ev.pending[id]; mark != nil && mark.sent {
+			consumed = append(consumed, id)
+			return true
+		}
+		return false
+	})
+	for i, raw := range effects {
+		effect := raw.(storyObject)
+		if _, set := effect["effectId"]; !set {
+			effect["invocationId"], effect["effectId"] = invocation, fmt.Sprintf("%s:effect:%d", invocation, i)
+		}
+		if effect["type"] != "prompt" {
+			continue
+		}
+		prompt := storyObject{"id": effect["effectId"]}
+		for _, key := range []string{"text", "invocationId", "source", "eventId", "runId", "handlerId", "actionIndex"} {
+			prompt[key] = effect[key]
+		}
+		pending = append(pending, prompt)
+		runtime["pendingPrompts"] = pending
+	}
+	if len(consumed) > 0 {
+		runtime["pendingPrompts"] = pending
+	}
+	changed := len(consumed) > 0 || len(effects) > 0 || !stateEqual(ev.ledger, runtime)
+	if len(ev.proposals) > 0 || changed || len(ev.issues) > 0 {
+		t.recordRun("director.event_apply", child, storyObject{"committed": changed, "effects": effects, "issues": ev.issues})
+	}
+	if !changed && len(ev.issues) == 0 {
+		return nil
+	}
+	if changed {
+		saved[eventKey] = encoded(runtime)
+		if err := t[child].putMacroState(fields{eventKey: saved[eventKey]}); err != nil {
+			return err
+		}
+	}
+	// Expectations and proposal data can contain hidden values. Keep the
+	// public effects and stable codes without exporting those receipts.
+	extra, own := fields{}, fields{}
+	if !readObject(t[child].Row["extra"], &extra) || !readObject(extra["dshgo"], &own) {
+		return errShelfStorage
+	}
+	own["directorEventInvocation"] = encoded(storyObject{"version": 1, "id": invocation})
+	own["directorEventEffects"] = encoded(stateRows(effects))
+	own["directorEventPendingConsumed"] = encoded(append([]string{}, consumed...))
+	issues := []storyObject{}
+	for _, issue := range stateRows(ev.issues) {
+		issues = append(issues, storyObject{"code": issue["code"]})
+	}
+	own["directorEventIssues"] = encoded(issues)
+	extra["dshgo"] = encoded(own)
+	t[child].Row["extra"] = encoded(extra)
+	return nil
+}
