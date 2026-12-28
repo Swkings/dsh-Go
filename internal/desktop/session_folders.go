@@ -16,9 +16,10 @@ type SessionFolder struct {
 }
 
 type SessionFolders struct {
-	Scope   string          `json:"scope"`
-	Folders []SessionFolder `json:"folders"`
-	Sort    string          `json:"sort,omitempty"`
+	Scope     string          `json:"scope"`
+	Folders   []SessionFolder `json:"folders"`
+	Sort      string          `json:"sort,omitempty"`
+	CanImport bool            `json:"canImport,omitempty"`
 }
 
 // DrawerView keeps the first valid definition of each folder, but the
@@ -77,6 +78,7 @@ func (s *Service) LoadSessionFolders() (SessionFolders, error) {
 		return SessionFolders{}, errDisconnected
 	}
 	page.Folders = cleanSessionFolders(record.Folders[target.owner])
+	page.CanImport = legacyDrawerKey(target.owner) != ""
 	if record.ByCreated[target.owner] {
 		page.Sort = "created"
 	}
@@ -99,6 +101,10 @@ func (s *Service) SaveSessionFolders(update SessionFolders) error {
 	if target != s.draftTarget() {
 		return errDisconnected
 	}
+	return s.writeSessionFolders(record, target, update)
+}
+
+func (s *Service) writeSessionFolders(record draftArchive, target draftScope, update SessionFolders) error {
 	// Older callers only send the folders. Keep their existing sort choice.
 	changeSort := update.Sort != "" && record.ByCreated[target.owner] != (update.Sort == "created")
 	if changeSort {

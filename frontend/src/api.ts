@@ -152,6 +152,8 @@ export const api = {
   compaction: service.Compaction,
   unwatch: service.Unwatch,
   sessionCreatedAt: service.SessionCreatedAt,
+  previewLegacySessionFolders: service.PreviewLegacySessionFolders,
+  applyLegacySessionFolders: service.ApplyLegacySessionFolders,
   loadSessionFolders: service.LoadSessionFolders,
   saveSessionFolders: service.SaveSessionFolders,
   loadSessionSeen: service.LoadSessionSeen,

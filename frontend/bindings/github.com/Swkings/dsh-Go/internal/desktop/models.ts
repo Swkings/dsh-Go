@@ -126,6 +126,15 @@ export interface IssuerState {
     "state": string;
 }
 
+export interface LegacySessionFolders {
+    "previewId": string;
+    "folders": number;
+    "sessions": number;
+    "skipped": number;
+    "masked": number;
+    "sort": string;
+}
+
 export interface LoginDevice {
     "id": string;
     "kind": string;
@@ -261,6 +270,7 @@ export interface SessionFolders {
     "scope": string;
     "folders": SessionFolder[] | null;
     "sort"?: string;
+    "canImport"?: boolean;
 }
 
 export interface SessionSeen {

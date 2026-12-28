@@ -22,6 +22,7 @@ export type {
     DraftPage,
     DraftText,
     IssuerState,
+    LegacySessionFolders,
     LoginDevice,
     LoginDirectory,
     LoginItem,

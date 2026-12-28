@@ -10,9 +10,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// Only decode the selected list, including the JSON string stored in
+// Only decode the selected preference, including the JSON string stored in
 // SharedPreferences on desktop and the Android XML representation.
-func preferenceRows(data []byte, key string, invalid error) ([]json.RawMessage, error) {
+func preferenceValue(data []byte, key string, invalid error) ([]byte, error) {
 	data = bytes.TrimSpace(data)
 	if bytes.HasPrefix(data, []byte("<")) {
 		var prefs struct {
@@ -45,8 +45,13 @@ func preferenceRows(data []byte, key string, invalid error) ([]json.RawMessage, 
 			data = []byte(raw)
 		}
 	}
+	return data, nil
+}
+
+func preferenceRows(data []byte, key string, invalid error) ([]json.RawMessage, error) {
+	value, err := preferenceValue(data, key, invalid)
 	var rows []json.RawMessage
-	if json.Unmarshal(data, &rows) != nil || rows == nil {
+	if err != nil || json.Unmarshal(value, &rows) != nil || rows == nil {
 		return nil, invalid
 	}
 	return rows, nil
