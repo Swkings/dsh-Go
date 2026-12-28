@@ -158,6 +158,14 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	}
 	slices.Reverse(in.Recent)
 	h.Write(encoded(in))
+	// Same-node edits do not change the transcript. Fingerprint the saved
+	// value here, never in the input sent to the director.
+	saved := t.storyState(leaf)
+	var vars fields
+	json.Unmarshal(saved["messageVariables"], &vars)
+	if value, config := vars["dshgo"], saved[packConfigKey]; value != nil || config != nil {
+		h.Write(encoded([]any{value != nil, value, config != nil, config}))
+	}
 	if in.packStory != nil {
 		h.Write(encoded(in.packStory.id))
 	}
