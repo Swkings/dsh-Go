@@ -202,8 +202,8 @@ export function CreateProvider(connection: string, revision: number, draft: dsh$
     return $Call.ByID(3935576008, connection, revision, draft);
 }
 
-export function CreateWithPreset(connection: string, cwd: string, preset: string): $CancellablePromise<string> {
-    return $Call.ByID(1276323214, connection, cwd, preset);
+export function CreateWithPreset(connection: string, cwd: string, workspaceID: string, preset: string): $CancellablePromise<string> {
+    return $Call.ByID(1276323214, connection, cwd, workspaceID, preset);
 }
 
 export function Credential(action: string, value: string): $CancellablePromise<$models.Credential> {

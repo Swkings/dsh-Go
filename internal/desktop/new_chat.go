@@ -19,10 +19,13 @@ func validChatChoice(value string) bool {
 	return value != "" && value == strings.TrimSpace(value) && !strings.ContainsAny(value, "\x00\r\n\v\f\u0085\u2028\u2029")
 }
 
-func (s *Service) CreateWithPreset(ctx context.Context, connection, cwd, preset string) (string, error) {
+func (s *Service) CreateWithPreset(ctx context.Context, connection, cwd, workspaceID, preset string) (string, error) {
 	client := s.clientForConnection(connection)
 	if client == nil {
 		return "", errDisconnected
+	}
+	if workspaceID != "" && (cwd != "" || !validChatChoice(workspaceID)) {
+		return "", errChatOption
 	}
 	if preset != "" && (!validChatChoice(preset) || dsh.InternalPreset(preset)) {
 		return "", errChatOption
@@ -30,7 +33,7 @@ func (s *Service) CreateWithPreset(ctx context.Context, connection, cwd, preset 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	id, err := client.CreateWithPreset(ctx, cwd, preset)
+	id, err := client.CreateWithPreset(ctx, cwd, workspaceID, preset)
 	if s.clientForConnection(connection) != client {
 		return "", errDisconnected
 	}

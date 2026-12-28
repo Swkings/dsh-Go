@@ -27,7 +27,17 @@ func TestNewChatEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := s.CreateWithPreset(ctx, connection, t.TempDir(), "minimal")
+	type row = map[string]any
+	dir := t.TempDir()
+	view, err := client.Call(ctx, "workspace/create", row{"request": row{"path": dir}})
+	if err != nil {
+		t.Fatal("workspace creation failed")
+	}
+	workspace := view.(row)["workspace"].(row)["workspaceId"].(string)
+	if id, err := s.CreateWithPreset(ctx, connection, dir, workspace, "minimal"); id != "" || !errors.Is(err, errChatOption) {
+		t.Fatal("accepted ambiguous target")
+	}
+	id, err := s.CreateWithPreset(ctx, connection, "", workspace, "minimal")
 	if err != nil || id == "" {
 		t.Fatal("preset was not confirmed", err)
 	}
@@ -37,7 +47,19 @@ func TestNewChatEngine(t *testing.T) {
 	if err = s.ApplyChatOption(ctx, connection, id, ChatSetup{Permission: "not-a-preset"}); !errors.Is(err, errChatPermission) {
 		t.Fatal("accepted the Host's command error")
 	}
-	type row = map[string]any
+	sessions, err := client.Sessions(ctx)
+	if err != nil {
+		t.Fatal("could not read workspace directory")
+	}
+	found := false
+	for _, session := range sessions {
+		if session.SessionID == id && session.Cwd == dir {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("session missing from chosen directory")
+	}
 	raw, err := client.Call(ctx, "session/projections", row{"request": row{"sessionId": id}})
 	if err != nil {
 		t.Fatal("could not read host projections")
@@ -82,7 +104,7 @@ func TestNewChatCreation(t *testing.T) {
 			})
 			s.Unwatch()
 			connection, _ := s.PromptConnection()
-			id, err := s.CreateWithPreset(t.Context(), connection, "workspace", tc.preset)
+			id, err := s.CreateWithPreset(t.Context(), connection, "workspace", "", tc.preset)
 			wantID := ""
 			if tc.want == nil {
 				wantID = "one"
@@ -183,7 +205,7 @@ func TestNewChatInvalid(t *testing.T) {
 	})
 	conn, _ := s.PromptConnection()
 	for _, preset := range []string{"dsh-go-diagnostics", "dsh-go-companion-full", " standard", "standard\nother"} {
-		if id, err := s.CreateWithPreset(t.Context(), conn, "", preset); id != "" || !errors.Is(err, errChatOption) {
+		if id, err := s.CreateWithPreset(t.Context(), conn, "", "", preset); id != "" || !errors.Is(err, errChatOption) {
 			t.Fatal("invalid preset accepted")
 		}
 	}
@@ -202,7 +224,7 @@ func TestNewChatInvalid(t *testing.T) {
 	}
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := s.CreateWithPreset(canceled, conn, "", ""); !errors.Is(err, context.Canceled) {
+	if _, err := s.CreateWithPreset(canceled, conn, "", "", ""); !errors.Is(err, context.Canceled) {
 		t.Fatal("accepted canceled creation")
 	}
 	if err := s.ApplyChatOption(canceled, conn, "one", ChatSetup{Permission: "workspace-write"}); !errors.Is(err, context.Canceled) {
@@ -236,7 +258,7 @@ func TestNewChatSwitch(t *testing.T) {
 			apply := func() error {
 				switch method {
 				case "session/create":
-					_, err := s.CreateWithPreset(ctx, old, "", "minimal")
+					_, err := s.CreateWithPreset(ctx, old, "", "", "minimal")
 					return err
 				case "commands/execute":
 					return s.ApplyChatOption(ctx, old, "one", ChatSetup{Permission: "workspace-write"})

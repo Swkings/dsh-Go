@@ -144,7 +144,7 @@ func TestCompanionRooms(t *testing.T) {
 			t.Fatal(op, err, result)
 		}
 	}
-	if _, err = c.CreateWithPreset(t.Context(), "", "dsh-go-companion-full"); err == nil || creates.Load() != 1 {
+	if _, err = c.CreateWithPreset(t.Context(), "", "", "dsh-go-companion-full"); err == nil || creates.Load() != 1 {
 		t.Fatal("ordinary chat exposed companion preset")
 	}
 }

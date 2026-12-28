@@ -59,7 +59,7 @@ func TestOrdinarySessionPreset(t *testing.T) {
 			if tc.workspace != "" {
 				id, err = c.Create(t.Context(), "project", tc.workspace)
 			} else {
-				id, err = c.CreateWithPreset(t.Context(), "project", "")
+				id, err = c.CreateWithPreset(t.Context(), "project", "", "")
 			}
 			wantID, wantCreates := "new", 1
 			if tc.want != nil {

@@ -19,9 +19,6 @@ func (s *Service) Create(ctx context.Context, cwd, workspaceID string) (string, 
 	if err != nil {
 		return "", err
 	}
-	if workspaceID == "" {
-		return c.CreateWithPreset(ctx, cwd, "")
-	}
 	return c.Create(ctx, cwd, workspaceID)
 }
 

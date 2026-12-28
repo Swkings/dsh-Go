@@ -815,7 +815,7 @@ if (target?.ssh) {
     await call("Connect", launch)
     await assert.rejects(open(t).call("Sessions"), /dsh\/disconnected/)
     const generation = await call("PromptConnection")
-    const id = await call("CreateWithPreset", generation, process.env.HOME, "minimal")
+    const id = await call("CreateWithPreset", generation, process.env.HOME, "", "minimal")
     assert.ok(id)
     await call("ApplyChatOption", generation, id, {permission: "workspace-write"})
     await assert.rejects(call("ApplyChatOption", generation, id, {permission: "not-a-preset"}), /dsh\/chat-permission-failed/)

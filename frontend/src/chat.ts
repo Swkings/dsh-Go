@@ -351,7 +351,7 @@ export class Chat {
 
   private async createFor(input: Draft, connection: string) {
     const id = input.setup
-      ? await api.createWithPreset(connection, input.cwd, input.setup.preset || "")
+      ? await api.createWithPreset(connection, input.cwd, "", input.setup.preset || "")
       : await api.create(input.cwd, "")
     if (this.drafts.get("") !== input) return
     if (input.setup) {

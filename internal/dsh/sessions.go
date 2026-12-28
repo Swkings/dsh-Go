@@ -116,14 +116,14 @@ func InternalPreset(id string) bool {
 	return id == "dsh-go-diagnostics" || id == fullCompanionPreset
 }
 
-func (c *Client) CreateWithPreset(ctx context.Context, cwd, preset string) (string, error) {
+func (c *Client) CreateWithPreset(ctx context.Context, cwd, workspaceID, preset string) (string, error) {
 	if InternalPreset(preset) {
 		return "", errChatOptionInvalid
 	}
 	if preset == "" {
-		return c.Create(ctx, cwd, "")
+		return c.Create(ctx, cwd, workspaceID)
 	}
-	return c.createSession(ctx, cwd, "", preset)
+	return c.createSession(ctx, cwd, workspaceID, preset)
 }
 
 // An unloaded plugin or an internal default can leave ordinary chats without

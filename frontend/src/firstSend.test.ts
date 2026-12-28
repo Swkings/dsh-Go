@@ -86,7 +86,7 @@ it("权限成功后模型失败，重启仅恢复模型，确认前不投递，�
   api.applyChatOption.mockReturnValueOnce(new Promise<void>(resolve => (confirm = resolve)))
   await start(pending)
   await vi.waitFor(() => expect(api.applyChatOption).toHaveBeenCalledTimes(3))
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "minimal")
+  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "", "minimal")
   expect(api.create).not.toHaveBeenCalled()
   expect(api.applyChatOption.mock.calls).toEqual([
     ["generation", "new", permission],
@@ -116,7 +116,7 @@ it("主机未确认权限时，保留已创建会话的文字和待办设置，�
 it("仅选预设时创建后仍通过原连接代次发送纯文本", async () => {
   await start({ id: "", text, setup: { preset: "minimal" } })
   await vi.waitFor(() => expect(input.value).toBe(""))
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "minimal")
+  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "", "minimal")
   expect(api.applyChatOption).not.toHaveBeenCalled()
   expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith("generation", "new", text, expect.any(String), [], [])
   expect(api.send).not.toHaveBeenCalled()

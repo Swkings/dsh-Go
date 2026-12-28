@@ -174,7 +174,7 @@ func (s *Service) petAction(ctx context.Context, c *dsh.Client, o *petOffer, req
 			defer o.scope.write.Unlock()
 		}
 		if o.id == "" {
-			id, err := c.CreateWithPreset(ctx, "", "")
+			id, err := c.Create(ctx, "", "")
 			if err != nil {
 				return o.reply("failed")
 			}
