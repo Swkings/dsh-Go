@@ -22,6 +22,7 @@ import { searchTavern } from "./tavernSearch"
 import { showRecent } from "./tavernRecent"
 import { showUsage } from "./tavernUsage"
 import { showDirector } from "./tavernDirector"
+import { showState } from "./tavernState"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
 import { showTree } from "./tavernTree"
@@ -262,7 +263,14 @@ export const tavern: Tool = {
       if (!owner || !id || library.disabled || cancel || disposed) return
       showScripts(dialog(tr("脚本")), owner.card.id, id, message, () => refreshSavedChat(owner, id))
     }
-    const more = row(local, narrate, suggest, director, scripts, undo)
+    const state = button(tr("状态"), undefined, "tavern-state-open")
+    state.onclick = () => {
+      const owner = character
+      const id = chat?.id
+      if (!owner || !id || library.disabled || cancel || disposed) return
+      showState(dialog(tr("状态")), owner.card.id, id, () => refreshSavedChat(owner, id))
+    }
+    const more = row(local, narrate, suggest, state, director, scripts, undo)
     controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts), more)
     const begin = action(
       tr("新建对话"),

@@ -1,0 +1,22 @@
+.tavern-state { width: min(570px, calc(100vw - 24px)); max-height: 90dvh }
+.tavern-state[open], .tavern-state-body, .tavern-state-tree { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+.tavern-state :is(header,p,pre) { margin: 0 }
+.tavern-state p { font-size: 14px }
+.tavern-state p:empty { display: none }
+.tavern-state :is(pre, textarea, .tavern-state-effect) { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text }
+.tavern-state pre { max-height: 40vh; overflow: auto; padding: 12px; border-radius: 12px; background: var(--panel) }
+.tavern-state textarea { min-height: 28vh; resize: vertical; font-family: monospace }
+.tavern-state :is(textarea, input) { width: 100%; font-size: 16px }
+.tavern-state-item { display: flex; align-items: stretch; gap: 4px; margin-inline-start: min(calc(var(--level) * 16px), 15%); padding: 4px 0 }
+.tavern-state-value { display: grid; flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); text-align: start; background: var(--panel); padding: 10px 12px; gap: 5px; font-weight: 400 }
+.tavern-state-value > strong { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.tavern-state-value > span { white-space: pre-wrap; max-height: 10em; overflow: auto }
+.tavern-state-value progress { width: 100%; height: 6px; accent-color: var(--accent) }
+.tavern-state-mark { color: var(--accent) }
+.tavern-state-tags { display: flex; flex-wrap: wrap; gap: 5px }
+.tavern-state-tags > span { border-radius: 10px; background: var(--soft); padding: 3px 8px }
+.tavern-state-list > span { display: block }
+@media (max-width: 480px) {
+  .tavern-state { padding: 14px }
+  .tavern-state button { min-height: 38px }
+}

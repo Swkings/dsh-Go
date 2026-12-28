@@ -3,6 +3,9 @@ import { errorText, notify } from "../ui"
 import { action } from "./common"
 
 const knownErrors = translatedLabels({
+  "tavern/state-stale": "状态已变更，请刷新后重新核对。",
+  "tavern/state-protected": "此对话含受保护的内容，无法查看或修改状态。",
+  "tavern/state-invalid": "请检查角色卡的状态定义和规则。",
   "tavern/script-failed": "脚本运行失败，请检查源码和使用的命令。",
   "tavern/script-timeout": "脚本运行超时，已停止。",
   "tavern/script-stale": "脚本已变更，请刷新后重新确认。",
