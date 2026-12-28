@@ -235,6 +235,7 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
+	s.hosted.Close()
 	if s.unbindPet != nil {
 		s.unbindPet()
 	}

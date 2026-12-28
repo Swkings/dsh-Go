@@ -226,8 +226,8 @@ export function Delete(id: string): $CancellablePromise<void> {
     return $Call.ByID(4252702662, id);
 }
 
-export function DeleteHosted(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3134766257, id);
+export function DeleteHosted(id: string, confirmed: boolean): $CancellablePromise<share$0.HostedItem> {
+    return $Call.ByID(3134766257, id, confirmed);
 }
 
 export function DiscardPromptFile(upload: string): $CancellablePromise<void> {
@@ -966,6 +966,10 @@ export function TranslateReasoning(id: string, scope: string, provider: string, 
 
 export function TranslationLimits(id: string, scope: string): $CancellablePromise<dsh$0.TranslationLimits | null> {
     return $Call.ByID(713124448, id, scope);
+}
+
+export function UndoDeleteHosted(id: string, deleteAt: number): $CancellablePromise<void> {
+    return $Call.ByID(2215925275, id, deleteAt);
 }
 
 export function Unsubscribe(id: string): $CancellablePromise<void> {

@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   copyHosted: vi.fn(),
   openHosted: vi.fn(),
   deleteHosted: vi.fn(),
+  undoDeleteHosted: vi.fn(),
   saveConversation: vi.fn(),
   saveReplay: vi.fn(),
 }))
@@ -40,7 +41,8 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-const get = <E extends HTMLElement = HTMLButtonElement>(selector: string) => document.querySelector<E>(selector)!
+const get = <E extends HTMLElement = HTMLButtonElement>(selector: string) =>
+  document.querySelector<E>(selector)!
 const click = (label: string) =>
   [...document.querySelectorAll("button")].find(b => b.textContent === label)!.click()
 function review() {
@@ -153,31 +155,115 @@ it("opens clipboard and local history only by user action, ignores late replies 
   expect(parent.textContent).not.toContain("late")
 })
 
-it("requires deletion confirmation, supports undo and retains a failed deletion", async () => {
+function confirmDeletion() {
+  get(".hosted-link .danger").click()
+  expect(document.body.textContent).toContain("关闭窗口不会取消删除")
+  get(".hosted-dialog:last-child .danger").click()
+}
+
+it("records confirmation immediately and explicitly undoes the exact deadline", async () => {
   vi.useFakeTimers()
   api.hostedLinks.mockResolvedValue([item])
   await hostedHistory(vi.fn())
   get(".hosted-link .danger").click()
   await vi.advanceTimersByTimeAsync(4000)
   expect(api.deleteHosted).not.toHaveBeenCalled()
-  const confirm = () => get(".hosted-dialog:last-child .danger").click()
-  confirm()
+  const deleteAt = Date.now() + 4000
+  api.deleteHosted.mockResolvedValueOnce({ ...item, deleteAt })
+  get(".hosted-dialog:last-child .danger").click()
+  expect(api.deleteHosted).toHaveBeenCalledExactlyOnceWith(item.id, true)
   await vi.advanceTimersByTimeAsync(3999)
+  expect(document.body.textContent).not.toContain("复制链接")
   click("撤销删除")
-  await vi.advanceTimersByTimeAsync(100)
-  expect(api.deleteHosted).not.toHaveBeenCalled()
-  api.deleteHosted.mockRejectedValueOnce(new Error("hosted/forbidden"))
-  get(".hosted-link .danger").click()
-  confirm()
+  await vi.advanceTimersByTimeAsync(200)
+  expect(api.undoDeleteHosted).toHaveBeenCalledExactlyOnceWith(item.id, deleteAt)
+  expect(api.hostedLinks).toHaveBeenCalledOnce()
+  expect(document.body.textContent).toContain("复制链接")
+})
+
+it("leaves deletion to Go on close and reads the same deadline when reopened", async () => {
+  vi.useFakeTimers()
+  const pending = { ...item, deleteAt: Date.now() + 4000 }
+  api.hostedLinks
+    .mockResolvedValueOnce([item])
+    .mockResolvedValueOnce([pending])
+    .mockResolvedValueOnce([pending])
+    .mockResolvedValueOnce([])
+  api.deleteHosted.mockResolvedValue(pending)
+  await hostedHistory(vi.fn())
+  confirmDeletion()
+  await vi.advanceTimersByTimeAsync(1500)
+  get<HTMLDialogElement>(".hosted-dialog").close()
+  await hostedHistory(vi.fn())
+  expect(document.body.textContent).toContain("撤销删除")
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(document.body.textContent).toContain("正在删除链接")
+  expect(document.body.textContent).not.toContain("撤销删除")
+  expect(api.undoDeleteHosted).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(500)
+  expect(api.deleteHosted).toHaveBeenCalledOnce()
+  expect(api.hostedLinks).toHaveBeenCalledTimes(4)
+  expect(document.body.textContent).toContain("本机暂无分享记录")
+})
+
+it("keeps failed links available, filters errors and permits a new confirmation", async () => {
+  vi.useFakeTimers()
+  const failed = { ...item, deleteError: "hosted/forbidden private-detail" }
+  api.hostedLinks.mockResolvedValueOnce([item]).mockResolvedValueOnce([failed]).mockResolvedValueOnce([])
+  api.deleteHosted.mockImplementation(() => Promise.resolve({ ...item, deleteAt: Date.now() + 4000 }))
+  await hostedHistory(vi.fn())
+  confirmDeletion()
   await vi.advanceTimersByTimeAsync(4000)
-  expect(api.deleteHosted).toHaveBeenCalledExactlyOnceWith(item.id)
   expect(document.body.textContent).toContain("拒绝了此次操作")
-  expect(document.querySelector(".hosted-link")).not.toBeNull()
-  click("关闭")
-  get(".hosted-link .danger").click()
-  confirm()
+  expect(document.body.textContent).not.toContain("private-detail")
+  expect(document.body.textContent).toContain("复制链接")
+  confirmDeletion()
   await vi.advanceTimersByTimeAsync(4000)
   expect(document.body.textContent).toContain("本机暂无分享记录")
+  expect(api.deleteHosted).toHaveBeenCalledTimes(2)
+})
+
+it("explains a volatile receipt and an undo that could not reach the vault", async () => {
+  vi.useFakeTimers()
+  const pending = { ...item, saved: false, deleteAt: Date.now() + 3000 }
+  api.hostedLinks.mockResolvedValue([pending])
+  api.undoDeleteHosted.mockRejectedValueOnce(new Error("hosted/undo-local"))
+  await hostedHistory(vi.fn())
+  expect(document.body.textContent).toContain("删除请求未保存")
+  click("撤销删除")
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(document.body.textContent).toContain("本次运行已撤销")
+  expect(api.hostedLinks).toHaveBeenCalledOnce()
+  expect(api.deleteHosted).not.toHaveBeenCalled()
+})
+
+it("can retry an unconfirmed undo only within the original window", async () => {
+  vi.useFakeTimers()
+  const pending = { ...item, deleteAt: Date.now() + 3000 }
+  api.hostedLinks.mockResolvedValueOnce([pending]).mockResolvedValueOnce([])
+  api.undoDeleteHosted.mockRejectedValueOnce(new Error("hosted/busy"))
+  await hostedHistory(vi.fn())
+  click("撤销删除")
+  await vi.advanceTimersByTimeAsync(2999)
+  expect(document.body.textContent).toContain("正在处理另一项分享操作")
+  expect(get(".hosted-link button").disabled).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(document.body.textContent).toContain("本机暂无分享记录")
+  expect(api.undoDeleteHosted).toHaveBeenCalledOnce()
+  expect(api.deleteHosted).not.toHaveBeenCalled()
+})
+
+it("does not start a countdown on a rejected confirmation", async () => {
+  vi.useFakeTimers()
+  api.hostedLinks.mockResolvedValue([item])
+  api.deleteHosted.mockRejectedValueOnce(new Error("vault/unavailable"))
+  await hostedHistory(vi.fn())
+  confirmDeletion()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(document.body.textContent).toContain("系统安全存储不可用")
+  expect(document.body.textContent).not.toContain("撤销删除")
+  expect(api.hostedLinks).toHaveBeenCalledOnce()
+  expect(document.querySelector(".hosted-link")).not.toBeNull()
 })
 
 it.each([

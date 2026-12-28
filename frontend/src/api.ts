@@ -197,6 +197,7 @@ export const api = {
   hostedLinks: service.HostedLinks,
   copyHosted: service.CopyHosted,
   deleteHosted: service.DeleteHosted,
+  undoDeleteHosted: service.UndoDeleteHosted,
   decodeReplay: service.DecodeReplay,
   openReplay: service.OpenReplay,
   remote: async (command: Params = {}) => (await service.Remote(command)) as Record<string, any>,

@@ -66,6 +66,8 @@ export interface HostedItem {
     "createdAt": number;
     "expiresAt": number;
     "saved": boolean;
+    "deleteAt": number;
+    "deleteError": string;
 }
 
 export interface ImageRef {

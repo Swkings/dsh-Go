@@ -55,6 +55,10 @@ func (s *Service) OpenHosted(ctx context.Context, id string) (*share.Replay, err
 	return s.hosted.OpenClipboard(ctx, text)
 }
 
-func (s *Service) DeleteHosted(ctx context.Context, id string) error {
-	return s.hosted.Delete(ctx, id)
+func (s *Service) DeleteHosted(id string, confirmed bool) (share.HostedItem, error) {
+	return s.hosted.Delete(id, confirmed)
+}
+
+func (s *Service) UndoDeleteHosted(id string, deleteAt int64) error {
+	return s.hosted.UndoDelete(id, deleteAt)
 }
