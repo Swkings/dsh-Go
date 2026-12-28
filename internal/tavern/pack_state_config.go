@@ -1,0 +1,161 @@
+package tavern
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"slices"
+)
+
+type packStateConfig struct {
+	id          string
+	composition packStateComposition
+	active      packRuleSources
+	snapshot    packStateSnapshot
+	fallback    bool
+}
+
+// Preserve the original rule slots and their source order. The flattened
+// state alone cannot distinguish two bindings that use the same rule id.
+type packStateSnapshot struct {
+	Sources  [32]byte
+	Host     json.RawMessage `json:",omitempty"`
+	Bindings []packStateDeclaration
+}
+
+type packStateDeclaration struct {
+	InstalledPackID, BindingID string
+	OnceEpoch                  int
+	State, SchemaPatches       json.RawMessage `json:",omitempty"`
+}
+
+func (s packStateSnapshot) configID() string {
+	return fmt.Sprintf("go-state-v1-%x", sha256.Sum256(encoded(s)))
+}
+
+func (s packStateSnapshot) declaresState() bool {
+	return slices.ContainsFunc(s.Bindings, func(row packStateDeclaration) bool {
+		return row.State != nil || row.SchemaPatches != nil
+	})
+}
+
+// A nil result leaves card-only state in charge. After disabling the last
+// state source, a branch with history still needs a configuration to adopt.
+func composePackStateConfig(card fields, packs directorPacks, sources []packDefinitionSource, fallback bool) *packStateConfig {
+	active := activePackRules(packs, sources)
+	var snapshot packStateSnapshot
+	story := storyJSON(card["story"])
+	director, _ := storyJSON(card["director"]).(storyObject)
+	blocked := director["secretSlots"] != nil || director["eventRules"] != nil
+	for _, source := range sources {
+		p, ok := active[source.bindingID]
+		if !ok {
+			continue
+		}
+		own, _ := source.manifest["dshgo"].(storyObject)
+		if value, present := own["story"]; present {
+			story = value
+		}
+		options, _ := own["director"].(storyObject)
+		// A later null can clear the story, never another source's secrets.
+		if source.protected() || options["eventRules"] != nil || !storyVersionOne(storyDefault(own, "v", 1)) {
+			blocked = true
+		}
+		// An untargeted event is an inert effect. Only an explicit reference
+		// at a handler-bearing position needs the event registry.
+		for _, ref := range packRows(source.manifest["references"]) {
+			path, _ := stateTokens(ref["pointer"])
+			if packReferencePosition(own, path) == "event" {
+				blocked = true
+			}
+		}
+		row := packStateDeclaration{InstalledPackID: p.installedPackID, BindingID: p.bindingID, OnceEpoch: p.onceEpoch}
+		if state, present := own["state"]; present {
+			row.State = encoded(state)
+		}
+		if patches, _ := source.manifest["schemaPatches"].([]any); len(patches) != 0 {
+			row.SchemaPatches = encoded(patches)
+		}
+		// A binding without current rules can still own a pending prompt.
+		snapshot.Bindings = append(snapshot.Bindings, row)
+	}
+	declared := snapshot.declaresState()
+	if !declared && !fallback {
+		return nil
+	}
+	if blocked || story != nil || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
+		return &packStateConfig{fallback: !declared}
+	}
+	if raw := card["stateDefinition"]; raw != nil {
+		snapshot.Host = encoded(storyJSON(raw))
+	}
+	snapshot.Sources = packs.digest()
+	return snapshot.compile(snapshot.configID())
+}
+
+// Compile exactly the bytes that can be recovered from the private tree.
+// In particular, no live catalog lookup can replace an old source or epoch.
+func (s packStateSnapshot) compile(id string) *packStateConfig {
+	cfg := &packStateConfig{fallback: !s.declaresState()}
+	host := storyObject{}
+	if s.Host != nil {
+		host["state"] = storyJSON(s.Host)
+	}
+	active := make(packRuleSources, len(s.Bindings))
+	sources := make([]packDefinitionSource, 0, len(s.Bindings))
+	for _, row := range s.Bindings {
+		binding := row.BindingID
+		if _, duplicate := active[binding]; duplicate || binding == "" || row.InstalledPackID == "" || row.OnceEpoch < 0 {
+			return cfg
+		}
+		active[binding] = packExecutionSource{row.InstalledPackID, binding, row.OnceEpoch}
+		manifest := storyObject{}
+		if row.State != nil {
+			manifest["dshgo"] = storyObject{"state": storyJSON(row.State)}
+		}
+		if row.SchemaPatches != nil {
+			patches, _ := storyJSON(row.SchemaPatches).([]any)
+			if len(patches) == 0 {
+				return cfg
+			}
+			manifest["schemaPatches"] = patches
+		}
+		sources = append(sources, packDefinitionSource{binding, manifest})
+	}
+	cfg.composition = composePackState(host, sources)
+	if cfg.composition.eligible && cfg.composition.executable {
+		cfg.id, cfg.active, cfg.snapshot = id, active, s
+	}
+	return cfg
+}
+
+func (cfg *packStateConfig) adopt(t tree, saved fields) {
+	if cfg == nil || cfg.id == "" {
+		return
+	}
+	if t[0].PackStates == nil {
+		t[0].PackStates = map[string]packStateSnapshot{}
+	}
+	t[0].PackStates[cfg.id] = cfg.snapshot
+	saved[packConfigKey] = encoded(cfg.id)
+}
+
+func (t tree) savedPackState(leaf int) (*packStateConfig, bool) {
+	raw := t.storyState(leaf)[packConfigKey]
+	if raw == nil {
+		return nil, true
+	}
+	var id string
+	if json.Unmarshal(raw, &id) != nil {
+		return nil, false
+	}
+	snapshot, found := t[0].PackStates[id]
+	if !found || snapshot.configID() != id {
+		return nil, false
+	}
+	cfg := snapshot.compile(id)
+	if cfg.id == "" {
+		return nil, false
+	}
+	return cfg, true
+}

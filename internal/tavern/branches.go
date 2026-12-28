@@ -13,6 +13,7 @@ import (
 // so switching back to a sibling restores the entire path beneath it.
 type node struct {
 	LegacyStories  map[string]legacyPackStory   `json:",omitempty"`
+	PackStates     map[string]packStateSnapshot `json:",omitempty"`
 	PackStories    map[string]packStorySnapshot `json:",omitempty"`
 	Runs           []AgentRun                   `json:",omitempty"`
 	StateDisabled  bool                         `json:",omitempty"`
