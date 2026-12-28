@@ -39,8 +39,12 @@ class InstallerGuard(unittest.TestCase):
                 self.assertEqual(before.count("kernel32::CreateFileW"), 2)
                 self.assertEqual(before.count("/SD IDCANCEL"), 2)
 
-            # This executable only probes files next to itself. No real installer,
-            # registry operations, shortcuts, or processes from the installation.
+            startup = expanded.split('Section /o "$(Startup)"', 1)[1].split("SectionEnd", 1)[0]
+            self.assertIn(r'CopyFileW(w "$PLUGINSDIR\startup.lnk", w "$SMSTARTUP\DSH Go (Wails).lnk", i 1)', startup)
+            self.assertNotIn(r'CreateShortcut "$SMSTARTUP', startup)
+
+            # All probes and shortcuts are confined to the fixture. Never install
+            # anything, register a login item or run a target executable.
             (stage / "probe.nsi").write_text(r"""Unicode true
 RequestExecutionLevel user
 OutFile probe.exe
@@ -50,6 +54,21 @@ LangString Busy 1033 "Busy"
 Section
   StrCpy $INSTDIR "$EXEDIR\fixture"
   !insertmacro RequireClosed
+  ${If} ${FileExists} "$INSTDIR\dsh-go.exe"
+    SetOutPath "$INSTDIR"
+    !insertmacro InstallLoginShortcut "$INSTDIR\client.lnk"
+    ${If} $6 != 1
+      SetErrorLevel 68
+      Quit
+    ${EndIf}
+    !insertmacro RemoveLoginShortcut "$INSTDIR\client.lnk"
+    CreateShortcut "$INSTDIR\other.lnk" "$INSTDIR\data\node\node.exe" "--minimized"
+    CreateShortcut "$INSTDIR\args.lnk" "$INSTDIR\dsh-go.exe" "--other"
+    !insertmacro InstallLoginShortcut "$INSTDIR\other.lnk"
+    !insertmacro RemoveLoginShortcut "$INSTDIR\other.lnk"
+    !insertmacro InstallLoginShortcut "$INSTDIR\args.lnk"
+    !insertmacro RemoveLoginShortcut "$INSTDIR\args.lnk"
+  ${EndIf}
 SectionEnd
 """, encoding="utf-8")
             subprocess.run([*compiler, "probe.nsi"], cwd=stage, check=True)
@@ -58,6 +77,9 @@ SectionEnd
                     return subprocess.run([stage / "probe.exe", "/S"], cwd=stage, timeout=10).returncode
 
                 self.assertEqual(probe(), 0)
+                self.assertFalse((bundle / "client.lnk").exists())
+                self.assertTrue((bundle / "other.lnk").is_file())
+                self.assertTrue((bundle / "args.lnk").is_file())
                 for path in images:
                     with path.open("rb"):
                         self.assertEqual(probe(), 67)

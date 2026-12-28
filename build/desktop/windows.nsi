@@ -49,6 +49,13 @@ VIAddVersionKey "LegalCopyright" "${INFO_COPYRIGHT}"
 !insertmacro Labels ${LANG_KOREAN} "바탕 화면 바로 가기" "로그인 시 최소화하여 시작" "먼저 Microsoft Edge WebView2 런타임을 설치하세요." "$2 파일을 교체하거나 삭제할 수 없습니다. ‘이 컴퓨터’에서 에이전트 호스트를 중지하고 DSH Go를 종료한 다음 다시 시도하세요."
 !insertmacro Labels ${LANG_RUSSIAN} "Ярлык на рабочем столе" "Запускать свёрнутым при входе" "Сначала установите Microsoft Edge WebView2 Runtime." "Не удалось заменить или удалить $2. Остановите хост агентов в разделе «Компьютер», выйдите из DSH Go и повторите попытку."
 
+LangString StartupFailed ${LANG_ENGLISH} "Could not enable startup at sign-in. Check the Startup shortcut."
+LangString StartupFailed ${LANG_SIMPCHINESE} "未能启用登录时自动启动，请检查启动文件夹中的快捷方式。"
+LangString StartupFailed ${LANG_JAPANESE} "ログイン時の自動起動を有効にできませんでした。スタートアップ フォルダーのショートカットを確認してください。"
+LangString StartupFailed ${LANG_SPANISH} "No se pudo activar el inicio automático. Compruebe el acceso directo en la carpeta Inicio."
+LangString StartupFailed ${LANG_KOREAN} "로그인 시 자동 시작을 활성화할 수 없습니다. 시작프로그램 폴더의 바로 가기를 확인하세요."
+LangString StartupFailed ${LANG_RUSSIAN} "Не удалось включить запуск при входе. Проверьте ярлык в папке «Автозагрузка»."
+
 Function .onInit
   !insertmacro wails.checkArchitecture
   ; Offline setup never runs a downloaded bootstrapper.
@@ -81,13 +88,16 @@ Section "$(Shortcut)"
   CreateShortcut "$DESKTOP\${LABEL}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 SectionEnd
 Section /o "$(Startup)"
-  CreateShortcut "$SMSTARTUP\${LABEL}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}" "--minimized"
+  !insertmacro InstallLoginShortcut "$SMSTARTUP\${LABEL}.lnk"
+  ${If} $6 != 1
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(StartupFailed)" /SD IDOK
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"
   !insertmacro RequireClosed
   SetShellVarContext current
-  Delete "$SMSTARTUP\${LABEL}.lnk"
+  !insertmacro RemoveLoginShortcut "$SMSTARTUP\${LABEL}.lnk"
   Delete "$DESKTOP\${LABEL}.lnk"
   Delete "$SMPROGRAMS\${LABEL}.lnk"
   ; Exact files only. Never recursively remove a user profile or a chosen directory.
