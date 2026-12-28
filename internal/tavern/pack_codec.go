@@ -133,10 +133,21 @@ func packLZMA(r io.Reader, size uint64) io.Reader {
 		return packReadError{errPackInvalid}
 	}
 	binary.LittleEndian.PutUint64(header[5:], size)
+	stream := bufio.NewReader(io.MultiReader(bytes.NewReader(header[:]), r))
+	// A markerless empty stream contains only the five zero bytes of the
+	// initial range coder. xz would try to decode a nonexistent first symbol.
+	empty := false
+	if size == 0 {
+		p, err := stream.Peek(lzma.HeaderLen + 6)
+		empty = err == io.EOF && bytes.Equal(p[lzma.HeaderLen:], []byte{0, 0, 0, 0, 0})
+	}
 	cfg := lzma.ReaderConfig{DictCap: packMaxBytes}
-	src, err := cfg.NewReader(bufio.NewReader(io.MultiReader(bytes.NewReader(header[:]), r)))
+	src, err := cfg.NewReader(stream)
 	if err != nil {
 		return packReadError{err}
+	}
+	if empty {
+		return bytes.NewReader(nil)
 	}
 	return src
 }

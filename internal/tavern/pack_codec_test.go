@@ -98,6 +98,49 @@ func TestPackCodecDartLZMA(t *testing.T) {
 	}
 }
 
+// Streams written without an end marker and verified in Dart ZIP members.
+func TestPackCodecMarkerlessLZMA(t *testing.T) {
+	for want, body := range map[string][]byte{
+		"酒馆": {0, 0x74, 0xa1, 0x4e, 0x4e, 0x95, 0xb0, 0x77, 0x9b, 0xc0, 0},
+		"":   {0, 0, 0, 0, 0},
+	} {
+		raw := append([]byte{9, 4, 5, 0, 0x5d, 0, 0x10, 0, 0}, body...)
+		var b bytes.Buffer
+		z := zip.NewWriter(&b)
+		root, err := z.Create(packRoot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := root.Write([]byte(packCodecRoot)); err != nil {
+			t.Fatal(err)
+		}
+		note, err := z.CreateRaw(&zip.FileHeader{Name: "note", Method: 14, CRC32: crc32.ChecksumIEEE([]byte(want)),
+			CompressedSize64: uint64(len(raw)), UncompressedSize64: uint64(len(want))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := note.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		archive := b.Bytes()
+		p, err := decodePack(archive)
+		if err != nil || p.files["note"] == nil || string(p.files["note"]) != want {
+			t.Fatal("markerless LZMA", err)
+		}
+		central := bytes.LastIndex(archive, []byte("PK\x01\x02"))
+		for _, pos := range []int{central + 16, central + 24, bytes.Index(archive, raw) + 9} {
+			archive[pos] ^= 1
+			if _, err := decodePack(archive); err != errPackInvalid {
+				t.Fatal("bad LZMA CRC, size or body accepted", pos, err)
+			}
+			archive[pos] ^= 1
+		}
+	}
+}
+
 func checkDartCompression(t *testing.T, fixture, version, digest string) ([]byte, int64) {
 	t.Helper()
 	raw, err := base64.StdEncoding.DecodeString(fixture)
