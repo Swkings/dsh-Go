@@ -129,4 +129,57 @@ func TestDartTavernBindings(t *testing.T) {
 	if replay, err := s.updateScope(scope, token, "dart-reset", edits, false); err != nil || !same(replay, preview) {
 		t.Fatal("Go did not replay the Dart reset receipt", err)
 	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, keep := range []bool{false, true} {
+		t.Run(map[bool]string{false: "pause", true: "preserve"}[keep], func(t *testing.T) {
+			l := &Library{dir: t.TempDir()}
+			defer l.Close()
+			target := PackTarget{Kind: "global"}
+			preview, err := l.Preview(t.Context(), dir)
+			if err != nil || preview.Packs != 3 || preview.Bindings != 2 || preview.EnabledBindings != 1 || preview.SkippedBindings != 0 {
+				t.Fatal("Dart migration counts", preview, err)
+			}
+			before, err := l.Bindings(target)
+			if err != nil || before.Token.DomainID != "" || len(before.Bindings) != 0 {
+				t.Fatal("preview wrote library", err)
+			}
+			if keep {
+				err = l.ConfirmMigration(t.Context(), preview.ID, true)
+			} else {
+				err = l.Confirm(t.Context(), preview.ID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			view, err := l.Bindings(target)
+			if err != nil || len(view.Bindings) != 2 || view.Token.DomainID == live.Token.DomainID ||
+				view.Token.Revision != live.Token.Revision || view.Bindings[0].Enabled || view.Bindings[1].BindingID != b.BindingID ||
+				view.Bindings[1].OnceEpoch != 2 || view.Bindings[1].Enabled != keep || (view.Bindings[1].Books == 1) != keep {
+				t.Fatal("fresh domain, old order, timer and explicit activation", err)
+			}
+			// Try the original trigger on the migrated library, including its
+			// saved Dart diagnostic and the entry absent from v3.
+			card, err := l.Import([]byte(`{"name":"Visitor"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			chat, err := l.New(card.ID, "User", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ch, prompts := promptModel(t)
+			if _, err = l.Generate(t.Context(), card.ID, chat.ID, "ship", ch, Channel{}, func(string) {}); err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(encoded(<-prompts), []byte("At sea")) != keep {
+				t.Fatal("migrated enabled state ignored")
+			}
+			again, err := l.Preview(t.Context(), dir)
+			if err != nil || again.Bindings != 0 || again.SkippedBindings != 2 || again.Packs != 0 {
+				t.Fatal("unexpected duplicate", again, err)
+			}
+		})
+	}
 }
