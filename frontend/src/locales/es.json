@@ -2754,6 +2754,7 @@
   "自动导演": "Dirección automática",
   "导演记忆 · {0} 条": "Recuerdos de dirección · {0}",
   "仅用于当前对话，与自动导演分开设置。切换后，旧计划和笔记失效。关闭会停止正在运行的导演任务。": "Solo se aplica a este chat y se configura por separado de la dirección automática. Al cambiar este ajuste se invalidan los planes y notas anteriores. Desactivarlo detiene las tareas de dirección en curso.",
+  "授权适用于本对话的所有分支，数量按当前分支计算。即使没有导演计划，主回复模型也可能收到当前路径命中的分支记忆。": "El permiso abarca todas las ramas de este chat. El recuento corresponde a la rama actual. Incluso sin un plan del director, el modelo principal puede recibir recuerdos coincidentes de la ruta actual.",
   "确认开启导演记忆": "Confirmar y activar la memoria de dirección",
   "辅助模型可收到记忆标题和标识，主回复模型可收到命中、常驻或预取的记忆正文。世界书宏可修改变量。生成的回复和变量仍可能随对话导出。": "El modelo auxiliar puede recibir los títulos e identificadores de los recuerdos. El modelo principal puede recibir el texto completo de los recuerdos coincidentes, siempre activos o precargados. Las macros del libro de mundo pueden modificar variables. Las respuestas generadas y las variables pueden incluirse al exportar el chat.",
   "允许玩法包事件修改角色状态": "Permitir que los eventos de los paquetes cambien el estado del personaje",

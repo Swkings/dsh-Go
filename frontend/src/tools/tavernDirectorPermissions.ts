@@ -70,8 +70,12 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
     "memory",
     tr("确认开启导演记忆"),
     tr(
-      "辅助模型可收到记忆标题和标识，主回复模型可收到命中、常驻或预取的记忆正文。世界书宏可修改变量。生成的回复和变量仍可能随对话导出。",
-    ),
+      "授权适用于本对话的所有分支，数量按当前分支计算。即使没有导演计划，主回复模型也可能收到当前路径命中的分支记忆。",
+    ) +
+      " " +
+      tr(
+        "辅助模型可收到记忆标题和标识，主回复模型可收到命中、常驻或预取的记忆正文。世界书宏可修改变量。生成的回复和变量仍可能随对话导出。",
+      ),
   )
   const scope = el("p", "muted tavern-pack-grant-scope")
   scope.hidden = true

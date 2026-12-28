@@ -188,7 +188,14 @@ it("requests separate consent per chat and forgets previous suggestions and note
   expect(q(".tavern-memory").textContent).toContain("导演记忆 · 3 条")
   memory().click()
   expect(memory().checked).toBe(false)
-  for (const warning of ["辅助模型可收到记忆标题和标识", "主回复模型可收到命中、常驻或预取的记忆正文", "世界书宏可修改变量", "仍可能随对话导出"])
+  for (const warning of [
+    "授权适用于本对话的所有分支",
+    "即使没有导演计划",
+    "辅助模型可收到记忆标题和标识",
+    "主回复模型可收到命中、常驻或预取的记忆正文",
+    "世界书宏可修改变量",
+    "仍可能随对话导出",
+  ])
     expect(q(".tavern-memory").textContent).toContain(warning)
   const canceled = agree()
   button("取消").click()
