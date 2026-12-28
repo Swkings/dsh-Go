@@ -13,14 +13,15 @@ import (
 var worldSources = []string{"global", "chat", "persona", "character", "memory"}
 
 type worldDefaults struct {
-	WorldInfo worldSettings
-	Lorebooks map[string][]string
-	UserName  string
-	Profile   Persona
-	Preset    *promptPreset
-	Overrides GenerationParams `json:",omitzero"`
-	Globals   fields
-	Regex     regexSettings
+	StateDisabled bool `json:",omitempty"`
+	WorldInfo     worldSettings
+	Lorebooks     map[string][]string
+	UserName      string
+	Profile       Persona
+	Preset        *promptPreset
+	Overrides     GenerationParams `json:",omitzero"`
+	Globals       fields
+	Regex         regexSettings
 }
 
 const worldDefaultsFile = ".world-defaults"
@@ -50,6 +51,7 @@ func snapshotWorldDefaults(dir string, raw []byte) error {
 			return errBackup
 		}
 	}
+	cfg.StateDisabled = string(settings.StateEnabled) == "false"
 	cfg.UserName = settings.UserName
 	cfg.Overrides = settings.overrides(GenerationParams{})
 	if settings.Persona != nil {

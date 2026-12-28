@@ -238,6 +238,10 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 	}
 	t[0].Regex = &profile
 	t[0].Overrides = settings.overrides(defaults.Overrides)
+	t[0].StateDisabled = defaults.StateDisabled
+	if settings.StateEnabled != nil {
+		t[0].StateDisabled = string(settings.StateEnabled) == "false"
+	}
 	t[0].WorldConfig = cfg
 	if choice != (PromptChoice{}) {
 		t[0].Prompts = &choice

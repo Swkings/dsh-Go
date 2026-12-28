@@ -12,6 +12,7 @@ import (
 )
 
 type legacyPromptSettings struct {
+	StateEnabled    json.RawMessage
 	UserName        string
 	Persona         *string
 	PersonaInPrompt *bool
