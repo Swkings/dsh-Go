@@ -4,6 +4,8 @@
 import { tr } from "./i18n"
 import { el } from "./ui"
 import { scatter, radar } from "./dshUIChartPoints"
+import { funnel, waterfall } from "./dshUIChartFlow"
+import { gantt } from "./dshUIChartGantt"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import {
   chartFigure,
@@ -19,6 +21,16 @@ import {
 
 export function specialChart(kind: string, raw: Data) {
   switch (kind) {
+    case "gantt":
+    case "timeline":
+    case "schedule":
+    case "roadmap":
+      return gantt(raw)
+    case "funnel":
+      return funnel(raw)
+    case "waterfall":
+    case "bridge":
+      return waterfall(raw)
     case "scatter":
     case "points":
     case "bubble":

@@ -120,7 +120,7 @@ function cardFor(source: string) {
     if (
       depth > 6 ||
       ++nodes > 40 ||
-      node.data != null ||
+      (node.data != null && !(node.type === "chart" && Array.isArray(node.data))) ||
       node.calc != null ||
       node.bind != null ||
       node.action != null
