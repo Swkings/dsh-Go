@@ -9,7 +9,7 @@ import { el, errorText, notify } from "../ui"
 import { card, row } from "./common"
 import { tavernAction as action, tavernError } from "./tavernError"
 
-function explain(error: unknown) {
+function explain(error: unknown, format?: "codes-only") {
   const message = errorText(error)
   const errors: Record<string, string> = {
     "tavern/invalid-backup":
@@ -24,7 +24,27 @@ function explain(error: unknown) {
     ),
     "tavern/invalid-lorebook": tr("无法解析世界书，请检查 JSON 文件。"),
   }
-  return Object.entries(errors).find(([code]) => message.includes(code))?.[1] ?? tavernError(error)
+  return Object.entries(errors).find(([code]) => message.includes(code))?.[1] ?? tavernError(error, format)
+}
+
+function historyChoice(counts: HTMLElement, p: MigrationPreview) {
+  if (!p.selectableDrafts) return
+  const keep = el("input", "tavern-migration-history")
+  keep.type = "checkbox"
+  const choice = el("label", "tool-row")
+  choice.append(keep, tr("保留 {0} 份角色草稿的变更历史", p.selectableDrafts))
+  counts.append(
+    choice,
+    el(
+      "p",
+      "",
+      tr(
+        "勾选后，会在本机额外保存玩法声明与世界书的原始内容和变更，可能包含已删除或修改前的私密信息。导出玩法包时可按变更选择。",
+      ),
+    ),
+    el("p", "muted", tr("默认只导入整稿。同一修订导入后不能补录历史。")),
+  )
+  return keep
 }
 
 function bindingChoice(counts: HTMLElement, p: MigrationPreview) {
@@ -57,14 +77,14 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
   preview.setAttribute("aria-live", "polite")
   const error = el("p", "problem")
   async function run(work: () => Promise<void>) {
-    if (!dialog.open) return
+    if (!dialog.open || choices.disabled) return
     choices.disabled = true
     error.textContent = ""
     try {
       await work()
     } catch (e) {
       preview.replaceChildren()
-      error.textContent = explain(e)
+      error.textContent = explain(e, "codes-only")
     } finally {
       choices.disabled = false
     }
@@ -124,6 +144,7 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
         if (p.skippedDrafts)
           counts.append(el("p", "muted", tr("跳过 {0} 份重复、没有可导出内容或暂不支持的草稿。", p.skippedDrafts)))
         const restore = bindingChoice(counts, p)
+        const keep = historyChoice(counts, p)
         const additions = [
           p.cards,
           p.books,
@@ -145,11 +166,14 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
             tr("确认导入"),
             () =>
               run(async () => {
+                if (!preview.contains(counts)) return
                 dialog.oncancel = e => e.preventDefault()
                 const close = dialog.querySelector("header button") as HTMLButtonElement
                 close.disabled = true
                 try {
-                  if (restore?.checked) await service.TavernConfirmMigrationBindings(p.id)
+                  if (keep?.checked)
+                    await service.TavernConfirmMigrationWithHistory(p.id, restore?.checked === true, true)
+                  else if (restore?.checked) await service.TavernConfirmMigrationBindings(p.id)
                   else await service.TavernConfirmMigration(p.id)
                 } finally {
                   dialog.oncancel = null
