@@ -1260,6 +1260,7 @@
   "空目录": "Directorio vacío",
   "主机仅返回了部分文件": "El host solo devolvió una parte de los archivos",
   "复制": "Copiar",
+  "复制 CSV": "Copiar CSV",
   "已复制": "Copiado",
   "无法访问剪贴板，请选中文本手动复制": "No se puede acceder al portapapeles. Selecciona el texto y cópialo manualmente.",
   "语言": "Idioma",

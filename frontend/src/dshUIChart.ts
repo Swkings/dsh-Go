@@ -3,6 +3,7 @@
 // Adapted the axes and stacks from dsh_ui_chart.dart and dsh_ui_chart_xy.dart for read-only SVG.
 // See THIRD_PARTY_NOTICES.md.
 import { tr } from "./i18n"
+import { seriesGrid } from "./dshUICsv"
 import { el } from "./ui"
 import { invalid, items, text, type Data } from "./dshUIFields"
 import "./dshUIChart.css"
@@ -89,7 +90,9 @@ export function chart(raw: Data) {
     unit = unitRight || unit
   }
   const dual = series.some(row => row.right)
-  if (dual) for (const row of series) row.name += " · " + (row.right ? tr("右轴") : tr("左轴"))
+  const displayed = dual
+    ? series.map(row => ({ ...row, name: row.name + " · " + (row.right ? tr("右轴") : tr("左轴")) }))
+    : series
   const stack = stacked && series.filter(stacks).length > 1 ? stackBars(series, categories.length) : undefined
   const titles = {
     bar: series.some(row => row.line) ? tr("组合图") : stack ? tr("堆叠柱状图") : tr("柱状图"),
@@ -110,9 +113,9 @@ export function chart(raw: Data) {
     raw,
     type,
     title,
-    type === "donut" ? donut(categories, series[0]) : axes(categories, series, type, stack),
+    type === "donut" ? donut(categories, series[0]) : axes(categories, displayed, type, stack),
     () => {
-      const columns = series.map(({ name, values }) => ({ name, values }))
+      const columns = displayed.map(({ name, values }) => ({ name, values }))
       if (stack) {
         const values = stack.totals.map(total => {
           if (total == null || Number.isInteger(total)) return total
@@ -128,6 +131,7 @@ export function chart(raw: Data) {
         categories.map((cat, i) => [cat, ...columns.map(row => row.values[i])]),
       )
     },
+    () => seriesGrid(categories, series),
   )
 }
 

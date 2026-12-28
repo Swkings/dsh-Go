@@ -3,6 +3,7 @@
 // Adapted the axes and stacks from dsh_ui_chart.dart and dsh_ui_chart_xy.dart for read-only SVG.
 // See THIRD_PARTY_NOTICES.md.
 import { tr } from "./i18n"
+import { copyGrid, type Grid } from "./dshUICsv"
 import { el } from "./ui"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 export type Series = { name: string; values: (number | null)[]; line: boolean; right: boolean }
@@ -93,6 +94,7 @@ export function chartFigure(
   title: string,
   content: Element[],
   table: () => HTMLTableElement,
+  grid?: () => Grid,
 ) {
   const figure = el("figure", "dsh-ui-chart")
   figure.dataset.kind = kind
@@ -105,6 +107,7 @@ export function chartFigure(
     if (!details.open) return
     details.ontoggle = null
     details.append(table())
+    if (grid) details.append(copyGrid(grid()))
   }
   figure.append(details)
   return figure

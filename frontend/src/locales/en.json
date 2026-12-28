@@ -1260,6 +1260,7 @@
   "空目录": "Empty directory",
   "主机仅返回了部分文件": "The host returned only some files",
   "复制": "Copy",
+  "复制 CSV": "Copy CSV",
   "已复制": "Copied",
   "无法访问剪贴板，请选中文本手动复制": "Clipboard unavailable. Select and copy the text manually.",
   "语言": "Language",

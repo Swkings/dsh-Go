@@ -32,3 +32,6 @@
 .dsh-ui-compare dt { color: var(--muted) }
 .dsh-ui-compare dd { margin: 0; text-align: end }
 .dsh-ui-card .dsh-ui-source { margin: 12px 0 0; padding: 0; border: none }
+.dsh-ui-csv { margin-block-start: 8px; font-size: 13px }
+.dsh-ui-csv button { color: var(--accent); padding: 4px 8px; background: transparent }
+.dsh-ui-csv textarea { display: block; width: 100%; margin-top: 6px; font-family: monospace; white-space: pre }

@@ -1,5 +1,6 @@
 import { lexer, walkTokens } from "marked"
 import { tr } from "./i18n"
+import { copyGrid } from "./dshUICsv"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
 import { checklist, quiz, type PickState } from "./dshUIPractice"
@@ -72,16 +73,19 @@ function table(raw: Data) {
   )
   const rows = items(raw.rows, 50).map(row => {
     if (!Array.isArray(row) || row.length > columns.length) throw invalid
-    return columns.map((_, i) => (row[i] == null ? "" : text(row[i], 80)))
+    return columns.map((_, i) =>
+      typeof row[i] === "number" && Number.isFinite(row[i]) ? String(row[i]) : text(row[i] ?? "", 80),
+    )
   })
+  const labels = columns.map(col => text(col.label, 40))
   const head = table.createTHead().insertRow()
   const body = table.createTBody()
-  const aligns = columns.map(({ label, align }, i) => {
+  const aligns = columns.map(({ align }, i) => {
     const end =
       align === "end" ||
       align === "right" ||
       (align == null && rows.every(row => !row[i] || /^[-+−]?[\d,]+(\.\d+)?%?$/.test(row[i])))
-    const th = el("th", end ? "numeric" : "", text(label, 40))
+    const th = el("th", end ? "numeric" : "", labels[i])
     th.scope = "col"
     head.append(th)
     return th.className
@@ -90,7 +94,9 @@ function table(raw: Data) {
     const line = body.insertRow()
     row.forEach((value, i) => line.append(el("td", aligns[i], value)))
   }
-  return table
+  const view = el("div")
+  view.append(table, copyGrid([labels, ...rows]))
+  return view
 }
 
 function compare(raw: Data) {

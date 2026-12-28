@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Point forms and scales follow dsh_ui_chart_model.dart. See THIRD_PARTY_NOTICES.md.
 import { tr } from "./i18n"
+import { seriesGrid } from "./dshUICsv"
 import { el } from "./ui"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import {
@@ -218,11 +219,17 @@ export function radar(raw: Data) {
       plot.append(mark)
     })
   })
-  return chartFigure(raw, "radar", title, [scroll, keys], () =>
-    chartTable(
-      title,
-      [tr("分类"), ...series.map(s => s.name)],
-      categories.map((cat, i) => [cat, ...series.map(s => s.values[i])]),
-    ),
+  return chartFigure(
+    raw,
+    "radar",
+    title,
+    [scroll, keys],
+    () =>
+      chartTable(
+        title,
+        [tr("分类"), ...series.map(s => s.name)],
+        categories.map((cat, i) => [cat, ...series.map(s => s.values[i])]),
+      ),
+    () => seriesGrid(categories, series),
   )
 }

@@ -219,5 +219,8 @@ function heatmap(raw: Data) {
   ]
   spectrum.style.background = "linear-gradient(to right," + stops.join(",") + ")"
   scale.append(el("span", "", shortNumber(lo)), spectrum, el("span", "", shortNumber(hi)))
-  return chartFigure(raw, "heatmap", title, [visible, scale], table)
+  return chartFigure(raw, "heatmap", title, [visible, scale], table, () => [
+    ["", ...cols],
+    ...rows.map((label, i) => [label, ...data[i]]),
+  ])
 }
