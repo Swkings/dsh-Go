@@ -22,11 +22,16 @@ func (run *modelTurn) captureDirector(main, helper Channel, generation string) {
 		return
 	}
 	plan := record.Latest
-	if plan.Source == 0 && generation == "regenerate" || !run.lib.eligibleDirector(path, run.t, run.parent, plan) {
+	if plan.Source == 0 && generation == "regenerate" {
+		return
+	}
+	packs, eligible := run.lib.eligibleDirector(path, run.t, run.parent, plan)
+	if !eligible {
 		return
 	}
 	run.director = plan
 	if run.group != nil {
+		packs.trackHost(run.packs, run.host)
 		run.group.director = plan
 	}
 }

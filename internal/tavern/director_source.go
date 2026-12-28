@@ -27,6 +27,7 @@ type directorMember struct {
 
 type directorInput struct {
 	registry   string
+	packs      directorPacks
 	EventNames []string               `json:"eventNames,omitempty"`
 	Story      storyObject            `json:"storyProgress,omitempty"`
 	Card       fields                 `json:"card"`
@@ -133,6 +134,14 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	}
 	slices.Reverse(in.Recent)
 	h.Write(encoded(in))
+	in.packs, err = l.directorPacks(path)
+	if err != nil {
+		return directorInput{}, "", err
+	}
+	if len(in.packs) != 0 {
+		digest := in.packs.digest()
+		h.Write(digest[:])
+	}
 	// Defaults and rule bodies may disclose hidden values. The definition
 	// affects local plan eligibility, but is never a director prompt.
 	delete(in.Card, "stateDefinition")
@@ -140,17 +149,17 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	return in, fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
-func (l *Library) eligibleDirector(path string, t tree, parent int, plan *directorPlan) bool {
+func (l *Library) eligibleDirector(path string, t tree, parent int, plan *directorPlan) (directorPacks, bool) {
 	if plan == nil || (plan.Source == 0 && parent != 0) {
-		return false
+		return nil, false
 	}
 	leaf := parent
 	for parent != 0 && parent != plan.Source {
 		parent = t[parent].Parent
 	}
 	if parent != plan.Source {
-		return false
+		return nil, false
 	}
 	in, hash, err := l.directorSource(path, t, parent)
-	return err == nil && hash == plan.Hash && (in.Story == nil || sameStoryPhase(in.Story, t.storyView(in.Card, leaf)))
+	return in.packs, err == nil && hash == plan.Hash && (in.Story == nil || sameStoryPhase(in.Story, t.storyView(in.Card, leaf)))
 }

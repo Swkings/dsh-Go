@@ -101,7 +101,8 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	s.Events = t.eventPanel(card)
 	if plan := record.Latest; plan != nil {
 		s.Output, s.UpdatedAt = plan.Output, plan.UpdatedAt
-		s.Stale = !l.eligibleDirector(path, t, t.leaf(), plan)
+		_, eligible := l.eligibleDirector(path, t, t.leaf(), plan)
+		s.Stale = !eligible
 	}
 	return s, nil
 }

@@ -29,6 +29,9 @@ func (snapshot PackSnapshot) fact() scopeFact {
 		f.token.DomainID = ""
 	}
 	for _, issue := range snapshot.Issues {
+		if issue["code"] != "version_unavailable" && issue["code"] != "version_not_found" {
+			continue
+		}
 		if id, ok := issue["bindingId"].(string); ok {
 			f.unavailable = append(f.unavailable, id)
 		}
@@ -36,20 +39,40 @@ func (snapshot PackSnapshot) fact() scopeFact {
 	return f
 }
 
-func (l *Library) capturePacks(card, chat string, group *groupRoster, books bool) (*packTurn, error) {
-	p := &packTurn{scopes: []PackScope{{Kind: "global"}}}
+func (f scopeFact) active(b PackBinding) bool {
+	return b.Enabled && !b.Removed && !slices.Contains(f.unavailable, b.BindingID)
+}
+
+func packScopes(card, chat string, group *groupRoster) []PackScope {
+	scopes := []PackScope{{Kind: "global"}}
 	if group == nil {
-		p.scopes = append(p.scopes, PackScope{"character", card})
+		scopes = append(scopes, PackScope{"character", card})
 	} else {
 		for _, member := range group.Members {
 			if group.cards[member.CharacterID].ID != "" {
-				p.scopes = append(p.scopes, PackScope{"character", member.CharacterID})
+				scopes = append(scopes, PackScope{"character", member.CharacterID})
 			}
 		}
 	}
 	if chat != "" {
-		p.scopes = append(p.scopes, PackScope{"chat", chat})
+		scopes = append(scopes, PackScope{"chat", chat})
 	}
+	return scopes
+}
+
+func (s packStore) boundResources(scope PackScope, b PackBinding, books, regex bool) (packResources, error) {
+	v, err := s.boundVersion(b.PackRef)
+	if err != nil {
+		return packResources{}, err
+	}
+	if v == nil || v.Removed {
+		return packResources{}, errPackRevision
+	}
+	return s.resources(scope, b, v, books, regex)
+}
+
+func (l *Library) capturePacks(card, chat string, group *groupRoster, books bool) (*packTurn, error) {
+	p := &packTurn{scopes: packScopes(card, chat, group)}
 	p.facts = make([]scopeFact, len(p.scopes))
 	s, err := l.packCatalog(false)
 	if errors.Is(err, errPackMissing) {
@@ -68,17 +91,10 @@ func (l *Library) capturePacks(card, chat string, group *groupRoster, books bool
 		}
 		p.facts[i] = snapshot.fact()
 		for _, b := range snapshot.Bindings {
-			if !b.Enabled || b.Removed || slices.Contains(p.facts[i].unavailable, b.BindingID) {
+			if !p.facts[i].active(b) {
 				continue
 			}
-			v, err := s.boundVersion(b.PackRef)
-			if err != nil {
-				return nil, err
-			}
-			if v == nil || v.Removed {
-				return nil, errPackRevision
-			}
-			res, err := s.resources(scope, b, v, books, true)
+			res, err := s.boundResources(scope, b, books, true)
 			if err != nil {
 				return nil, err
 			}

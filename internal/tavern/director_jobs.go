@@ -9,15 +9,16 @@ import (
 )
 
 type directorJob struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
-	err    error
-	cardID string
-	source int
-	hash   string
-	input  directorInput
-	model  Channel
+	ctx      context.Context
+	cancel   context.CancelFunc
+	done     chan struct{}
+	err      error
+	cardID   string
+	source   int
+	hash     string
+	packHash [32]byte
+	input    directorInput
+	model    Channel
 }
 
 // A queue belongs to one chat. A cancelled queue cannot publish into a
@@ -51,10 +52,12 @@ func (l *Library) enqueueDirector(ctx context.Context, path, cardID string, t tr
 	if err != nil {
 		return nil, err
 	}
+	packHash := input.packs.digest()
+	input.packs = nil
 	ctx, cancel := context.WithCancel(ctx)
 	job := &directorJob{
 		ctx: ctx, cancel: cancel, done: make(chan struct{}),
-		cardID: cardID, source: leaf, hash: hash, input: input, model: model,
+		cardID: cardID, source: leaf, hash: hash, packHash: packHash, input: input, model: model,
 	}
 	if l.directors == nil {
 		l.directors = make(map[string][]*directorJob)
@@ -77,7 +80,8 @@ func (l *Library) prepareDirector(path string, job *directorJob) error {
 		return err
 	}
 	// Never send an obsolete capture after an edit, a deletion or a branch change.
-	if !l.eligibleDirector(path, t, t.leaf(), &directorPlan{Source: job.source, Hash: job.hash}) {
+	packs, eligible := l.eligibleDirector(path, t, t.leaf(), &directorPlan{Source: job.source, Hash: job.hash})
+	if !eligible {
 		return context.Canceled
 	}
 	_, books, err := l.loadBooks(job.cardID, t, false)
@@ -88,13 +92,17 @@ func (l *Library) prepareDirector(path string, job *directorJob) error {
 	if cfg := t[0].WorldConfig; cfg != nil {
 		strategy = cfg.Settings.Strategy
 	}
-	job.input.Catalog = directorCatalog(books, strategy)
+	bound, err := packs.books(l)
+	if err != nil {
+		return err
+	}
+	job.input.Catalog = directorCatalog(append(books, bound...), strategy)
 	record, err := readDirector(path)
 	if err != nil {
 		return err
 	}
-	if plan := record.Latest; l.eligibleDirector(path, t, job.source, plan) {
-		job.input.Previous = plan.Output.Notes
+	if _, ok := l.eligibleDirector(path, t, job.source, record.Latest); ok {
+		job.input.Previous = record.Latest.Output.Notes
 	}
 	return nil
 }
@@ -121,6 +129,15 @@ func (l *Library) executeDirector(path string, job *directorJob) {
 		go l.executeDirector(path, queue[1])
 	}
 	if job.ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		job.err = context.Canceled
+		return
+	}
+	current, check := l.directorPacks(path)
+	if check != nil {
+		job.err = check
+		return
+	}
+	if current.digest() != job.packHash {
 		job.err = context.Canceled
 		return
 	}
