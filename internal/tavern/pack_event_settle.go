@@ -1,0 +1,190 @@
+package tavern
+
+import (
+	"encoding/json"
+	"slices"
+)
+
+// Only the caller can authenticate the plan and branch. Resolve exact wire
+// targets before applying the native proposal byte limits to their local names.
+func (c packEventComposition) settle(raw json.RawMessage, proposals []eventProposal, invocation string) eventResult {
+	value := storyJSON(raw)
+	root, _ := value.(storyObject)
+	bindings, _ := root["bindings"].(storyObject)
+	if raw == nil {
+		bindings = storyObject{}
+	} else if !storyVersionOne(root["v"]) {
+		bindings = nil
+	}
+	targets := map[string][]packEventHandler{}
+	for _, h := range c.handlers {
+		// The shared judge also accepts prompts and chained events. Keep
+		// the entire handler outside this local-only path if any action differs.
+		if slices.ContainsFunc(h.actions, func(raw any) bool {
+			a, _ := raw.(storyObject)
+			return a["type"] != "notice" && a["type"] != "unlock" || !stateActionValid(a)
+		}) {
+			continue
+		}
+		targets[h.wireName] = append(targets[h.wireName], h)
+	}
+	local := proposals
+	if len(proposals) <= 32 {
+		local = slices.Clone(proposals)
+		for i, p := range proposals {
+			if hs := targets[p.name]; len(hs) > 0 {
+				local[i].name = hs[0].name
+			}
+		}
+	}
+	s := eventSettlement{eventResult: eventResult{
+		exists: raw != nil, runtime: value, receipts: []any{}, effects: []any{}, issues: []any{},
+	}}
+	if invocation == "" {
+		s.issues = append(s.issues, storyIssue("card_event_capability", "", "An invocation id is required."))
+	}
+	s.issues = append(s.issues, eventProposalIssues(local)...)
+	if len(proposals) > 32 {
+		s.receipts = append(s.receipts, storyObject{"outcome": "rejected", "consumed": false, "proposalCount": len(proposals), "issues": storyCopy(s.issues)})
+		return s.eventResult
+	}
+	s.valid = len(s.issues) == 0
+	remaining := 256
+	domains := map[packExecutionSource]packEventDomain{}
+	rules := map[string][]eventHandler{}
+	for i, p := range local {
+		receipt := storyObject{
+			"eventId": p.id, "runId": p.runID, "name": p.name, "data": p.data, "invocationId": invocation,
+			"outcome": "no-handler", "consumed": false, "handlers": []any{}, "issues": []any{},
+		}
+		s.receipts = append(s.receipts, receipt)
+		wire := proposals[i].name
+		handlers := targets[wire]
+		if len(handlers) > 0 {
+			receipt["executionSource"] = handlers[0].source.identity()
+		}
+		if !s.valid {
+			receipt["outcome"], receipt["issues"] = "rejected", storyCopy(s.issues)
+			continue
+		}
+		if len(handlers) == 0 {
+			continue
+		}
+		source := handlers[0].source
+		domain, ok := domains[source]
+		if !ok {
+			domain = readPackEventDomain(bindings, source)
+			domains[source] = domain
+		}
+		if domain.issue != "" {
+			s.failPackEvents(receipt, handlers, remaining, domain.issue)
+		} else {
+			// Each proposal writes only its accepted pairs into a fresh delta.
+			// The action, judgment and byte budgets span all sources.
+			s.exists, s.runtime = false, nil
+			s.consumed, s.fired = domain.consumed, domain.fired
+			if rules[wire] == nil {
+				rules[wire] = packEventRules(handlers)
+			}
+			s.judgeProposal(receipt, p, rules[wire], remaining)
+			if s.exists {
+				source.appendEventDelta(bindings, s.runtime.(storyObject))
+			}
+		}
+		for j, row := range receipt["handlers"].([]any) {
+			handlers[j].mark(row.(storyObject))
+		}
+		remaining -= min(remaining, len(handlers))
+	}
+	if raw == nil && len(s.effects) > 0 {
+		value = storyObject{"v": 1, "bindings": bindings}
+	}
+	s.runtime, s.exists = value, raw != nil || len(s.effects) > 0
+	return s.eventResult
+}
+
+// The complete source metadata counts towards the effect byte budget.
+func packEventRules(handlers []packEventHandler) []eventHandler {
+	rules := make([]eventHandler, len(handlers))
+	for j, h := range handlers {
+		rules[j] = h.eventHandler
+		rules[j].actions = storyCopy(h.actions).([]any)
+		for _, raw := range rules[j].actions {
+			h.mark(raw.(storyObject))
+		}
+	}
+	return rules
+}
+
+func (h packEventHandler) mark(row storyObject) {
+	row["executionSource"], row["localId"], row["sourceIndex"] = h.source.identity(), h.id, h.index
+}
+
+type packEventDomain struct {
+	consumed map[[2]string]bool
+	fired    map[string]bool
+	issue    string
+}
+
+func readPackEventDomain(bindings storyObject, source packExecutionSource) packEventDomain {
+	if bindings == nil {
+		return packEventDomain{issue: "pack_runtime_shape"}
+	}
+	if issue := packEventLedgerIssue(bindings, source); issue != "" {
+		return packEventDomain{issue: issue}
+	}
+	d := packEventDomain{consumed: map[[2]string]bool{}, fired: map[string]bool{}}
+	row, _ := bindings[source.bindingID].(storyObject)
+	if epoch, ok := stateNativeInt(row["onceEpoch"]); !ok || epoch < int64(source.onceEpoch) {
+		return d
+	}
+	events, _ := row["events"].(storyObject)
+	for _, pair := range packRows(events["consumed"]) {
+		d.consumed[[2]string{pair["eventId"].(string), pair["handlerId"].(string)}] = true
+	}
+	ids, _ := events["once"].([]any)
+	for _, id := range ids {
+		d.fired[id.(string)] = true
+	}
+	return d
+}
+
+func (source packExecutionSource) appendEventDelta(bindings, delta storyObject) {
+	row := packChild(bindings, source.bindingID)
+	if epoch, ok := stateNativeInt(row["onceEpoch"]); !ok || epoch < int64(source.onceEpoch) {
+		// Epoch rollover removes old domains only after a successful action.
+		delete(row, "rules")
+		delete(row, "events")
+		delete(row, "worldInfo")
+		row["installedPackId"], row["onceEpoch"] = source.installedPackID, source.onceEpoch
+	}
+	events := packChild(row, "events")
+	pairs, _ := events["consumed"].([]any)
+	events["consumed"] = append(pairs, delta["consumed"].([]any)...)
+	if added, ok := delta["firedHandlers"].([]any); ok {
+		ids, _ := events["once"].([]any)
+		events["once"] = append(ids, added...)
+	}
+}
+
+// A damaged domain is not empty. Keep these handlers pending while allowing
+// other admitted sources in the same invocation to settle.
+func (s *eventSettlement) failPackEvents(receipt storyObject, handlers []packEventHandler, remaining int, code string) {
+	rows := []any{}
+	for i, h := range handlers {
+		issue := storyIssue(code, "/dshgoPackRuntime", "The saved event domain is unavailable and was preserved.")
+		issue["source"] = h.source.identity()
+		row := storyObject{"handlerId": h.id, "outcome": "runtime-error", "consumed": false, "consumedOnce": false, "actionAccepted": false, "actions": []any{}}
+		if i == remaining {
+			issue = storyIssue("card_event_handlers_limit", "/proposals", "Remaining handler judgments stay pending; invocation limit is 256.")
+			row["outcome"], row["skippedCount"] = "handler-limit", len(handlers)-i
+		}
+		s.issues = append(s.issues, issue)
+		row["issues"] = []any{issue}
+		rows = append(rows, row)
+		if i == remaining {
+			break
+		}
+	}
+	receipt["outcome"], receipt["handlers"] = "pending", rows
+}
