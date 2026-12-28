@@ -715,6 +715,8 @@
   " · 已暂停": " · Paused",
   "待认领": "Unclaimed",
   "进行中": "Working",
+  "待确认": "Pending",
+  "计划待审": "Plan review",
   "待回答": "Needs an answer",
   "已完成": "Completed",
   "分配给…": "Assign to…",

@@ -4,10 +4,14 @@ import { api, subscribe, type Session } from "./api"
 import { reportFork } from "./fork"
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
+import { pendingGroups, type SessionAttention } from "./sessionAttention"
 import { highlight, SessionSearch } from "./sessionSearch"
 import { button, el, errorText, icon, iconButton, setIconTitle, modal, notify } from "./ui"
 
-type SessionUpdate = { type: "ready" | "sessions" } | { type: "status"; sessionId: string; running: boolean }
+type SessionUpdate =
+  | { type: "ready" | "sessions" }
+  | { type: "attention"; pending?: SessionAttention }
+  | { type: "status"; sessionId: string; running: boolean }
 
 function group(updatedAt: number) {
   const day = new Date()
@@ -21,6 +25,9 @@ function group(updatedAt: number) {
 
 export class SessionList {
   readonly root = el("section", "sessions")
+  private attention: SessionAttention = {}
+  private pendingOnly = false
+  private pendingFilter = button("")
   private search = el("input")
   private matches = new SessionSearch(() => this.render())
   private results = new Map<string, HTMLButtonElement>()
@@ -67,7 +74,12 @@ export class SessionList {
     this.root.onkeydown = event => this.navigate(event)
     const input = el("label", "session-search")
     input.append(icon(Search, 15), this.search)
-    this.root.append(header, input, this.list)
+    this.pendingFilter.className = "session-pending-filter"
+    this.pendingFilter.onclick = () => {
+      this.pendingOnly = !this.pendingOnly
+      this.render()
+    }
+    this.root.append(header, input, this.pendingFilter, this.list)
     this.relabel()
   }
   relabel() {
@@ -163,6 +175,8 @@ export class SessionList {
     this.editor = undefined
     this.connected = connected
     this.version++
+    this.attention = {}
+    this.pendingOnly = false
     this.rows = []
     this.pinned = []
     this.archived.clear()
@@ -187,7 +201,14 @@ export class SessionList {
       {},
       event => {
         if (this.stop !== stop) return
+        if (event.type === "attention") {
+          this.attention = event.pending ?? {}
+          this.render()
+          return
+        }
         if (event.type === "ready") {
+          this.attention = {}
+          this.render()
           this.syncProblem = ""
           void this.refresh()
           return
@@ -208,6 +229,7 @@ export class SessionList {
       error => {
         if (this.stop !== stop) return
         this.stop = undefined
+        this.attention = {}
         this.syncProblem = errorText(error) || tr("无法同步对话")
         this.render()
       },
@@ -248,8 +270,17 @@ export class SessionList {
     // Search and management always address a real session, including a
     // matching version that isn't the group's most recent representative.
     const active = this.rows.filter(row => !this.archived.has(row.sessionId))
-    const rows = this.matches.results(!terms.length && this.replies ? this.replies.collapse(active) : active)
     const groupId = (id: string) => this.replies?.drawerGroupId(id) ?? id
+    const markerGroup = terms.length ? (id: string) => id : groupId
+    const pending = pendingGroups(active, this.attention, markerGroup)
+    if (!pending.size) this.pendingOnly = false
+    this.pendingFilter.hidden = !pending.size
+    this.pendingFilter.textContent = tr("待确认") + " · " + pending.size
+    this.pendingFilter.setAttribute("aria-pressed", String(this.pendingOnly))
+    const visible = !terms.length && this.replies ? this.replies.collapse(active) : active
+    const rows = this.matches.results(
+      this.pendingOnly ? visible.filter(row => pending.has(markerGroup(row.sessionId))) : visible,
+    )
     const pinned = new Map<string, number>()
     if (!terms.length && this.pinned.length) {
       for (const id of this.pinned) {
@@ -305,7 +336,9 @@ export class SessionList {
         summary.append(preview)
       }
       pick.append(summary)
-      pick.onclick = () => this.open(row.sessionId)
+      const attention = pending.get(markerGroup(row.sessionId))
+      pick.onclick = () =>
+        this.open(this.pendingOnly && attention ? attention.target.sessionId : row.sessionId)
       if (row.sessionId === this.active) pick.setAttribute("aria-current", "true")
       if (row.running) {
         const dot = el("span", "dot online")
@@ -315,7 +348,17 @@ export class SessionList {
 
       const menu = iconButton(tr("管理对话 · {0}", name), Ellipsis)
       menu.onclick = () => this.edit(row)
-      item.append(pick, menu)
+      item.append(pick)
+      if (attention) {
+        const { kind, target } = attention
+        const label = kind === "approval" ? tr("待确认") : kind === "plan" ? tr("计划待审") : tr("待回答")
+        const mark = button(label, undefined, "session-pending")
+        mark.title = label + " · " + (target.title || tr("未命名对话"))
+        mark.setAttribute("aria-label", mark.title)
+        mark.onclick = () => this.open(target.sessionId)
+        item.append(mark)
+      }
+      item.append(menu)
       fragment.append(item)
     }
     this.list.replaceChildren(fragment)
