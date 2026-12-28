@@ -27,10 +27,29 @@ func cardStateDefinition(card fields) storyObject {
 	return definition
 }
 
+// The group root exists before any speaker is selected, even when there
+// are no greetings. Deleting all messages returns to this same snapshot.
+func (l *Library) groupInitialMetadata(path string, header node) (fields, error) {
+	meta := fields{}
+	if !readObject(header.Row["chat_metadata"], &meta) || header.protected(meta) || meta[packConfigKey] != nil {
+		return nil, nil
+	}
+	_, sources, err := l.packDefinitions(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, source := range sources {
+		if source.protected() {
+			return nil, nil
+		}
+	}
+	return meta, nil
+}
+
 // New greeting candidates share the same initial definition. Reading a
 // legacy chat never backfills defaults or marks rules fired.
 func (l *Library) initializeGreetings(path string, t tree) error {
-	if len(t) == 1 {
+	if len(t) == 1 && t[0].Group == nil {
 		return nil
 	}
 	definition, err := l.stateDefinition(path)
@@ -46,7 +65,26 @@ func (l *Library) initializeGreetings(path string, t tree) error {
 	if !available {
 		return nil
 	}
-	snapshot := fields{"messageVariables": encoded(storyObject{"dshgo": initial})}
+	var meta fields
+	vars := storyObject{}
+	if t[0].Group != nil {
+		meta, err = l.groupInitialMetadata(path, t[0])
+		if err != nil || meta == nil {
+			return err
+		}
+		if raw := meta["messageVariables"]; raw != nil {
+			vars, _ = storyJSON(raw).(storyObject)
+			if _, exists := vars["dshgo"]; vars == nil || exists {
+				return nil
+			}
+		}
+	}
+	vars["dshgo"] = initial
+	snapshot := fields{"messageVariables": encoded(vars)}
+	if meta != nil {
+		meta["messageVariables"] = snapshot["messageVariables"]
+		t[0].Row["chat_metadata"] = encoded(meta)
+	}
 	for _, n := range t[1:] {
 		if err := n.putMacroState(snapshot); err != nil {
 			return err
