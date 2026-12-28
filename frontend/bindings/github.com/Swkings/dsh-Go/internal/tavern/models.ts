@@ -173,7 +173,49 @@ export interface MigrationPreview {
     "personas": number;
     "globals": number;
     "regexes": number;
+    "packs": number;
     "skipped": number;
+}
+
+export interface PackImport {
+    "version": PackVersion;
+    "reused": boolean;
+}
+
+export interface PackRef {
+    "installedPackId": string;
+    "packVersion": string;
+}
+
+export interface PackRemoval {
+    "ref": PackRef;
+    "operationId": string;
+    "availability": PackRevision;
+    "changed": boolean;
+}
+
+export interface PackResource {
+    "localId": string;
+    "kind": string;
+    "path": string;
+    "entries": number;
+    "issues": string[] | null;
+}
+
+export interface PackRevision {
+    "domainId": string;
+    "revision": number;
+}
+
+export interface PackVersion {
+    "name": string;
+    "resources": PackResource[] | null;
+    "issues": string[] | null;
+    "ref": PackRef;
+    "externalPackId": string;
+    "digest": string;
+    "availability": PackRevision;
+    "removed": boolean;
 }
 
 export interface PathUsage {

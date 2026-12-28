@@ -139,6 +139,7 @@ function mountNavigation() {
       tavernBackup: tr("旧版酒馆备份"),
       tavernPreset: tr("酒馆预设"),
       tavernScript: tr("全局脚本库"),
+      tavernPack: tr("玩法包"),
       book: tr("世界书"),
       card: tr("角色卡"),
       chat: tr("SillyTavern 对话"),

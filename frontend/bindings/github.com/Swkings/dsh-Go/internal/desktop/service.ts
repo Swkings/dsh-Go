@@ -656,6 +656,14 @@ export function TavernExportGlobalScripts(id: string): $CancellablePromise<boole
     return $Call.ByID(3589902010, id);
 }
 
+export function TavernExportPack(ref: tavern$0.PackRef): $CancellablePromise<boolean> {
+    return $Call.ByID(48399664, ref);
+}
+
+export function TavernExportPackResource(ref: tavern$0.PackRef, localID: string): $CancellablePromise<boolean> {
+    return $Call.ByID(4281780132, ref, localID);
+}
+
 export function TavernGlobalScripts(): $CancellablePromise<tavern$0.ScriptEntry[] | null> {
     return $Call.ByID(2604611516);
 }
@@ -696,6 +704,10 @@ export function TavernImportGlobalScripts(): $CancellablePromise<boolean> {
     return $Call.ByID(1115349127);
 }
 
+export function TavernImportPack(): $CancellablePromise<tavern$0.PackImport | null> {
+    return $Call.ByID(485850751);
+}
+
 export function TavernImportPreset(): $CancellablePromise<tavern$0.Preset | null> {
     return $Call.ByID(1022833781);
 }
@@ -710,6 +722,10 @@ export function TavernNewChat(cardID: string, user: string): $CancellablePromise
 
 export function TavernNewGroup(cardID: string, user: string, group: tavern$0.Group, greetings: boolean): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(4044167694, cardID, user, group, greetings);
+}
+
+export function TavernPacks(includeRemoved: boolean): $CancellablePromise<tavern$0.PackVersion[] | null> {
+    return $Call.ByID(1936599123, includeRemoved);
 }
 
 export function TavernPathUsage(cardID: string, id: string): $CancellablePromise<tavern$0.PathUsage[] | null> {
@@ -738,6 +754,10 @@ export function TavernRecent(query: string): $CancellablePromise<tavern$0.Recent
 
 export function TavernRegenerate(cardID: string, id: string, node: number, requestID: string, channel: tavern$0.Channel, helper: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(2934384705, cardID, id, node, requestID, channel, helper);
+}
+
+export function TavernRemovePack(ref: tavern$0.PackRef, expected: tavern$0.PackRevision, operationID: string): $CancellablePromise<tavern$0.PackRemoval> {
+    return $Call.ByID(646829590, ref, expected, operationID);
 }
 
 export function TavernRunDirector(cardID: string, id: string, channel: tavern$0.Channel): $CancellablePromise<tavern$0.DirectorState> {

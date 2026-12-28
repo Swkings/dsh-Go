@@ -163,6 +163,7 @@ export interface NativeLabels {
     "tavernBackup": string;
     "tavernPreset": string;
     "tavernScript": string;
+    "tavernPack": string;
     "book": string;
     "card": string;
     "chat": string;

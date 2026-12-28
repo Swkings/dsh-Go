@@ -28,6 +28,7 @@ type MigrationPreview struct {
 	Personas     int    `json:"personas"`
 	Globals      int    `json:"globals"`
 	Regexes      int    `json:"regexes"`
+	Packs        int    `json:"packs"`
 	Skipped      int    `json:"skipped"`
 }
 

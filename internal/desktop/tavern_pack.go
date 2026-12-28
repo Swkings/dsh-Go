@@ -1,0 +1,43 @@
+package desktop
+
+import (
+	"context"
+
+	"github.com/Swkings/dsh-Go/internal/tavern"
+)
+
+func (s *Service) TavernPacks(includeRemoved bool) ([]tavern.PackVersion, error) {
+	return s.tavern.Packs(includeRemoved)
+}
+
+func (s *Service) TavernImportPack(ctx context.Context) (*tavern.PackImport, error) {
+	name, raw, err := s.imports.read(ctx, "pack", s.native().TavernPack, "*.dshpack")
+	if err != nil || name == "" {
+		return nil, err
+	}
+	result, err := s.tavern.ImportPack(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+func (s *Service) TavernExportPack(ref tavern.PackRef) (bool, error) {
+	raw, err := s.tavern.ExportPack(ref)
+	if err != nil {
+		return false, err
+	}
+	return s.saveTavernFile(raw, "gameplay", "dshpack")
+}
+
+func (s *Service) TavernExportPackResource(ref tavern.PackRef, localID string) (bool, error) {
+	data, ext, err := s.tavern.PackResource(ref, localID)
+	if err != nil {
+		return false, err
+	}
+	return s.saveTavernFile(data, "resource", ext)
+}
+
+func (s *Service) TavernRemovePack(ref tavern.PackRef, expected tavern.PackRevision, operationID string) (tavern.PackRemoval, error) {
+	return s.tavern.RemovePack(ref, expected, operationID)
+}
