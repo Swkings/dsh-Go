@@ -50,13 +50,16 @@ type PackReceipt struct {
 }
 
 type PackEdit struct {
-	Kind        string   `json:"kind"`
-	ClientKey   string   `json:"clientKey,omitempty"`
-	PackRef     *PackRef `json:"packRef,omitempty"`
-	BindingID   string   `json:"bindingId,omitempty"`
-	PackVersion string   `json:"packVersion,omitempty"`
-	Enabled     *bool    `json:"enabled,omitempty"`
-	BindingIDs  []string `json:"bindingIds,omitempty"`
+	Kind        string                 `json:"kind"`
+	ClientKey   string                 `json:"clientKey,omitempty"`
+	PackRef     *PackRef               `json:"packRef,omitempty"`
+	BindingID   string                 `json:"bindingId,omitempty"`
+	PackVersion string                 `json:"packVersion,omitempty"`
+	Enabled     *bool                  `json:"enabled,omitempty"`
+	BindingIDs  []string               `json:"bindingIds,omitempty"`
+	Aliases     map[string]string      `json:"aliases,omitzero"`
+	CastImports map[string]PackCastRef `json:"castImports,omitzero"`
+	Imports     map[string]PackCastRef `json:"imports,omitzero"`
 }
 
 var (

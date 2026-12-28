@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 )
 
 const packBindingSchema = `
@@ -89,6 +90,9 @@ func readPackScope(tx *sql.Tx, scope PackScope) (PackSnapshot, error) {
 			&b.Enabled, &b.Removed, &b.Order, &b.OnceEpoch, &aliases, &imports, &removed) != nil ||
 			json.Unmarshal(aliases, &b.Aliases) != nil || json.Unmarshal(imports, &b.CastImports) != nil {
 			return PackSnapshot{}, errPackStorage
+		}
+		if err := checkBindingCasts(tx, b, false, &result); err != nil {
+			return PackSnapshot{}, err
 		}
 		if !removed.Valid || removed.Bool {
 			result.Issues = append(result.Issues, bindingVersionIssue(b, !removed.Valid))
@@ -224,6 +228,12 @@ func replayBinding(tx *sql.Tx, domain, operationID, request string) (*PackReceip
 	if decoder.Decode(&result) != nil || result.OperationID != operationID || result.Snapshot.Token.DomainID != domain {
 		return nil, errPackStorage
 	}
+	for i := range result.Snapshot.Bindings {
+		// Older Dart receipts omit this member entirely.
+		if result.Snapshot.Bindings[i].CastImports == nil {
+			result.Snapshot.Bindings[i].CastImports = map[string]PackCastRef{}
+		}
+	}
 	for _, row := range result.ResourceChanges {
 		for _, key := range []string{"beforeEpoch", "afterEpoch"} {
 			if n, ok := row[key].(json.Number); ok {
@@ -256,15 +266,18 @@ func savePackScope(tx *sql.Tx, before, after PackSnapshot) error {
 		if b.BindingRevision == old.BindingRevision {
 			continue
 		}
-		// Resource edits do not own existing aliases or cast import references.
+		// Leave untouched JSON intact when changing an unrelated property.
 		if _, err := tx.Exec(`INSERT INTO gameplay_bindings
 			(binding_id, scope, target, revision, installed_pack_id, pack_version,
 			 enabled, removed, sort_order, once_epoch, aliases_json, cast_imports_json)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}')
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(binding_id) DO UPDATE SET revision=excluded.revision, pack_version=excluded.pack_version,
-			 enabled=excluded.enabled, removed=excluded.removed, sort_order=excluded.sort_order, once_epoch=excluded.once_epoch`,
+			 enabled=excluded.enabled, removed=excluded.removed, sort_order=excluded.sort_order, once_epoch=excluded.once_epoch,
+			 aliases_json=CASE WHEN ? THEN excluded.aliases_json ELSE aliases_json END,
+			 cast_imports_json=CASE WHEN ? THEN excluded.cast_imports_json ELSE cast_imports_json END`,
 			b.BindingID, scope.Kind, scope.TargetID, b.BindingRevision, b.PackRef.InstalledPackID, b.PackRef.PackVersion,
-			b.Enabled, b.Removed, b.Order, b.OnceEpoch); err != nil {
+			b.Enabled, b.Removed, b.Order, b.OnceEpoch, string(encoded(b.Aliases)), string(encoded(b.CastImports)),
+			!maps.Equal(old.Aliases, b.Aliases), !maps.Equal(old.CastImports, b.CastImports)); err != nil {
 			return errPackStorage
 		}
 		for i, src := range b.SourceMap {

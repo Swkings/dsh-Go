@@ -3,6 +3,7 @@ package tavern
 import (
 	"crypto/rand"
 	"database/sql"
+	"maps"
 	"reflect"
 	"slices"
 )
@@ -24,7 +25,13 @@ func bindingRequest(scope PackScope, expected PackRevision, operationID string, 
 		switch edit.Kind {
 		case "create":
 			row["enabled"] = edit.Enabled == nil || *edit.Enabled
-			row["aliases"] = storyObject{}
+			if edit.Aliases == nil {
+				row["aliases"] = storyObject{}
+			}
+			// Keep the identity of receipts from before cast imports existed.
+			if len(edit.CastImports) == 0 {
+				delete(row, "castImports")
+			}
 		case "reorder":
 			if len(edit.BindingIDs) == 0 {
 				row["bindingIds"] = []string{}
@@ -43,6 +50,7 @@ type bindingDraft struct {
 	PackBinding
 	old                              PackBinding
 	selected, enableRequested, reset bool
+	aliasesRequested, castsRequested bool
 }
 
 func editPackScope(tx *sql.Tx, before PackSnapshot, operationID string, edits []PackEdit) (PackReceipt, error) {
@@ -63,6 +71,9 @@ func editPackScope(tx *sql.Tx, before PackSnapshot, operationID string, edits []
 			edit.Kind != "reorder" && len(edit.BindingIDs) != 0 ||
 			edit.Kind != "selectVersion" && edit.PackVersion != "" ||
 			edit.Kind != "setEnabled" && edit.Kind != "create" && edit.Enabled != nil ||
+			edit.Kind != "create" && edit.Kind != "setAliases" && edit.Aliases != nil ||
+			edit.Kind != "create" && edit.CastImports != nil ||
+			edit.Kind != "setCastImports" && edit.Imports != nil ||
 			(edit.Kind == "create" || edit.Kind == "reorder") && edit.BindingID != "" {
 			return PackReceipt{}, errPackEdit
 		}
@@ -74,10 +85,13 @@ func editPackScope(tx *sql.Tx, before PackSnapshot, operationID string, edits []
 			id := rand.Text()
 			result.CreatedBindings[edit.ClientKey] = id
 			order = append(order, id)
-			drafts[id] = &bindingDraft{selected: true, PackBinding: PackBinding{
+			d := &bindingDraft{selected: true, aliasesRequested: true, castsRequested: true, PackBinding: PackBinding{
 				BindingID: id, PackRef: *edit.PackRef, Enabled: edit.Enabled == nil || *edit.Enabled,
 				OnceEpoch: 1, SourceMap: []PackSource{}, Aliases: map[string]string{}, CastImports: map[string]PackCastRef{},
 			}}
+			maps.Copy(d.Aliases, edit.Aliases)
+			maps.Copy(d.CastImports, edit.CastImports)
+			drafts[id] = d
 		case "reorder":
 			if len(edit.BindingIDs) != len(drafts) {
 				return PackReceipt{}, errPackEdit
@@ -90,12 +104,24 @@ func editPackScope(tx *sql.Tx, before PackSnapshot, operationID string, edits []
 				seen[id] = true
 			}
 			order = slices.Clone(edit.BindingIDs)
-		case "selectVersion", "setEnabled", "remove", "resetOnce":
+		case "selectVersion", "setEnabled", "remove", "resetOnce", "setAliases", "setCastImports":
 			d := drafts[edit.BindingID]
 			if d == nil {
 				return PackReceipt{}, errPackBindingMissing
 			}
 			switch edit.Kind {
+			case "setAliases":
+				if edit.Aliases == nil {
+					return PackReceipt{}, errPackEdit
+				}
+				d.Aliases = maps.Clone(edit.Aliases)
+				d.aliasesRequested = true
+			case "setCastImports":
+				if edit.Imports == nil {
+					return PackReceipt{}, errPackEdit
+				}
+				d.CastImports = maps.Clone(edit.Imports)
+				d.castsRequested = true
 			case "selectVersion":
 				d.PackRef.PackVersion = edit.PackVersion
 				d.selected = true
@@ -129,6 +155,14 @@ func editPackScope(tx *sql.Tx, before PackSnapshot, operationID string, edits []
 		d := drafts[id]
 		d.Order = i
 		if err := catalog.resolve(d, &result); err != nil {
+			return PackReceipt{}, err
+		}
+		if d.aliasesRequested {
+			if err := validateBindingAliases(tx, drafts, d.Aliases); err != nil {
+				return PackReceipt{}, err
+			}
+		}
+		if err := checkBindingCasts(tx, d.PackBinding, d.castsRequested, &result.Snapshot); err != nil {
 			return PackReceipt{}, err
 		}
 		if !reflect.DeepEqual(d.PackBinding, d.old) {

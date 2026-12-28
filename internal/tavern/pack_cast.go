@@ -37,34 +37,56 @@ const packCastSchema = `CREATE TABLE IF NOT EXISTS gameplay_cast_operations (
     REFERENCES gameplay_pack_versions(installed_pack_id, pack_version)
 )`
 
-func (s packStore) castOperation(domainID, operationID string, write bool) (*PackCast, bool, error) {
-	// Catalogs created before manifest imports contain only resource receipts.
-	var hasSource bool
-	if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('gameplay_cast_operations') WHERE name='from_manifest')").Scan(&hasSource); err != nil {
+type packCastQuery interface {
+	QueryRow(string, ...any) *sql.Row
+}
+
+// A binding lookup must use its own transaction, even when the catalog has
+// never imported a character. Older catalogs only have resource receipts.
+func lookupBindingCast(q packCastQuery, ref PackCastRef) (*PackCast, bool, error) {
+	var exists, hasSource bool
+	if q.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='gameplay_cast_operations'),
+		EXISTS(SELECT 1 FROM pragma_table_info('gameplay_cast_operations') WHERE name='from_manifest')`).Scan(&exists, &hasSource) != nil {
 		return nil, false, errPackStorage
+	}
+	if !exists {
+		return nil, false, nil
 	}
 	column := "from_manifest"
 	if !hasSource {
-		if write {
-			if _, err := s.db.Exec("ALTER TABLE gameplay_cast_operations ADD COLUMN from_manifest INTEGER NOT NULL DEFAULT 0"); err != nil {
-				return nil, false, errPackStorage
-			}
-		} else {
-			column = "0"
-		}
+		column = "0"
 	}
-	cast := PackCast{DomainID: domainID, OperationID: operationID}
+	cast := PackCast{DomainID: ref.DomainID, OperationID: ref.OperationID}
 	var published bool
-	err := s.db.QueryRow(`SELECT installed_pack_id, pack_version, local_cast_id, character_id, published, `+column+`
-		FROM gameplay_cast_operations WHERE domain_id = ? AND operation_id = ?`, domainID, operationID).
+	err := q.QueryRow(`SELECT installed_pack_id, pack_version, local_cast_id, character_id, published, `+column+`
+		FROM gameplay_cast_operations WHERE domain_id = ? AND operation_id = ?`, ref.DomainID, ref.OperationID).
 		Scan(&cast.Ref.InstalledPackID, &cast.Ref.PackVersion, &cast.LocalCastID, &cast.CharacterID, &published, &cast.FromManifest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
-	if err != nil || !idPattern.MatchString(cast.CharacterID) {
+	if err != nil {
 		return nil, false, errPackStorage
 	}
 	return &cast, published, nil
+}
+
+func (s packStore) castOperation(domainID, operationID string, write bool) (*PackCast, bool, error) {
+	if write {
+		var hasSource bool
+		if s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('gameplay_cast_operations') WHERE name='from_manifest')").Scan(&hasSource) != nil {
+			return nil, false, errPackStorage
+		}
+		if !hasSource {
+			if _, err := s.db.Exec("ALTER TABLE gameplay_cast_operations ADD COLUMN from_manifest INTEGER NOT NULL DEFAULT 0"); err != nil {
+				return nil, false, errPackStorage
+			}
+		}
+	}
+	cast, published, err := lookupBindingCast(s.db, PackCastRef{domainID, operationID})
+	if cast != nil && !idPattern.MatchString(cast.CharacterID) {
+		return nil, false, errPackStorage
+	}
+	return cast, published, err
 }
 
 // ReadPackCast only returns confirmed mappings. It never publishes a prepared import.
@@ -79,13 +101,6 @@ func (l *Library) ReadPackCast(domainID, operationID string) (*PackCast, error) 
 		return nil, err
 	}
 	defer s.db.Close()
-	var exists bool
-	if s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='gameplay_cast_operations')").Scan(&exists) != nil {
-		return nil, errPackStorage
-	}
-	if !exists {
-		return nil, nil
-	}
 	cast, published, err := s.castOperation(domainID, operationID, false)
 	if !published {
 		return nil, err

@@ -71,13 +71,19 @@ func TestPackBindingBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	unavailable := update("retracted", enable, disable)
-	if unavailable.Changed || len(unavailable.Snapshot.Issues) != 2 || unavailable.Snapshot.Issues[0]["code"] != "version_unavailable" {
+	issues := unavailable.Snapshot.Issues
+	if unavailable.Changed || len(issues) != 3 || issues[0]["code"] != "version_unavailable" ||
+		issues[1]["code"] != "version_unavailable" || issues[2]["code"] != "cast_import_not_found" {
 		t.Fatal("retracted enable", unavailable)
 	}
 	if _, err := s.updateScope(scope, token, "enable", []PackEdit{enable}, false); err != errPackUnavailable {
 		t.Fatal("unavailable version enabled", err)
 	}
-	if after, err := s.scope(scope); err != nil || !reflect.DeepEqual(after, unavailable.Snapshot) {
+	// Dart emits the cast issue before this binding's availability on read,
+	// and after it in the committed edit receipt.
+	want := unavailable.Snapshot
+	want.Issues = []storyObject{issues[0], issues[2], issues[1]}
+	if after, err := s.scope(scope); err != nil || !reflect.DeepEqual(after, want) {
 		t.Fatal("readback", after, err)
 	}
 }
