@@ -21,7 +21,12 @@ export function duringCall<T>(request: Promise<T> & { cancel(): unknown }, signa
   return request.finally(() => signal.removeEventListener("abort", cancel))
 }
 
-export async function confirmCall(session: string, run: AbortController, start: (target: CallTarget) => void) {
+export async function confirmCall(
+  session: string,
+  workspaceLabel: string | undefined,
+  run: AbortController,
+  start: (target: CallTarget) => void,
+) {
   const { signal } = run
   const dialog = modal(tr("语音通话"))
   dialog.classList.add("read-dialog", "call-dialog")
@@ -59,6 +64,7 @@ export async function confirmCall(session: string, run: AbortController, start: 
     notice.textContent = session
       ? tr("主机 {0} · 当前对话 {1}", host, maskSecrets(session))
       : tr("确认后将在主机 {0} 新建对话，不发送已有草稿。", host)
+    if (workspaceLabel) notice.append(el("br"), tr("工作区") + " · " + maskSecrets(workspaceLabel))
     const label = el("label", "", tr("本次识别服务"))
     const provider = el("select")
     for (const route of options) provider.add(new Option(maskSecrets(route.label)))

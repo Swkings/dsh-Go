@@ -87,12 +87,12 @@ export class VoiceCall {
     )
   }
 
-  confirm() {
-    void confirmCall(this.id, this.run, target => {
+  confirm(workspace?: { id: string; label: string }) {
+    void confirmCall(this.id, workspace?.label, this.run, target => {
       this.target = target
       this.root.hidden = false
       this.hangup.focus()
-      void this.start()
+      void this.start(workspace?.id ?? "")
     })
   }
 
@@ -102,7 +102,7 @@ export class VoiceCall {
     if (message) notify(message)
   }
 
-  private async start() {
+  private async start(workspaceID: string) {
     const { signal } = this.run
     try {
       if (document.hidden) return this.stop()
@@ -110,7 +110,7 @@ export class VoiceCall {
       await audio.resume()
       if (signal.aborted) return
       if (this.id) return this.connect()
-      const id = await duringCall(SpeechCreate(this.target.generation), signal)
+      const id = await duringCall(SpeechCreate(this.target.generation, workspaceID), signal)
       if (signal.aborted) return
       this.id = id
       this.status.textContent = tr("正在同步对话…")

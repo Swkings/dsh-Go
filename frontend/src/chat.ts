@@ -78,6 +78,7 @@ export class Chat {
   private running = false
   private working = false
   private workspaceID = ""
+  private workspaceLabel = ""
   private watching = Promise.resolve()
   private followBottom = true
   private snapshot = Promise.resolve("")
@@ -210,7 +211,9 @@ export class Chat {
     )
     this.root.classList.add("calling")
     this.composer.root.before(this.call.root)
-    this.call.confirm()
+    this.call.confirm(
+      !this.active && this.workspaceID ? { id: this.workspaceID, label: this.workspaceLabel } : undefined,
+    )
   }
 
   enterForeground() {
@@ -351,7 +354,10 @@ export class Chat {
   }
 
   setWorkspace(id: string, label: string) {
+    if (!this.active && id !== this.workspaceID)
+      this.call?.stop(tr("通话已结束。对话状态发生变化，请核对消息后再试。"))
     this.workspaceID = id
+    this.workspaceLabel = label
     this.composer.setWorkspace(label)
   }
 

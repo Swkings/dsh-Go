@@ -608,8 +608,8 @@ export function SpeechConfigure(generation: string, provider: string, language: 
     return $Call.ByID(1025495965, generation, provider, language);
 }
 
-export function SpeechCreate(generation: string): $CancellablePromise<string> {
-    return $Call.ByID(552558355, generation);
+export function SpeechCreate(generation: string, workspaceID: string): $CancellablePromise<string> {
+    return $Call.ByID(552558355, generation, workspaceID);
 }
 
 export function SpeechFollow(generation: string): $CancellablePromise<void> {

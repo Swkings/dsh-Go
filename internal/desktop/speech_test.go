@@ -55,6 +55,47 @@ func TestSpeechErrorPrivacy(t *testing.T) {
 	}
 }
 
+func TestSpeechCreateWorkspace(t *testing.T) {
+	base, token := testengine.Start(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	s := New(nil)
+	defer s.ServiceShutdown()
+	if _, err := s.Connect(ctx, base+"/?token="+url.QueryEscape(token)); err != nil {
+		t.Fatal("isolated connection failed")
+	}
+	client, generation, err := s.clientConnection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row = map[string]any
+	dir := t.TempDir()
+	view, err := client.Call(ctx, "workspace/create", row{"request": row{"path": dir}})
+	if err != nil {
+		t.Fatal("workspace creation failed")
+	}
+	workspace := view.(row)["workspace"].(row)["workspaceId"].(string)
+	if _, err := s.SpeechCreate(ctx, "previous", workspace); !errors.Is(err, dsh.ErrSpeechChanged) {
+		t.Fatal("accepted stale speech target")
+	}
+	canceled, stop := context.WithCancel(ctx)
+	stop()
+	if id, err := s.SpeechCreate(canceled, generation, workspace); id != "" || err == nil || err.Error() != "speech/interrupted" {
+		t.Fatal("accepted canceled call")
+	}
+	if id, err := s.SpeechCreate(ctx, generation, "removed"); id != "" || err == nil || err.Error() != "speech/request-failed" {
+		t.Fatal("fell back to another directory or exposed a Host diagnostic")
+	}
+	id, err := s.SpeechCreate(ctx, generation, workspace)
+	if err != nil || id == "" {
+		t.Fatal("voice session creation failed", err)
+	}
+	rows, err := s.Sessions(ctx)
+	if err != nil || len(rows) != 1 || rows[0].SessionID != id || rows[0].Cwd != dir {
+		t.Fatal("voice session not in the confirmed workspace")
+	}
+}
+
 func TestSpeechSendScope(t *testing.T) {
 	base, token := testengine.Start(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
@@ -76,10 +117,10 @@ func TestSpeechSendScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SpeechCreate(ctx, "previous"); !errors.Is(err, dsh.ErrSpeechChanged) {
+	if _, err := s.SpeechCreate(ctx, "previous", ""); !errors.Is(err, dsh.ErrSpeechChanged) {
 		t.Fatal("created a session on a stale host")
 	}
-	id, err := s.SpeechCreate(ctx, target.Generation)
+	id, err := s.SpeechCreate(ctx, target.Generation, "")
 	if err != nil {
 		t.Fatal(err)
 	}

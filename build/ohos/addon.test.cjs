@@ -473,7 +473,7 @@ if (target?.ssh) {
     await Promise.all([
       assert.rejects(call("Sessions"), /dsh\/disconnected/),
       assert.rejects(call("SpeechCatalog"), /dsh\/disconnected/),
-      assert.rejects(call("SpeechCreate", "1"), /ohos\/unsupported/),
+      assert.rejects(call("SpeechCreate", "1", "workspace"), /ohos\/unsupported/),
       assert.rejects(call("SpeechSend", "1", "", "", "", ""), /ohos\/unsupported/),
       assert.rejects(call("Connect", {}), /ohos\/invalid-arguments/),
       assert.rejects(call("Engine", "start"), /ohos\/unsupported/),

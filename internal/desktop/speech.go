@@ -144,14 +144,24 @@ func speechError(err error) error {
 	return errors.New("speech/request-failed")
 }
 
-func (s *Service) SpeechCreate(ctx context.Context, generation string) (string, error) {
+func (s *Service) SpeechCreate(ctx context.Context, generation, workspaceID string) (string, error) {
 	client, err := s.speechClient(generation)
 	if err != nil {
 		return "", err
 	}
-	id, err := client.Create(ctx, "", "")
+	if workspaceID != "" && !validChatChoice(workspaceID) {
+		return "", errors.New("speech/rejected")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", speechError(err)
+	}
+	// A call was confirmed for this workspace. Never retry in the Host default.
+	id, err := client.Create(ctx, "", workspaceID)
 	if _, current := s.speechClient(generation); current != nil {
 		return "", current
+	}
+	if canceled := ctx.Err(); canceled != nil {
+		return "", speechError(canceled)
 	}
 	return id, speechError(err)
 }
