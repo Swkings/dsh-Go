@@ -118,7 +118,7 @@ func TestPackResourcesRegex(t *testing.T) {
 	original := bytes.Clone(p.files["a"])
 	scope := PackScope{Kind: "global"}
 	r, err := resolvePackResources(scope, binding, p, saved, false, true)
-	if err != nil || !slices.Equal(r.regexIDs, []string{"first-entry", "late-entry", "solo-book"}) ||
+	if err != nil || r.resolveRegex() != nil || !slices.Equal(r.regexIDs, []string{"first-entry", "late-entry", "solo-book"}) ||
 		!slices.Equal(r.issues, []string{"invalid-rule", "invalid-script", "incompatible-pattern", "disabled-rule", "missing-placement"}) {
 		t.Fatal("saved diagnostics and ids", r.regexIDs, r.issues, err)
 	}
@@ -139,7 +139,7 @@ func TestPackResourcesRegex(t *testing.T) {
 		t.Fatal("execution ids mutated the archive")
 	}
 	row["regexDiagnostics"] = checks[1:]
-	if _, err := resolvePackResources(scope, binding, p, saved, false, true); err != errPackInvalid {
+	if current, err := resolvePackResources(scope, binding, p, saved, false, true); err != nil || current.resolveRegex() != errPackInvalid {
 		t.Fatal("shifted diagnostics", err)
 	}
 	if r, err := resolvePackResources(scope, binding, p, saved, true, false); err != nil || len(r.regex) != 0 {

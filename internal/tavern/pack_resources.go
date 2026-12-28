@@ -8,10 +8,21 @@ import (
 )
 
 type packResources struct {
-	books    []worldBook
+	books   []worldBook
+	sources map[[2]string]packWorldSource
+	packRegexBatch
+}
+
+type packRegexFile struct {
+	raw           []byte
+	checks        []storyObject
+	local, stable map[string]string
+}
+
+type packRegexBatch struct {
+	files    []packRegexFile
 	regex    []regexRule
 	regexIDs []string
-	sources  map[[2]string]packWorldSource
 	issues   []string
 }
 
@@ -53,9 +64,7 @@ func resolvePackResources(scope PackScope, binding PackBinding, pack decodedPack
 			local[entry["pointer"].(string)] = entry["localId"].(string)
 		}
 		if kind == "regex" {
-			if err := result.addRegex(raw, packRows(saved[id]["regexDiagnostics"]), local, stable); err != nil {
-				return packResources{}, err
-			}
+			result.files = append(result.files, packRegexFile{raw, packRows(saved[id]["regexDiagnostics"]), local, stable})
 			continue
 		}
 
@@ -86,7 +95,19 @@ func resolvePackResources(scope PackScope, binding PackBinding, pack decodedPack
 	return result, nil
 }
 
-func (r *packResources) addRegex(raw []byte, checks []storyObject, local, stable map[string]string) error {
+// Capture all member books, but interpret a character's rules only when
+// that character is actually used for a message, greeting or display.
+func (r *packRegexBatch) resolveRegex() error {
+	for _, f := range r.files {
+		if err := r.addRegex(f.raw, f.checks, f.local, f.stable); err != nil {
+			return err
+		}
+	}
+	r.files = nil
+	return nil
+}
+
+func (r *packRegexBatch) addRegex(raw []byte, checks []storyObject, local, stable map[string]string) error {
 	var doc any
 	if json.Unmarshal(bytes.TrimPrefix(raw, []byte("\uFEFF")), &doc) != nil {
 		return errPackInvalid
@@ -156,7 +177,7 @@ func (r *packResources) addRegex(raw []byte, checks []storyObject, local, stable
 	return nil
 }
 
-func (r *packResources) issue(code string) {
+func (r *packRegexBatch) issue(code string) {
 	if code != "" && !slices.Contains(r.issues, code) {
 		r.issues = append(r.issues, code)
 	}

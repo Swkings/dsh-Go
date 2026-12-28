@@ -125,8 +125,14 @@ func (s packStore) bindingView(snapshot PackSnapshot) (PackScopeView, error) {
 				if err != nil {
 					return PackScopeView{}, err
 				}
-				row.Books, row.Regexes = len(res.books), len(res.regex)
-				row.Issues = append(row.Issues, res.issues...)
+				row.Books = len(res.books)
+				// Keep the editor reachable so a damaged rule set can be disabled.
+				if err := res.resolveRegex(); err != nil {
+					row.Issues = append(row.Issues, "invalid-regex-resource")
+				} else {
+					row.Regexes = len(res.regex)
+					row.Issues = append(row.Issues, res.issues...)
+				}
 			}
 		}
 		view.Bindings = append(view.Bindings, row)

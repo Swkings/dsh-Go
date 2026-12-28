@@ -13,7 +13,7 @@ type packTurn struct {
 	facts   []scopeFact
 	books   []worldBook
 	sources map[[2]string]packWorldSource
-	rules   map[PackScope][]regexRule
+	rules   map[PackScope][]*packRegexBatch
 }
 
 type scopeFact struct {
@@ -82,7 +82,7 @@ func (l *Library) capturePacks(card, chat string, group *groupRoster, books bool
 		return nil, err
 	}
 	defer s.db.Close()
-	p.rules = map[PackScope][]regexRule{}
+	p.rules = map[PackScope][]*packRegexBatch{}
 	p.sources = map[[2]string]packWorldSource{}
 	for i, scope := range p.scopes {
 		snapshot, err := s.scope(scope)
@@ -99,7 +99,9 @@ func (l *Library) capturePacks(card, chat string, group *groupRoster, books bool
 				return nil, err
 			}
 			p.books = append(p.books, res.books...)
-			p.rules[scope] = append(p.rules[scope], res.regex...)
+			if len(res.files) > 0 {
+				p.rules[scope] = append(p.rules[scope], &res.packRegexBatch)
+			}
 			maps.Copy(p.sources, res.sources)
 		}
 	}
@@ -133,13 +135,20 @@ func (p *packTurn) check(l *Library) error {
 	return nil
 }
 
-func (m *macroContext) addPackRegex(kind string) {
+func (m *macroContext) addPackRegex(kind string) error {
 	if m.packs == nil {
-		return
+		return nil
 	}
 	for _, scope := range m.packs.scopes {
-		if scope.Kind == kind && (kind != "character" || scope.TargetID == m.ID) {
-			m.regex.add(m.packs.rules[scope], false)
+		if scope.Kind != kind || kind == "character" && scope.TargetID != m.ID {
+			continue
+		}
+		for _, batch := range m.packs.rules[scope] {
+			if err := batch.resolveRegex(); err != nil {
+				return err
+			}
+			m.regex.add(batch.regex, false)
 		}
 	}
+	return nil
 }

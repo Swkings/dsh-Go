@@ -155,3 +155,34 @@ func TestPackTurnGroupChangedBeforeSpeaker(t *testing.T) {
 		t.Fatal("lost prior user input", err)
 	}
 }
+
+func TestPackTurnActorRegexAdmission(t *testing.T) {
+	l, host, chat := groupTurnFixture(t, "manual")
+	speaker := chat.Group.Members[0].CharacterID
+	muted := chat.Group.Members[2].CharacterID
+	v := boundFixture(t, l, "harbor", "PIER", `{"findRegex":"next","replaceString":"muted","placement":[2]}`)
+	target := PackTarget{Kind: "character", CardID: muted}
+	id := addBound(t, l, target, v)
+	s := testPackStore(t, l.dir)
+	if _, err := s.db.Exec(`UPDATE gameplay_pack_versions SET inspection_json='{"resources":[]}' WHERE installed_pack_id=?`, v.Ref.InstalledPackID); err != nil {
+		t.Fatal(err)
+	}
+	s.db.Close()
+	model, requests := promptModel(t)
+	out, err := l.GroupSend(t.Context(), host, chat.ID, "Q", speaker, model, Channel{}, func(GroupProgress) {})
+	if err != nil || !strings.Contains((<-requests)[0].Content, "PIER") || out.Messages[len(out.Messages)-1].Content != "next" {
+		t.Fatal("unrelated regex interfered with speaker or book", err)
+	}
+	if _, err := l.New(muted, "", ""); err != errPackInvalid {
+		t.Fatal("missing diagnostic allowed actor regex", err)
+	}
+	view, err := l.Bindings(target)
+	if err != nil || len(view.Bindings) != 1 || view.Bindings[0].Regexes != 0 || len(view.Bindings[0].Issues) != 1 {
+		t.Fatal("could not inspect affected binding", err)
+	}
+	off := false
+	editBound(t, l, target, PackEdit{Kind: "setEnabled", BindingID: id, Enabled: &off})
+	if _, err := l.New(muted, "", ""); err != nil {
+		t.Fatal("could not disable binding", err)
+	}
+}

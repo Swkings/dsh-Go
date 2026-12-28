@@ -92,11 +92,15 @@ func (m *macroContext) configureRegex(l *Library, profile regexProfile) error {
 				}
 				m.regex.add(rows, sp)
 			}
-			m.addPackRegex("global")
+			if err := m.addPackRegex("global"); err != nil {
+				return err
+			}
 		case 1:
 			if !profile.SkipCharacter {
 				m.regex.add(m.rules, false)
-				m.addPackRegex("character")
+				if err := m.addPackRegex("character"); err != nil {
+					return err
+				}
 			}
 		case 2:
 			if m.preset != nil && !profile.SkipPreset && !(profile.External && m.preset.BoundRegex) {
@@ -104,8 +108,7 @@ func (m *macroContext) configureRegex(l *Library, profile regexProfile) error {
 			}
 		}
 	}
-	m.addPackRegex("chat")
-	return nil
+	return m.addPackRegex("chat")
 }
 
 func (card *macroCard) readProfile(dir string) error {
