@@ -15,6 +15,7 @@ import { maskSecrets, withoutAppNotes } from "./privacy"
 import { ReadAloud } from "./tools/speechRead"
 import { button, copyButton, el, errorText, icon, iconButton } from "./ui"
 import { assistantMarkdown } from "./dshUI"
+import { disposeTimers } from "./dshUITimerHost"
 
 function renderMessage(
   message: Message,
@@ -139,6 +140,7 @@ export class ChatHistory {
   }
 
   suspend() {
+    disposeTimers(this.root)
     this.versions?.reset()
     this.discardStream()
     this.discardHistory()

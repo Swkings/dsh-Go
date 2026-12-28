@@ -6,6 +6,7 @@ import { hostedError, hostedHistory } from "../hosted"
 import { tr } from "../i18n"
 import { maskSecrets, withoutAppNotes } from "../privacy"
 import { assistantMarkdown } from "../dshUI"
+import { disposeTimers } from "../dshUITimerHost"
 import { elapsed, replayError } from "../replayReview"
 import type { Tool } from "../shell"
 import { button, el, icon, iconButton, setIconTitle } from "../ui"
@@ -166,7 +167,10 @@ export function mountReplay(parent: HTMLElement, replay: Replay) {
   }
   play.disabled = progress.disabled = speed.disabled = entries.length === 1
   show(entries.length)
-  return stop
+  return () => {
+    stop()
+    disposeTimers(body)
+  }
 }
 
 export const replay: Tool = {

@@ -1,0 +1,37 @@
+.dsh-ui-timer {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 12px;
+  text-align: center;
+}
+.dsh-ui-dial {
+  --ring: var(--accent);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  width: min(148px, 100%);
+  aspect-ratio: 1;
+  padding: 12px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--bg) 89%, transparent 90%),
+    conic-gradient(var(--ring) var(--sweep), var(--line) 0);
+  line-height: 1.3;
+}
+.dsh-ui-dial.done { --ring: var(--good) }
+.dsh-ui-dial.done small { color: var(--good) }
+.dsh-ui-clock { font-size: 1.5em; font-variant-numeric: tabular-nums; direction: ltr }
+.dsh-ui-timer-status { min-height: 1.3em }
+.dsh-ui-timer-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px }
+.dsh-ui-timer-actions button { min-height: 44px; border-radius: 22px; max-width: 100%; overflow-wrap: anywhere }
+.dsh-ui-countdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 14px;
+  background: var(--panel);
+  border-radius: 12px;
+}
+.dsh-ui-countdown > div { display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap }
+.dsh-ui-countdown small { margin-inline-start: auto }
+.dsh-ui-countdown [role=timer] strong { font-size: 1.8em }

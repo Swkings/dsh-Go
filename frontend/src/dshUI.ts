@@ -4,6 +4,7 @@ import { copyGrid } from "./dshUICsv"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
 import { checklist, quiz, type PickState } from "./dshUIPractice"
+import { timer, type ClockState } from "./dshUITimer"
 import { el, markdown } from "./ui"
 import "./dshUI.css"
 
@@ -118,14 +119,15 @@ function compare(raw: Data) {
   return group
 }
 
-type CardPicks = { source: string; picks: Map<number, PickState> }
-const progress = new WeakMap<Element, Map<number, CardPicks>>()
+type CardProgress = { source: string; picks: Map<number, PickState>; clocks: Map<number, ClockState> }
+const progress = new WeakMap<Element, Map<number, CardProgress>>()
 
-function cardFor(source: string, saved?: CardPicks) {
+function cardFor(source: string, saved?: CardProgress) {
   if (source.length > 16384 || new TextEncoder().encode(source).length > 16384) throw invalid
   const json: unknown = JSON.parse(source)
   const root = Array.isArray(json) ? { type: "stack", children: json } : object(json)
   const picks = new Map<number, PickState>()
+  const clocks = new Map<number, ClockState>()
   let nodes = 0
   function render(node: Data, depth: number): HTMLElement {
     if (
@@ -162,6 +164,13 @@ function cardFor(source: string, saved?: CardPicks) {
         if (node.caption != null) metric.append(el("small", "", text(node.caption)))
         return metric
       }
+      case "timer":
+      case "countdown": {
+        const prior = saved?.source === source ? saved.clocks.get(nodes) : undefined
+        const result = timer(node, prior)
+        if ("state" in result) clocks.set(nodes, result.state)
+        return result.view
+      }
       case "quiz":
       case "checklist": {
         const prior = saved?.source === source ? saved.picks.get(nodes) : undefined
@@ -184,7 +193,7 @@ function cardFor(source: string, saved?: CardPicks) {
   const card = el("section", "dsh-ui-card")
   if (root.title != null) card.append(el("strong", "dsh-ui-title", text(root.title, 80)))
   card.append(render(root, 1))
-  return { card, picks }
+  return { card, picks, clocks }
 }
 
 // Marked also emits a code block at EOF for an interrupted fence. Inspect
@@ -195,7 +204,7 @@ export function assistantMarkdown(masked: string, previous?: Element) {
   const blocks = body.querySelectorAll("pre > code")
   const oldBody = previous?.querySelector(":scope > .markdown")
   const saved = oldBody && progress.get(oldBody)
-  const cards = new Map<number, CardPicks>()
+  const cards = new Map<number, CardProgress>()
   let cardIndex = 0
   let index = 0
   walkTokens(lexer(masked), token => {
@@ -209,8 +218,8 @@ export function assistantMarkdown(masked: string, previous?: Element) {
     const last = raw.slice(raw.lastIndexOf("\n") + 1).trim()
     if (!fence || !last.startsWith(fence)) return
     try {
-      const { card, picks } = cardFor(token.text, saved?.get(slot))
-      if (picks.size) cards.set(slot, { source: token.text, picks })
+      const { card, picks, clocks } = cardFor(token.text, saved?.get(slot))
+      if (picks.size || clocks.size) cards.set(slot, { source: token.text, picks, clocks })
       const original = el("details", "dsh-ui-source")
       original.append(el("summary", "", tr("查看原文")))
       block.replaceWith(card)
