@@ -62,6 +62,10 @@ func (s *Service) TavernPackAuthorDrafts(cardID string) ([]tavern.PackAuthorDraf
 	return s.tavern.PackAuthorDrafts(cardID)
 }
 
+func (s *Service) TavernPackDraftMedia(cardID, draftID string, revision int) ([]tavern.PackDraftAsset, error) {
+	return s.tavern.PackDraftMedia(cardID, draftID, revision)
+}
+
 func (s *Service) TavernPreviewPackDraft(req tavern.PackDraftRequest) (tavern.PackDraftPreview, error) {
 	return s.tavern.PreviewPackDraft(req)
 }

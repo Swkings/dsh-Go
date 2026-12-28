@@ -878,6 +878,10 @@ export function TavernPackAuthorDrafts(cardID: string): $CancellablePromise<tave
     return $Call.ByID(1566036621, cardID);
 }
 
+export function TavernPackDraftMedia(cardID: string, draftID: string, revision: number): $CancellablePromise<tavern$0.PackDraftAsset[] | null> {
+    return $Call.ByID(1706950431, cardID, draftID, revision);
+}
+
 export function TavernPackDraftSources(cardID: string): $CancellablePromise<tavern$0.BookInfo[] | null> {
     return $Call.ByID(393129933, cardID);
 }

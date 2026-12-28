@@ -281,6 +281,13 @@ export interface PackCompositionView {
     "eventReferencesEligible": boolean;
 }
 
+export interface PackDraftAsset {
+    "id": string;
+    "kind": string;
+    "format": string;
+    "size": number;
+}
+
 /**
  * Both change and book numbers are one-based, in the saved revision's order.
  * Do not expose paths, old IDs, values or the identity of another primary.
@@ -299,6 +306,7 @@ export interface PackDraftPreview {
     "entries": number;
     "issues": string[] | null;
     "appliedChanges"?: number | null;
+    "media"?: number;
 }
 
 export interface PackDraftRequest {
@@ -311,6 +319,7 @@ export interface PackDraftRequest {
     "packVersion": string;
     "schemaRoots": string[] | null;
     "bookIds": string[] | null;
+    "mediaIds"?: string[] | null;
 }
 
 export interface PackEdit {
