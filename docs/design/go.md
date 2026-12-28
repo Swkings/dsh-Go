@@ -528,11 +528,11 @@ export PUB_HOSTED_URL=https://pub.flutter-io.cn
 export DSH_DART_TAVERN="$PWD/packages/dsh_tavern"
 export DSH_DART_PACKAGES="$PWD/packages/dsh_client/.dart_tool/package_config.json"
 export DSH_DART_REMOTE_PACKAGES="$PWD/packages/dsh_remote/.dart_tool/package_config.json"
-go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPackEvents|TavernPacks|TavernPackDraft|TavernAuthorDraft|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
+go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPackEvents|TavernPacks|TavernPackDraft|TavernAuthorDraft|TavernDirectorMemory|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
 go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
 ```
 
-脚本库用例在临时目录中由旧引擎写入设置文件，Go 导入并逐字段对照旧引擎的导出，再用新建的 Dart 库读取 Go 导出。状态用例用原版引擎建卡和编辑，Go 迁移其 SQLite 后继续写入。两端对比初始值、限幅、派生与规则效果，再用旧引擎读回 Go 导出的 JSONL，检查一次性规则不会重复执行。角色卡事件用例分别由 Dart 和 Go 生成同一对话的两条分支，交叉导入和续写，核对已消费配对、一次性处理器和提示只投递一次。玩法包事件用例以同包的两个绑定运行两轮提案，逐项比对选择标识、通知、解锁和分支消费记录。作者稿用例从旧引擎保存并重开的修订生成参考包，核对导出清单、变更依赖和大整数。两个客户端使用本机固定模型响应。
+脚本库用例在临时目录中由旧引擎写入设置文件，Go 导入并逐字段对照旧引擎的导出，再用新建的 Dart 库读取 Go 导出。状态用例用原版引擎建卡和编辑，Go 迁移其 SQLite 后继续写入。两端对比初始值、限幅、派生与规则效果，再用旧引擎读回 Go 导出的 JSONL，检查一次性规则不会重复执行。角色卡事件用例分别由 Dart 和 Go 生成同一对话的两条分支，交叉导入和续写，核对已消费配对、一次性处理器和提示只投递一次。玩法包事件用例以同包的两个绑定运行两轮提案，逐项比对选择标识、通知、解锁和分支消费记录。导演记忆用例按旧版 v4 表结构写入历史记录，分别迁入原始库和经 Dart 升级的库，核对过期过滤、来源隔离和默认授权状态。作者稿用例从旧引擎保存并重开的修订生成参考包，核对导出清单、变更依赖和大整数。两个客户端使用本机固定模型响应。
 
 玩法包用例由 Dart 创建两个版本并移除首版。Go 迁移后比对原档、检查结果、资源字节与可用性修订，再由全新 Dart 库导入两个原包和 Go 编码的新版本。绑定用例让 Dart 和 Go 交替编辑同一临时库，核对操作重放、切版、计时冲突、重置与顺序。随后将该库迁入两个新目录，分别验证默认停用和显式沿用启用状态时发送的提示词。
 
