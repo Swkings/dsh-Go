@@ -328,6 +328,10 @@ if (target?.ssh) {
     const first = document(null, picker)
     const {call} = first
     const owner = await call("TavernCreateCard", "Keeper", "", "Harbor")
+    await assert.rejects(call("TavernPackCardSources", owner.id, ""), /tavern\/pack-card-empty/)
+    const outdatedCard = {cardId: owner.id, sourceId: "outdated"}
+    await assert.rejects(call("TavernPreviewPackCard", outdatedCard), /tavern\/pack-card-stale/)
+    await assert.rejects(call("TavernExportPackCard", outdatedCard, "outdated"), /tavern\/pack-card-stale/)
     const other = await call("TavernCreateCard", "Keeper", "", "Island")
     const saved = await call("TavernNewChat", other.id, "Sky")
     const room = await call("TavernNewChat", owner.id, "Sky")

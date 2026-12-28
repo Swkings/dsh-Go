@@ -232,6 +232,38 @@ export interface PackAuthorDraft {
     "saveBookIds"?: string[] | null;
 }
 
+export interface PackCardOffer {
+    "id": string;
+    "kind": string;
+    "scope": string;
+    "entries": number;
+    "required": boolean;
+}
+
+export interface PackCardOptions {
+    "sourceId": string;
+    "offers": PackCardOffer[] | null;
+    "definitions": number;
+    "cardMedia": boolean;
+}
+
+export interface PackCardPreview {
+    "previewId": string;
+    "definitions": number;
+    "books": number;
+    "entries": number;
+    "regexes": number;
+    "images": number;
+}
+
+export interface PackCardRequest {
+    "cardId": string;
+    "chatId": string;
+    "sourceId": string;
+    "resourceIds": string[] | null;
+    "copyCardMedia": boolean;
+}
+
 /**
  * PackCast records the original adoption. An edited or deleted character
  * is never replaced by replaying the same import.

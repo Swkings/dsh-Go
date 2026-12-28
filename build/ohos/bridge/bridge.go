@@ -136,6 +136,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"TavernImportBook", "TavernExportBook", "TavernPrompts", "TavernSetPrompts", "TavernImportPreset",
 		"TavernPacks", "TavernImportPack", "TavernExportPack", "TavernExportPackResource", "TavernRemovePack",
 		"TavernBookAuthorDrafts", "TavernSaveAuthorBook", "TavernSaveAuthorCard", "TavernSaveCardAuthorBook",
+		"TavernPackCardSources", "TavernPreviewPackCard", "TavernExportPackCard",
 		"TavernPackDraftSources", "TavernPackDraftMedia", "TavernPackAuthorDrafts", "TavernPreviewPackDraft", "TavernExportPackDraft",
 		"TavernImportPackCast", "TavernImportPackMember", "TavernReadPackCast",
 		"TavernBindings", "TavernPreviewBindings", "TavernSetBindings",

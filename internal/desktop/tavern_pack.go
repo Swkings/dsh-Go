@@ -54,6 +54,22 @@ func (s *Service) TavernImportPackMember(ref tavern.PackRef, localCastID, domain
 	return s.tavern.ImportPackMember(ref, localCastID, domainID, operationID)
 }
 
+func (s *Service) TavernPackCardSources(cardID, chatID string) (tavern.PackCardOptions, error) {
+	return s.tavern.PackCardSources(cardID, chatID)
+}
+
+func (s *Service) TavernPreviewPackCard(req tavern.PackCardRequest) (tavern.PackCardPreview, error) {
+	return s.tavern.PreviewPackCard(req)
+}
+
+func (s *Service) TavernExportPackCard(req tavern.PackCardRequest, expectedPreviewID string) (bool, error) {
+	data, err := s.tavern.ExportPackCard(req, expectedPreviewID)
+	if err != nil {
+		return false, err
+	}
+	return s.saveTavernFile(data, "character", "json")
+}
+
 func (s *Service) TavernPackDraftSources(cardID string) ([]tavern.BookInfo, error) {
 	return s.tavern.PackDraftSources(cardID)
 }
