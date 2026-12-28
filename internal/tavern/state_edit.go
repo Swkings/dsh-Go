@@ -134,6 +134,9 @@ func (leaf node) writeState(saved fields, result stateResult, invocation string)
 }
 
 func saveStateResult(saved fields, r stateResult, invocation string) {
+	if r.PackRuntime != nil {
+		saved[packRuntimeKey] = r.PackRuntime
+	}
 	if r.ValueExists {
 		vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
 		if vars == nil {

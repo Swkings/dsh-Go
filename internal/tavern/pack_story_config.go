@@ -44,6 +44,10 @@ func (l *Library) currentPackStory(path string, t tree, card fields) (*packStory
 	if err != nil {
 		return nil, err
 	}
+	return t.composePackStory(card, packs, sources), nil
+}
+
+func (t tree) composePackStory(card fields, packs directorPacks, sources []packDefinitionSource) *packStoryConfig {
 	cfg := &packStoryConfig{fallback: true}
 	raw := card["story"]
 	state := card["stateDefinition"] != nil
@@ -54,11 +58,16 @@ func (l *Library) currentPackStory(path string, t tree, card fields) (*packStory
 		d, _ := ext["director"].(storyObject)
 		// A later definition cannot lift protection from a prior source.
 		if source.protected() {
-			return &packStoryConfig{protected: true}, nil
+			return &packStoryConfig{protected: true}
 		}
 		_, declared := ext["state"]
 		patches, _ := source.manifest["schemaPatches"].([]any)
-		state = state || declared || len(patches) > 0
+		if declared || len(patches) > 0 {
+			// An active state patch changes the host story's condition
+			// domain even when no pack explicitly replaces that story.
+			state = true
+			cfg.fallback = false
+		}
 		events = events || d["eventRules"] != nil
 		if story, present := ext["story"]; present {
 			raw = encoded(story)
@@ -66,18 +75,18 @@ func (l *Library) currentPackStory(path string, t tree, card fields) (*packStory
 		}
 	}
 	if cfg.fallback && len(t[0].PackStories) == 0 && len(t[0].LegacyStories) == 0 {
-		return nil, nil
+		return nil
 	}
 	// A stateless snapshot cannot stand in for a state or event ledger.
 	if state || events || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
-		return cfg, nil
+		return cfg
 	}
 	cfg.story = parsePackStory(raw)
 	if cfg.story != nil {
 		cfg.snapshot = packStorySnapshot{Sources: packs.digest(), Story: encoded(storyJSON(raw))}
 		cfg.id = cfg.snapshot.configID()
 	}
-	return cfg, nil
+	return cfg
 }
 
 func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {

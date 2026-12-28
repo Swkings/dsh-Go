@@ -3,18 +3,8 @@ package tavern
 import (
 	"crypto/rand"
 	"errors"
+	"maps"
 )
-
-func (l *Library) stateDefinition(path string) (storyObject, error) {
-	card, _, err := l.directorCard(path)
-	if errors.Is(err, errDirectorProtected) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return cardStateDefinition(card), nil
-}
 
 func cardStateDefinition(card fields) storyObject {
 	if version := card["storyVersion"]; version != nil && !storyVersionOne(storyJSON(version)) {
@@ -27,39 +17,45 @@ func cardStateDefinition(card fields) storyObject {
 	return definition
 }
 
-// The group root exists before any speaker is selected, even when there
-// are no greetings. Deleting all messages returns to this same snapshot.
-func (l *Library) groupInitialMetadata(path string, header node) (fields, error) {
-	meta := fields{}
-	if !readObject(header.Row["chat_metadata"], &meta) || header.protected(meta) || meta[packConfigKey] != nil {
-		return nil, nil
-	}
-	_, sources, err := l.packDefinitions(path)
-	if err != nil {
-		return nil, err
-	}
-	for _, source := range sources {
-		if source.protected() {
-			return nil, nil
-		}
-	}
-	return meta, nil
-}
-
 // New greeting candidates share the same initial definition. Reading a
 // legacy chat never backfills defaults or marks rules fired.
 func (l *Library) initializeGreetings(path string, t tree) error {
 	if len(t) == 1 && t[0].Group == nil {
 		return nil
 	}
-	definition, err := l.stateDefinition(path)
-	if err != nil || definition == nil {
+	card, _, err := l.directorCard(path)
+	if errors.Is(err, errDirectorProtected) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	var compiler stateSchemaCompiler
-	root := compiler.compile(definition["schema"], "/schema", 0)
-	if compiler.limit != nil {
-		return nil
+	packs, sources, err := l.packDefinitions(path)
+	if err != nil {
+		return err
+	}
+	for _, source := range sources {
+		if source.protected() {
+			return nil
+		}
+	}
+	definition := cardStateDefinition(card)
+	cfg := t.currentPackState(card, packs, sources)
+	var root *stateSchema
+	if cfg != nil {
+		if cfg.id == "" || t[0].StateDisabled {
+			return nil
+		}
+		definition, root = cfg.definition(), cfg.composition.root
+	} else {
+		if definition == nil {
+			return nil
+		}
+		var compiler stateSchemaCompiler
+		root = compiler.compile(definition["schema"], "/schema", 0)
+		if compiler.limit != nil {
+			return nil
+		}
 	}
 	initial, available, _ := stateInitial(root, definition)
 	if !available {
@@ -68,9 +64,10 @@ func (l *Library) initializeGreetings(path string, t tree) error {
 	var meta fields
 	vars := storyObject{}
 	if t[0].Group != nil {
-		meta, err = l.groupInitialMetadata(path, t[0])
-		if err != nil || meta == nil {
-			return err
+		// A group may have no greeting node to hold its initial state.
+		meta = fields{}
+		if !readObject(t[0].Row["chat_metadata"], &meta) || t[0].protected(meta) || meta[packConfigKey] != nil {
+			return nil
 		}
 		if raw := meta["messageVariables"]; raw != nil {
 			vars, _ = storyJSON(raw).(storyObject)
@@ -81,8 +78,9 @@ func (l *Library) initializeGreetings(path string, t tree) error {
 	}
 	vars["dshgo"] = initial
 	snapshot := fields{"messageVariables": encoded(vars)}
+	cfg.adopt(t, snapshot)
 	if meta != nil {
-		meta["messageVariables"] = snapshot["messageVariables"]
+		maps.Copy(meta, snapshot)
 		t[0].Row["chat_metadata"] = encoded(meta)
 	}
 	for _, n := range t[1:] {
@@ -103,12 +101,19 @@ func (p *stateTurn) settle(t tree, child int, normal bool) error {
 		ruleStart := len(p.session.Receipts)
 		var result stateResult
 		if normal {
+			p.session.adoptPackWorld(t[child].World)
 			result = p.session.finishTurn(true, p.events, invocation)
 		}
 		runs.record(t, child, result, ruleStart, normal)
 		accepted = result.Applied
 		if accepted {
 			p.consume(result)
+			p.config.adopt(t, p.saved)
+			// A rule ledger already contains this turn's world timers. Do
+			// not overwrite it later with the earlier world-only candidate.
+			if result.PackRuntime != nil && t[child].World != nil {
+				t[child].World.packRuntime = nil
+			}
 			saveStateResult(p.saved, result, invocation)
 			if err := t[child].writeState(p.saved, result, invocation); err != nil {
 				return err

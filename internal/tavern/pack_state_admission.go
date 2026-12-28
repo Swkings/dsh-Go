@@ -1,0 +1,54 @@
+package tavern
+
+import "encoding/json"
+
+func (t tree) currentPackState(card fields, packs directorPacks, sources []packDefinitionSource) *packStateConfig {
+	cfg := composePackStateConfig(card, packs, sources, len(t[0].PackStates) > 0)
+	if cfg == nil || cfg.id == "" {
+		return cfg
+	}
+	for _, scope := range packs {
+		for _, b := range scope.Bindings {
+			if b.Enabled && !b.Removed {
+				if _, ok := cfg.active[b.BindingID]; !ok {
+					return &packStateConfig{fallback: cfg.fallback}
+				}
+			}
+		}
+	}
+	return cfg
+}
+
+func (cfg *packStateConfig) onBranch(t tree, saved fields) *packStateConfig {
+	if cfg != nil && cfg.fallback {
+		var id string
+		if json.Unmarshal(saved[packConfigKey], &id) != nil {
+			return nil
+		}
+		if _, ok := t[0].PackStates[id]; !ok {
+			return nil
+		}
+	}
+	return cfg
+}
+
+func (cfg *packStateConfig) definition() storyObject {
+	return cfg.composition.state.(storyObject)
+}
+
+// A prospective definition can adopt a saved value only as it stands. Never
+// insert new defaults or coerce a previous version's value to fit a new one.
+func (cfg *packStateConfig) permits(saved fields, initializing bool) bool {
+	if cfg.id == "" || saved[eventKey] != nil || saved[storyKey] != nil || !validStoryLedger(saved["dshgoStateRuntime"]) {
+		return false
+	}
+	vars, ok := storyJSON(saved["messageVariables"]).(storyObject)
+	if !ok && saved["messageVariables"] != nil {
+		return false
+	}
+	value, exists := vars["dshgo"]
+	if !exists {
+		return initializing && saved[packConfigKey] == nil
+	}
+	return len(stateValidate(cfg.composition.root, value)) == 0
+}

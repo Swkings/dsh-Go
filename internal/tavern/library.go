@@ -289,7 +289,7 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 	if err = l.initializeGreetings(path, t); err != nil {
 		return Chat{}, err
 	}
-	if header.Prompts != nil {
+	if header.Prompts != nil || len(t[0].PackStates) != 0 {
 		return l.publishTree(cardID, id, path, t, before, after)
 	}
 	if err = l.saveTurn(path+".jsonl", t.jsonl(), before, after); err != nil {

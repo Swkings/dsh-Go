@@ -10,6 +10,7 @@ import (
 // connection is never held across a model request or UI callback.
 type packTurn struct {
 	story   *packStoryConfig
+	state   *packStateConfig
 	scopes  []PackScope
 	facts   []scopeFact
 	books   []worldBook

@@ -15,6 +15,7 @@ type literalPrompt struct {
 
 type stateTurn struct {
 	events  *eventTurn
+	config  *packStateConfig
 	session *stateSession
 	calls   *stateToolCalls
 	saved   fields
@@ -41,10 +42,29 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 		return nil, err
 	}
 	saved := run.t.storyState(run.parent)
-	if saved["dshgoPackDefinitionConfigId"] != nil || run.t.protectedBranch(run.parent) {
+	if run.t.protectedBranch(run.parent) {
 		return nil, nil
 	}
 	p := &stateTurn{saved: saved}
+	if run.packs != nil {
+		if cfg := run.packs.state.onBranch(run.t, saved); cfg != nil {
+			if header.StateDisabled || !cfg.permits(saved, run.parent == 0 && run.t.leaf() == 0) {
+				return nil, nil
+			}
+			if _, ok := run.t.savedPackState(run.parent); !ok {
+				return nil, nil
+			}
+			p.config = cfg
+			p.addSession(startPackStateSession(cfg.composition, cfg.active, saved), cfg.definition())
+			if p.session == nil {
+				return nil, nil
+			}
+			return p, nil
+		}
+	}
+	if saved[packConfigKey] != nil {
+		return nil, nil
+	}
 	if !header.StateDisabled {
 		if d := cardStateDefinition(card); d != nil {
 			p.prepareSession(d)
@@ -66,7 +86,10 @@ func (p *stateTurn) prepareSession(definition storyObject) {
 	}
 	value, exists := vars["dshgo"]
 	raw, ok := p.saved["dshgoStateRuntime"]
-	session := startStateSession(definition, value, exists, storyJSON(raw), ok)
+	p.addSession(startStateSession(definition, value, exists, storyJSON(raw), ok), definition)
+}
+
+func (p *stateTurn) addSession(session *stateSession, definition storyObject) {
 	if session.readOnly {
 		return
 	}
@@ -81,14 +104,8 @@ func (p *stateTurn) prepareSession(definition storyObject) {
 	p.pending = map[string]*literalPrompt{}
 	for _, item := range prompts {
 		row := item.(storyObject)
-		if raw, ok := row["executionSource"]; ok {
-			source, _ := raw.(storyObject)
-			if source["kind"] != "legacy" {
-				if source["kind"] != "pack" {
-					session.Issues = append(session.Issues, storyIssue("state_prompt_source", "/dshgoStateRuntime/pendingPrompts", "Unsupported saved prompt source."))
-				}
-				continue
-			}
+		if !session.acceptsPrompt(row) {
+			continue
 		}
 		if text := trimWorldSpace(row["text"].(string)); text != "" {
 			literal := &literalPrompt{optional: true}

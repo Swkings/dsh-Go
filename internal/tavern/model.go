@@ -113,7 +113,12 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	}
 	card, _, err := l.directorCard(path)
 	if err == nil {
-		packs.story, err = l.currentPackStory(path, t, card)
+		snapshots, sources, e := l.packDefinitions(path)
+		if e != nil {
+			return nil, e
+		}
+		packs.story = t.composePackStory(card, snapshots, sources)
+		packs.state = t.currentPackState(card, snapshots, sources)
 	}
 	if err != nil && !errors.Is(err, errDirectorProtected) {
 		return nil, err
