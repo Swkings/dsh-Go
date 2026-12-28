@@ -76,6 +76,16 @@ func (l *Library) draftSources(req PackDraftRequest) ([]byte, [][]byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if req.DraftID != "" || req.DraftRevision != 0 {
+		if len(req.BookIDs) != 0 {
+			return nil, nil, errPackInvalid
+		}
+		draft, err := readAuthorDraft(dir, req.CardID, req.DraftID)
+		if err != nil || req.DraftRevision != draft.Revision {
+			return nil, nil, errPackDraftStale
+		}
+		return draft.Data, nil, nil
+	}
 	card, err := l.currentCard(dir)
 	if err != nil {
 		return nil, nil, errPackStorage

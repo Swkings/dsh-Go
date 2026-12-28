@@ -58,6 +58,10 @@ func (s *Service) TavernPackDraftSources(cardID string) ([]tavern.BookInfo, erro
 	return s.tavern.PackDraftSources(cardID)
 }
 
+func (s *Service) TavernPackAuthorDrafts(cardID string) ([]tavern.PackAuthorDraft, error) {
+	return s.tavern.PackAuthorDrafts(cardID)
+}
+
 func (s *Service) TavernPreviewPackDraft(req tavern.PackDraftRequest) (tavern.PackDraftPreview, error) {
 	return s.tavern.PreviewPackDraft(req)
 }

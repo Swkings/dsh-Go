@@ -9,11 +9,13 @@ import (
 )
 
 type PackDraftRequest struct {
-	CardID      string   `json:"cardId"`
-	PackID      string   `json:"packId"`
-	PackVersion string   `json:"packVersion"`
-	SchemaRoots []string `json:"schemaRoots"`
-	BookIDs     []string `json:"bookIds"`
+	CardID        string   `json:"cardId"`
+	DraftID       string   `json:"draftId,omitempty"`
+	DraftRevision int      `json:"draftRevision,omitempty"`
+	PackID        string   `json:"packId"`
+	PackVersion   string   `json:"packVersion"`
+	SchemaRoots   []string `json:"schemaRoots"`
+	BookIDs       []string `json:"bookIds"`
 }
 
 var errPackDraftSchema = errors.New("tavern/pack-draft-schema")

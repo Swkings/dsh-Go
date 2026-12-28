@@ -47,6 +47,9 @@ func (m *migration) readDatabase(ctx context.Context) error {
 	if err := m.stagePacks(ctx, db); err != nil {
 		return err
 	}
+	if err := m.stageAuthorDrafts(ctx, db); err != nil {
+		return err
+	}
 	hasRuns, err := hasLegacyRuns(ctx, db)
 	if err != nil {
 		return err

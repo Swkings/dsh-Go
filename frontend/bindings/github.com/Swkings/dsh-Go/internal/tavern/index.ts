@@ -24,6 +24,7 @@ export type {
     Message,
     MigrationPreview,
     PackAliasTarget,
+    PackAuthorDraft,
     PackCast,
     PackCastRef,
     PackChange,

@@ -29,6 +29,8 @@ type MigrationPreview struct {
 	Globals         int    `json:"globals"`
 	Regexes         int    `json:"regexes"`
 	Packs           int    `json:"packs"`
+	Drafts          int    `json:"drafts,omitempty"`
+	SkippedDrafts   int    `json:"skippedDrafts,omitempty"`
 	Bindings        int    `json:"bindings,omitempty"`
 	EnabledBindings int    `json:"enabledBindings,omitempty"`
 	SkippedBindings int    `json:"skippedBindings,omitempty"`

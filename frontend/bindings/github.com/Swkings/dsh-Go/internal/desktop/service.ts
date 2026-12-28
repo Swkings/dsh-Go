@@ -827,6 +827,10 @@ export function TavernNewGroup(cardID: string, user: string, group: tavern$0.Gro
     return $Call.ByID(4044167694, cardID, user, group, greetings);
 }
 
+export function TavernPackAuthorDrafts(cardID: string): $CancellablePromise<tavern$0.PackAuthorDraft[] | null> {
+    return $Call.ByID(1566036621, cardID);
+}
+
 export function TavernPackDraftSources(cardID: string): $CancellablePromise<tavern$0.BookInfo[] | null> {
     return $Call.ByID(393129933, cardID);
 }

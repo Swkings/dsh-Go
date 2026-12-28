@@ -193,6 +193,8 @@ export interface MigrationPreview {
     "globals": number;
     "regexes": number;
     "packs": number;
+    "drafts"?: number;
+    "skippedDrafts"?: number;
     "bindings"?: number;
     "enabledBindings"?: number;
     "skippedBindings"?: number;
@@ -204,6 +206,13 @@ export interface PackAliasTarget {
     "bindingId": string;
     "name": string;
     "scope": PackScope;
+}
+
+export interface PackAuthorDraft {
+    "id": string;
+    "revision": number;
+    "changes": number;
+    "updatedAt": number;
 }
 
 /**
@@ -264,6 +273,8 @@ export interface PackDraftPreview {
 
 export interface PackDraftRequest {
     "cardId": string;
+    "draftId"?: string;
+    "draftRevision"?: number;
     "packId": string;
     "packVersion": string;
     "schemaRoots": string[] | null;
