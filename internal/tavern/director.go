@@ -93,9 +93,14 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	if err != nil && !errors.Is(err, errDirectorProtected) {
 		return DirectorState{}, err
 	}
-	s.Every = every
 	if cfg := t[0].Director; cfg != nil {
 		s.Enabled, s.Every = cfg.Enabled, cfg.Every
+	} else {
+		_, sources, err := l.packDefinitions(path)
+		if err != nil {
+			return DirectorState{}, err
+		}
+		s.Every = packDirectorEvery(every, sources)
 	}
 	s.Story = t.storyPanel(card, s.Enabled)
 	s.Events = t.eventPanel(card)

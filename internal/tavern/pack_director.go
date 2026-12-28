@@ -11,6 +11,31 @@ import (
 // The caller holds Library.mu. Never retain a catalog connection across model I/O.
 type directorPacks []PackSnapshot
 
+// Only the suggested interval crosses into the settings panel. A malformed
+// director replaces earlier options, while a missing field inherits them.
+func packDirectorEvery(card int, sources []packDefinitionSource) int {
+	for _, source := range slices.Backward(sources) {
+		own, _ := source.manifest["dshgo"].(storyObject)
+		raw, exists := own["director"]
+		if !exists {
+			continue
+		}
+		options, ok := raw.(storyObject)
+		if !ok {
+			return 1
+		}
+		every, exists := options["every"]
+		if !exists {
+			continue
+		}
+		if n, ok := stateNativeInt(every); ok && n >= 1 && n <= 1000 {
+			return int(n)
+		}
+		return 1
+	}
+	return card
+}
+
 func (l *Library) directorPacks(path string) (directorPacks, error) {
 	s, err := l.packCatalog(false)
 	if errors.Is(err, errPackMissing) {
