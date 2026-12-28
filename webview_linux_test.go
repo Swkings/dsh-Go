@@ -100,7 +100,7 @@ func TestWebView(t *testing.T) {
 		}
 		request := string(raw)
 		if body.Model == "voyage" || body.Model == "voyage-planner" {
-			for _, private := range []string{"eventRules", "private-berth", "hiddenRoute", "Moon reef", "Mooring confirmed", "Harbor badge", "raw-docking-proposal"} {
+			for _, private := range []string{"eventRules", "private-berth", "hiddenRoute", "Moon reef", "Mooring confirmed", "Harbor badge", "raw-docking-proposal", "Unsent navigation note", "Alongside pier"} {
 				if strings.Contains(request, private) {
 					t.Error("private card data in Voyage model request")
 					w.WriteHeader(http.StatusBadRequest)
@@ -223,8 +223,12 @@ func webviewPacks(t *testing.T) func() {
 		for name, content := range map[string]string{
 			"pack.json": `{"formatVersion":1,"packId":"port.manual","name":"Port manual","packVersion":"` + v.version +
 				`","dshgo":{"cast":[{"id":"` + v.localID + `","card":{"name":"Port guide","first_mes":"Follow the lights"}}]},` +
-				`"resources":[{"localId":"` + v.localID + `","kind":"castCard","path":"crew.json"}]}`,
-			"crew.json": "\ufeff" + `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"` + v.name + `"},"unknown":false}` + "\r\n",
+				`"resources":[{"localId":"` + v.localID + `","kind":"castCard","path":"crew.json"},` +
+				`{"localId":"chart","kind":"lorebook","path":"chart.json","entries":[{"localId":"beacon","pointer":"/entries/0"}]},` +
+				`{"localId":"rewrite","kind":"regex","path":"rewrite.json"}]}`,
+			"crew.json":    "\ufeff" + `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"` + v.name + `"},"unknown":false}` + "\r\n",
+			"chart.json":   `{"entries":[{"constant":true,"enabled":true,"content":"Unsent navigation note"}]}`,
+			"rewrite.json": `{"findRegex":"In port","replaceString":"Alongside pier","placement":[2],"markdownOnly":true}`,
 		} {
 			entry, err := archive.Create(name)
 			if err != nil {
@@ -248,6 +252,14 @@ func webviewPacks(t *testing.T) func() {
 		if err != nil || len(versions) != 2 || versions[0].Removed || !versions[1].Removed ||
 			versions[1].Ref.PackVersion != "summer" || versions[1].Availability.Revision != 2 {
 			t.Fatal("unexpected saved gameplay pack versions", err)
+		}
+		scope, err := reopened.Bindings(tavern.PackTarget{Kind: "global"})
+		if err != nil || len(scope.Bindings) != 1 || scope.Token.Revision != 2 {
+			t.Fatal("expected only the create and disable operations", err)
+		}
+		binding := scope.Bindings[0]
+		if binding.PackRef != versions[0].Ref || binding.Enabled || binding.Removed || binding.Unavailable || binding.OnceEpoch != 1 {
+			t.Fatal("expected the disabled spring binding")
 		}
 		raw, _, err := reopened.PackResource(versions[1].Ref, "pilot")
 		if err != nil {
@@ -427,7 +439,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 		return errors.New("WebView did not complete " + []string{
 			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
-			"Tavern pack versions", "Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
+			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",

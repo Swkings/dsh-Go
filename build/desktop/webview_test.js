@@ -375,13 +375,49 @@
     await wait(packSelect + " option:checked", label)
     await wait(packs + " .tavern-pack-resource strong", localID)
   }
+  inputLine.value = "Keep this draft"
   ;(await wait(".tavern-packs-open:enabled")).click()
   const manual = await wait(packEntry, "Port manual")
   if (!manual.textContent.includes("summer") || !manual.textContent.includes("2 个版本")) return
   manual.click()
   await wait(packSelect + " option:checked", "summer")
   await selectPack("spring", "lookout")
+  await step()
+  const bindings = "dialog[open].tavern-bindings"
+  const saveBindings = async () => {
+    ;(await wait(bindings + " .tavern-bindings-save:enabled")).click()
+    await wait(bindings + " [role=status]", "绑定已保存。")
+    await wait(bindings + " .tavern-bindings-save:disabled")
+  }
+  ;(await wait(packs + " .tavern-bindings-add-global:enabled")).click()
+  await wait(bindings + " .tavern-binding-version option:checked", "spring")
+  await wait(bindings + " .tavern-binding", "未保存，预览可查看资源数量。")
+  ;(await wait(bindings + " .tavern-bindings-preview:enabled")).click()
+  await wait(bindings + " h3", "当前范围预览 · 尚未保存")
+  await wait(bindings + " .tavern-binding", "启用后提供 1 本世界书和 1 条正则规则。")
+  if (/Unsent navigation note|Alongside pier|In port/.test(document.querySelector(bindings).textContent)) return
+  await wait(".tavern-bubble .markdown", "In port")
+  await step()
+  await saveBindings()
+  await wait(".tavern-bubble .markdown", "Alongside pier")
+  if (inputLine.value !== "Keep this draft") return
+  ;(await wait(bindings + " button:enabled", "返回")).click()
   await selectPack("summer", "pilot")
+  ;(await wait(packs + " button:enabled", "返回列表")).click()
+  ;(await wait(packs + " .tavern-bindings-global:enabled")).click()
+  await wait(bindings + " .tavern-binding-version option:checked", "spring")
+  await wait(bindings + " .tavern-binding", "启用后提供 1 本世界书和 1 条正则规则。")
+  await wait(bindings + " .tavern-bindings-save:disabled")
+  await step()
+  ;(await wait(bindings + " .tavern-binding-toggle:enabled", "停用")).click()
+  await saveBindings()
+  await wait(bindings + " .tavern-binding", "已停用")
+  await wait(".tavern-bubble .markdown", "In port")
+  if (inputLine.value !== "Keep this draft") return
+  inputLine.value = ""
+  ;(await wait(bindings + " button:enabled", "返回")).click()
+  ;(await wait(packEntry, "Port manual")).click()
+  await wait(packSelect + " option:checked", "summer")
   await step()
   const actors = '.tavern-library select[aria-label="选择角色"]'
   ;(await wait(packs + " .tavern-pack-cast:enabled")).click()
