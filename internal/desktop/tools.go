@@ -20,7 +20,7 @@ func (s *Service) Tool(ctx context.Context, method string, args map[string]any) 
 		"goals/get", "goals/create", "goals/edit", "goals/pause", "goals/resume", "goals/complete", "goals/clear",
 		"skills/list", "agentPresets/list", "agentPresets/read",
 		"pluginManager/listPlugins", "pluginManager/listBundles", "pluginManager/setPluginEnabled", "pluginManager/setBundleEnabled",
-		"mcpManager/restart", "mcpManager/probe", "llm/listConfigurableProviders", "models/catalog",
+		"llm/listConfigurableProviders", "models/catalog",
 		"session/selectModel", "permissionPresets/catalog":
 	case "commands/execute":
 		return s.permissionCommand(ctx, args)

@@ -194,6 +194,10 @@ export function Create(cwd: string, workspaceID: string): $CancellablePromise<st
     return $Call.ByID(4256732193, cwd, workspaceID);
 }
 
+export function CreateMCPServer(connection: string, revision: number, name: string, address: string): $CancellablePromise<dsh$0.MCPSettings> {
+    return $Call.ByID(3360588132, connection, revision, name, address);
+}
+
 export function CreateProvider(connection: string, revision: number, draft: dsh$0.ProviderDraft): $CancellablePromise<dsh$0.ProviderSettings> {
     return $Call.ByID(3935576008, connection, revision, draft);
 }
@@ -366,6 +370,10 @@ export function LogoutDevice(hostID: string, deviceID: string): $CancellableProm
     return $Call.ByID(2385736781, hostID, deviceID);
 }
 
+export function MCPSettings(connection: string): $CancellablePromise<dsh$0.MCPSettings> {
+    return $Call.ByID(2852175442, connection);
+}
+
 export function MobileEngine(action: string): $CancellablePromise<{ [_ in string]?: any } | null> {
     return $Call.ByID(3351416189, action);
 }
@@ -418,6 +426,10 @@ export function PreviewSSHProfiles(): $CancellablePromise<$models.SSHProfile[] |
     return $Call.ByID(590953573);
 }
 
+export function ProbeMCPServer(connection: string, name: string): $CancellablePromise<dsh$0.MCPProbe> {
+    return $Call.ByID(2421406976, connection, name);
+}
+
 export function PromptConnection(): $CancellablePromise<string> {
     return $Call.ByID(3010367415);
 }
@@ -453,6 +465,10 @@ export function Remote(command: { [_ in string]?: any } | null): $CancellablePro
     return $Call.ByID(2076776871, command);
 }
 
+export function RemoveMCPServer(connection: string, revision: number, name: string): $CancellablePromise<dsh$0.MCPSettings> {
+    return $Call.ByID(415536484, connection, revision, name);
+}
+
 export function RemoveProvider(connection: string, revision: number, id: string): $CancellablePromise<dsh$0.ProviderSettings> {
     return $Call.ByID(794966984, connection, revision, id);
 }
@@ -471,6 +487,10 @@ export function ReplyVersions(connection: string): $CancellablePromise<$models.R
 
 export function Respond(eventID: string, decision: string, answers: dsh$0.Answer[] | null): $CancellablePromise<void> {
     return $Call.ByID(1171010442, eventID, decision, answers);
+}
+
+export function RestartMCPServer(connection: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(2115213055, connection, name);
 }
 
 export function SSHProfiles(): $CancellablePromise<$models.SSHProfile[] | null> {
@@ -523,6 +543,10 @@ export function SessionInbox(id: string): $CancellablePromise<dsh$0.Inbox> {
 
 export function Sessions(): $CancellablePromise<dsh$0.Session[] | null> {
     return $Call.ByID(1857406304);
+}
+
+export function SetMCPServerEnabled(connection: string, revision: number, name: string, enabled: boolean): $CancellablePromise<dsh$0.MCPSettings> {
+    return $Call.ByID(160446559, connection, revision, name, enabled);
 }
 
 export function SetNativeLabels(labels: $models.NativeLabels): $CancellablePromise<void> {

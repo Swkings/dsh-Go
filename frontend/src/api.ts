@@ -6,13 +6,21 @@ import type {
   Image,
   Message,
   Answer as WireAnswer,
+  MCPServer,
+  MCPSettings as WireMCPSettings,
   ProviderModel,
   ProviderDraft as WireProviderDraft,
   ProviderProfile as WireProviderProfile,
   ProviderSettings as WireProviderSettings,
 } from "../bindings/github.com/Swkings/dsh-Go/internal/dsh/models"
 
-export type { Session, Image, Message, ProviderModel }
+export type { Session, Image, Message, ProviderModel, MCPServer }
+export type MCPSettings = Omit<WireMCPSettings, "servers"> & { servers: MCPServer[] }
+
+function mcpSettings(value: WireMCPSettings): MCPSettings {
+  return { ...value, servers: value.servers ?? [] }
+}
+
 export type ProviderDraft = Omit<WireProviderDraft, "models"> & { models: ProviderModel[] }
 export type ProviderProfile = Omit<WireProviderProfile, "models"> & { models: ProviderModel[] }
 export type ProviderSettings = Omit<WireProviderSettings, "providers"> & { providers: ProviderProfile[] }
@@ -156,6 +164,18 @@ export const api = {
   cancel: service.Cancel,
   onChat: (callback: (event: ChatEvent) => void) => Events.On("chat", e => callback(e.data)),
   engine: service.Engine,
+  mcpSettings: (connection: string) => service.MCPSettings(connection).then(mcpSettings),
+  createMCPServer: (connection: string, revision: number, name: string, address: string) =>
+    service.CreateMCPServer(connection, revision, name, address).then(mcpSettings),
+  setMCPServerEnabled: (connection: string, revision: number, name: string, enabled: boolean) =>
+    service.SetMCPServerEnabled(connection, revision, name, enabled).then(mcpSettings),
+  removeMCPServer: (connection: string, revision: number, name: string) =>
+    service.RemoveMCPServer(connection, revision, name).then(mcpSettings),
+  probeMCPServer: async (connection: string, name: string) => {
+    const result = await service.ProbeMCPServer(connection, name)
+    return { ...result, toolNames: result.toolNames ?? [] }
+  },
+  restartMCPServer: service.RestartMCPServer,
   credential: service.Credential,
   providers: (connection: string) => service.Providers(connection).then(providerSettings),
   discoverProvider: async (connection: string, api: string, baseURL: string, key: string) => {

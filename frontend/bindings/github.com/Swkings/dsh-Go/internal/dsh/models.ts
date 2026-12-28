@@ -90,6 +90,32 @@ export interface InboxItem {
     "background": boolean;
 }
 
+export interface MCPProbe {
+    "ok": boolean;
+    "stage"?: string;
+    "durationMs": number;
+    "toolNames": string[] | null;
+    "truncated": boolean;
+    "closeConfirmed": boolean;
+    "cleanupFailed": boolean;
+}
+
+export interface MCPServer {
+    "name": string;
+    "origin": string;
+    "enabled": boolean;
+}
+
+/**
+ * MCPSettings lists only plain HTTP servers owned by the profile.
+ * Enabled is a setting. The manager reports connection status separately.
+ */
+export interface MCPSettings {
+    "revision": number;
+    "writable": boolean;
+    "servers": MCPServer[] | null;
+}
+
 export interface Message {
     "role": string;
     "commandId"?: string;
