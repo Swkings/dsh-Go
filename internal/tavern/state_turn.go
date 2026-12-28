@@ -80,7 +80,7 @@ func (p *stateTurn) settle(t tree, child int, normal bool) error {
 		p.events.apply(nil, invocation)
 	}
 	if p.events != nil && normal {
-		return p.events.publish(t, child, p.saved, invocation, accepted)
+		return p.events.publish(t, child, invocation, accepted)
 	}
 	return nil
 }

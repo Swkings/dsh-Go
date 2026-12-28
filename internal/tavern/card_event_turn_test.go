@@ -130,3 +130,24 @@ func TestCardEventTurnEffectsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestCardEventContinueKeepsCommittedEffects(t *testing.T) {
+	const raw = `{"name":"S","first_mes":"A","extensions":{"dshgo":{"director":{"eventRules":{"v":1,"note":"metadata","rules":[{"id":"f","name":"proposal","once":true,"when":true,"do":[{"type":"notice","text":"land"}]}]}}}}}`
+	l, card, id := directorLibrary(t, raw, "")
+	planCardEvent(t, l, card, id)
+	if _, err := l.SetDirector(card, id, true, 100); err != nil {
+		t.Fatal(err)
+	}
+	got := eventStep(t, l, card, id, "stop", false)
+	if !slices.Equal(got.Events["notices"].([]string), []string{"land"}) {
+		t.Fatal(got.Events)
+	}
+	leaf := stateRead(t, l, card, id).NodeID
+	if _, err := l.ContinueReply(t.Context(), card, id, leaf, storyModel(t, "stop"), Channel{}, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := l.Director(card, id)
+	if err != nil || !slices.Equal(after.Events["notices"].([]string), []string{"land"}) {
+		t.Fatal("noncommitting continuation erased events", err, after.Events)
+	}
+}

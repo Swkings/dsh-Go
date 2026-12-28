@@ -69,7 +69,7 @@ func (ev *eventTurn) apply(session *stateSession, invocation string) {
 
 // Confirm only prompts retained by the final assembly. A reply may deliver
 // an old prompt even if the new state candidate cannot be committed.
-func (ev *eventTurn) publish(t tree, child int, saved fields, invocation string, accepted bool) error {
+func (ev *eventTurn) publish(t tree, child int, invocation string, accepted bool) error {
 	runtime := ev.ledger
 	var effects []any
 	if !accepted {
@@ -112,14 +112,13 @@ func (ev *eventTurn) publish(t tree, child int, saved fields, invocation string,
 	if len(ev.proposals) > 0 || changed || len(ev.issues) > 0 {
 		t.recordRun("director.event_apply", child, storyObject{"committed": changed, "effects": effects, "issues": ev.issues})
 	}
-	if !changed && len(ev.issues) == 0 {
+	// A continuation reuses the same node. Diagnostics without a new
+	// commit belong to the run summary, not the last committed effects.
+	if !changed {
 		return nil
 	}
-	if changed {
-		saved[eventKey] = encoded(runtime)
-		if err := t[child].putMacroState(fields{eventKey: saved[eventKey]}); err != nil {
-			return err
-		}
+	if err := t[child].putMacroState(fields{eventKey: encoded(runtime)}); err != nil {
+		return err
 	}
 	// Expectations and proposal data can contain hidden values. Keep the
 	// public effects and stable codes without exporting those receipts.
