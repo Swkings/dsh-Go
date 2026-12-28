@@ -24,6 +24,8 @@ type PetPending struct {
 }
 
 type PetAskReply struct {
+	Preview string      `json:"preview,omitempty"`
+	Reply   string      `json:"reply,omitempty"`
 	Offer   string      `json:"offer,omitempty"`
 	Title   string      `json:"title,omitempty"`
 	Host    string      `json:"host,omitempty"`

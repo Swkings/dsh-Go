@@ -20,9 +20,10 @@ import (
 // Serialize native actions, but allow closing the window to revoke a
 // request during a network read. Service.mu guards active and cancel.
 type petAskState struct {
-	op     sync.Mutex
-	active *petOffer
-	cancel context.CancelFunc
+	op      sync.Mutex
+	active  *petOffer
+	preview *petPreview
+	cancel  context.CancelFunc
 }
 
 type petOffer struct {
@@ -78,7 +79,10 @@ func (s *Service) petCurrentLocked(o *petOffer) bool {
 
 func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.PetAskReply {
 	state := &s.petAsks
-	if req.Action == "close" {
+	switch req.Action {
+	case "preview", "dismissPreview", "openPreview":
+		return s.readPetPreview(ctx, req)
+	case "close":
 		s.mu.Lock()
 		if state.active != nil && state.active.key == req.Offer {
 			state.active = nil
@@ -103,6 +107,7 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 	o := state.active
 	switch req.Action {
 	case "current", "new":
+		state.clearPreview()
 		o = &petOffer{key: rand.Text(), host: s.petHostLocked(c), generation: s.connectionGeneration}
 		if st := s.streams["chat"]; req.Action == "current" && st != nil && st.chat != nil && st.chat.ctx.Err() == nil {
 			o.scope, o.id = st.chat, st.chat.id
@@ -135,6 +140,10 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 	}
 	if reply.Issue == "stale" || reply.Issue == "" && (req.Action == "send" || req.Action == "respond") {
 		state.active = nil
+	}
+	if reply.Issue == "" && req.Action == "send" {
+		reply.Preview = rand.Text()
+		state.preview = &petPreview{key: reply.Preview, id: o.id, requestID: o.requestID}
 	}
 	return reply
 }

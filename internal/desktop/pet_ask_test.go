@@ -58,16 +58,26 @@ func TestPetAskEngine(t *testing.T) {
 		t.Fatal("missing or unsafe target")
 	}
 	send := mobile.PetAskRequest{Action: "send", Offer: offer.Offer, Text: "  hello  "}
-	if r := s.petAsk(ctx, send); r.Issue != "" {
-		t.Fatal(r.Issue)
+	sent := s.petAsk(ctx, send)
+	if sent.Issue != "" || sent.Preview == "" {
+		t.Fatal("missing receipt", sent.Issue)
 	}
-	if m := wait("append").Message; m == nil || m.Role != "user" || m.Text != "hello" || uuid.Validate(m.RequestID) != nil {
+	s.mu.Lock()
+	p := s.petAsks.preview
+	s.mu.Unlock()
+	if p == nil || p.key != sent.Preview || p.id != id || uuid.Validate(p.requestID) != nil {
+		t.Fatal("wrong preview target")
+	}
+	if m := wait("append").Message; m == nil || m.Role != "user" || m.Text != "hello" || m.RequestID != p.requestID {
 		t.Fatal("missing user prompt receipt")
 	}
 	if r := s.petAsk(ctx, send); r.Issue != "stale" {
 		t.Fatal("duplicated send")
 	}
 	fresh := s.petAsk(ctx, mobile.PetAskRequest{Action: "new"})
+	if s.petAsk(ctx, mobile.PetAskRequest{Action: "preview", Offer: sent.Preview}).Issue != "stale" {
+		t.Fatal("retired receipt accepted")
+	}
 	if !fresh.New || fresh.Offer == "" || fresh.Host != offer.Host {
 		t.Fatal("new chat not offered")
 	}

@@ -59,3 +59,22 @@ func TestPetAskShutdown(t *testing.T) {
 		t.Fatal("new binding retired with old host")
 	}
 }
+
+func TestPetPreviewExchange(t *testing.T) {
+	unbind := BindPetAsk(func(_ context.Context, req PetAskRequest) PetAskReply {
+		switch {
+		case req.Action == "send" && req.Offer == "panel":
+			return PetAskReply{Preview: "bubble"}
+		case req.Action == "preview" && req.Offer == "bubble":
+			return PetAskReply{Reply: "海面 🐋"}
+		}
+		return PetAskReply{Issue: "stale"}
+	})
+	defer unbind()
+	if string(petExchange([]byte(`{"action":"send","offer":"panel"}`))) != `{"preview":"bubble","new":false}` {
+		t.Fatal("unexpected send metadata")
+	}
+	if string(petExchange([]byte(`{"action":"preview","offer":"bubble"}`))) != `{"reply":"海面 🐋","new":false}` {
+		t.Fatal("unexpected preview metadata")
+	}
+}
