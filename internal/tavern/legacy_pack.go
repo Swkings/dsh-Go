@@ -1,0 +1,173 @@
+package tavern
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"unicode/utf8"
+)
+
+// All open pack connections live under Library.mu. Work on a private copy
+// so a preview, a later validation failure or a stale confirmation cannot
+// write to the live catalog or discard local operations.
+func (m *migration) copyPackCatalog() (bool, error) {
+	path := filepath.Join(m.root, packDBName)
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return false, errPackStorage
+	}
+	in, err := os.Open(path)
+	if err != nil {
+		return false, errPackStorage
+	}
+	defer in.Close()
+	out, err := os.OpenFile(filepath.Join(m.snapshot, packDBName), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return false, errPackStorage
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), in)
+	if out.Close() != nil || err != nil || n != info.Size() {
+		return false, errPackStorage
+	}
+	m.digest += fmt.Sprintf("/%x", h.Sum(nil))
+	return true, nil
+}
+
+func (m *migration) stagePacks(ctx context.Context, source *sql.DB) error {
+	var objects, tables int
+	err := source.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE type='table')
+		FROM pragma_table_list WHERE schema='main' AND name IN ('gameplay_packs','gameplay_pack_versions')`).Scan(&objects, &tables)
+	if err != nil || objects != tables || tables == 1 {
+		return cmp.Or(ctx.Err(), errDatabase)
+	}
+	if tables == 0 {
+		return nil
+	}
+	rows, err := source.QueryContext(ctx, `SELECT p.installed_pack_id, p.external_pack_id, v.pack_version,
+		v.manifest_raw, v.digest, v.original_zip, v.inspection_json, v.availability_revision, v.removed
+		FROM gameplay_pack_versions v LEFT JOIN gameplay_packs p ON p.installed_pack_id = v.installed_pack_id
+		ORDER BY p.rowid, v.rowid`)
+	if err != nil {
+		return cmp.Or(ctx.Err(), errDatabase)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if rows.Err() != nil {
+			return cmp.Or(ctx.Err(), errDatabase)
+		}
+		return nil
+	}
+	existing, err := m.copyPackCatalog()
+	if err != nil {
+		return err
+	}
+	db, err := openPackDB(m.snapshot)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return cmp.Or(ctx.Err(), errPackStorage)
+	}
+	defer tx.Rollback()
+	for {
+		added, err := stagePackVersion(tx, rows)
+		if err != nil {
+			return cmp.Or(ctx.Err(), err)
+		}
+		if added {
+			m.preview.Packs++
+		} else {
+			m.preview.Skipped++
+		}
+		if !rows.Next() {
+			break
+		}
+	}
+	if rows.Err() != nil {
+		return cmp.Or(ctx.Err(), errDatabase)
+	}
+	if m.preview.Packs == 0 {
+		return nil
+	}
+	if tx.Commit() != nil {
+		return cmp.Or(ctx.Err(), errPackStorage)
+	}
+	dest := filepath.Join(m.root, packDBName)
+	if existing {
+		m.moves = append(m.moves, move{dest, filepath.Join(m.snapshot, "previous.sqlite")})
+	}
+	m.moves = append(m.moves, move{filepath.Join(m.snapshot, packDBName), dest})
+	return nil
+}
+
+func stagePackVersion(tx *sql.Tx, rows *sql.Rows) (bool, error) {
+	var installed, external, version, manifest, digest, inspection string
+	var archive []byte
+	var revision int
+	var removed bool
+	if rows.Scan(&installed, &external, &version, &manifest, &digest, &archive, &inspection, &revision, &removed) != nil ||
+		installed == "" || revision < 1 || !utf8.ValidString(inspection) || !json.Valid([]byte(inspection)) {
+		return false, errDatabase
+	}
+	if _, ok := storyJSON([]byte(inspection)).(storyObject); !ok {
+		return false, errDatabase
+	}
+	pack, err := decodePack(archive)
+	if err != nil || pack.digest != digest || pack.manifestRaw != manifest ||
+		pack.manifest["packId"] != external || pack.manifest["packVersion"] != version {
+		return false, errDatabase
+	}
+	// Validate the declared resources against the authoritative archive, but
+	// keep the historical inspection, including unknown future diagnostics.
+	if _, err := inspectPack(pack); err != nil {
+		return false, errDatabase
+	}
+	var local string
+	err = tx.QueryRow("SELECT installed_pack_id FROM gameplay_packs WHERE external_pack_id=?", external).Scan(&local)
+	if errors.Is(err, sql.ErrNoRows) {
+		local = installed
+		var taken bool
+		if tx.QueryRow("SELECT EXISTS(SELECT 1 FROM gameplay_packs WHERE installed_pack_id=?)", local).Scan(&taken) != nil {
+			return false, errPackStorage
+		}
+		if taken {
+			local = legacyID("pack", installed+"\x00"+external)
+		}
+		if _, err := tx.Exec("INSERT INTO gameplay_packs(installed_pack_id,external_pack_id) VALUES(?,?)", local, external); err != nil {
+			return false, errPackStorage
+		}
+	} else if err != nil {
+		return false, errPackStorage
+	}
+	var saved string
+	err = tx.QueryRow("SELECT digest FROM gameplay_pack_versions WHERE installed_pack_id=? AND pack_version=?", local, version).Scan(&saved)
+	if err == nil {
+		if saved != digest {
+			return false, errPackConflict
+		}
+		return false, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return false, errPackStorage
+	}
+	_, err = tx.Exec(`INSERT INTO gameplay_pack_versions
+		(installed_pack_id,pack_version,manifest_raw,digest,original_zip,inspection_json,availability_revision,removed)
+		VALUES(?,?,?,?,?,?,?,?)`, local, version, manifest, digest, archive, inspection, revision, removed)
+	if err != nil {
+		return false, errPackStorage
+	}
+	return true, nil
+}

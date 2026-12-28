@@ -44,6 +44,9 @@ func (m *migration) readDatabase(ctx context.Context) error {
 		db.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_list WHERE schema='main' AND type='table' AND name IN ('chats','nodes')").Scan(&valid) != nil || valid != 2 {
 		return errDatabase
 	}
+	if err := m.stagePacks(ctx, db); err != nil {
+		return err
+	}
 	hasRuns, err := hasLegacyRuns(ctx, db)
 	if err != nil {
 		return err
