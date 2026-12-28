@@ -178,3 +178,51 @@ func verifyBindingLinks(t *testing.T, v *tavernView, ref, domain, card, global a
 		t.Fatal("empty dictionaries were not applied")
 	}
 }
+
+func TestTavernPackDraft(t *testing.T) {
+	v := openTavern(t)
+	v.start("TavernImportCard")
+	path := v.stage("card", "Bird.json", []byte(`{"name":"Bird","extensions":{"dshgo":{"v":1,"custom":"private-flag"}}}`))
+	card := v.result("").(map[string]any)["id"]
+	removedInput(t, path)
+	v.start("TavernImportBook")
+	path = v.stage("book", "forest.json", []byte(`{"name":"Forest","entries":[{"id":0,"content":"private-book"}]}`))
+	book := v.result("").(string)
+	removedInput(t, path)
+	v.start("TavernPackDraftSources", card)
+	sources := v.result("").([]any)
+	if len(sources) != 1 || sources[0].(map[string]any)["id"] != book {
+		t.Fatal("missing draft source")
+	}
+	req := map[string]any{"cardId": card, "packId": "bird", "packVersion": "1", "bookIds": []string{book}}
+	v.start("TavernPreviewPackDraft", req)
+	preview := v.result("").(map[string]any)
+	if len(preview) != 5 || preview["hasDefinition"] != true || preview["entries"] != float64(1) {
+		t.Fatal("unexpected draft summary")
+	}
+	v.start("TavernExportPackDraft", req, "wrong")
+	v.result("tavern/pack-draft-stale")
+	v.start("TavernExportPackDraft", req, preview["previewId"])
+	v.answer(v.next("export.cache"), v.cache)
+	cmd := v.next("export.save")
+	if cmd.Value == nil || *cmd.Value != "gameplay.dshpack" {
+		t.Fatal("invalid export name")
+	}
+	path = filepath.Join(v.cache, "dsh-document-export", *cmd.Value)
+	archive, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.answer(cmd, "saved")
+	if v.result("") != true {
+		t.Fatal("export receipt")
+	}
+	removedInput(t, path)
+	v.start("TavernImportPack")
+	path = v.stage("pack", "bird.dshpack", archive)
+	version := v.result("").(map[string]any)["version"].(map[string]any)
+	if version["externalPackId"] != "bird" || version["manifest"] != nil {
+		t.Fatal("exported pack not portable")
+	}
+	removedInput(t, path)
+}
