@@ -5,8 +5,11 @@ import { reportFork } from "./fork"
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
 import { pendingGroups, type SessionAttention } from "./sessionAttention"
+import { SessionReads } from "./sessionReads"
 import { highlight, SessionSearch } from "./sessionSearch"
 import { button, el, errorText, icon, iconButton, setIconTitle, modal, notify } from "./ui"
+
+type Filter = "pending" | "running" | "unread"
 
 type SessionUpdate =
   | { type: "ready" | "sessions" }
@@ -26,8 +29,11 @@ function group(updatedAt: number) {
 export class SessionList {
   readonly root = el("section", "sessions")
   private attention: SessionAttention = {}
-  private pendingOnly = false
-  private pendingFilter = button("")
+  private reads?: SessionReads
+  private visible = false
+  private filter?: Filter
+  private filters = el("div", "session-filters")
+  private controls = { pending: button(""), running: button(""), unread: button("") }
   private search = el("input")
   private matches = new SessionSearch(() => this.render())
   private results = new Map<string, HTMLButtonElement>()
@@ -74,12 +80,16 @@ export class SessionList {
     this.root.onkeydown = event => this.navigate(event)
     const input = el("label", "session-search")
     input.append(icon(Search, 15), this.search)
-    this.pendingFilter.className = "session-pending-filter"
-    this.pendingFilter.onclick = () => {
-      this.pendingOnly = !this.pendingOnly
-      this.render()
+    for (const kind of Object.keys(this.controls) as Filter[]) {
+      const control = this.controls[kind]
+      control.className = "session-" + kind + "-filter"
+      control.onclick = () => {
+        this.filter = this.filter === kind ? undefined : kind
+        this.render()
+      }
+      this.filters.append(control)
     }
-    this.root.append(header, input, this.pendingFilter, this.list)
+    this.root.append(header, input, this.filters, this.list)
     this.relabel()
   }
   relabel() {
@@ -142,8 +152,21 @@ export class SessionList {
     this.search.select()
   }
 
+  setVisible(visible: boolean) {
+    this.visible = visible
+    if (visible) {
+      this.observe()
+      this.render()
+    }
+  }
+
+  private observe() {
+    this.reads?.observe(this.rows, this.visible ? this.active : "")
+  }
+
   select(id: string) {
     this.active = id
+    this.observe()
     this.render()
   }
 
@@ -176,7 +199,8 @@ export class SessionList {
     this.connected = connected
     this.version++
     this.attention = {}
-    this.pendingOnly = false
+    this.filter = undefined
+    this.reads = undefined
     this.rows = []
     this.pinned = []
     this.archived.clear()
@@ -188,7 +212,15 @@ export class SessionList {
     this.matches.set("")
     this.search.parentElement!.hidden = !connected
     this.refreshButton.hidden = !connected
-    if (connected) this.watch()
+    if (connected) {
+      const reads = (this.reads = new SessionReads())
+      void reads.load().then(() => {
+        if (this.reads !== reads) return
+        this.observe()
+        this.render()
+      })
+      this.watch()
+    }
     this.render()
   }
 
@@ -254,6 +286,7 @@ export class SessionList {
         .map(row => ({ ...row, title: maskSecrets(row.title), cwd: maskSecrets(row.cwd || "") }))
         .sort((a, b) => b.updatedAt - a.updatedAt)
       this.problem = ""
+      this.observe()
       this.changed()
     } catch (e) {
       if (version === this.version) this.problem = errorText(e)
@@ -265,6 +298,13 @@ export class SessionList {
     }
   }
 
+  private updateFilter(kind: Filter, title: string, count: number) {
+    const control = this.controls[kind]
+    control.hidden = !count && this.filter !== kind
+    control.textContent = title + " · " + count
+    control.setAttribute("aria-pressed", String(this.filter === kind))
+  }
+
   private render() {
     const terms = this.matches.terms
     // Search and management always address a real session, including a
@@ -273,13 +313,23 @@ export class SessionList {
     const groupId = (id: string) => this.replies?.drawerGroupId(id) ?? id
     const markerGroup = terms.length ? (id: string) => id : groupId
     const pending = pendingGroups(active, this.attention, markerGroup)
-    if (!pending.size) this.pendingOnly = false
-    this.pendingFilter.hidden = !pending.size
-    this.pendingFilter.textContent = tr("待确认") + " · " + pending.size
-    this.pendingFilter.setAttribute("aria-pressed", String(this.pendingOnly))
-    const visible = !terms.length && this.replies ? this.replies.collapse(active) : active
+    const listed = active.filter(row => row.origin !== "subagent" && !row.blank)
+    const running = listed.filter(row => row.running)
+    const unread = new Set(
+      listed.filter(row => this.reads?.unread(row, this.active)).map(row => row.sessionId),
+    )
+    if (!pending.size && this.filter === "pending") this.filter = undefined
+    this.updateFilter("pending", tr("待确认"), pending.size)
+    this.updateFilter("running", tr("运行中"), running.length)
+    this.updateFilter("unread", tr("未读"), unread.size)
+    this.filters.hidden = !this.filter && !pending.size && !running.length && !unread.size
+    // Choose a representative only from versions matching the selected status.
+    let eligible = active
+    if (this.filter === "running") eligible = running
+    if (this.filter === "unread") eligible = listed.filter(row => unread.has(row.sessionId))
+    if (this.filter === "pending") eligible = active.filter(row => pending.has(markerGroup(row.sessionId)))
     const rows = this.matches.results(
-      this.pendingOnly ? visible.filter(row => pending.has(markerGroup(row.sessionId))) : visible,
+      !terms.length && this.replies ? this.replies.collapse(eligible) : eligible,
     )
     const pinned = new Map<string, number>()
     if (!terms.length && this.pinned.length) {
@@ -306,7 +356,11 @@ export class SessionList {
             ? tr("没有匹配的对话")
             : this.refreshButton.disabled
               ? tr("正在加载…")
-              : tr("暂无对话"),
+              : this.filter === "unread"
+                ? tr("没有未读对话")
+                : this.filter === "running"
+                  ? tr("没有运行中的对话")
+                  : tr("暂无对话"),
       )
       fragment.append(hint)
     }
@@ -338,11 +392,13 @@ export class SessionList {
       pick.append(summary)
       const attention = pending.get(markerGroup(row.sessionId))
       pick.onclick = () =>
-        this.open(this.pendingOnly && attention ? attention.target.sessionId : row.sessionId)
+        this.open(this.filter === "pending" && attention ? attention.target.sessionId : row.sessionId)
       if (row.sessionId === this.active) pick.setAttribute("aria-current", "true")
-      if (row.running) {
-        const dot = el("span", "dot online")
-        dot.title = tr("运行中")
+      if (!attention && (row.running || unread.has(row.sessionId))) {
+        const dot = el("span", row.running ? "dot online" : "dot unread")
+        dot.title = row.running ? tr("运行中") : tr("未读")
+        dot.setAttribute("role", "img")
+        dot.setAttribute("aria-label", dot.title)
         pick.append(dot)
       }
 

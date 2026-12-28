@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   inbox: vi.fn(async () => ({ items: [] })),
   onChat: vi.fn(),
   sessions: vi.fn(),
+  loadSessionSeen: async () => ({ scope: "", baseline: null, seen: {} }),
   fork: vi.fn(),
   forkPrompt: vi.fn(),
   previewAttachment: vi.fn(),

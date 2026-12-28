@@ -3,7 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { SessionList } from "./sessions"
 import { ReplyIndex } from "./replyIndex"
 
-const api = vi.hoisted(() => ({ sessions: vi.fn(), searchSessions: vi.fn() }))
+const api = vi.hoisted(() => ({
+  sessions: vi.fn(),
+  loadSessionSeen: async () => ({ scope: "", baseline: null, seen: {} }),
+  searchSessions: vi.fn(),
+}))
 vi.mock("./api", () => ({
   api,
   subscribe: (_: string, __: unknown, next: (event: unknown) => void) => {

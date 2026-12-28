@@ -150,6 +150,8 @@ export const api = {
   executeCommand: service.ExecuteCommand,
   compaction: service.Compaction,
   unwatch: service.Unwatch,
+  loadSessionSeen: service.LoadSessionSeen,
+  saveSessionSeen: service.SaveSessionSeen,
   loadDrafts: service.LoadDrafts,
   saveDrafts: service.SaveDrafts,
   send: (id: string, text: string, requestID: string, images: Image[] = []) =>

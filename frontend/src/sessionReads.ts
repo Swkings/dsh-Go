@@ -1,0 +1,66 @@
+import { api, type Session } from "./api"
+
+// All times come from the host. An explicitly viewed older chat can become
+// unread even if its update still predates the first inventory's newest row.
+export class SessionReads {
+  private baseline: number | null = null
+  private seen = new Map<string, number>()
+  private scope = ""
+  private saving = Promise.resolve()
+  private loaded = false
+  private dirty = false
+
+  async load() {
+    try {
+      const saved = await api.loadSessionSeen()
+      this.scope = saved.scope
+      if (saved.baseline !== null) {
+        this.baseline = saved.baseline
+        this.dirty = this.seen.size > 0
+      }
+      for (const [id, at] of Object.entries(saved.seen ?? {})) {
+        if (at !== undefined && at > (this.seen.get(id) ?? -1)) this.seen.set(id, at)
+      }
+    } catch {
+      // With unavailable private storage, keep this connection in memory.
+    }
+    this.loaded = true
+  }
+
+  observe(rows: Session[], viewed: string) {
+    if (!rows.length) return
+    // SessionList sorts the complete host inventory by decreasing updatedAt.
+    if (this.baseline === null) {
+      this.baseline = rows[0].updatedAt
+      this.dirty = true
+    }
+    const row = viewed && rows.find(row => row.sessionId === viewed)
+    if (row && row.updatedAt > (this.seen.get(viewed) ?? -1)) {
+      this.seen.set(viewed, row.updatedAt)
+      this.dirty = true
+    }
+    if (!this.loaded || !this.scope || !this.dirty) return
+    this.dirty = false
+    const listed = new Set(rows.map(row => row.sessionId))
+    for (const id of this.seen.keys()) if (!listed.has(id)) this.seen.delete(id)
+    const snapshot = { scope: this.scope, baseline: this.baseline, seen: Object.fromEntries(this.seen) }
+    this.saving = this.saving.then(async () => {
+      if (!this.scope) return
+      try {
+        await api.saveSessionSeen(snapshot)
+      } catch {
+        this.scope = ""
+      }
+    })
+  }
+
+  unread(row: Session, current: string) {
+    return (
+      this.loaded &&
+      this.baseline !== null &&
+      !row.running &&
+      row.sessionId !== current &&
+      row.updatedAt > (this.seen.get(row.sessionId) ?? this.baseline)
+    )
+  }
+}

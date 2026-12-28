@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { SessionList } from "./sessions"
 import { ReplyIndex } from "./replyIndex"
 
-const api = vi.hoisted(() => ({ sessions: vi.fn() }))
+const api = vi.hoisted(() => ({ sessions: vi.fn(), loadSessionSeen: vi.fn(), saveSessionSeen: vi.fn() }))
 const subscribe = vi.hoisted(() =>
   vi.fn((method: string, args: object, next: (data: object) => void, fail: (error: string) => void) =>
     vi.fn(),
@@ -24,6 +24,8 @@ const subscription = () => {
 
 beforeEach(() => {
   vi.useFakeTimers()
+  api.loadSessionSeen.mockResolvedValue({ scope: "host", baseline: null, seen: {} })
+  api.saveSessionSeen.mockResolvedValue(undefined)
   api.sessions.mockResolvedValue([row, child])
   list = new SessionList(open, vi.fn(), vi.fn())
   list.reset(true)
@@ -183,4 +185,150 @@ it("retains fork targets under collapsed versions and drops archived and disconn
   await step()
   old.next(attention)
   expect(mark()).toBeNull()
+})
+
+const filter = (kind: string) => list.root.querySelector<HTMLButtonElement>(".session-" + kind + "-filter")!
+const marks = () => list.root.querySelectorAll(".dot.unread").length
+
+it("seeds on a nonempty host inventory, remembers older views and keeps the empty unread filter selected", async () => {
+  api.sessions.mockResolvedValueOnce([])
+  subscription().next({ type: "ready" })
+  await step()
+  expect(api.saveSessionSeen).not.toHaveBeenCalled()
+  const latest = { ...row, sessionId: "latest", updatedAt: 20 }
+  api.sessions.mockResolvedValue([row, latest])
+  await list.refresh()
+  await step()
+  expect(api.saveSessionSeen).toHaveBeenLastCalledWith({ scope: "host", baseline: 20, seen: {} })
+  expect(marks()).toBe(0)
+  list.setVisible(true)
+  list.select("shared")
+  list.select("")
+  api.sessions.mockResolvedValue([{ ...row, updatedAt: 6 }, latest])
+  await list.refresh()
+  await step()
+  expect(api.saveSessionSeen).toHaveBeenLastCalledWith({ scope: "host", baseline: 20, seen: { shared: 5 } })
+  expect(marks()).toBe(1)
+  filter("unread").click()
+  expect(list.root.querySelectorAll(".session-row")).toHaveLength(1)
+  list.select("shared")
+  expect(list.root.textContent).toContain("没有未读对话")
+  expect(filter("unread").getAttribute("aria-pressed")).toBe("true")
+  filter("unread").click()
+  expect(filter("unread").hidden).toBe(true)
+  await step()
+  expect(api.saveSessionSeen).toHaveBeenLastCalledWith({ scope: "host", baseline: 20, seen: { shared: 6 } })
+})
+
+it("uses physical IDs before collapsing versions and separates running, archived, blank and child sessions", async () => {
+  const fork = { ...row, sessionId: "fork", title: "Copy", updatedAt: 8 }
+  subscription().next({ type: "ready" })
+  await step()
+  list.setReplyIndex(
+    new ReplyIndex({
+      forks: [{ parentSessionId: "shared", parentPromptSeq: 1, childSessionId: "fork", childPromptSeq: 1 }],
+      recent: ["fork"],
+    }),
+  )
+  api.sessions.mockResolvedValue([
+    { ...row, updatedAt: 7 },
+    { ...fork, running: true },
+    { ...child, updatedAt: 12, running: true },
+    { ...row, sessionId: "blank", blank: true, updatedAt: 20 },
+    { ...row, sessionId: "hidden", updatedAt: 18 },
+  ])
+  list.organize([], ["hidden"])
+  await list.refresh()
+  expect(marks()).toBe(0)
+  expect(filter("running").textContent).toBe("运行中 · 1")
+  expect(filter("unread").textContent).toBe("未读 · 1")
+  filter("running").click()
+  expect(list.root.querySelector(".session-summary")?.textContent).toBe("Copy")
+  filter("unread").click()
+  expect(filter("running").getAttribute("aria-pressed")).toBe("false")
+  expect(list.root.querySelector(".session-summary")?.textContent).toBe("First")
+  list.root.querySelector<HTMLButtonElement>(".session-row button")!.click()
+  expect(open).toHaveBeenLastCalledWith("shared")
+  subscription().next({ type: "status", sessionId: "fork", running: false })
+  expect(filter("unread").textContent).toBe("未读 · 2")
+  list.setVisible(true)
+  list.select("fork")
+  expect(marks()).toBe(1)
+  list.reset(true)
+  expect(filter("unread").hidden).toBe(true)
+})
+
+it("records only the visible chat and merges views made while the stored bookmarks load", async () => {
+  let release!: (x: object) => void
+  api.loadSessionSeen.mockReturnValueOnce(new Promise(resolve => (release = resolve)))
+  list.reset(true)
+  subscription().next({ type: "ready" })
+  await step()
+  list.setVisible(true)
+  list.select("shared")
+  list.setVisible(false)
+  api.sessions.mockResolvedValue([{ ...row, updatedAt: 9 }, child])
+  await list.refresh()
+  list.select("")
+  expect(marks()).toBe(0)
+  release({ scope: "slow", baseline: 0, seen: { shared: 2, child: 7, gone: 10 } })
+  await step()
+  expect(marks()).toBe(1)
+  expect(api.saveSessionSeen).toHaveBeenLastCalledWith({
+    scope: "slow",
+    baseline: 0,
+    seen: { shared: 5, child: 7 },
+  })
+  list.setVisible(true)
+  list.select("shared")
+  await step()
+  expect(api.saveSessionSeen).toHaveBeenLastCalledWith({
+    scope: "slow",
+    baseline: 0,
+    seen: { shared: 9, child: 7 },
+  })
+})
+
+it("ignores old-host loads and preserves in-memory behavior without a persistence scope", async () => {
+  let release!: (x: object) => void
+  api.loadSessionSeen
+    .mockReturnValueOnce(new Promise(resolve => (release = resolve)))
+    .mockRejectedValueOnce(new Error("locked"))
+  list.reset(true)
+  list.reset(true)
+  subscription().next({ type: "ready" })
+  await step()
+  release({ scope: "old", baseline: 0, seen: {} })
+  await step()
+  expect(marks()).toBe(0)
+  api.sessions.mockResolvedValue([{ ...row, updatedAt: 10 }])
+  await list.refresh()
+  expect(marks()).toBe(1)
+  list.select("shared")
+  list.setVisible(true)
+  list.select("")
+  await step()
+  expect(marks()).toBe(0)
+  expect(api.saveSessionSeen).not.toHaveBeenCalled()
+})
+
+it("serializes full snapshots and stops writing after a storage failure", async () => {
+  let reject!: (error: Error) => void
+  api.saveSessionSeen.mockReturnValueOnce(new Promise((_, fail) => (reject = fail)))
+  subscription().next({ type: "ready" })
+  await step()
+  list.setVisible(true)
+  list.select("shared")
+  await step()
+  expect(api.saveSessionSeen).toHaveBeenCalledTimes(1)
+  reject(new Error("locked"))
+  await step()
+  expect(api.saveSessionSeen).toHaveBeenCalledTimes(1)
+  list.select("")
+  api.sessions.mockResolvedValue([{ ...row, updatedAt: 8 }])
+  await list.refresh()
+  expect(marks()).toBe(1)
+  list.select("shared")
+  list.select("")
+  expect(marks()).toBe(0)
 })

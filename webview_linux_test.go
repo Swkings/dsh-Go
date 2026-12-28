@@ -437,6 +437,17 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 						default:
 							w.WriteHeader(http.StatusConflict)
 						}
+					case "/test-session-seen":
+						saved, err := service.LoadSessionSeen()
+						rows, listErr := service.Sessions(r.Context())
+						for _, row := range rows {
+							if err == nil && listErr == nil && saved.Baseline != nil && row.Title == "WebView session" &&
+								row.UpdatedAt > 0 && saved.Seen[row.SessionID] == row.UpdatedAt {
+								io.WriteString(w, "ok")
+								return
+							}
+						}
+						w.WriteHeader(http.StatusConflict)
 					case "/test-model":
 						w.Write([]byte(model))
 					case "/test-profile":

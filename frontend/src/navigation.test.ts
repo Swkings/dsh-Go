@@ -17,6 +17,7 @@ HTMLDialogElement.prototype.close = function () {
 
 const api = vi.hoisted(() => ({
   sessions: vi.fn(),
+  loadSessionSeen: async () => ({ scope: "", baseline: null, seen: {} }),
   canDelete: vi.fn(),
   delete: vi.fn(),
 }))

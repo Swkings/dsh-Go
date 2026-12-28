@@ -297,6 +297,8 @@ function open(id: string, sessionID?: string, relabel = false) {
   const tool = tools.find(candidate => candidate.id === id)
   chat.root.hidden = !canChat || !!tool
   if (chat.root.hidden) chat.leaveForeground()
+  // openSession selects its target synchronously after opening the chat page.
+  queueMicrotask(() => history.setVisible(!chat.root.hidden && !document.hidden))
   if (tool) navigation.setTitle(tool.label)
   else updateTitle()
 
@@ -347,6 +349,7 @@ function manageConnection() {
 }
 
 document.addEventListener("visibilitychange", () => {
+  history.setVisible(!chat.root.hidden && !document.hidden)
   if (document.hidden) {
     chat.leaveForeground()
     void chat.flushDrafts()

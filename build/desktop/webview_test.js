@@ -823,11 +823,16 @@
   await step()
   ask.value = "本机未发送的文字"
   ask.dispatchEvent(new Event("input"))
+  const seen = async () => (await (await fetch("/test-session-seen", { method: "POST" })).text()) === "ok"
+  if (!(await seen())) return
   ;(await wait(".host-picker")).click()
   ;(await wait("dialog[open] button.danger", "断开连接")).click()
   const link = await wait(".connect-link input")
   link.value = await (await fetch("/test-login")).text()
   link.form.requestSubmit()
+  await wait(".session-row button", "WebView session")
+  // Inspect storage before opening the restored chat could mark it seen again.
+  if (!(await seen())) return
   ;(await wait(".session-row button", "WebView session")).click()
   await wait("button.message-attachment", "dot.png")
   await wait(".message-attachment", "brief.txt")
