@@ -582,6 +582,30 @@
   if (document.querySelectorAll(".profile-results label").length !== count - 1) return
   if (document.querySelector(".profile-results").textContent.includes("ui-workspace.recentViewLimit")) return
   await step()
+  await tool("模型与权限")
+  ;(await wait(".provider-add:enabled")).click()
+  const route = await wait(".provider-create[open]")
+  const endpoint = route.querySelector("input[type=url]")
+  endpoint.value = modelURL + "/v1"
+  endpoint.dispatchEvent(new Event("input"))
+  route.querySelector("details").open = true
+  route.querySelector(".provider-discover").click()
+  ;(await wait(".provider-candidates label", "harbor-ui")).querySelector("input").click()
+  ;(await wait(".provider-create[open] .primary:enabled")).click()
+  const providerKey = await wait(".provider-key[open] input[type=password]")
+  providerKey.value = crypto.getRandomValues(new Uint32Array(4)).join("-")
+  providerKey.dispatchEvent(new Event("input"))
+  ;(await wait(".provider-key[open] .primary:enabled")).click()
+  await wait(".provider-profile", "主机已保存密钥")
+  await step()
+  ;(await wait(".provider-remove-key:enabled")).click()
+  ;(await wait(".provider-confirm[open] .danger:enabled")).click()
+  await wait(".provider-settings [role=status]", "密钥已移除")
+  ;(await wait(".provider-remove:enabled")).click()
+  ;(await wait(".provider-confirm[open] .danger:enabled")).click()
+  await wait(".provider-settings [role=status]", "服务商已移除")
+  if (document.querySelector(".provider-profile")) return
+  await step()
   await tool("主机运行参数")
   const parallel = '.tool-page button[aria-label="编辑 · 每步并行工具调用上限"]'
   ;(await wait(parallel)).click()
