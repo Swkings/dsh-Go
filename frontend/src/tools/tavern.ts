@@ -589,8 +589,11 @@ export const tavern: Tool = {
             exportCard(false),
             exportCard(true),
             action(
-              tr("导出为玩法包"),
-              () => packDraft(dialog(tr("导出为玩法包")), card),
+              tr("作者草稿与玩法包导出"),
+              () => {
+                const view = dialog(tr("作者草稿与玩法包导出"))
+                packDraft(view, card, packShelf(view))
+              },
               "tavern-pack-draft-open",
             ),
             deleteCharacter,

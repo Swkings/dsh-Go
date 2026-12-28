@@ -9,7 +9,9 @@ import { locale, tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { field, row } from "./common"
+import { authorCopies } from "./tavernAuthorCopies"
 import { tavernError } from "./tavernError"
+import type { CastShelf } from "./tavernPackCast"
 import "./tavernPacks.css"
 
 function choice(input: HTMLInputElement, text: string) {
@@ -23,7 +25,7 @@ function sourceState(books: BookInfo[] | null | undefined, draft?: PackAuthorDra
   return { draft, books: books ?? [], selected: new Set<string>(), root: false, paths: "" }
 }
 
-export function packDraft(dialog: HTMLDialogElement, card: Card) {
+export function packDraft(dialog: HTMLDialogElement, card: Card, update: CastShelf) {
   const name = maskSecrets(card.name)
   const pack = field(tr("玩法包标识"), "text", name === card.name ? name.trim() : "")
   const version = field(tr("版本"), "text", "1")
@@ -44,7 +46,8 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
   const source = el("select", "tavern-pack-draft-source")
   const scope = el("p", "muted")
   const warning = el("p")
-  let selection = sourceState(null)
+  const currentCard = sourceState(null)
+  let selection = currentCard
   const status = el("p", "muted")
   status.setAttribute("role", "status")
   const problem = el("p", "problem")
@@ -55,6 +58,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
   const preview = button(tr("预览"), undefined, "tavern-pack-draft-preview")
   const save = button(tr("确认导出"), undefined, "primary tavern-pack-draft-save")
   const fields = el("fieldset", "tavern-library")
+  const copies = authorCopies(dialog, fields, card, update, book => currentCard.books.push(book))
   const exportFields = el("div", "tool-list")
   exportFields.append(warning, packLabel, versionLabel, rootLabel, pathLabel, pathHint, bookTitle, books)
   const actions = row(preview, save)
@@ -74,6 +78,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
     warning.textContent = next.draft
       ? tr("仅使用该修订保存的内容。完整玩法声明（如有）和所选世界书原文可能含有私密信息，分享前请检查文件。")
       : tr("导出会保留已保存角色卡的完整 dshgo 声明和所选世界书原文，可能含有私密内容。分享前请检查文件。")
+    const bookChoice = copies.select(next.draft, source.options[source.selectedIndex]?.text ?? "")
     books.replaceChildren()
     for (const [i, book] of next.books.entries()) {
       const input = el("input", "tavern-pack-draft-book")
@@ -85,7 +90,8 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
       }
       const title = maskSecrets(book.name).trim()
       const count = tr("世界书 {0} · {1} 条", i + 1, book.entries)
-      books.append(choice(input, title ? count + " · " + title : count))
+      const label = title ? count + " · " + title : count
+      books.append(bookChoice(choice(input, label), book.id, label))
     }
     if (!next.books.length) books.append(el("p", "", tr("暂无独立世界书。")))
     changed()
@@ -179,7 +185,8 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
       ])
       if (!dialog.open) return
       fields.append(el("strong", "", name))
-      const options = [sourceState(sources)]
+      currentCard.books = [...(sources ?? [])]
+      const options = [currentCard]
       if (drafts?.length) {
         const label = el("label", "tool-list", tr("导出来源"))
         source.append(el("option", "", tr("当前角色卡")))
@@ -202,7 +209,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
       }
       select(options[0])
       retry.remove()
-      fields.append(scope, exportFields, findings, status, problem, actions)
+      fields.append(scope, copies.cardActions, copies.result, exportFields, findings, status, problem, actions)
       dialog.append(fields)
     } catch (error) {
       if (!dialog.open) return
