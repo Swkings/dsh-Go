@@ -19,9 +19,9 @@ func validChatChoice(value string) bool {
 	return value != "" && value == strings.TrimSpace(value) && !strings.ContainsAny(value, "\x00\r\n\v\f\u0085\u2028\u2029")
 }
 
-// First-message options precede Watch. Pin the same generation as the draft
-// throughout each RPC, even when the next Host happens to use the same ID.
-func (s *Service) newChatClient(connection string) *dsh.Client {
+// A draft or settings form can outlive a connection. Pin its generation
+// even when the replacement Host happens to use the same IDs.
+func (s *Service) clientForConnection(connection string) *dsh.Client {
 	c, generation, err := s.clientConnection()
 	if err != nil || generation != connection {
 		return nil
@@ -30,7 +30,7 @@ func (s *Service) newChatClient(connection string) *dsh.Client {
 }
 
 func (s *Service) CreateWithPreset(ctx context.Context, connection, cwd, preset string) (string, error) {
-	client := s.newChatClient(connection)
+	client := s.clientForConnection(connection)
 	if client == nil {
 		return "", errDisconnected
 	}
@@ -41,7 +41,7 @@ func (s *Service) CreateWithPreset(ctx context.Context, connection, cwd, preset 
 		return "", err
 	}
 	id, err := client.CreateWithPreset(ctx, cwd, preset)
-	if s.newChatClient(connection) != client {
+	if s.clientForConnection(connection) != client {
 		return "", errDisconnected
 	}
 	if errors.Is(err, dsh.ErrChatPresetUnconfirmed) {
@@ -54,7 +54,7 @@ func (s *Service) CreateWithPreset(ctx context.Context, connection, cwd, preset 
 }
 
 func (s *Service) ApplyChatOption(ctx context.Context, connection, id string, option ChatSetup) error {
-	client := s.newChatClient(connection)
+	client := s.clientForConnection(connection)
 	if client == nil {
 		return errDisconnected
 	}
@@ -82,7 +82,7 @@ func (s *Service) ApplyChatOption(ctx context.Context, connection, id string, op
 			failure = errChatModel
 		}
 	}
-	if s.newChatClient(connection) != client {
+	if s.clientForConnection(connection) != client {
 		return errDisconnected
 	}
 	return failure

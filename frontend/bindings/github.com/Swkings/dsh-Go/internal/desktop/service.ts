@@ -194,6 +194,10 @@ export function Create(cwd: string, workspaceID: string): $CancellablePromise<st
     return $Call.ByID(4256732193, cwd, workspaceID);
 }
 
+export function CreateProvider(connection: string, revision: number, draft: dsh$0.ProviderDraft): $CancellablePromise<dsh$0.ProviderSettings> {
+    return $Call.ByID(3935576008, connection, revision, draft);
+}
+
 export function CreateWithPreset(connection: string, cwd: string, preset: string): $CancellablePromise<string> {
     return $Call.ByID(1276323214, connection, cwd, preset);
 }
@@ -228,6 +232,10 @@ export function DiscardPromptFile(upload: string): $CancellablePromise<void> {
 
 export function Disconnect(): $CancellablePromise<void> {
     return $Call.ByID(1204396135);
+}
+
+export function DiscoverProvider(connection: string, api: string, baseURL: string, key: string): $CancellablePromise<dsh$0.ProviderDiscovery> {
+    return $Call.ByID(1846429911, connection, api, baseURL, key);
 }
 
 export function DownloadFile(scope: string, path: string): $CancellablePromise<boolean> {
@@ -414,6 +422,10 @@ export function PromptConnection(): $CancellablePromise<string> {
     return $Call.ByID(3010367415);
 }
 
+export function Providers(connection: string): $CancellablePromise<dsh$0.ProviderSettings> {
+    return $Call.ByID(2833379313, connection);
+}
+
 export function PublishHosted(reviewed: share$0.Draft, ttl: string, confirmed: boolean): $CancellablePromise<share$0.HostedItem> {
     return $Call.ByID(643385839, reviewed, ttl, confirmed);
 }
@@ -439,6 +451,14 @@ export function References(id: string, scope: string, kind: string, query: strin
 
 export function Remote(command: { [_ in string]?: any } | null): $CancellablePromise<{ [_ in string]?: any } | null> {
     return $Call.ByID(2076776871, command);
+}
+
+export function RemoveProvider(connection: string, revision: number, id: string): $CancellablePromise<dsh$0.ProviderSettings> {
+    return $Call.ByID(794966984, connection, revision, id);
+}
+
+export function RemoveProviderKey(connection: string, revision: number, id: string): $CancellablePromise<dsh$0.ProviderSettings> {
+    return $Call.ByID(3463219031, connection, revision, id);
 }
 
 export function Rename(id: string, title: string): $CancellablePromise<void> {
@@ -507,6 +527,10 @@ export function Sessions(): $CancellablePromise<dsh$0.Session[] | null> {
 
 export function SetNativeLabels(labels: $models.NativeLabels): $CancellablePromise<void> {
     return $Call.ByID(3995696963, labels);
+}
+
+export function SetProviderKey(connection: string, revision: number, id: string, key: string): $CancellablePromise<dsh$0.ProviderSettings> {
+    return $Call.ByID(1909932925, connection, revision, id, key);
 }
 
 export function SetTeamEnabled(root: string, enabled: boolean): $CancellablePromise<void> {

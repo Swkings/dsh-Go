@@ -6,9 +6,24 @@ import type {
   Image,
   Message,
   Answer as WireAnswer,
+  ProviderModel,
+  ProviderDraft as WireProviderDraft,
+  ProviderProfile as WireProviderProfile,
+  ProviderSettings as WireProviderSettings,
 } from "../bindings/github.com/Swkings/dsh-Go/internal/dsh/models"
 
-export type { Session, Image, Message }
+export type { Session, Image, Message, ProviderModel }
+export type ProviderDraft = Omit<WireProviderDraft, "models"> & { models: ProviderModel[] }
+export type ProviderProfile = Omit<WireProviderProfile, "models"> & { models: ProviderModel[] }
+export type ProviderSettings = Omit<WireProviderSettings, "providers"> & { providers: ProviderProfile[] }
+
+function providerSettings(value: WireProviderSettings): ProviderSettings {
+  return {
+    ...value,
+    providers: (value.providers ?? []).map(profile => ({ ...profile, models: profile.models ?? [] })),
+  }
+}
+
 export type { ChatSetup } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/models"
 export type Answer = WireAnswer & { selected: string[] }
 export interface SessionUsage {
@@ -142,6 +157,19 @@ export const api = {
   onChat: (callback: (event: ChatEvent) => void) => Events.On("chat", e => callback(e.data)),
   engine: service.Engine,
   credential: service.Credential,
+  providers: (connection: string) => service.Providers(connection).then(providerSettings),
+  discoverProvider: async (connection: string, api: string, baseURL: string, key: string) => {
+    const result = await service.DiscoverProvider(connection, api, baseURL, key)
+    return { ...result, models: result.models ?? [] }
+  },
+  createProvider: (connection: string, revision: number, draft: ProviderDraft) =>
+    service.CreateProvider(connection, revision, draft).then(providerSettings),
+  setProviderKey: (connection: string, revision: number, id: string, key: string) =>
+    service.SetProviderKey(connection, revision, id, key).then(providerSettings),
+  removeProviderKey: (connection: string, revision: number, id: string) =>
+    service.RemoveProviderKey(connection, revision, id).then(providerSettings),
+  removeProvider: (connection: string, revision: number, id: string) =>
+    service.RemoveProvider(connection, revision, id).then(providerSettings),
   saveConversation: service.SaveConversation,
   saveReplay: service.SaveReplay,
   publishHosted: service.PublishHosted,

@@ -127,6 +127,47 @@ export interface ProfileResult {
     "count": number;
 }
 
+export interface ProviderDiscovery {
+    "baseURL": string;
+    "models": ProviderModel[] | null;
+}
+
+export interface ProviderDraft {
+    "name": string;
+    "api": string;
+    "baseURL": string;
+    "models": ProviderModel[] | null;
+}
+
+export interface ProviderModel {
+    "id": string;
+    "name"?: string;
+    "contextWindow"?: number;
+    "maxTokens"?: number;
+    "input"?: string[] | null;
+}
+
+/**
+ * Never include the Host's credential references, headers or diagnostics.
+ */
+export interface ProviderProfile {
+    "id": string;
+    "name": string;
+    "api": string;
+    "baseURL": string;
+    "models": ProviderModel[] | null;
+    "configured": boolean;
+    "keyWritable": boolean;
+    "removable": boolean;
+}
+
+export interface ProviderSettings {
+    "revision": number;
+    "writable": boolean;
+    "providers": ProviderProfile[] | null;
+    "createdId"?: string;
+}
+
 export interface RuntimeEdit {
     "namespace": string;
     "key": string;
