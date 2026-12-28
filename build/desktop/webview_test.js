@@ -68,6 +68,12 @@
   await wait(".replay-body .dsh-ui-checklist output", "1/2")
   ;(await wait(".replay-body .dsh-ui-clear")).click()
   await wait(".replay-body .dsh-ui-checklist output", "0/2")
+  await wait(".replay-body [data-kind=boxplot] svg circle")
+  ;(await wait(".replay-body [data-kind=boxplot] .dsh-ui-chart-data summary")).click()
+  await wait(".replay-body [data-kind=boxplot] .dsh-ui-chart-data[open] td", "3.25")
+  await wait(".replay-body [data-kind=candlestick] svg rect[fill-opacity]")
+  ;(await wait(".replay-body [data-kind=candlestick] .dsh-ui-chart-data summary")).click()
+  await wait(".replay-body [data-kind=candlestick] .dsh-ui-chart-data[open] td", "900")
   const seek = await wait(".replay-controls input")
   seek.value = "1"
   seek.dispatchEvent(new Event("input"))

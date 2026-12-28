@@ -471,7 +471,9 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 								`{"type":"chart","kind":"gantt","tasks":[{"name":"Departure","date":"2026-01-01"}]},` +
 								`{"type":"chart","kind":"waterfall","steps":[["Start",10],["Change",-2],{"name":"Net","total":true}]},` +
 								`{"type":"quiz","question":"Pick the sum","options":["Four","Seven"],"answer":1},` +
-								`{"type":"checklist","items":["Compass","Anchor"]}]}` + "\n~~~"}}})
+								`{"type":"checklist","items":["Compass","Anchor"]},` +
+								`{"type":"chart","kind":"boxplot","boxes":[{"values":[30,2,3,4,5,6,7,8,9,1]}]},` +
+								`{"type":"chart","kind":"kline","candles":[["2026-12-02",11,11.5,10,10.5,900]]}]}` + "\n~~~"}}})
 						if err != nil {
 							w.WriteHeader(http.StatusInternalServerError)
 							return
