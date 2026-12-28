@@ -447,6 +447,17 @@ test("migrating only missing globals needs a fresh confirmation and explains the
   close()
 })
 
+test("migration sends an interrupted local catalog through SQLite recovery before retrying", async () => {
+  const close = await promptPage()
+  service.TavernPreviewMigration.mockRejectedValueOnce(new Error("tavern/pack-recovery"))
+  click("迁移旧版酒馆")
+  click("选择备份 ZIP")
+  const dialog = document.querySelector("dialog")!
+  await vi.waitFor(() => expect(dialog.textContent).toContain("先打开「玩法包」完成恢复"))
+  expect(dialog.querySelector(".primary")).toBeNull()
+  close()
+})
+
 test("a pack-only backup requires confirmation and keeps removed versions inactive", async () => {
   const close = await promptPage()
   service.TavernConfirmMigration.mockClear().mockResolvedValueOnce(undefined)

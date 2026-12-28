@@ -13,6 +13,7 @@ function explain(error: unknown) {
         ? tr("文件校验失败")
         : tr("未能校验备份或角色文件。请选择完整的酒馆备份或旧版数据目录。"),
     "tavern/invalid-legacy-database": tr("数据库版本不兼容、聊天分支损坏或缺少关联角色。请检查源文件。"),
+    "tavern/pack-recovery": tr("本机玩法包库有未完成的写入。请先打开「玩法包」完成恢复，再重新预览。"),
     "tavern/migration-changed": tr("预览后数据发生了变化，请重新选择并核对。"),
     "tavern/close-old-client-or-export-backup": tr(
       "旧数据库仍有未合并的写入。请退出旧客户端或用旧版导出的 ZIP 迁移。",
