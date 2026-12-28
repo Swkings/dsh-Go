@@ -606,6 +606,33 @@
   await wait(".provider-settings [role=status]", "服务商已移除")
   if (document.querySelector(".provider-profile")) return
   await step()
+  await tool("MCP 服务")
+  ;(await wait(".mcp-add:enabled")).click()
+  const mcp = await wait(".mcp-create[open]")
+  mcp.querySelector("input[type=text]").value = "HarborUI"
+  mcp.querySelector("input[type=url]").value = modelURL + "/mcp"
+  for (const input of mcp.querySelectorAll("input")) input.dispatchEvent(new Event("input"))
+  ;(await wait(".mcp-create[open] .primary:enabled")).click()
+  await wait(".mcp-settings [role=status]", "MCP 服务已添加")
+  await step()
+  const disabled = await wait(".mcp-runtime", "HarborUI")
+  disabled.querySelector(".mcp-probe").click()
+  ;(await wait(".mcp-confirm[open] .primary:enabled")).click()
+  await step()
+  ;(await wait(".mcp-result[open]", "harbor")).close()
+  await step()
+  ;(await wait(".mcp-enable:enabled")).click()
+  ;(await wait(".mcp-confirm[open] .primary:enabled")).click()
+  await wait(".mcp-settings [role=status]", "MCP 服务已启用")
+  await wait(".mcp-runtime", "1 个工具")
+  ;(await wait(".mcp-disable:enabled")).click()
+  await wait(".mcp-settings [role=status]", "MCP 服务已停用")
+  await wait(".mcp-runtime", "已停用")
+  ;(await wait(".mcp-remove:enabled")).click()
+  ;(await wait(".mcp-confirm[open] .danger:enabled")).click()
+  await wait(".mcp-settings [role=status]", "MCP 服务已移除")
+  if (document.querySelector(".mcp-server")) return
+  await step()
   await tool("主机运行参数")
   const parallel = '.tool-page button[aria-label="编辑 · 每步并行工具调用上限"]'
   ;(await wait(parallel)).click()
