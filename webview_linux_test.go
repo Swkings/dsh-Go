@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -88,19 +89,27 @@ func TestWebView(t *testing.T) {
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
-		if r.URL.Path != "/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil {
+		raw, err := io.ReadAll(r.Body)
+		if r.URL.Path != "/chat/completions" || err != nil || json.Unmarshal(raw, &body) != nil {
 			t.Error("invalid local model request")
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 		if body.Model == "voyage" {
-			if !body.Stream || len(body.Messages) == 0 || body.Messages[len(body.Messages)-1].Content != "Set sail" || strings.Contains(body.Messages[0].Content, "Sail together") {
-				t.Error("unexpected story request")
+			request := string(raw)
+			n := len(body.Messages)
+			if !body.Stream || n < 2 || body.Messages[n-1].Content != "Set sail" ||
+				body.Messages[n-2].Role != "system" || body.Messages[n-2].Content != `{"cargo":4}` ||
+				len(body.Tools) != 1 || body.Tools[0].Type != "function" || body.Tools[0].Function.Name != "update_state" ||
+				strings.Contains(request, "Sail together") || strings.Contains(request, "hiddenRoute") || strings.Contains(request, "Moon reef") {
+				t.Error("unexpected Voyage story, state summary or tool request")
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
-			w.Write([]byte(`data: {"choices":[{"delta":{"content":"Land ahead"},"finish_reason":"stop"}]}
+			w.Write([]byte(`data: {"choices":[{"delta":{"content":"Land ","tool_calls":[{"index":0,"id":"load","type":"function","function":{"name":"update_state","arguments":"{\"ops\":[{\"op\":\"add\",\"path\":\"/cargo\","}}]}}]}
+
+data: {"choices":[{"delta":{"content":"ahead","tool_calls":[{"index":0,"function":{"arguments":"\"value\":2,\"why\":\"loaded\"}]}"}}]},"finish_reason":"tool_calls"}]}
 
 data: [DONE]
 
@@ -214,7 +223,9 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 "tavern_helper":{"scripts":[{"id":"aboard","name":"Crew","enabled":true,
 "button":{"buttons":[{"name":"Board"}]},
 "content":"eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"}]},
-"dshgo":{"state":{"schema":{"type":"object","properties":{"cargo":{"type":"integer","default":0,"x-dsh-step":5}}},
+"dshgo":{"state":{"schema":{"type":"object","properties":{
+"cargo":{"type":"integer","default":0,"x-dsh-step":5},
+"hiddenRoute":{"type":"string","default":"Moon reef","x-dsh-hidden":true}}},
 "rules":[{"id":"board","when":true,"do":[{"type":"state","ops":[{"op":"add","path":"/cargo","value":1,"why":"board"}]}]}]},
 "story":{"acts":[{"id":"out","title":"Departure","goal":"Sail together","maxTurns":1},{"id":"in","title":"Arrival"}],"endings":[{"id":"port","title":"Safe port","when":true}]}}}}}`), 0600); err != nil {
 		t.Fatal(err)

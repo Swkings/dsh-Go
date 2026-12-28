@@ -298,19 +298,19 @@
   ;(await wait(".tavern-script-apply")).click()
   if (inputLine.value !== "Set sail" || document.querySelector(".tavern-pending")) return
   await step()
-  const checkCargo = async (value) => {
+  const readCargo = async () => {
     ;(await wait(".tavern-state-open:enabled")).click()
-    ;(await wait(".tavern-state-value", "cargo")).click()
-    await wait(".tavern-state-current", value)
+    ;(await wait("dialog[open].tavern-state .tavern-state-value", "cargo")).click()
+    return (await wait("dialog[open].tavern-state .tavern-state-current")).textContent
   }
-  await checkCargo("0")
+  if ((await readCargo()) !== "0") return
   ;(await wait(".tavern-state-edit")).click()
   ;(await wait(".tavern-state-input")).value = "3"
   ;(await wait(".tavern-state-review")).click()
   ;(await wait(".tavern-state-confirm")).click()
   await wait(".tavern-state-value", "cargo")
   document.querySelector("dialog[open].tavern-state").close()
-  await checkCargo("4")
+  if ((await readCargo()) !== "4") return
   document.querySelector("dialog[open].tavern-state").close()
   ;(await wait(".tavern-director-open:enabled")).click()
   await wait(director + ".tavern-story b", "Departure")
@@ -325,7 +325,7 @@
   if (inputLine.value !== "Set sail") return
   ;(await wait(".tool-page button.primary:enabled", "发送")).click()
   await wait(".tavern-bubble .markdown", "Land ahead")
-  await checkCargo("5")
+  if ((await readCargo()) !== "7") return
   document.querySelector("dialog[open].tavern-state").close()
   ;(await wait(".tavern-director-open:enabled")).click()
   await wait(director + ".tavern-story b", "Arrival")
