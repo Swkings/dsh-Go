@@ -3,6 +3,7 @@ import { errorText, notify } from "../ui"
 import { action } from "./common"
 
 const knownErrors = translatedLabels({
+  "tavern/state-header-conflict": "原文件的同名字段与自动更新设置冲突，无法导出当前分支。",
   "tavern/state-stale": "状态已变更，请刷新后重新核对。",
   "tavern/state-protected": "此对话含受保护的内容，无法查看或修改状态。",
   "tavern/state-invalid": "请检查角色卡的状态定义和规则。",

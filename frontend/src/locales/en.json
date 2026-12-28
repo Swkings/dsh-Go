@@ -2584,6 +2584,7 @@
   "已由内置预设引擎处理": "Handled by the built-in preset engine",
   "预览已遮挡疑似敏感信息。确认后将运行原始脚本。": "The preview masks potentially sensitive information. Confirming runs the original script.",
   "状态": "State",
+  "原文件的同名字段与自动更新设置冲突，无法导出当前分支。": "A field in the original file conflicts with the automatic update setting. This branch can’t be exported.",
   "状态已变更，请刷新后重新核对。": "The state changed. Refresh and review it again.",
   "此对话含受保护的内容，无法查看或修改状态。": "This chat contains protected content. You can’t view or edit its state.",
   "无法读取这段对话原先使用的玩法配置。": "The original gameplay settings for this chat are unavailable.",

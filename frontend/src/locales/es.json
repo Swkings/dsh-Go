@@ -2584,6 +2584,7 @@
   "已由内置预设引擎处理": "Lo gestiona el motor de preajustes integrado",
   "预览已遮挡疑似敏感信息。确认后将运行原始脚本。": "La vista previa oculta posibles datos sensibles. Si confirmas, se ejecutará el script original.",
   "状态": "Estado",
+  "原文件的同名字段与自动更新设置冲突，无法导出当前分支。": "Un campo del archivo original entra en conflicto con el ajuste de actualización automática. No se puede exportar esta rama.",
   "状态已变更，请刷新后重新核对。": "El estado cambió. Actualiza y vuelve a revisarlo.",
   "此对话含受保护的内容，无法查看或修改状态。": "Este chat contiene información protegida. No puedes ver ni modificar su estado.",
   "无法读取这段对话原先使用的玩法配置。": "No se puede leer la configuración de juego original del chat.",

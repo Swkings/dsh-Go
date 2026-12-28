@@ -10,6 +10,12 @@ import (
 // Only materialize the selected path and its exported alternatives. Preserve
 // the director restriction without recreating a removed or private ledger.
 func (t tree) prepareStoryExport() error {
+	if t[0].StateDisabled {
+		if raw := t[0].Row[stateDisabledHeader]; raw != nil && string(raw) != "false" && string(raw) != "true" {
+			return errStateHeaderConflict
+		}
+		t[0].Row[stateDisabledHeader] = encoded(true)
+	}
 	var meta fields
 	json.Unmarshal(t[0].Row["chat_metadata"], &meta)
 	if t[0].ProtectedState {

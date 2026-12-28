@@ -22,6 +22,12 @@ func messageRow(name, text string, user bool) fields {
 // have different metadata. The selected index identifies the occurrence.
 var swipeKeys = []string{"extra", "send_date", "gen_started", "gen_finished"}
 
+// Keep the Go-only switch outside opaque ST metadata. Only an explicit
+// opt-out travels with a chat, never a setting that grants permission.
+const stateDisabledHeader = "dshGoWailsStateDisabled"
+
+var errStateHeaderConflict = errors.New("tavern/state-header-conflict")
+
 func parseTree(raw []byte) (tree, error) {
 	if !utf8.Valid(raw) {
 		return nil, errors.New("tavern/invalid-utf8")
@@ -40,7 +46,11 @@ func parseTree(raw []byte) (tree, error) {
 			return nil, fmt.Errorf("tavern/invalid-jsonl line %d", i+1)
 		}
 		if len(t) == 0 {
-			t = append(t, node{Row: row})
+			disabled := string(row[stateDisabledHeader]) == "true"
+			if disabled {
+				delete(row, stateDisabledHeader)
+			}
+			t = append(t, node{Row: row, StateDisabled: disabled})
 			continue
 		}
 		var message struct {
