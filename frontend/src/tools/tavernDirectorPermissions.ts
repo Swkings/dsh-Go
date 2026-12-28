@@ -73,6 +73,8 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
       "辅助模型可收到记忆标题和标识，主回复模型可收到命中、常驻或预取的记忆正文。世界书宏可修改变量。生成的回复和变量仍可能随对话导出。",
     ),
   )
+  const scope = el("p", "muted tavern-pack-grant-scope")
+  scope.hidden = true
   const stateEvents = permission(
     "pack-state-events",
     tr("确认允许事件修改状态"),
@@ -129,7 +131,12 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
       hint + " " + tr("切换授权后旧计划失效。关闭授权会停用含提示的整条规则，重新开启不会补发旧提示。"),
       on => service.TavernSetDirectorPackPrompts(cardID, id, on, on ? registry : ""),
     )
+    scope.hidden =
+      next.events?.card !== true || next.events.pack !== true || (stateEvents.root.hidden && prompts.root.hidden)
+    scope.textContent = scope.hidden
+      ? ""
+      : tr("以下授权仅适用于玩法包事件。撤销后，角色卡事件仍按原规则处理，已排队的角色卡提示仍可能发送给主模型。")
   }
 
-  return { sections: [memory.root, stateEvents.root, prompts.root], controls, display }
+  return { sections: [memory.root, scope, stateEvents.root, prompts.root], controls, display }
 }
