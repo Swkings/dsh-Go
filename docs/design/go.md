@@ -335,7 +335,7 @@ iOS 和鸿蒙的内置引擎沿用原生配方锁定的 Node 24.22.1。DSH 0.3.0
 
 旧 SQLite 中的 `agent_runs` 按原消息关联。删除消息后显示未关联，撤销删除时恢复原归属。缺表或损坏的记录不会替代会话内容。摘要只保留类型、时间、消息位置、提交状态和计数，不复制工具参数、隐藏值或原始结果，不进入发送给模型的消息和导出的对话 JSONL。
 
-秘密槽、受保护分支、缺少原玩法包配置或运行记录损坏时不自动改写状态。玩法包的事件处理器、秘密解锁、完整工具审计详情及常驻脚本仍需迁移。角色卡规则可产生通知与后续提示，不运行 JavaScript，也不会额外调用模型。
+秘密槽、受保护分支、缺少原玩法包配置或运行记录损坏时不自动改写状态。玩法包中修改状态或投递提示的事件处理器、秘密解锁、完整工具审计详情及常驻脚本仍需迁移。角色卡规则可产生通知与后续提示，不运行 JavaScript，也不会额外调用模型。
 
 「只发台词」和「旁白」不调用模型。需要追加文字时点角色消息下的「续写」，原有后续分支不会被覆盖。单聊中的「代写」将角色和对话上下文发送给已配置的模型。结果先在单独窗口预览，确认后才填入输入框，不会自动发送。生成期间先点「停止生成」，再编辑或删除消息。
 
@@ -457,12 +457,20 @@ iOS 和鸿蒙的内置引擎沿用原生配方锁定的 Node 24.22.1。DSH 0.3.0
 
 Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4096 项，解压后合计最多 128 MiB，LZMA 字典上限同为 128 MiB。检查过程不运行脚本。原版迁入的诊断在库中保留原文，界面仅显示已识别的检查码。未知码合并显示为 `unknown-diagnostic`。静态检查使用 Go 正则引擎，和旧版 Dart 的匹配范围有差异。
 
+#### 玩法包事件
+
+无状态玩法包可声明 `director.eventRules` 处理本地通知和解锁。辅助导演会看到事件名与来源限定的选择标识，条件和动作原文保存在本机。相同名称可以来自多个绑定。只有返回准确标识的提案才会匹配对应来源。群聊仍以主持卡为准。
+
+手动运行导演只生成计划。开启自动导演后，主回复正常完成才会保存当前分支的新效果。取消、截断、计划被修改或来源变化时不消费提案。续写没有触发新效果时保留该消息上一次的结果。独立 JSONL 会包含通知、解锁和事件消费信息，分享前请核对。导入文件中仅有配置编号时不能执行对应历史规则。
+
+同一个绑定切换版本后保留已消费的配对和一次性记录。重置后首次成功执行才以新代次写入。当前版本不组合角色卡事件、状态、剧情、跨来源引用或秘密槽，也不会借此执行脚本、状态操作或发送提示。
+
 #### 玩法包后续迁移
 
 | 依赖 | 接入点与验收条件 |
 |---|---|
 | 历史配置 | 补齐多来源状态、执行记录、事件及其他复杂声明的旧配置识别，核对来源重映射与历史运行记录 |
-| 剧情和状态 | 接入玩法包事件处理器，核对分支、切版、停用、一次性事件与角色映射。未满足授权要求的秘密和动作保持关闭 |
+| 剧情和状态 | 补齐状态、提示和跨来源事件，以及剧情、原卡事件、角色映射共同参与时的结算。未满足授权要求的秘密和动作保持关闭 |
 | 编辑与打包 | 补齐多来源草稿、编辑历史、变更选择和媒体选择。导出带玩法包的角色卡时，合并生效声明并重写用户选择的资源引用 |
 
 ### 酒馆助手脚本
@@ -515,11 +523,11 @@ export PUB_HOSTED_URL=https://pub.flutter-io.cn
 export DSH_DART_TAVERN="$PWD/packages/dsh_tavern"
 export DSH_DART_PACKAGES="$PWD/packages/dsh_client/.dart_tool/package_config.json"
 export DSH_DART_REMOTE_PACKAGES="$PWD/packages/dsh_remote/.dart_tool/package_config.json"
-go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernPackDraft|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
+go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPackEvents|TavernPacks|TavernPackDraft|TavernAuthorDraft|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
 go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
 ```
 
-脚本库用例在临时目录中由旧引擎写入设置文件，Go 导入并逐字段对照旧引擎的导出，再用新建的 Dart 库读取 Go 导出。状态用例用原版引擎建卡和编辑，Go 迁移其 SQLite 后继续写入。两端对比初始值、限幅、派生与规则效果，再用旧引擎读回 Go 导出的 JSONL，检查一次性规则不会重复执行。角色卡事件用例分别由 Dart 和 Go 生成同一对话的两条分支，交叉导入和续写，核对已消费配对、一次性处理器和提示只投递一次。两个客户端使用本机固定模型响应。
+脚本库用例在临时目录中由旧引擎写入设置文件，Go 导入并逐字段对照旧引擎的导出，再用新建的 Dart 库读取 Go 导出。状态用例用原版引擎建卡和编辑，Go 迁移其 SQLite 后继续写入。两端对比初始值、限幅、派生与规则效果，再用旧引擎读回 Go 导出的 JSONL，检查一次性规则不会重复执行。角色卡事件用例分别由 Dart 和 Go 生成同一对话的两条分支，交叉导入和续写，核对已消费配对、一次性处理器和提示只投递一次。玩法包事件用例以同包的两个绑定运行两轮提案，逐项比对选择标识、通知、解锁和分支消费记录。作者稿用例从旧引擎保存并重开的修订生成参考包，核对导出清单、变更依赖和大整数。两个客户端使用本机固定模型响应。
 
 玩法包用例由 Dart 创建两个版本并移除首版。Go 迁移后比对原档、检查结果、资源字节与可用性修订，再由全新 Dart 库导入两个原包和 Go 编码的新版本。绑定用例让 Dart 和 Go 交替编辑同一临时库，核对操作重放、切版、计时冲突、重置与顺序。随后将该库迁入两个新目录，分别验证默认停用和显式沿用启用状态时发送的提示词。
 

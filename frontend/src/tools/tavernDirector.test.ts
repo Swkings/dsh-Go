@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { applyLanguage, languages, tr } from "../i18n"
 import type { ToolContext } from "../shell"
 import { tavern } from "./tavern"
 
@@ -438,6 +439,98 @@ it("shows safe issue codes alongside usable handlers without exposing prompts, p
   expect(summary.querySelector("img, a")).toBeNull()
 })
 
+it("keeps pack proposals out of branch results and replaces wire names echoed by the director", async () => {
+  const wire = "dshgo.pack.event:" + "a0".repeat(32)
+  const outcome = {
+    ...events,
+    pack: true,
+    handlers: 2,
+    consumed: 1,
+    fired: 0,
+    notices: ["到港 " + wire, "token=private-marker"],
+    unlocks: ["地图 " + wire + ":2"],
+    issues: ["pack_runtime_events", "pack_runtime_events", "/private-marker"],
+  }
+  service.TavernDirector.mockResolvedValue({
+    ...success,
+    enabled: true,
+    events: outcome,
+    output: {
+      beat: "计划 " + wire,
+      notes: wire + ":1",
+      suggestions: [{ text: "尝试 " + wire, risk: wire + ":3" }],
+      events: [
+        { name: wire, data: "private-marker" },
+        { name: "group.speaker", data: "private-marker" },
+        { name: "private-marker", data: wire },
+      ],
+    },
+  })
+  await open()
+  const summary = q(".tavern-events")
+  expect(summary.textContent).toContain("玩法包事件 · 当前分支")
+  expect(summary.textContent).toContain("本地通知")
+  expect(summary.textContent).not.toMatch(/角色卡|发送给主模型|group.speaker/)
+  expect([...summary.querySelectorAll("dd")].map(field => field.textContent)).toEqual(["2", "1", "0", "0"])
+  expect([...summary.querySelectorAll("li")].map(field => field.textContent)).toEqual([
+    "到港 玩法包事件",
+    "token=••••••",
+    "地图 玩法包事件",
+  ])
+  expect(summary.querySelector(".problem")?.textContent).toBe("问题码 · pack_runtime_events")
+  expect(panel().innerHTML).not.toMatch(/dshgo\.pack|a0a0|group\.speaker|private-marker/)
+  expect(q(".tavern-beat").textContent).toBe("计划 玩法包事件")
+  expect(q("dialog .tavern-notes p").textContent).toBe("玩法包事件")
+  expect(q(".tavern-suggestion small").textContent).toBe("风险 · 玩法包事件")
+  q(".tavern-suggestion").click()
+  expect(draft().value).toBe(" Draft  \n尝试 玩法包事件")
+  expect(service.TavernSend).not.toHaveBeenCalled()
+})
+
+it("localizes a selector in an older plan without inventing effects or showing speaker proposals", async () => {
+  const wire = "dshgo.pack.event:" + "ab".repeat(32)
+  service.TavernDirector.mockResolvedValue({
+    ...success,
+    stale: true,
+    output: { ...success.output, beat: wire, events: [{ name: "group.speaker", data: "private-marker" }] },
+  })
+  try {
+    for (const code of Object.keys(languages)) {
+      await applyLanguage(code)
+      await open()
+      expect(q(".tavern-beat").textContent).toBe(tr("玩法包事件"))
+      expect(q(".tavern-events").childNodes).toHaveLength(0)
+      expect(q(".tavern-suggestion")).toBeNull()
+      expect(panel().textContent).not.toMatch(/group\.speaker|private-marker|dshgo\.pack/)
+      panel().close()
+    }
+  } finally {
+    await applyLanguage("zh")
+  }
+})
+
+it("suppresses protected counters and clears pack effects even when the last plan has not changed", async () => {
+  const active = { ...success, running: true, enabled: true }
+  const pack = { ...events, pack: true }
+  service.TavernDirector.mockResolvedValueOnce({ ...active, events: pack })
+    .mockResolvedValueOnce({
+      ...active,
+      events: { ...pack, valid: false, issues: ["state-protected", "unknown-marker", "state-protected"] },
+    })
+    .mockResolvedValueOnce({ ...success, events })
+  await open()
+  const summary = q(".tavern-events")
+  expect(summary.querySelectorAll("dd")).toHaveLength(4)
+  expect(summary.textContent).toContain("At the harbor")
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(summary.querySelector("dl, ul")).toBeNull()
+  expect(summary.textContent).toContain("问题码 · state-protected")
+  expect(summary.textContent).not.toMatch(/unknown-marker|harbor|Sunrise/)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(summary.textContent).toContain("角色卡事件 · 当前分支")
+  expect(summary.textContent).not.toMatch(/玩法包|state-protected/)
+})
+
 it("distinguishes protected data from historical counters and clears the panel without a summary", async () => {
   const running = { ...idle, enabled: true, running: true }
   service.TavernDirector.mockResolvedValueOnce({
@@ -450,6 +543,7 @@ it("distinguishes protected data from historical counters and clears the panel w
   const summary = q(".tavern-events")
   expect(summary.textContent).toContain("无效或受保护")
   expect(summary.textContent).toContain("director_protected")
+  expect(summary.querySelector("dl")).toBeNull()
   expect(summary.textContent).not.toMatch(/raw-marker|harbor|Sunrise/)
   await vi.advanceTimersByTimeAsync(1000)
   expect(summary.textContent).toContain("未配置事件规则")

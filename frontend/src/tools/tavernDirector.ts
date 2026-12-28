@@ -5,7 +5,7 @@ import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { field, row } from "./common"
 import { tavernError } from "./tavernError"
-import { showEvents } from "./tavernEvents"
+import { directorText, showEvents } from "./tavernEvents"
 import { packStoryNotice, showStory } from "./tavernStory"
 import "./tavernDirector.css"
 
@@ -21,21 +21,21 @@ function showResult(
   }
   result.append(el("small", "muted", tr("上次生成 · {0}", new Date(updatedAt).toLocaleString(locale()))))
   if (stale) result.append(el("p", "muted", tr("对话已变化，上次结果仅供参考。请重新生成建议。")))
-  if (output.beat.trim()) result.append(el("p", "tavern-beat", maskSecrets(output.beat.trim())))
+  if (output.beat.trim()) result.append(el("p", "tavern-beat", directorText(output.beat.trim())))
   if (!stale && output.suggestions?.length) {
     result.append(el("small", "muted", tr("点击建议追加到草稿，不会自动发送。")))
     for (const item of output.suggestions) {
-      const text = maskSecrets(item.text.trim())
+      const text = directorText(item.text.trim())
       if (!text) continue
       const choice = button(text, undefined, "tavern-suggestion")
-      if (item.risk.trim()) choice.append(el("small", "muted", tr("风险 · {0}", maskSecrets(item.risk.trim()))))
+      if (item.risk.trim()) choice.append(el("small", "muted", tr("风险 · {0}", directorText(item.risk.trim()))))
       choice.onclick = () => insert(text)
       result.append(choice)
     }
   }
   if (output.notes.trim()) {
     const notes = el("details", "tavern-notes")
-    notes.append(el("summary", "", tr("私密笔记")), el("p", "", maskSecrets(output.notes.trim())))
+    notes.append(el("summary", "", tr("私密笔记")), el("p", "", directorText(output.notes.trim())))
     result.append(notes)
   }
 }
