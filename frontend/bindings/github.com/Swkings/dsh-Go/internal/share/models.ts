@@ -77,6 +77,12 @@ export interface ImageRef {
     "h"?: number | null;
 }
 
+export interface ProfileSetting {
+    "namespace": string;
+    "field": string;
+    "value": any;
+}
+
 export interface Range {
     "from": number;
     "to": number;

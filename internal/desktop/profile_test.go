@@ -4,6 +4,11 @@ import (
 	_ "embed"
 	"errors"
 	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/Swkings/dsh-Go/internal/share"
 	"testing"
 
 	"github.com/Swkings/dsh-Go/internal/testengine"
@@ -64,5 +69,57 @@ func TestProfileReviewEngine(t *testing.T) {
 	after, row := preview()
 	if row != "" || len(after.Changes) != len(latest.Changes)-1 {
 		t.Fatal("unselected preferences changed or selected value not persisted")
+	}
+
+	source, err := s.ReadProfileExport(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	field := share.ProfileSetting{Namespace: "ui-workspace", Field: "recentViewLimit", Value: float64(16)}
+	if !slices.Contains(source.Fields, field) {
+		t.Fatal("missing user layer preference")
+	}
+	selection := ProfileExport{source.Connection, []share.ProfileSetting{field}}
+	check := func(data []byte) {
+		t.Helper()
+		decoded, err := share.DecodeProfile(data)
+		if err != nil || decoded.Skipped != 0 || !slices.Equal(decoded.Settings(), selection.Fields) {
+			t.Fatal("profile failed roundtrip", err)
+		}
+	}
+	code, err := s.ProfileCode(ctx, selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check([]byte(code))
+	saves := 0
+	s.exportFile = func(name string, write func(string) error) (bool, error) {
+		saves++
+		if filepath.Ext(name) != ".dshgo" {
+			t.Fatal("wrong extension")
+		}
+		path := filepath.Join(t.TempDir(), name)
+		if err := write(path); err != nil {
+			return false, err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return false, err
+		}
+		check(data)
+		return true, nil
+	}
+	if saved, err := s.SaveProfile(ctx, selection); err != nil || !saved {
+		t.Fatal("profile not saved", err)
+	}
+	edited := field
+	edited.Value = float64(17)
+	if _, err := s.ProfileCode(ctx, ProfileExport{source.Connection, []share.ProfileSetting{edited}}); !errors.Is(err, errProfileStale) {
+		t.Fatal("different setting accepted", err)
+	}
+	s.Disconnect()
+	connect()
+	if _, err := s.SaveProfile(ctx, selection); !errors.Is(err, errProfileStale) || saves != 1 {
+		t.Fatal("stale export accepted", err)
 	}
 }

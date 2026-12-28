@@ -831,4 +831,70 @@ if (target?.ssh) {
     await call("Disconnect")
     await assert.rejects(call("Sessions"), /dsh\/disconnected/)
   })
+
+  test("ArkWeb saves only reviewed profile fields and imports the file and code", {timeout: 15000}, async t => {
+    const {document} = await drafts(t)
+    const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "profile-"))
+    t.after(() => fs.rmSync(cacheDir, {recursive: true, force: true}))
+    const stage = path.join(cacheDir, "dsh-document-export")
+    const chosen = path.join(cacheDir, "selected.dshgo")
+    const {call} = document(null, {cacheDir, async save(name, current) {
+      assert.ok(current())
+      assert.equal(name, "DSH Go Profile.dshgo")
+      fs.copyFileSync(path.join(stage, name), chosen, fs.constants.COPYFILE_EXCL)
+      return "saved"
+    }})
+    await call("Connect", launch)
+    const fixture = fs.readFileSync(path.join(__dirname, "../../internal/desktop/testdata/profile.dshgo"), "utf8")
+    const initial = await call("PreviewProfile", fixture)
+    const theme = initial.changes.filter(item => item.namespace === "ui-theme")
+    assert.equal(theme.length, 2)
+    const apply = async (preview, rows) => {
+      const result = await call("ApplyProfile", preview.id, rows.map(row => row.id))
+      assert.deepEqual(result, [{namespace: "ui-theme", status: "applied", count: rows.length}])
+    }
+    // The native tests share a temporary DSH. Restore its prior values using
+    // the v1 wire format, independently of the export paths under test.
+    const original = Object.fromEntries(theme.map(item => [item.path[0], item.current]))
+    const body = Buffer.from(JSON.stringify({v: 1, kind: "profile", settings: {"ui-theme": original}}))
+    const compressed = require("node:zlib").deflateRawSync(body).toString("base64url")
+    const sum = require("node:crypto").createHash("sha256").update(body).digest().subarray(0, 6).toString("base64url")
+    const restore = async () => {
+      const preview = await call("PreviewProfile", compressed + "." + sum)
+      assert.equal(preview.skipped, 0)
+      if (preview.changes.length) await apply(preview, preview.changes)
+    }
+    try {
+      await apply(initial, theme)
+      const {connection, fields} = await call("ReadProfileExport")
+      const appearance = fields.filter(item => item.namespace === "ui-theme")
+      assert.ok(appearance.some(item => item.field === "fontSize" && item.value === 16))
+      const selected = appearance.find(item => item.field === "preference")
+      assert.ok(selected?.value === "dark")
+      const selection = {connection, fields: [selected]}
+      const code = await call("ProfileCode", selection)
+      assert.ok(typeof code === "string" && !code.startsWith("{"))
+      assert.equal(await call("SaveProfile", selection), true)
+      assert.equal(fs.existsSync(stage), false)
+      const file = fs.readFileSync(chosen, "utf8")
+      assert.ok(file.startsWith("{"))
+      await restore()
+      const verify = async input => {
+        const preview = await call("PreviewProfile", input)
+        assert.equal(preview.skipped, 0)
+        assert.equal(preview.changes.length, 1)
+        const [change] = preview.changes
+        assert.ok(change.namespace === "ui-theme" && change.value === "dark")
+        assert.deepEqual(change.path, ["preference"])
+        return preview
+      }
+      await verify(file)
+      const inline = await verify(code)
+      await apply(inline, inline.changes)
+      assert.equal((await call("PreviewProfile", file)).changes.length, 0)
+    } finally {
+      await restore()
+      await call("Disconnect")
+    }
+  })
 }

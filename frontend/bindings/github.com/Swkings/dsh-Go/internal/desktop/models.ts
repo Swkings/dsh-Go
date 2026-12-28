@@ -9,6 +9,9 @@ import * as dsh$0 from "../dsh/models.js";
 import * as account$0 from "../remote/account/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as share$0 from "../share/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as tavern$0 from "../tavern/models.js";
 
 export interface Bot {
@@ -174,6 +177,11 @@ export interface NativeLabels {
 export interface PairConnection {
     "name": string;
     "dsh": boolean;
+}
+
+export interface ProfileExport {
+    "connection": string;
+    "fields": share$0.ProfileSetting[] | null;
 }
 
 export interface ProfilePreview {

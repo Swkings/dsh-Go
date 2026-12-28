@@ -8,6 +8,7 @@ export type {
     FileRef,
     HostedItem,
     ImageRef,
+    ProfileSetting,
     Range,
     Replay,
     Todo

@@ -27,6 +27,7 @@ export type {
     LogoutReceipt,
     NativeLabels,
     PairConnection,
+    ProfileExport,
     ProfilePreview,
     PromptChunk,
     Reference,

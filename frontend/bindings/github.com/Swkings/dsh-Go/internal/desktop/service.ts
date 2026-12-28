@@ -430,6 +430,10 @@ export function ProbeMCPServer(connection: string, name: string): $CancellablePr
     return $Call.ByID(2421406976, connection, name);
 }
 
+export function ProfileCode(selection: $models.ProfileExport): $CancellablePromise<string> {
+    return $Call.ByID(2411400143, selection);
+}
+
 export function PromptConnection(): $CancellablePromise<string> {
     return $Call.ByID(3010367415);
 }
@@ -440,6 +444,10 @@ export function Providers(connection: string): $CancellablePromise<dsh$0.Provide
 
 export function PublishHosted(reviewed: share$0.Draft, ttl: string, confirmed: boolean): $CancellablePromise<share$0.HostedItem> {
     return $Call.ByID(643385839, reviewed, ttl, confirmed);
+}
+
+export function ReadProfileExport(): $CancellablePromise<$models.ProfileExport | null> {
+    return $Call.ByID(2972456256);
 }
 
 export function ReadRuntimeSettings(): $CancellablePromise<$models.RuntimeSettings | null> {
@@ -507,6 +515,10 @@ export function SaveConversation(text: string): $CancellablePromise<boolean> {
 
 export function SaveDrafts(scope: string, changes: $models.DraftText[] | null): $CancellablePromise<void> {
     return $Call.ByID(1279850844, scope, changes);
+}
+
+export function SaveProfile(selection: $models.ProfileExport): $CancellablePromise<boolean> {
+    return $Call.ByID(2585067889, selection);
 }
 
 export function SaveReplay(reviewed: share$0.Draft): $CancellablePromise<boolean> {
