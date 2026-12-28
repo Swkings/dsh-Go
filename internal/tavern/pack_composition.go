@@ -12,6 +12,7 @@ import (
 type packComposition struct {
 	rows                                             []composedPack
 	state                                            packStateComposition
+	protected                                        bool
 	stateReferencesEligible, eventReferencesEligible bool
 }
 
@@ -30,6 +31,15 @@ func (r *composedPack) issue(code string) {
 	}
 }
 
+func compositionVersion(tx *sql.Tx, ref PackRef) (PackVersion, error) {
+	const query = packVersionSQL + " AND p.installed_pack_id = ? AND v.pack_version = ? AND v.removed = 0"
+	v, err := scanPackVersion(tx.QueryRow(query, ref.InstalledPackID, ref.PackVersion))
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return PackVersion{}, errPackStorage
+	}
+	return v, nil
+}
+
 // A proposed scope replaces a whole saved scope before this call. References
 // may look forward in the resulting snapshot, never outside that snapshot.
 func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []PackSnapshot, roster []string) (packComposition, error) {
@@ -40,31 +50,38 @@ func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []Pac
 	}
 	byID := map[string]packDeclaration{}
 	var definitions []packDefinitionSource
+	stateEligible := true
 	versions := map[PackRef]PackVersion{}
 	for _, snapshot := range ordered {
 		scope, fact := snapshot.Scope, snapshot.fact()
+		shared := scope.Kind != "character"
+		definition := shared || scope.TargetID == host
 		for _, b := range snapshot.Bindings {
 			if !fact.active(b) {
+				if definition && b.Enabled && !b.Removed {
+					stateEligible = false
+				}
 				continue
 			}
 			ref := b.PackRef
 			v, known := versions[ref]
 			if !known {
-				const query = packVersionSQL + " AND p.installed_pack_id = ? AND v.pack_version = ? AND v.removed = 0"
-				v, err = scanPackVersion(tx.QueryRow(query, ref.InstalledPackID, ref.PackVersion))
-				if err != nil && !errors.Is(err, sql.ErrNoRows) {
-					return packComposition{}, errPackStorage
+				v, err = compositionVersion(tx, ref)
+				if err != nil {
+					return packComposition{}, err
 				}
 				v.describe()
 				versions[ref] = v
 			}
 			if v.Manifest == nil {
+				if definition {
+					stateEligible = false
+				}
 				continue
 			}
-			shared := scope.Kind != "character"
 			r := composedPack{
 				scope: scope, bindingID: b.BindingID, name: v.Name,
-				definition: shared || scope.TargetID == host,
+				definition: definition,
 				regex:      shared || scope.TargetID == actor,
 				worldInfo:  shared || roster == nil || slices.Contains(roster, scope.TargetID),
 				cast:       map[string]PackCast{},
@@ -77,6 +94,8 @@ func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []Pac
 				r.issue(source.problem)
 				if r.eligible {
 					definitions = append(definitions, packDefinitionSource{b.BindingID, v.Manifest})
+				} else {
+					stateEligible = false
 				}
 				if _, ok := source.raw["tools"]; ok && r.eligible {
 					r.issue("not_composed")
@@ -98,6 +117,9 @@ func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []Pac
 	}
 	legacy := newPackDeclaration(storyObject{"dshgo": card}, true)
 	c.state = composePackState(card, definitions)
+	c.state.eligible = c.state.eligible && stateEligible
+	director, _ := card["director"].(storyObject)
+	c.protected = director["secretSlots"] != nil || slices.ContainsFunc(definitions, packDefinitionSource.protected)
 	for i := range c.rows {
 		r := &c.rows[i]
 		if r.definition && r.eligible {

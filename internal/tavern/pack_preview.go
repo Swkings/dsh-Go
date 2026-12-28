@@ -21,6 +21,12 @@ type PackStateReview struct {
 	Issues       []string `json:"issues"`
 }
 
+func (r *PackStateReview) issue(code string) {
+	if !slices.Contains(r.Issues, code) {
+		r.Issues = append(r.Issues, code)
+	}
+}
+
 type PackCompositionRow struct {
 	BindingID  string   `json:"bindingId"`
 	Name       string   `json:"name"`
@@ -79,9 +85,7 @@ func (c *packComposition) reviewState() *PackStateReview {
 			if row := byID[issue.bindingID]; row != nil {
 				row.issue(issue.code)
 			}
-			if !slices.Contains(review.Issues, issue.code) {
-				review.Issues = append(review.Issues, issue.code)
-			}
+			review.issue(issue.code)
 		}
 	}
 	return review
@@ -93,6 +97,15 @@ func (l *Library) previewPackScope(store packStore, target PackTarget, scope Pac
 		return PackSnapshot{}, nil, errPackStorage
 	}
 	defer tx.Rollback()
+	// The preview writes its draft inside this transaction. A draft that
+	// disables or replaces a protected binding must not expose the old value.
+	var prior PackSnapshot
+	if target.ChatID != "" && expected.Revision > 0 && len(edits) > 0 {
+		prior, err = readPackScope(tx, scope)
+		if err != nil {
+			return PackSnapshot{}, nil, err
+		}
+	}
 	result, err := updatePackScope(tx, scope, expected, rand.Text(), edits, true)
 	if err != nil {
 		return PackSnapshot{}, nil, err
@@ -101,11 +114,11 @@ func (l *Library) previewPackScope(store packStore, target PackTarget, scope Pac
 	if target.Kind == "global" {
 		return result.Snapshot, nil, nil
 	}
-	view, err := l.previewComposition(tx, target, result.Snapshot)
+	view, err := l.previewComposition(tx, target, result.Snapshot, prior)
 	return result.Snapshot, view, err
 }
 
-func (l *Library) previewComposition(tx *sql.Tx, target PackTarget, draft PackSnapshot) (*PackCompositionView, error) {
+func (l *Library) previewComposition(tx *sql.Tx, target PackTarget, draft, prior PackSnapshot) (*PackCompositionView, error) {
 	dir, err := l.directory(target.CardID)
 	if err != nil {
 		return nil, err
@@ -164,6 +177,74 @@ func (l *Library) previewComposition(tx *sql.Tx, target PackTarget, draft PackSn
 		return nil, err
 	}
 	view := c.view()
+	if target.ChatID != "" && c.state.eligible && c.state.executable {
+		protected, err := priorPackProtection(tx, prior, draft)
+		if err != nil {
+			return nil, err
+		}
+		view.State.checkSaved(doc, c.state.root, c.protected || protected, own["state"] != nil)
+	}
 	view.BookConflict, err = l.previewPackBooks(tx, target.CardID, doc, group, snapshots)
 	return view, err
+}
+
+func priorPackProtection(tx *sql.Tx, prior, draft PackSnapshot) (bool, error) {
+	if len(prior.Bindings) == 0 {
+		return false, nil
+	}
+	checked := map[PackRef]bool{}
+	active := draft.fact()
+	for _, b := range draft.Bindings {
+		if active.active(b) {
+			checked[b.PackRef] = true
+		}
+	}
+	saved := prior.fact()
+	for _, b := range prior.Bindings {
+		if !saved.active(b) || checked[b.PackRef] {
+			continue
+		}
+		v, err := compositionVersion(tx, b.PackRef)
+		if err != nil {
+			return false, err
+		}
+		source := packDefinitionSource{b.BindingID, v.Manifest}
+		if source.protected() && newPackDeclaration(v.Manifest, true).problem == "" {
+			return true, nil
+		}
+		checked[b.PackRef] = true
+	}
+	return false, nil
+}
+
+func (r *PackStateReview) checkSaved(doc tree, root *stateSchema, protected, cardState bool) {
+	leaf := doc.leaf()
+	if protected || doc.protectedBranch(leaf) {
+		r.issue("state-protected")
+		return
+	}
+	saved := doc.storyState(leaf)
+	if saved[packConfigKey] != nil && (cardState || !doc.acceptsPackStory(leaf)) {
+		r.issue("gameplay_state_unavailable")
+		return
+	}
+	// The saved value belongs to the chat, not to any one proposed binding.
+	// Never fill missing fields from init, defaults or derivations here.
+	vars, ok := storyJSON(saved["messageVariables"]).(storyObject)
+	if !ok && saved["messageVariables"] != nil {
+		r.issue("message-variables-shape")
+	}
+	if raw := saved["dshgoStateRuntime"]; raw != nil {
+		if issue := stateRuntimeIssue(storyJSON(raw)); issue != nil {
+			r.issue(issue["code"].(string))
+		}
+	}
+	value, exists := vars["dshgo"]
+	if !exists {
+		r.issue("value_missing")
+		return
+	}
+	for _, issue := range stateValidate(root, value) {
+		r.issue(issue.(storyObject)["code"].(string))
+	}
 }
