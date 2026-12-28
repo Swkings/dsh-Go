@@ -260,6 +260,7 @@ export interface SessionFolder {
 export interface SessionFolders {
     "scope": string;
     "folders": SessionFolder[] | null;
+    "sort"?: string;
 }
 
 export interface SessionSeen {

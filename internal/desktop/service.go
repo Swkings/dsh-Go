@@ -41,6 +41,7 @@ type Service struct {
 	drafts     drafts
 	draftScope draftScope
 	versions   *replySession
+	created    *sessionCreatedCache
 	tunnel     io.Closer
 	identity   gateway.Identity
 	computers  vault.Store
@@ -182,8 +183,10 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	s.draftScope = newDraftScope(owner)
 	s.connectionGeneration++
 	s.versions = nil
+	s.created = nil
 	if next != nil {
 		s.versions = &replySession{owner: owner, connection: strconv.FormatUint(s.connectionGeneration, 10)}
+		s.created = &sessionCreatedCache{batch: make(chan struct{}, 1)}
 	}
 	clear(s.promptFiles)
 	s.profile = nil

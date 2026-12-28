@@ -637,7 +637,7 @@ if (target?.ssh) {
     await remote.call("SaveSessionSeen", bookmark)
     const project = {scope: before.scope, workspaceId: "private-workspace"}
     await remote.call("SaveWorkspaceSelection", project)
-    const folders = {scope: before.scope, folders: [
+    const folders = {scope: before.scope, sort: "created", folders: [
       {id: "one", name: "private-folder", tint: 0, emoji: "📚", collapsed: true, sessionIds: ["first"]},
     ]}
     await remote.call("SaveSessionFolders", folders)
@@ -664,7 +664,7 @@ if (target?.ssh) {
     assert.deepEqual(mobile.texts, [])
     assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
     assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: ""})
-    assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: []})
+    assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: [], sort: "activity"})
     await local.call("SaveDrafts", mobile.scope, [{id: "", text: "phone"}])
     local.channel.close()
 
@@ -844,6 +844,9 @@ if (target?.ssh) {
     await assert.rejects(open(t).call("Sessions"), /dsh\/disconnected/)
     const generation = await call("PromptConnection")
     const id = await call("CreateWithPreset", generation, process.env.HOME, "", "minimal")
+    const created = await call("SessionCreatedAt", generation, [id])
+    assert.ok(created[id] > 0)
+    await assert.rejects(call("SessionCreatedAt", "stale", [id]), /dsh\/disconnected/)
     assert.ok(id)
     await call("ApplyChatOption", generation, id, {permission: "workspace-write"})
     await assert.rejects(call("ApplyChatOption", generation, id, {permission: "not-a-preset"}), /dsh\/chat-permission-failed/)

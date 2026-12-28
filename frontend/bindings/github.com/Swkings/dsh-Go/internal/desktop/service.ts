@@ -591,6 +591,14 @@ export function SendWithFiles(connection: string, id: string, text: string, requ
     return $Call.ByID(1005147650, connection, id, text, requestID, images, receipts);
 }
 
+/**
+ * SessionCreatedAt is opt-in for rows visible under creation order. Only
+ * confirmed timestamps cross the bridge. Missing rows keep activity order.
+ */
+export function SessionCreatedAt(connection: string, ids: string[] | null): $CancellablePromise<{ [_ in string]?: number } | null> {
+    return $Call.ByID(3796439752, connection, ids);
+}
+
 export function SessionInbox(id: string): $CancellablePromise<dsh$0.Inbox> {
     return $Call.ByID(356473865, id);
 }

@@ -18,6 +18,7 @@ type SessionFolder struct {
 type SessionFolders struct {
 	Scope   string          `json:"scope"`
 	Folders []SessionFolder `json:"folders"`
+	Sort    string          `json:"sort,omitempty"`
 }
 
 // DrawerView keeps the first valid definition of each folder, but the
@@ -62,8 +63,9 @@ func cleanSessionFolders(input []SessionFolder) []SessionFolder {
 
 func (s *Service) LoadSessionFolders() (SessionFolders, error) {
 	target := s.draftTarget()
+	page := SessionFolders{Scope: target.key, Folders: []SessionFolder{}, Sort: "activity"}
 	if target.key == "" {
-		return SessionFolders{Folders: []SessionFolder{}}, nil
+		return page, nil
 	}
 	s.drafts.mu.Lock()
 	defer s.drafts.mu.Unlock()
@@ -74,7 +76,11 @@ func (s *Service) LoadSessionFolders() (SessionFolders, error) {
 	if target != s.draftTarget() {
 		return SessionFolders{}, errDisconnected
 	}
-	return SessionFolders{Scope: target.key, Folders: cleanSessionFolders(record.Folders[target.owner])}, nil
+	page.Folders = cleanSessionFolders(record.Folders[target.owner])
+	if record.ByCreated[target.owner] {
+		page.Sort = "created"
+	}
+	return page, nil
 }
 
 // The caller serializes complete snapshots. Removing a folder affects
@@ -93,9 +99,21 @@ func (s *Service) SaveSessionFolders(update SessionFolders) error {
 	if target != s.draftTarget() {
 		return errDisconnected
 	}
+	// Older callers only send the folders. Keep their existing sort choice.
+	changeSort := update.Sort != "" && record.ByCreated[target.owner] != (update.Sort == "created")
+	if changeSort {
+		if update.Sort == "created" {
+			if record.ByCreated == nil {
+				record.ByCreated = make(map[string]bool)
+			}
+			record.ByCreated[target.owner] = true
+		} else {
+			delete(record.ByCreated, target.owner)
+		}
+	}
 	folders := cleanSessionFolders(update.Folders)
 	if len(folders) == 0 {
-		if _, ok := record.Folders[target.owner]; !ok {
+		if _, ok := record.Folders[target.owner]; !ok && !changeSort {
 			return nil
 		}
 		delete(record.Folders, target.owner)
