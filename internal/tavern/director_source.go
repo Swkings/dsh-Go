@@ -54,26 +54,20 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 		}
 		data = inner
 	}
-	var ext struct {
-		DSHGo struct {
-			Director json.RawMessage
-			V        json.RawMessage
-			Story    json.RawMessage
-			State    json.RawMessage
-		}
-	}
+	// Executable extension names are case-sensitive. Struct decoding
+	// would allow a foreign "Director" property to opt into event rules.
+	var ext, own fields
 	json.Unmarshal(data["extensions"], &ext)
-	var options struct {
-		Every       int
-		SecretSlots json.RawMessage
-	}
-	json.Unmarshal(ext.DSHGo.Director, &options)
-	if options.Every < 1 || options.Every > 1000 {
-		options.Every = 1
+	json.Unmarshal(ext["dshgo"], &own)
+	var options fields
+	json.Unmarshal(own["director"], &options)
+	var every int
+	if json.Unmarshal(options["every"], &every) != nil || every < 1 || every > 1000 {
+		every = 1
 	}
 	// Until release proofs are available, never forward a protected definition.
-	if len(options.SecretSlots) > 0 && string(options.SecretSlots) != "null" {
-		return nil, options.Every, errDirectorProtected
+	if slots := options["secretSlots"]; slots != nil && string(slots) != "null" {
+		return nil, every, errDirectorProtected
 	}
 	card := fields{}
 	for _, key := range []string{"name", "description", "personality", "scenario", "mes_example", "creator_notes", "first_mes", "system_prompt", "post_history_instructions"} {
@@ -81,15 +75,15 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 			card[key] = data[key]
 		}
 	}
-	for key, raw := range (fields{"story": ext.DSHGo.Story, "stateDefinition": ext.DSHGo.State, "director": ext.DSHGo.Director}) {
+	for key, raw := range (fields{"story": own["story"], "stateDefinition": own["state"], "director": own["director"]}) {
 		if raw != nil {
 			card[key] = raw
 		}
 	}
-	if (ext.DSHGo.Story != nil || ext.DSHGo.State != nil || ext.DSHGo.Director != nil) && ext.DSHGo.V != nil {
-		card["storyVersion"] = ext.DSHGo.V
+	if (own["story"] != nil || own["state"] != nil || own["director"] != nil) && own["v"] != nil {
+		card["storyVersion"] = own["v"]
 	}
-	return card, options.Every, nil
+	return card, every, nil
 }
 
 // Descendants don't invalidate a plan. Hash the complete prefix, including

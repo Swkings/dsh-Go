@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 func cardEvents(card fields) eventDefinition {
@@ -21,11 +22,16 @@ func cardEvents(card fields) eventDefinition {
 // their private identifiers participate in local eligibility via the card hash.
 func (in *directorInput) projectEventNames() {
 	var director fields
-	if json.Unmarshal(in.Card["director"], &director) != nil || director["eventRules"] == nil {
+	if json.Unmarshal(in.Card["director"], &director) != nil || director == nil {
+		delete(in.Card, "director")
 		return
 	}
 	d := cardEvents(in.Card)
-	delete(director, "eventRules")
+	for key := range director {
+		if strings.EqualFold(key, "eventRules") || strings.EqualFold(key, "secretSlots") {
+			delete(director, key)
+		}
+	}
 	in.Card["director"] = encoded(director)
 	if !d.executable {
 		return
