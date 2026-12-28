@@ -284,7 +284,17 @@ private enum IOSContainerPaths {
 
 /// Tells the engine when the app moves between foreground and background. It only ever
 /// repeats this idempotent observation, never a tool or a prompt.
-private final class EngineLifecycle: NSObject, URLSessionTaskDelegate {
+private final class EngineLifecycle: NSObject {
+  // URLSession retains its Sendable delegate. Lifecycle state stays on queue.
+  private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+      _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+      newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+      completionHandler(nil)
+    }
+  }
+
   private(set) var foreground = false
   private var revision = 1
   private var generation = 0
@@ -317,7 +327,7 @@ private final class EngineLifecycle: NSObject, URLSessionTaskDelegate {
     configuration.timeoutIntervalForRequest = 4
     let delegateQueue = OperationQueue()
     delegateQueue.underlyingQueue = queue
-    return URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
+    return URLSession(configuration: configuration, delegate: RedirectBlocker(), delegateQueue: delegateQueue)
   }()
 
   init(queue: DispatchQueue, updateNative: @escaping (Bool, Bool) -> Void,
@@ -326,13 +336,6 @@ private final class EngineLifecycle: NSObject, URLSessionTaskDelegate {
     self.updateNative = updateNative
     self.changed = changed
     self.lostServer = lostServer
-  }
-
-  func urlSession(
-    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
-  ) {
-    completionHandler(nil)
   }
 
   func observe(foreground: Bool) {

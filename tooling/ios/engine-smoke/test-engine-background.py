@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run production EngineLifecycle against a synthetic loopback HTTP peer on macOS.
+"""Run production EngineLifecycle against a synthetic loopback HTTP peer.
 
 Exercises actual host messages/acknowledgements, not a second boolean model.
 Does not start PiP, a phone task, or a real user engine.
@@ -12,8 +12,7 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-if sys.platform != 'darwin':
-    raise SystemExit('Requires the macOS Foundation/Swift toolchain')
+linux = sys.platform == 'linux'
 root = Path(__file__).resolve().parents[3]
 source = (root / 'app/ios/Runner/EngineChannel.swift').read_text()
 production = source[source.index('private final class EngineLifecycle:'):source.index('/// dsh/runtime:')]
@@ -25,7 +24,11 @@ class Peer(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == '/redirect':
+            self.send_error(403)
+            return
         self.send_response(303)
+        self.send_header('Location', '/redirect')
         self.send_header('Set-Cookie', 'dsh-auth-test=synthetic')
         self.end_headers()
 
@@ -110,8 +113,10 @@ try:
         temporary = Path(temporary)
         swift = temporary / 'check.swift'
         executable = temporary / 'check'
-        swift.write_text('import Foundation\n' + production + fixture)
-        subprocess.run(['xcrun', 'swiftc', '-swift-version', '5', '-parse-as-library', str(swift), '-o', str(executable)], check=True)
+        networking = 'import FoundationNetworking\n' if linux else ''
+        swift.write_text('import Foundation\n' + networking + production + fixture)
+        compiler = ['swiftc'] if linux else ['xcrun', 'swiftc']
+        subprocess.run([*compiler, '-swift-version', '5', '-parse-as-library', str(swift), '-o', str(executable)], check=True)
         run = subprocess.run([str(executable), f'http://127.0.0.1:{server.server_port}'], check=True, text=True, capture_output=True, timeout=60)
     seen = [json.loads(line) for line in run.stdout.splitlines()]
     assert len(seen) == 26, 'all source transitions must be acknowledged'
