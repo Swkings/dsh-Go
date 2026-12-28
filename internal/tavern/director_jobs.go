@@ -127,6 +127,7 @@ func (l *Library) executeDirector(path string, job *directorJob) {
 	var plan *directorPlan
 	if err == nil {
 		plan = &directorPlan{ID: rand.Text(), Source: job.source, Hash: job.hash, UpdatedAt: time.Now().UnixMilli(), Output: output, Allowed: directorAllowed(output, job.input.Catalog)}
+		plan.EventDigest = plan.eventDigest(job.input.registry)
 	}
 	job.err = l.publishDirector(path, job.source, plan, err)
 }

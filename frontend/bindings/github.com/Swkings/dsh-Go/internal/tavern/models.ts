@@ -113,6 +113,7 @@ export interface DirectorReference {
 }
 
 export interface DirectorState {
+    "events"?: { [_ in string]?: any } | null;
     "story"?: { [_ in string]?: any } | null;
     "enabled": boolean;
     "every": number;

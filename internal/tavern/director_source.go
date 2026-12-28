@@ -26,14 +26,16 @@ type directorMember struct {
 }
 
 type directorInput struct {
-	Story    storyObject            `json:"storyProgress,omitempty"`
-	Card     fields                 `json:"card"`
-	Persona  Persona                `json:"persona"`
-	Group    []directorMember       `json:"groupMembers,omitempty"`
-	Recent   []directorLine         `json:"recent"`
-	State    fields                 `json:"state"`
-	Previous string                 `json:"previousNotes"`
-	Catalog  []directorCatalogEntry `json:"catalog"`
+	registry   string
+	EventNames []string               `json:"eventNames,omitempty"`
+	Story      storyObject            `json:"storyProgress,omitempty"`
+	Card       fields                 `json:"card"`
+	Persona    Persona                `json:"persona"`
+	Group      []directorMember       `json:"groupMembers,omitempty"`
+	Recent     []directorLine         `json:"recent"`
+	State      fields                 `json:"state"`
+	Previous   string                 `json:"previousNotes"`
+	Catalog    []directorCatalogEntry `json:"catalog"`
 }
 
 func (l *Library) directorCard(path string) (fields, int, error) {
@@ -84,7 +86,7 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 			card[key] = raw
 		}
 	}
-	if (ext.DSHGo.Story != nil || ext.DSHGo.State != nil) && ext.DSHGo.V != nil {
+	if (ext.DSHGo.Story != nil || ext.DSHGo.State != nil || ext.DSHGo.Director != nil) && ext.DSHGo.V != nil {
 		card["storyVersion"] = ext.DSHGo.V
 	}
 	return card, options.Every, nil
@@ -140,6 +142,7 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	// Defaults and rule bodies may disclose hidden values. The definition
 	// affects local plan eligibility, but is never a director prompt.
 	delete(in.Card, "stateDefinition")
+	in.projectEventNames()
 	return in, fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 

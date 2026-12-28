@@ -1,0 +1,69 @@
+package tavern
+
+import (
+	"encoding/json"
+	"regexp"
+	"slices"
+)
+
+var eventCode = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+func (t tree) eventPanel(card fields) storyObject {
+	leaf := t.leaf()
+	saved := t.storyState(leaf)
+	d := cardEvents(card)
+	raw, exists := saved[eventKey]
+	if !d.defined && !exists {
+		return nil
+	}
+	if saved["dshgoPackDefinitionConfigId"] != nil {
+		return storyObject{"valid": false, "executable": false, "issues": []string{"gameplay_state_unavailable"}}
+	}
+	if card == nil || t.protectedBranch(leaf) {
+		return storyObject{"valid": false, "executable": false, "issues": []string{"director_protected"}}
+	}
+	ledger, _ := storyJSON(raw).(storyObject)
+	valid := !d.defined || d.executable
+	issues := d.issues
+	if exists {
+		if issue := eventRuntimeIssue(ledger); issue != nil {
+			valid = false
+			ledger = nil
+			issues = append(issues, issue)
+		}
+	}
+	var extra struct {
+		DSHGo struct{ DirectorEventEffects, DirectorEventIssues []any }
+	}
+	json.Unmarshal(t[leaf].Row["extra"], &extra)
+	notices, unlocks, codes := []string{}, []string{}, []string{}
+	if valid {
+		for _, effect := range stateRows(extra.DSHGo.DirectorEventEffects) {
+			switch effect["type"] {
+			case "notice":
+				if text, ok := effect["text"].(string); ok {
+					notices = append(notices, text)
+				}
+			case "unlock":
+				title, _ := effect["title"].(string)
+				if title == "" {
+					title, _ = effect["id"].(string)
+				}
+				if title != "" {
+					unlocks = append(unlocks, title)
+				}
+			}
+		}
+	}
+	for _, issue := range stateRows(append(issues, extra.DSHGo.DirectorEventIssues...)) {
+		if code, ok := issue["code"].(string); ok && eventCode.MatchString(code) && !slices.Contains(codes, code) {
+			codes = append(codes, code)
+		}
+	}
+	count := func(key string) int { rows, _ := ledger[key].([]any); return len(rows) }
+	return storyObject{
+		"valid": valid, "executable": d.executable, "handlers": len(d.handlers),
+		"consumed": count("consumed"), "fired": count("firedHandlers"), "pending": count("pendingPrompts"),
+		"notices": notices, "unlocks": unlocks, "issues": codes,
+	}
+}

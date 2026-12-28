@@ -8,6 +8,7 @@ import (
 )
 
 type DirectorState struct {
+	Events    map[string]any `json:"events,omitempty"`
 	Story     map[string]any `json:"story,omitempty"`
 	Enabled   bool           `json:"enabled"`
 	Every     int            `json:"every"`
@@ -25,12 +26,13 @@ type directorSettings struct {
 }
 
 type directorPlan struct {
-	ID        string
-	Source    int
-	Hash      string
-	UpdatedAt int64
-	Output    *DirectOutput
-	Allowed   []DirectorReference
+	EventDigest string `json:",omitempty"`
+	ID          string
+	Source      int
+	Hash        string
+	UpdatedAt   int64
+	Output      *DirectOutput
+	Allowed     []DirectorReference
 }
 
 // The helper finishes independently of message commits. In particular it
@@ -96,6 +98,7 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 		s.Enabled, s.Every = cfg.Enabled, cfg.Every
 	}
 	s.Story = t.storyPanel(card, s.Enabled)
+	s.Events = t.eventPanel(card)
 	if plan := record.Latest; plan != nil {
 		s.Output, s.UpdatedAt = plan.Output, plan.UpdatedAt
 		s.Stale = !l.eligibleDirector(path, t, t.leaf(), plan)
