@@ -17,19 +17,22 @@ import (
 )
 
 type MigrationPreview struct {
-	ID           string `json:"id"`
-	Version      int    `json:"version"`
-	Cards        int    `json:"cards"`
-	Chats        int    `json:"chats"`
-	Messages     int    `json:"messages"`
-	Alternatives int    `json:"alternatives"`
-	Books        int    `json:"books"`
-	Presets      int    `json:"presets"`
-	Personas     int    `json:"personas"`
-	Globals      int    `json:"globals"`
-	Regexes      int    `json:"regexes"`
-	Packs        int    `json:"packs"`
-	Skipped      int    `json:"skipped"`
+	ID              string `json:"id"`
+	Version         int    `json:"version"`
+	Cards           int    `json:"cards"`
+	Chats           int    `json:"chats"`
+	Messages        int    `json:"messages"`
+	Alternatives    int    `json:"alternatives"`
+	Books           int    `json:"books"`
+	Presets         int    `json:"presets"`
+	Personas        int    `json:"personas"`
+	Globals         int    `json:"globals"`
+	Regexes         int    `json:"regexes"`
+	Packs           int    `json:"packs"`
+	Bindings        int    `json:"bindings,omitempty"`
+	EnabledBindings int    `json:"enabledBindings,omitempty"`
+	SkippedBindings int    `json:"skippedBindings,omitempty"`
+	Skipped         int    `json:"skipped"`
 }
 
 type legacySelection struct {
@@ -43,15 +46,17 @@ type stagedCard struct {
 	existing                bool
 }
 type migration struct {
-	root, snapshot, digest string
-	preview                MigrationPreview
-	moves                  []move
-	cards                  map[string]stagedCard
-	books                  map[string]string
-	prompts                legacyPrompts
-	globals                fields
-	regexLibraries         map[string]bool
-	replacePackCatalog     bool
+	root, snapshot, digest    string
+	preview                   MigrationPreview
+	moves                     []move
+	cards                     map[string]stagedCard
+	books                     map[string]string
+	prompts                   legacyPrompts
+	globals                   fields
+	regexLibraries            map[string]bool
+	replacePackCatalog        bool
+	enableBindings            bool
+	packIDs, migratedBindings map[string]string
 }
 
 var errStale = errors.New("tavern/migration-changed")
@@ -91,6 +96,10 @@ func (l *Library) Preview(ctx context.Context, path string) (MigrationPreview, e
 // Rebuild from the selected source and compare its digest and conflicts
 // before publishing. The webview cannot supply a source or destination path.
 func (l *Library) Confirm(ctx context.Context, id string) error {
+	return l.ConfirmMigration(ctx, id, false)
+}
+
+func (l *Library) ConfirmMigration(ctx context.Context, id string, enableBindings bool) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	selected := l.selection
@@ -110,7 +119,7 @@ func (l *Library) Confirm(ctx context.Context, id string) error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	plan, err := l.prepare(ctx, selected.source, stage)
+	plan, err := l.prepareMigration(ctx, selected.source, stage, enableBindings)
 	if err != nil {
 		return err
 	}
@@ -166,11 +175,18 @@ func (m *migration) publish(ctx context.Context) (err error) {
 }
 
 func (l *Library) prepare(ctx context.Context, source, stage string) (*migration, error) {
+	return l.prepareMigration(ctx, source, stage, false)
+}
+
+func (l *Library) prepareMigration(ctx context.Context, source, stage string, enableBindings bool) (*migration, error) {
 	root, err := l.root()
 	if err != nil {
 		return nil, err
 	}
-	m := &migration{root: root, snapshot: stage, cards: map[string]stagedCard{}, books: map[string]string{}}
+	m := &migration{
+		root: root, snapshot: stage, cards: map[string]stagedCard{}, books: map[string]string{},
+		enableBindings: enableBindings, packIDs: map[string]string{}, migratedBindings: map[string]string{},
+	}
 	info, err := os.Lstat(source)
 	if err != nil {
 		return nil, err

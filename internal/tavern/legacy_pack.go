@@ -149,7 +149,15 @@ func (m *migration) stagePacks(ctx context.Context, source *sql.DB) error {
 	if rows.Err() != nil {
 		return cmp.Or(ctx.Err(), errDatabase)
 	}
-	if m.preview.Packs == 0 {
+	// Even a fully reused set of versions can contain new scope bindings.
+	// Close the source cursor before reading them on its single connection.
+	if err := rows.Close(); err != nil {
+		return cmp.Or(ctx.Err(), errDatabase)
+	}
+	if err := m.stageBindings(ctx, source, tx); err != nil {
+		return err
+	}
+	if m.preview.Packs == 0 && m.preview.Bindings == 0 {
 		return nil
 	}
 	if tx.Commit() != nil {
