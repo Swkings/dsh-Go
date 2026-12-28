@@ -111,6 +111,13 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	if err != nil {
 		return nil, err
 	}
+	card, _, err := l.directorCard(path)
+	if err == nil {
+		packs.story, err = l.currentPackStory(path, t, card)
+	}
+	if err != nil && !errors.Is(err, errDirectorProtected) {
+		return nil, err
+	}
 	if l.busy == nil {
 		l.busy = make(map[string]bool)
 	}

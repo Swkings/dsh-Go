@@ -14,7 +14,7 @@ const (
 	eventKey = "dshgoDirectorEventRuntime"
 )
 
-var storySlots = []string{storyKey, eventKey, "messageVariables", "dshgoStateRuntime", "dshgoPackDefinitionConfigId", packRuntimeKey}
+var storySlots = []string{storyKey, eventKey, "messageVariables", "dshgoStateRuntime", packConfigKey, packRuntimeKey}
 
 func (n node) protected(state fields) bool {
 	return n.ProtectedState || state["dshgoSecretRuntime"] != nil || string(state["dshgoDirectorProtected"]) == "true"
@@ -75,23 +75,55 @@ func storyFor(card fields) *storyDefinition {
 	return parseStory(storyJSON(card["story"]), version)
 }
 
-func (t tree) storyView(card fields, leaf int) storyObject {
-	d := storyFor(card)
+// The branch can change after admission, notably when regenerating a reply.
+// A snapshot on a sibling must not turn a plain card into a pack-bound one.
+func (cfg *packStoryConfig) forBranch(t tree, leaf int) *packStoryConfig {
+	if cfg != nil && cfg.fallback && t.storyState(leaf)[packConfigKey] == nil {
+		return nil
+	}
+	return cfg
+}
+
+func unresolvedStory() storyObject {
+	return storyObject{"valid": false, "unresolved": true, "issues": []any{storyIssue("story_gameplay_state_unavailable", "", "Missing historical configuration.")}}
+}
+
+func (t tree) storyView(card fields, leaf int, cfg *packStoryConfig) storyObject {
+	var d *storyDefinition
+	if cfg != nil {
+		d = cfg.story
+	} else {
+		d = storyFor(card)
+	}
 	if d == nil {
 		return nil
 	}
 	saved := t.storyState(leaf)
+	if cfg != nil {
+		if card == nil || cfg.protected || !t.acceptsPackStory(leaf) {
+			return unresolvedStory()
+		}
+	} else if saved[packConfigKey] != nil || t.protectedBranch(leaf) {
+		return unresolvedStory()
+	}
 	raw, exists := saved[storyKey]
 	view := d.inspect(storyJSON(raw), exists)
-	if saved["dshgoPackDefinitionConfigId"] != nil || t.protectedBranch(leaf) {
-		return storyObject{"valid": false, "unresolved": true, "issues": []any{storyIssue("story_gameplay_state_unavailable", "", "Missing historical configuration.")}}
+	if cfg != nil {
+		// Annotation paths can contain arbitrary manifest text.
+		view["issues"] = slices.DeleteFunc(view["issues"].([]any), func(item any) bool {
+			return item.(storyObject)["kind"] == "unknown"
+		})
 	}
 	return view
 }
 
 func (t tree) storyPanel(card fields, enabled bool) storyObject {
 	leaf := t.leaf()
-	view := t.storyView(card, leaf)
+	cfg, ok := t.savedPackStory(leaf)
+	if !ok {
+		return unresolvedStory()
+	}
+	view := t.storyView(card, leaf, cfg)
 	if view == nil || view["unresolved"] == true {
 		return view
 	}
@@ -138,20 +170,31 @@ func conditionDocument(card, state fields) (any, []any) {
 // Only the last completed speaker settles a group round. The private tree
 // and the response are published together by saveTurn.
 func (run *modelTurn) settleStory(child int) error {
-	card, _, err := run.lib.directorCard(strings.TrimSuffix(run.path, ".tree"))
-	if err == errDirectorProtected {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	d := storyFor(card)
-	if d == nil {
-		return nil
-	}
 	t := run.t
 	saved := t.storyState(child)
-	if saved["dshgoPackDefinitionConfigId"] != nil || t.protectedBranch(child) {
+	cfg := run.packs.story.forBranch(t, child)
+	var card fields
+	var d *storyDefinition
+	if cfg != nil {
+		if cfg.protected || !t.acceptsPackStory(child) {
+			return nil
+		}
+		d = cfg.story
+	} else {
+		if saved[packConfigKey] != nil || t.protectedBranch(child) {
+			return nil
+		}
+		var err error
+		card, _, err = run.lib.directorCard(strings.TrimSuffix(run.path, ".tree"))
+		if err == errDirectorProtected {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		d = storyFor(card)
+	}
+	if d == nil {
 		return nil
 	}
 	extra, own := fields{}, fields{}
@@ -169,6 +212,9 @@ func (run *modelTurn) settleStory(child int) error {
 		candidate := d.settle(storyJSON(raw), exists, value, invocation)
 		result["issues"] = candidate["issues"]
 		if candidate["valid"] == true {
+			if cfg != nil {
+				cfg.adopt(t, saved)
+			}
 			result["committed"], result["changes"], result["effects"] = true, candidate["changes"], candidate["effects"]
 			saved[storyKey] = encoded(candidate["runtime"])
 			own["storyInvocation"] = encoded(storyObject{"version": 1, "id": invocation})

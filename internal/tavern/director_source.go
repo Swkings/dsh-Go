@@ -28,6 +28,7 @@ type directorMember struct {
 type directorInput struct {
 	registry   string
 	packs      directorPacks
+	packStory  *packStoryConfig
 	EventNames []string               `json:"eventNames,omitempty"`
 	Story      storyObject            `json:"storyProgress,omitempty"`
 	Card       fields                 `json:"card"`
@@ -102,8 +103,18 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	if err != nil {
 		return directorInput{}, "", err
 	}
+	cfg, err := l.currentPackStory(path, t, card)
+	if err != nil {
+		return directorInput{}, "", err
+	}
+	if cfg != nil && cfg.protected {
+		return directorInput{}, "", errDirectorProtected
+	}
 	in := directorInput{Card: card, Persona: t[0].prompts().Persona, Recent: []directorLine{}, State: fields{}}
-	in.Story = t.storyView(card, leaf)
+	// Planning sees the admitted definition, whereas the panel explains the
+	// archived one. Keep the definition and its identity off the wire.
+	in.packStory = cfg.forBranch(t, leaf)
+	in.Story = t.storyView(card, leaf, in.packStory)
 	in.Persona.Name = t[0].user()
 	if g := t[0].Group; g != nil {
 		roster, err := l.roster(g)
@@ -142,6 +153,9 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	}
 	slices.Reverse(in.Recent)
 	h.Write(encoded(in))
+	if in.packStory != nil {
+		h.Write(encoded(in.packStory.id))
+	}
 	in.packs, err = l.directorPacks(path)
 	if err != nil {
 		return directorInput{}, "", err
@@ -169,5 +183,5 @@ func (l *Library) eligibleDirector(path string, t tree, parent int, plan *direct
 		return nil, false
 	}
 	in, hash, err := l.directorSource(path, t, parent)
-	return in.packs, err == nil && hash == plan.Hash && (in.Story == nil || sameStoryPhase(in.Story, t.storyView(in.Card, leaf)))
+	return in.packs, err == nil && hash == plan.Hash && sameStoryPhase(in.Story, t.storyView(in.Card, leaf, in.packStory))
 }
