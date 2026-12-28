@@ -230,6 +230,14 @@ export function DeleteHosted(id: string, confirmed: boolean): $CancellablePromis
     return $Call.ByID(3134766257, id, confirmed);
 }
 
+/**
+ * This controls the desktop client only. Reading it must never start the
+ * separately managed Agent host or create a registration.
+ */
+export function DesktopAutostart(): $CancellablePromise<$models.LoginItem> {
+    return $Call.ByID(1878146072);
+}
+
 export function DiscardPromptFile(upload: string): $CancellablePromise<void> {
     return $Call.ByID(2406037813, upload);
 }
@@ -555,6 +563,10 @@ export function SessionInbox(id: string): $CancellablePromise<dsh$0.Inbox> {
 
 export function Sessions(): $CancellablePromise<dsh$0.Session[] | null> {
     return $Call.ByID(1857406304);
+}
+
+export function SetDesktopAutostart(on: boolean): $CancellablePromise<$models.LoginItem> {
+    return $Call.ByID(1249591086, on);
 }
 
 export function SetMCPServerEnabled(connection: string, revision: number, name: string, enabled: boolean): $CancellablePromise<dsh$0.MCPSettings> {

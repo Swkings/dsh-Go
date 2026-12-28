@@ -24,6 +24,7 @@ export type {
     IssuerState,
     LoginDevice,
     LoginDirectory,
+    LoginItem,
     LogoutReceipt,
     NativeLabels,
     PairConnection,

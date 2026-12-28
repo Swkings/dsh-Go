@@ -145,6 +145,12 @@ export interface LoginDirectory {
     "devices": LoginDevice[] | null;
 }
 
+export interface LoginItem {
+    "supported": boolean;
+    "on": boolean;
+    "needsApproval": boolean;
+}
+
 export interface LogoutReceipt {
     "status": string;
     "reason": string;

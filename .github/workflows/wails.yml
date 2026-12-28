@@ -229,6 +229,8 @@ jobs:
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
           wails3 task desktop:package
+      - name: Check login item ownership and state without changing system settings
+        run: go test -count=1 -run 'LoginItem|MacClientBundle' ./internal/desktop
       - name: Check the installer against locked executables
         if: runner.os == 'Windows'
         run: |
