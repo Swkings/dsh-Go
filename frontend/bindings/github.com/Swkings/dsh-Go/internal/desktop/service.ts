@@ -788,8 +788,20 @@ export function TavernSetPrompts(cardID: string, id: string, choice: tavern$0.Pr
     return $Call.ByID(2043634816, cardID, id, choice);
 }
 
+export function TavernSetStateEnabled(cardID: string, id: string, revision: string, enabled: boolean): $CancellablePromise<tavern$0.StateSnapshot> {
+    return $Call.ByID(1037172603, cardID, id, revision, enabled);
+}
+
+export function TavernSetStateValue(cardID: string, id: string, revision: string, path: string, valueJSON: string): $CancellablePromise<tavern$0.StateEdit> {
+    return $Call.ByID(2549142399, cardID, id, revision, path, valueJSON);
+}
+
 export function TavernShelf(): $CancellablePromise<tavern$0.Character[] | null> {
     return $Call.ByID(4263371817);
+}
+
+export function TavernState(cardID: string, id: string): $CancellablePromise<tavern$0.StateSnapshot> {
+    return $Call.ByID(3435192456, cardID, id);
 }
 
 export function TavernTree(cardID: string, id: string): $CancellablePromise<tavern$0.TreeNode[] | null> {

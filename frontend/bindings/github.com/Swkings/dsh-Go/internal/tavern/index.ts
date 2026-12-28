@@ -35,6 +35,8 @@ export type {
     ScriptIssue,
     ScriptResult,
     SearchHit,
+    StateEdit,
+    StateSnapshot,
     Summary,
     TreeNode
 } from "./models.js";

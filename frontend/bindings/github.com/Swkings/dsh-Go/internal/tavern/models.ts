@@ -261,6 +261,34 @@ export interface SearchHit {
     "text": string;
 }
 
+export interface StateEdit {
+    "applied": boolean;
+    "changed": boolean;
+    "snapshot": StateSnapshot;
+    "issues": storyObject[] | null;
+    "receipts": storyObject[] | null;
+}
+
+export interface StateSnapshot {
+    "nodeId": number;
+    "revision": string;
+    "legacy": boolean;
+    "initialized": boolean;
+    "valueExists": boolean;
+    "initialValuesAvailable": boolean;
+    "canAutomate": boolean;
+    "automaticEnabled": boolean;
+    "writable": boolean;
+    "values": any;
+    "initialValues": any;
+    "schema": any;
+    "hiddenPaths": string[] | null;
+    "pinPaths": string[] | null;
+    "changes": storyObject[] | null;
+    "effects": storyObject[] | null;
+    "issues": storyObject[] | null;
+}
+
 export interface Summary {
     "groupTitle"?: string;
     "id": string;
@@ -281,3 +309,5 @@ export interface TreeNode {
     "siblingCount": number;
     "label": string;
 }
+
+export type storyObject = { [_ in string]?: any } | null;
