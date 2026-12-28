@@ -109,9 +109,38 @@ function lineContent(text: string) {
     .replace(/^(?:>[ \t]*)+/, "")
 }
 
-function repairBlock(text: string, block: Token | undefined, live: boolean) {
+// A list or table is still one growing block. Only remove incomplete
+// destinations from earlier items, leaving the following siblings visible.
+function repairSiblings(
+  text: string,
+  raw: string,
+  parts: (Token | Tokens.TableCell)[],
+  active?: Tokens.TableCell,
+) {
+  let offset = before(text.trimEnd(), raw.trimEnd(), 0).length
+  let prefix = text.slice(0, offset)
+  for (const part of parts) {
+    const source = "raw" in part ? part.raw.trimEnd() : part.text.replaceAll("|", "\\|")
+    if (!source.includes("](")) continue
+    const at = text.indexOf(source, offset)
+    if (at < 0) continue
+    const visible =
+      "raw" in part
+        ? repairBlock(source, part, false)
+        : inline(part.text, part.tokens, part === active).replaceAll("|", "\\|")
+    prefix += text.slice(offset, at) + visible
+    offset = at + source.length
+  }
+  return prefix + text.slice(offset)
+}
+
+function repairBlock(text: string, block: Token | undefined, live: boolean): string {
   if (!text || !block) return text
   while (block?.type === "list" || block?.type === "blockquote") {
+    if (block.type === "list" && block.raw.includes("](")) {
+      const children = block.items.flatMap((item: Tokens.ListItem) => item.tokens)
+      text = repairSiblings(text, block.raw, children.slice(0, -1))
+    }
     block = "items" in block ? block.items.at(-1)?.tokens.at(-1) : block.tokens?.at(-1)
   }
   if (block?.type === "code") {
@@ -121,6 +150,10 @@ function repairBlock(text: string, block: Token | undefined, live: boolean) {
   if (block?.type === "table") {
     const cells: Tokens.TableCell[] | undefined = block.rows.at(-1)
     const cell = cells?.filter(cell => cell.text).at(-1)
+    if (block.raw.includes("](")) {
+      const active = live && !text.trimEnd().endsWith("|") ? cell : undefined
+      text = repairSiblings(text, block.raw, [block.header, ...block.rows].flat(), active)
+    }
     if (!cell) return text
     const row = text.trimEnd()
     if (row.endsWith("|")) return inline(row.slice(0, -1), cell.tokens, false) + text.slice(row.length - 1)

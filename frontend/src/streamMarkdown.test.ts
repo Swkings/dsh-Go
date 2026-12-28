@@ -49,6 +49,44 @@ describe("流式 Markdown 尾段", () => {
     }
   })
 
+  it("前一项的残缺链接不会在新列表项或新单元格出现时重新露出目标", () => {
+    const head = "## 标题\n\n"
+    const broken = "[文档](https://example.org/hidden"
+    const ready = "[说明](https://example.org/ready)"
+    for (const prefix of ["- ", "> 1. "]) {
+      const body = draft(head + prefix + broken)
+      const frozen = body.firstChild
+      const list = head + prefix + broken + "\n" + prefix + ready + "\n" + prefix + "**继续"
+      draft(list, body)
+      expect(body.firstChild).toBe(frozen)
+      expect(body.innerHTML).not.toContain("hidden")
+      expect(body.querySelector("li")?.textContent).toBe("文档")
+      expect(body.querySelector("li .link-text")?.textContent).toContain("ready")
+      expect(body.querySelector("li strong")?.textContent).toBe("继续")
+      expect(draft(list + "**\n\n后文", body).innerHTML).not.toContain("hidden")
+    }
+    const nested = draft("- " + broken + "\n  - 子项")
+    expect(nested.innerHTML).not.toContain("hidden")
+    expect(nested.querySelector("li li")?.textContent).toBe("子项")
+    const literal = draft("- `" + broken + "`\n- " + broken + "\n- 末项")
+    expect(literal.querySelector("code")?.textContent).toBe(broken)
+    expect(literal.querySelector("li:nth-child(2)")?.textContent).toBe("文档")
+    const table = head + "| 第一列 | 第二列 |\n|---|---|\n| " + broken
+    const body = draft(table)
+    const frozen = body.firstChild
+    for (const tail of ["", " | " + ready, " | " + ready + " |\n| a\\|b | **继续"]) {
+      draft(table + tail, body)
+      expect(body.firstChild).toBe(frozen)
+      expect(body.innerHTML).not.toContain("hidden")
+      expect(body.querySelector("td")?.textContent).toBe("文档")
+      if (tail) expect(body.querySelector("td .link-text")?.textContent).toContain("ready")
+    }
+    expect(body.querySelector("td strong")?.textContent).toBe("继续")
+    expect(body.textContent).toContain("a|b")
+    const escaped = draft("| 第一列 | 第二列 |\n|---|---|\n| a\\|b " + broken)
+    expect(escaped.querySelector("td")?.textContent).toBe("a|b 文档")
+  })
+
   it("含反引号、引用和 CRLF 的逐字流与直接渲染相同", () => {
     const body = draft("")
     for (const sample of [
