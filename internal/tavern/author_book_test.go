@@ -130,13 +130,13 @@ func TestLegacyAuthorBookRejectInvalid(t *testing.T) {
 	doc["sources"] = []any{source, other}
 	doc["changes"] = append(doc["changes"].([]any), storyObject{"id": "other", "physicalResourceId": "lorebook:other",
 		"operation": "set", "path": "/name", "value": "changed", "dependsOn": []any{"set"}})
-	if _, d := legacyAuthorCandidate(string(encoded(doc))); d.Data != nil {
+	if drafts, _ := legacyAuthorCandidates(string(encoded(doc))); len(drafts) != 0 {
 		t.Fatal("cross-book dependency cannot be individually saved")
 	}
 	seed := standaloneDraftFixture()
 	row := seed["sources"].([]any)[0].(storyObject)
 	row["origin"], row["present"] = "seed", false
-	if _, d := legacyAuthorCandidate(string(encoded(seed))); d.Data != nil {
+	if drafts, _ := legacyAuthorCandidates(string(encoded(seed))); len(drafts) != 0 {
 		t.Fatal("seed has an authority revision")
 	}
 	for _, report := range []string{`{}`, `42`, `{"version":1,"kind":"lorebook","verdict":"usable","fingerprint":"",

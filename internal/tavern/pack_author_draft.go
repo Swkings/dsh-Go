@@ -18,6 +18,9 @@ type PackAuthorDraft struct {
 	UpdatedAt     int64      `json:"updatedAt"`
 	HasDefinition bool       `json:"hasDefinition"`
 	Books         []BookInfo `json:"books,omitempty"`
+	Multiple      bool       `json:"multiple,omitempty"`
+	CanSaveCard   bool       `json:"canSaveCard,omitempty"`
+	SaveBookIDs   []string   `json:"saveBookIds,omitempty"`
 }
 
 // Data holds only the candidate's unwrapped data.extensions.dshgo. Books
@@ -30,6 +33,10 @@ type authorDraftFile struct {
 	Source    [32]byte
 	Data      json.RawMessage
 	Books     [][]byte `json:",omitempty"`
+	Multiple  bool     `json:",omitempty"`
+	Candidate []byte   `json:",omitempty"`
+	BookSet   string   `json:",omitempty"`
+	saveBooks map[string][]byte
 }
 
 func authorDraftID(cardID string, raw []byte) string {
@@ -73,6 +80,16 @@ func readAuthorDraft(dir, cardID, id string) (authorDraftFile, error) {
 		draft.Revision < 1 || draft.Data == nil || cardID == "" && (len(draft.Books) == 0 || string(draft.Data) != "{}") {
 		return authorDraftFile{}, errPackDraftStale
 	}
+	if draft.Multiple {
+		if cardID == "" || len(draft.Books) != 0 || len(draft.Candidate) != 0 && !validAuthorCard(draft.Candidate) {
+			return authorDraftFile{}, errPackDraftStale
+		}
+		if draft.BookSet != "" {
+			if err := draft.loadSharedBooks(filepath.Dir(dir), id); err != nil {
+				return authorDraftFile{}, err
+			}
+		}
+	}
 	return draft, nil
 }
 
@@ -106,6 +123,8 @@ func listAuthorDrafts(dir, cardID string) ([]PackAuthorDraft, error) {
 		}
 		_, present := stateLookup(storyJSON(draft.Data), []string{"extensions", "dshgo"})
 		item := PackAuthorDraft{ID: id, Revision: draft.Revision, Changes: draft.Changes, UpdatedAt: draft.UpdatedAt, HasDefinition: present}
+		item.Multiple = draft.Multiple
+		item.CanSaveCard = draft.Multiple && len(draft.Candidate) != 0
 		for i, raw := range draft.Books {
 			var book worldBook
 			if cardID == "" {
@@ -116,7 +135,11 @@ func listAuthorDrafts(dir, cardID string) ([]PackAuthorDraft, error) {
 			if err != nil {
 				return nil, errPackDraftStale
 			}
-			item.Books = append(item.Books, BookInfo{ID: authorBookID(id, i), Name: book.Name, Entries: len(book.Entries)})
+			bookID := authorBookID(id, i)
+			item.Books = append(item.Books, BookInfo{ID: bookID, Name: book.Name, Entries: len(book.Entries)})
+			if draft.saveBooks[bookID] != nil {
+				item.SaveBookIDs = append(item.SaveBookIDs, bookID)
+			}
 		}
 		out = append(out, item)
 	}

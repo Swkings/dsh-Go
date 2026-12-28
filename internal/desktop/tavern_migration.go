@@ -73,3 +73,15 @@ func (s *Service) TavernBookAuthorDrafts() ([]tavern.PackAuthorDraft, error) {
 func (s *Service) TavernSaveAuthorBook(draftID string, revision int, bookID string) (tavern.BookInfo, error) {
 	return s.tavern.SaveAuthorBook(draftID, revision, bookID)
 }
+
+func (s *Service) TavernSaveAuthorCard(cardID, draftID string, revision int) (string, error) {
+	return s.tavern.SaveAuthorCard(cardID, draftID, revision)
+}
+
+func (s *Service) TavernSaveCardAuthorBook(
+	cardID, draftID string,
+	revision int,
+	bookID string,
+) (tavern.BookInfo, error) {
+	return s.tavern.SaveCardAuthorBook(cardID, draftID, revision, bookID)
+}

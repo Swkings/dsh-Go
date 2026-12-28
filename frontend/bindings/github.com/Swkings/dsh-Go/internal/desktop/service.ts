@@ -922,6 +922,14 @@ export function TavernSaveAuthorBook(draftID: string, revision: number, bookID: 
     return $Call.ByID(1674878680, draftID, revision, bookID);
 }
 
+export function TavernSaveAuthorCard(cardID: string, draftID: string, revision: number): $CancellablePromise<string> {
+    return $Call.ByID(1135982079, cardID, draftID, revision);
+}
+
+export function TavernSaveCardAuthorBook(cardID: string, draftID: string, revision: number, bookID: string): $CancellablePromise<tavern$0.BookInfo> {
+    return $Call.ByID(173239334, cardID, draftID, revision, bookID);
+}
+
 export function TavernSavePersona(p: tavern$0.Persona): $CancellablePromise<tavern$0.Persona> {
     return $Call.ByID(3883301658, p);
 }

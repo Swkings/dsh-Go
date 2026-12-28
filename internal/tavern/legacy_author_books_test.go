@@ -97,18 +97,16 @@ func TestLegacyAuthorBooksRejected(t *testing.T) {
 		if _, issue := statePut(doc, parts, value, false); issue != nil {
 			t.Fatal("bad fixture", path)
 		}
-		if _, draft := legacyAuthorCandidate(string(encoded(doc))); draft.Data != nil {
+		if drafts, _ := legacyAuthorCandidates(string(encoded(doc))); len(drafts) != 0 {
 			t.Error("accepted invalid multi-source draft", path)
 		}
 	}
 	doc := authorBooksFixture()
 	sources := doc["sources"].([]any)
-	other := storyCopy(sources[0]).(storyObject)
-	other["target"].(storyObject)["id"] = "other"
 	doc["changes"] = []any{}
-	for _, rows := range [][]any{{}, {sources[0], other, sources[1]}, {sources[0], sources[1], sources[1]}} {
+	for _, rows := range [][]any{{}, {sources[0], sources[0], sources[1]}, {sources[0], sources[1], sources[1]}} {
 		doc["sources"] = rows
-		if _, draft := legacyAuthorCandidate(string(encoded(doc))); draft.Data != nil {
+		if drafts, _ := legacyAuthorCandidates(string(encoded(doc))); len(drafts) != 0 {
 			t.Error("accepted ambiguous or missing source")
 		}
 	}

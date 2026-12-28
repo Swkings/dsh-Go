@@ -84,6 +84,86 @@ func TestDartTavernAuthorDraft(t *testing.T) {
 	}
 	checkDartAuthorBooks(t, l, card, multi, result+".books")
 	checkDartSaveAuthorBook(t, l.dir, result)
+	checkDartAuthorPrimaries(t, result)
+}
+
+func checkDartAuthorPrimaries(t *testing.T, path string) {
+	t.Helper()
+	l := &Library{dir: t.TempDir()}
+	t.Cleanup(l.Close)
+	m, err := l.Preview(t.Context(), path+".multi")
+	if err != nil || m.Drafts != 1 || m.BookDrafts != 0 || m.SkippedDrafts != 0 || m.Cards != 3 {
+		t.Fatal("multi-character revision", m, err)
+	}
+	if err = l.Confirm(t.Context(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	shelf, err := l.Shelf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards := map[string]string{}
+	for _, c := range shelf {
+		cards[c.Card.Name] = c.Card.ID
+	}
+	read := func(file string) []byte {
+		t.Helper()
+		raw, err := os.ReadFile(path + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	for i, name := range []string{"First", "Second"} {
+		id := cards[name]
+		list, err := l.PackAuthorDrafts(id)
+		if err != nil || len(list) != 1 || bytes.Contains(encoded(list), []byte("private-")) {
+			t.Fatal("primary summary", name, err)
+		}
+		d := list[0]
+		if !d.Multiple || d.CanSaveCard != (i == 0) || d.Changes != 4 || d.Revision != 2 || len(d.Books) != 1 ||
+			len(d.SaveBookIDs) != 1 || d.SaveBookIDs[0] != d.Books[0].ID {
+			t.Fatal("missing or unauthorized Save As choice", name)
+		}
+		req := PackDraftRequest{CardID: id, DraftID: d.ID, DraftRevision: d.Revision, PackID: "multiple", PackVersion: "1", BookIDs: d.SaveBookIDs}
+		p, err := l.PreviewPackDraft(req)
+		if err != nil || !p.HasDefinition || p.Resources != 1 || p.Entries != 1 {
+			t.Fatal("primary preview", err)
+		}
+		raw, err := l.ExportPackDraft(req, p.PreviewID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := decodePack(read(fmt.Sprintf(".primary.%d", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := decodePack(raw)
+		if err != nil || !stateEqual(want.manifest, got.manifest) || len(got.files) != 2 ||
+			!bytes.Equal(got.files["lorebooks/1.json"], want.files["lorebooks/1.json"]) {
+			t.Fatal("export diverged from Dart", name, err)
+		}
+		copyID, err := l.SaveAuthorCard(id, d.ID, d.Revision)
+		if i == 1 {
+			if !errors.Is(err, errPackDraftStale) || copyID != "" {
+				t.Fatal("Dart refused this dependent Save As", err)
+			}
+			continue
+		}
+		if err != nil || copyID == id || copyID == cards["Saved"] {
+			t.Fatal("new character identity", err)
+		}
+		if card, format, err := l.ExportCard(copyID, true); err != nil || format != "json" || !bytes.Equal(card, read(".copy")) {
+			t.Fatal("saved JSON differs from Dart", err)
+		}
+		saved, err := l.SaveCardAuthorBook(id, d.ID, d.Revision, d.Books[0].ID)
+		if err != nil || saved.Active || saved.Embedded {
+			t.Fatal("standalone book", err)
+		}
+		if book, err := l.ExportBook("", saved.ID); err != nil || !bytes.Equal(book, read(".local")) {
+			t.Fatal("saved book lost its local envelope", err)
+		}
+	}
 }
 
 func checkDartSaveAuthorBook(t *testing.T, dir, result string) {

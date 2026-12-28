@@ -176,7 +176,7 @@ func TestLegacyAuthorDraftRejected(t *testing.T) {
 		if _, issue := statePut(doc, tokens, value, false); issue != nil {
 			t.Fatal("bad fixture", path)
 		}
-		if _, result := legacyAuthorCandidate(string(encoded(doc))); result.Data != nil {
+		if drafts, _ := legacyAuthorCandidates(string(encoded(doc))); len(drafts) != 0 {
 			t.Error("accepted invalid draft", path)
 		}
 	}

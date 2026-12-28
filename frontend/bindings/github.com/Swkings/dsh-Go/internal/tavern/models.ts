@@ -222,6 +222,9 @@ export interface PackAuthorDraft {
     "updatedAt": number;
     "hasDefinition": boolean;
     "books"?: BookInfo[] | null;
+    "multiple"?: boolean;
+    "canSaveCard"?: boolean;
+    "saveBookIds"?: string[] | null;
 }
 
 /**

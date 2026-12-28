@@ -52,10 +52,14 @@ func (l *Library) SaveAuthorBook(draftID string, revision int, bookID string) (B
 	if err != nil {
 		return BookInfo{}, errPackDraftStale
 	}
-	if _, err := parseAuthorBook(books[0]); err != nil {
+	return l.saveAuthorBook(dir, books[0])
+}
+
+func (l *Library) saveAuthorBook(dir string, raw []byte) (BookInfo, error) {
+	if _, err := parseAuthorBook(raw); err != nil {
 		return BookInfo{}, errPackDraftStale
 	}
-	id, err := saveNewBook(dir, books[0])
+	id, err := saveNewBook(dir, raw)
 	if err != nil {
 		return BookInfo{}, errPackStorage
 	}

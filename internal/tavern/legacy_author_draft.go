@@ -39,39 +39,39 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 			m.preview.SkippedDrafts++
 			continue
 		}
-		old, draft := legacyAuthorCandidate(text)
-		card, found := m.cards[old]
-		if draft.Data == nil || old != "" && !found {
-			m.preview.SkippedDrafts++
-			continue
+		projections, shared := legacyAuthorCandidates(text)
+		source := sha256.Sum256(encoded([]string{id, text}))
+		var books []byte
+		var bookSet string
+		if len(shared) > 0 {
+			books = encoded(shared)
+			bookSet = authorBookSetID(source, books)
 		}
-		draft.Revision, draft.UpdatedAt = revision, updatedAt
-		draft.Source = sha256.Sum256(encoded([]string{id, text}))
-		raw := encoded(draft)
-		owner, stage, dir, separate := legacyID("card", old), card.path, card.destination, card.existing
-		if old == "" {
-			owner, stage, separate = "", m.snapshot, true
-			dir, err = authorBookDir(m.root)
+		// Multiple primary choices still represent one saved revision.
+		added := false
+		for _, p := range projections {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			p.file.Revision, p.file.UpdatedAt = revision, updatedAt
+			p.file.Source, p.file.BookSet = source, bookSet
+			ok, err := m.stageAuthorProjection(p.owner, encoded(p.file))
 			if err != nil {
 				return err
 			}
+			added = added || ok
 		}
-		name := authorDraftID(owner, raw) + ".draft"
-		src, dst := filepath.Join(stage, name), filepath.Join(dir, name)
-		if separate {
-			if _, err := os.Lstat(dst); err == nil {
-				m.preview.SkippedDrafts++
-				continue
-			} else if !errors.Is(err, os.ErrNotExist) {
-				return errPackStorage
+		if !added {
+			m.preview.SkippedDrafts++
+			continue
+		}
+		if bookSet != "" {
+			if err := m.stageAuthorBooks(bookSet, books); err != nil {
+				return err
 			}
-			m.moves = append(m.moves, move{src, dst})
-		}
-		if err := save(src, raw); err != nil {
-			return errPackStorage
 		}
 		m.preview.Drafts++
-		if old == "" {
+		if projections[0].owner == "" {
 			m.preview.BookDrafts++
 		}
 	}
@@ -79,6 +79,39 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 		return cmp.Or(ctx.Err(), errDatabase)
 	}
 	return nil
+}
+
+func (m *migration) stageAuthorProjection(old string, raw []byte) (bool, error) {
+	if old == "" {
+		dir, err := authorBookDir(m.root)
+		if err != nil {
+			return false, err
+		}
+		return m.stageAuthorFile(dir, authorDraftID("", raw)+".draft", raw)
+	}
+	card, found := m.cards[old]
+	if !found {
+		return false, nil
+	}
+	name := authorDraftID(legacyID("card", old), raw) + ".draft"
+	if card.existing {
+		return m.stageAuthorFile(card.destination, name, raw)
+	}
+	if save(filepath.Join(card.path, name), raw) != nil {
+		return false, errPackStorage
+	}
+	return true, nil
+}
+
+func (m *migration) stageAuthorFile(dir, name string, raw []byte) (bool, error) {
+	src, dst := filepath.Join(m.snapshot, name), filepath.Join(dir, name)
+	if _, err := os.Lstat(dst); err == nil {
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) || save(src, raw) != nil {
+		return false, errPackStorage
+	}
+	m.moves = append(m.moves, move{src, dst})
+	return true, nil
 }
 
 func authorObject(text string) storyObject {
@@ -90,24 +123,28 @@ func authorObject(text string) storyObject {
 	return obj
 }
 
-// Replay the entire saved revision before selecting exports. The main card
-// must be unambiguous; a standalone book draft cannot inherit a live card.
-func legacyAuthorCandidate(text string) (string, authorDraftFile) {
+type authorProjection struct {
+	owner string
+	file  authorDraftFile
+}
+
+// Replay the whole revision once. Each character sees only its own primary
+// declaration and the draft's selectable books, never a sibling's card.
+func legacyAuthorCandidates(text string) ([]authorProjection, []authorSharedBook) {
 	var doc fields
 	var sources []json.RawMessage
 	var changes []fields
 	raw := []byte(strings.TrimPrefix(text, "\uFEFF"))
 	if !utf8.Valid(raw) || json.Unmarshal(raw, &doc) != nil || !storyVersionOne(storyJSON(doc["version"])) ||
 		json.Unmarshal(doc["sources"], &sources) != nil || json.Unmarshal(doc["changes"], &changes) != nil || changes == nil {
-		return "", authorDraftFile{}
+		return nil, nil
 	}
 	candidates := fields{}
-	var card string
-	type savedBook struct {
-		key    string
-		source storyObject
+	type savedResource struct {
+		key, id string
+		source  storyObject
 	}
-	var books []savedBook
+	var cards, books []savedResource
 	for _, raw := range sources {
 		s, _ := storyJSON(raw).(storyObject)
 		target, _ := s["target"].(storyObject)
@@ -115,45 +152,69 @@ func legacyAuthorCandidate(text string) (string, authorDraftFile) {
 		kind, _ := target["kind"].(string)
 		key := kind + ":" + id
 		if id == "" || candidates[key] != nil || !validAuthorSource(s, kind, id, len(sources) == 1) {
-			return "", authorDraftFile{}
+			return nil, nil
 		}
 		var source fields
 		json.Unmarshal(raw, &source)
 		candidates[key] = source["base"]
 		if kind == "character" {
-			if card != "" {
-				return "", authorDraftFile{}
-			}
-			card = id
+			cards = append(cards, savedResource{key, id, s})
 		} else {
-			books = append(books, savedBook{key, s})
+			books = append(books, savedResource{key, id, s})
 		}
 	}
-	if len(sources) == 0 || !applyAuthorChanges(candidates, changes, card == "") {
-		return "", authorDraftFile{}
+	dependent := map[string]bool{}
+	if len(sources) == 0 || !applyAuthorChanges(candidates, changes, dependent) || len(cards) == 0 && len(dependent) > 0 {
+		return nil, nil
 	}
-	draft := authorDraftFile{Changes: len(changes), Data: encoded(storyObject{})}
-	if card != "" {
-		candidate, _ := storyJSON(candidates["character:"+card]).(storyObject)
+	base := authorDraftFile{Changes: len(changes), Data: encoded(storyObject{}), Multiple: len(cards) > 1}
+	var shared []authorSharedBook
+	for _, saved := range books {
+		book := authorBookCandidate(saved.source, candidates[saved.key], len(cards) == 0)
+		if book == nil {
+			return nil, nil
+		}
+		if base.Multiple {
+			item := authorSharedBook{Raw: book}
+			if !dependent[saved.key] {
+				if local := authorBookCandidate(saved.source, candidates[saved.key], true); local != nil {
+					item.Raw, item.Save = local, true
+				}
+			}
+			shared = append(shared, item)
+		} else {
+			base.Books = append(base.Books, book)
+		}
+	}
+	if len(cards) == 0 {
+		return []authorProjection{{file: base}}, nil
+	}
+	var out []authorProjection
+	for _, card := range cards {
+		draft := base
+		raw := candidates[card.key]
+		candidate, _ := storyJSON(raw).(storyObject)
 		data, _ := candidate["data"].(storyObject)
 		ext, _ := data["extensions"].(storyObject)
 		if data == nil || data["extensions"] != nil && ext == nil {
-			return "", authorDraftFile{}
+			continue
+		}
+		if base.Multiple && !dependent[card.key] {
+			if stateEqual(candidate, card.source["base"]) {
+				raw = []byte(card.source["rawText"].(string))
+			}
+			if validAuthorCard(raw) {
+				draft.Candidate = raw
+			}
 		}
 		if own, present := ext["dshgo"]; present {
 			draft.Data = encoded(storyObject{"extensions": storyObject{"dshgo": own}})
-		} else if len(books) == 0 {
-			return "", authorDraftFile{}
+		} else if len(books) == 0 && len(draft.Candidate) == 0 {
+			continue
 		}
+		out = append(out, authorProjection{card.id, draft})
 	}
-	for _, saved := range books {
-		book := authorBookCandidate(saved.source, candidates[saved.key], card == "")
-		if book == nil {
-			return "", authorDraftFile{}
-		}
-		draft.Books = append(draft.Books, book)
-	}
-	return card, draft
+	return out, shared
 }
 
 func validAuthorSource(s storyObject, kind, id string, single bool) bool {
@@ -202,8 +263,8 @@ func validAuthorSource(s storyObject, kind, id string, single bool) bool {
 }
 
 // Pack exports can follow dependencies across resources. Save As selects
-// only one physical book, so all its dependencies must belong to it.
-func applyAuthorChanges(candidates fields, changes []fields, booksOnly bool) bool {
+// only one physical source, so all its dependencies must belong to it.
+func applyAuthorChanges(candidates fields, changes []fields, dependent map[string]bool) bool {
 	type change struct {
 		resource   string
 		path, deps []string
@@ -225,8 +286,11 @@ func applyAuthorChanges(candidates fields, changes []fields, booksOnly bool) boo
 				continue
 			}
 			earlier, ok := prior[key]
-			if !ok || booksOnly && earlier.resource != resource {
+			if !ok {
 				return false
+			}
+			if earlier.resource != resource {
+				dependent[resource] = true
 			}
 			closure[key] = true
 			stack = append(stack, earlier.deps...)

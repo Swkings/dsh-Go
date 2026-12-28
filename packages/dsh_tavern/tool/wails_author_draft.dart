@@ -96,6 +96,108 @@ Future<void> main(List<String> args) async {
   } finally {
     await engine.close();
   }
+  await _saveMultiple(Directory('${args[1]}.multi'), args[1]);
+}
+
+Future<void> _saveMultiple(Directory root, String path) async {
+  final engine = await TavernEngine.openDirectory(root);
+  try {
+    Future<TavernAuthoringTarget> card(String name) async {
+      final imported = await engine.importCard(
+        utf8.encode(
+          jsonEncode({
+            'spec': 'chara_card_v3',
+            'spec_version': '3.0',
+            'data': {'name': name, 'description': 'private-$name', 'extensions': <String, Object?>{}},
+          }),
+        ),
+      );
+      return TavernAuthoringTarget(kind: TavernAuthoringTargetKind.character, id: imported.id);
+    }
+
+    final a = await card('First');
+    final b = await card('Second');
+    final book = await engine.importLorebook(
+      '{"name":"Original","entries":{"key":{"uid":8,"content":"private-entry"}}}',
+      fileName: 'private-file.json',
+    );
+    final world = TavernAuthoringTarget(kind: TavernAuthoringTargetKind.lorebook, id: book.book.id);
+    final captured = await engine.createAuthoringDraft([a, world, b]);
+    TavernAuthoringChange change(
+      String id,
+      TavernAuthoringTarget target,
+      String path,
+      Object value, [
+      List<String> deps = const [],
+    ]) => TavernAuthoringChange(
+      id: id,
+      physicalResourceId: target.physicalResourceId,
+      path: path,
+      operation: TavernAuthoringChangeKind.set,
+      value: value,
+      dependsOn: deps,
+    );
+    final draft = await engine.editAuthoringDraft(
+      captured.id,
+      draftRevision: captured.draftRevision,
+      changes: [
+        change('rename', a, '/data/name', 'Saved'),
+        change('first', a, '/data/extensions/dshgo', {'v': 1, 'first': 9007199254740993}),
+        change('second', b, '/data/extensions/dshgo', {'v': 1, 'second': true}, ['first']),
+        change('world', world, '/book/name', 'Revised'),
+      ],
+    );
+    for (final (i, target) in [a, b].indexed) {
+      final request = TavernGameplayExportRequest.packFromDraft(
+        draftId: draft.id,
+        draftRevision: draft.draftRevision,
+        physicalResourceId: target.physicalResourceId,
+        changeIds: [for (final c in draft.changes) c.id],
+        packId: 'multiple',
+        packVersion: '1',
+        schemaRoots: const [],
+        draftResources: [
+          TavernGameplayDraftResource.json(
+            physicalResourceId: world.physicalResourceId,
+            pointer: '/book',
+            localId: 'lorebook-1',
+            kind: 'lorebook',
+            path: 'lorebooks/1.json',
+            entries: const [TavernGameplayExportEntry(localId: 'entry-key', pointer: '/entries/key')],
+          ),
+        ],
+        at: DateTime.utc(2026, 11, 14),
+      );
+      final preview = await engine.previewGameplayExport(request);
+      await File(
+        '$path.primary.$i',
+      ).writeAsBytes(await engine.exportGameplayPackFromDraft(request, expectedPreviewId: preview.previewId));
+    }
+    Future<TavernAuthoringSaveAsReceipt> save(TavernAuthoringTarget target, String operation) =>
+        engine.saveAuthoringAsNew(
+          draft.id,
+          draftRevision: draft.draftRevision,
+          physicalResourceId: target.physicalResourceId,
+          changeIds: [
+            for (final c in draft.changes)
+              if (c.physicalResourceId == target.physicalResourceId) c.id,
+          ],
+          media: TavernAuthoringMediaSelection.none,
+          operationId: operation,
+        );
+    final saved = await save(a, 'copy-card');
+    await File('${root.path}/characters/${saved.newTarget!.id}/card.json').copy('$path.copy');
+    final local = await save(world, 'copy-book');
+    await File('${root.path}/lorebooks/${local.newTarget!.id}.json').copy('$path.local');
+    try {
+      await save(b, 'dependent-card');
+      throw StateError('Cross-source Save As unexpectedly accepted.');
+    } on TavernAuthoringException catch (e) {
+      if (e.code != 'missing_dependency') rethrow;
+    }
+  } finally {
+    await engine.close();
+  }
 }
 
 Future<String> _saveBooks(Directory root, TavernEngine engine, TavernAuthoringTarget card) async {
