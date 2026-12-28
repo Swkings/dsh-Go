@@ -46,6 +46,14 @@
   await wait(".dsh-ui-chart-data[open] td", "-2")
   ;(await wait(".replay-body .dsh-ui-source summary")).click()
   await wait(".dsh-ui-source[open] code", "Shipments")
+  const dots = await wait(".replay-body [data-kind=scatter] svg")
+  if (dots.querySelectorAll("circle").length !== 2 || !dots.querySelector("line[stroke-dasharray]")) return
+  await wait(".replay-body [data-kind=radar] polygon[fill-opacity]")
+  await wait(".replay-body [data-kind=gauge] svg text", "75")
+  const heat = await wait(".replay-body .dsh-ui-heatmap td", "-3")
+  if (!heat.style.backgroundColor) return
+  ;(await wait(".replay-body [data-kind=scatter] .dsh-ui-chart-data summary")).click()
+  await wait(".replay-body [data-kind=scatter] .dsh-ui-chart-data[open] td", "4")
   const seek = await wait(".replay-controls input")
   seek.value = "1"
   seek.dispatchEvent(new Event("input"))

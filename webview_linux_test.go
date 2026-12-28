@@ -461,7 +461,11 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 					case "/test-replay":
 						data, err := share.Encode(share.Draft{Title: "Local replay", Start: "2026-03-16T10:00:00Z",
 							Entries: []share.Entry{{Type: "user", Text: "Replay prompt"}, {Type: "reply", T: 250, Text: "Replay answer\n\n~~~dsh-ui\n" +
-								`{"type":"stack","children":[{"type":"metric","label":"Shipments","value":7},{"type":"chart","kind":"bar","categories":["A","B"],"values":[-2,3]}]}` + "\n~~~"}}})
+								`{"type":"stack","children":[{"type":"metric","label":"Shipments","value":7},{"type":"chart","kind":"bar","categories":["A","B"],"values":[-2,3]},` +
+								`{"type":"chart","kind":"bubble","series":[[1,3,1],[2,5,4]],"trend":true},` +
+								`{"type":"chart","kind":"radar","categories":["A","B","C"],"series":[1,2,3]},` +
+								`{"type":"chart","kind":"gauge","value":75,"target":80},` +
+								`{"type":"chart","kind":"heatmap","matrix":[[1,2],[-3,null]]}]}` + "\n~~~"}}})
 						if err != nil {
 							w.WriteHeader(http.StatusInternalServerError)
 							return
