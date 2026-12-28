@@ -13,6 +13,7 @@ require (
 	github.com/pion/webrtc/v4 v4.2.30
 	github.com/rivo/uniseg v0.4.7
 	github.com/tetratelabs/wazero v1.12.0
+	github.com/ulikunitz/xz v0.5.15
 	github.com/wailsapp/wails/v3 v3.2.0
 	github.com/zalando/go-keyring v0.2.6
 	golang.org/x/crypto v0.60.0

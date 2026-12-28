@@ -2,6 +2,7 @@ package tavern
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/bzip2"
 	"crypto/sha256"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/ulikunitz/xz/lzma"
 	"golang.org/x/text/encoding/charmap"
 )
 
@@ -87,6 +89,13 @@ func decodePack(raw []byte) (decodedPack, error) {
 		if f.Mode().IsDir() || strings.HasSuffix(name, "/") {
 			continue
 		}
+		// ZIP LZMA omits the length. Bind this member's checked length
+		// before Open so both EOS and markerless streams stay bounded.
+		if f.Method == 14 {
+			archive.RegisterDecompressor(14, func(r io.Reader) io.ReadCloser {
+				return io.NopCloser(packLZMA(r, f.UncompressedSize64))
+			})
+		}
 		content, err := readPackFile(f)
 		if err != nil {
 			return decodedPack{}, err
@@ -103,6 +112,35 @@ func decodePack(raw []byte) (decodedPack, error) {
 	}, nil
 }
 
+// A zip.Decompressor can only report initialization failures through Read.
+type packReadError struct{ err error }
+
+func (e packReadError) Read([]byte) (int, error) { return 0, e.err }
+
+func packLZMA(r io.Reader, size uint64) io.Reader {
+	// Replace the ZIP SDK version and property length with the classic
+	// LZMA header (five property bytes followed by the plaintext length).
+	var prefix [4]byte
+	var header [lzma.HeaderLen]byte
+	if _, err := io.ReadFull(r, prefix[:]); err != nil {
+		return packReadError{errPackInvalid}
+	}
+	props := binary.LittleEndian.Uint16(prefix[2:])
+	if _, err := io.ReadFull(r, header[:5]); err != nil || props < 5 {
+		return packReadError{errPackInvalid}
+	}
+	if _, err := io.CopyN(io.Discard, r, int64(props)-5); err != nil {
+		return packReadError{errPackInvalid}
+	}
+	binary.LittleEndian.PutUint64(header[5:], size)
+	cfg := lzma.ReaderConfig{DictCap: packMaxBytes}
+	src, err := cfg.NewReader(bufio.NewReader(io.MultiReader(bytes.NewReader(header[:]), r)))
+	if err != nil {
+		return packReadError{err}
+	}
+	return src
+}
+
 func readPackFile(f *zip.File) ([]byte, error) {
 	src, err := f.Open()
 	if err != nil {
@@ -110,12 +148,15 @@ func readPackFile(f *zip.File) ([]byte, error) {
 	}
 	defer src.Close()
 	data := make([]byte, f.UncompressedSize64)
-	if _, err := io.ReadFull(src, data); err != nil {
-		return nil, errPackInvalid
-	}
 	// archive/zip checks exact size and CRC at EOF, except it treats a zero
 	// CRC with no data descriptor as unspecified.
-	if _, err := io.Copy(io.Discard, src); err != nil || f.CRC32 == 0 && crc32.ChecksumIEEE(data) != 0 {
+	if _, err = io.ReadFull(src, data); err == nil {
+		_, err = io.Copy(io.Discard, src)
+	}
+	if _, limit := err.(*lzma.ErrDictSize); limit {
+		return nil, errPackLimit
+	}
+	if err != nil || f.CRC32 == 0 && crc32.ChecksumIEEE(data) != 0 {
 		return nil, errPackInvalid
 	}
 	return data, nil

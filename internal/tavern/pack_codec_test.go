@@ -68,14 +68,46 @@ func TestPackCodecDartBzip2(t *testing.T) {
 	const fixture = "UEsDBBQAAAgMAABAbl3+SsUqWAAAADUAAAAJAAAAcGFjay5qc29uQlpoOTFBWSZTWYQzY0cAABmfgBAEIBAAIAEALyvcCiAAVFGjIGjTI0EqmT1PSNNNqPU/VENF6VTliw1NIFJOTp8ZKo7FMl0LcbYcw4/F3JFOFCQhDNjRwFBLAwQU" +
 		"AAAIDAAAQG5dcStztC4AAAAGAAAABAAAAG5vdGVCWmg5MUFZJlNZCWKZAwAAAgBxAwAQAAEAACAgACGDQZoAtxxdyRThQkAlimQMUEsBAhQAFAAACAwAAEBuXf5KxSpYAAAANQAAAAkACQAAAAAAAAAAAKQBAAAAAHBhY2suanNv" +
 		"blVUBQABgKT3alBLAQIUABQAAAgMAABAbl1xK3O0LgAAAAYAAAAEAAkAAAAAAAAAAACkAX8AAABub3RlVVQFAAGApPdqUEsFBgAAAAACAAIAewAAAM8AAAAAAA=="
+	raw, offset := checkDartCompression(t, fixture, "1", "40f35a031218653a78f4f7337dac22782c95fb682e6be9f88f27d68c3ca56bad")
+	raw[offset] ^= 1
+	if _, err := decodePack(raw); err != errPackInvalid {
+		t.Fatal("invalid BZip2 stream", err)
+	}
+}
+
+// Dart archive 4.6.0 re-encoded a Python ZIP_LZMA archive, preserving the
+// original compressed streams. Its encoder alone falls back to Deflate.
+func TestPackCodecDartLZMA(t *testing.T) {
+	const fixture = "UEsDBD8AAggOAABAbl2n9IMoPQAAADUAAAAJAAAAcGFjay5qc29uCQQFAF0AAIAAAD2IiMc0K23NZHBzlSLxtN3M4PwEAwdUBoz83LEEUuR7hwiiC025zHZ5lnBu+MP//pH8AFBLAwQ/AAIIDgAAQG5dcStztBkA" +
+		"AAAGAAAABAAAAG5vdGUJBAUAXQAAgAAAdKFOTpWwee6If//+8KAAUEsBAhQAPwACCA4AAEBuXaf0gyg9AAAANQAAAAkACQAAAAAAAAAAAIABAAAAAHBhY2suanNvblVUBQABgKT3alBLAQIUAD8AAggOAABAbl1x" +
+		"K3O0GQAAAAYAAAAEAAkAAAAAAAAAAACAAWQAAABub3RlVVQFAAGApPdqUEsFBgAAAAACAAIAewAAAJ8AAAAAAA=="
+	raw, offset := checkDartCompression(t, fixture, "2", "474b7dbf6a97fd5a00fa152b1724e055799c5148dac399b678acdcba89e629e8")
+	binary.LittleEndian.PutUint32(raw[offset+5:], packMaxBytes+1)
+	if _, err := decodePack(raw); err != errPackLimit {
+		t.Fatal("excessive LZMA dictionary", err)
+	}
+	binary.LittleEndian.PutUint32(raw[offset+5:], packMaxBytes)
+	if _, err := decodePack(raw); err != nil {
+		t.Fatal("dictionary at limit on a short file", err)
+	}
+	for _, n := range []uint16{4, 65535} {
+		binary.LittleEndian.PutUint16(raw[offset+2:], n)
+		if _, err := decodePack(raw); err != errPackInvalid {
+			t.Fatal("missing LZMA properties", n, err)
+		}
+	}
+}
+
+func checkDartCompression(t *testing.T, fixture, version, digest string) ([]byte, int64) {
+	t.Helper()
 	raw, err := base64.StdEncoding.DecodeString(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p, err := decodePack(raw)
-	if err != nil || p.manifestRaw != packCodecRoot || string(p.files["note"]) != "酒馆" ||
-		p.digest != "40f35a031218653a78f4f7337dac22782c95fb682e6be9f88f27d68c3ca56bad" || !bytes.Equal(p.archive, raw) {
-		t.Fatal("Dart BZip2 archive", p.digest, err)
+	if err != nil || p.manifest["packVersion"] != version || string(p.files["note"]) != "酒馆" ||
+		p.digest != digest || !bytes.Equal(p.archive, raw) {
+		t.Fatal("Dart archive", p.digest, err)
 	}
 	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
@@ -85,17 +117,12 @@ func TestPackCodecDartBzip2(t *testing.T) {
 		if r != nil {
 			r.Close()
 		}
-		t.Fatal("BZip2 registration leaked to other readers", err)
+		t.Fatal("decompressor registration leaked to other readers", err)
 	}
 	offset, err := z.File[1].DataOffset()
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw[offset] ^= 1
-	if _, err := decodePack(raw); err != errPackInvalid {
-		t.Fatal("invalid BZip2 stream", err)
-	}
-	raw[offset] ^= 1
 	second := bytes.LastIndex(raw, []byte("PK\x01\x02"))
 	for _, crc := range []uint32{0, z.File[1].CRC32 ^ 1} {
 		binary.LittleEndian.PutUint32(raw[second+16:], crc)
@@ -103,6 +130,7 @@ func TestPackCodecDartBzip2(t *testing.T) {
 			t.Fatal("invalid ZIP CRC", crc, err)
 		}
 	}
+	return p.archive, offset
 }
 
 type packCodecFile struct{ name, content string }
