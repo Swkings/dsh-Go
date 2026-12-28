@@ -51,6 +51,7 @@ type migration struct {
 	prompts                legacyPrompts
 	globals                fields
 	regexLibraries         map[string]bool
+	replacePackCatalog     bool
 }
 
 var errStale = errors.New("tavern/migration-changed")
@@ -152,6 +153,9 @@ func (m *migration) publish(ctx context.Context) (err error) {
 			return err
 		}
 		moved++
+	}
+	if m.replacePackCatalog {
+		return m.publishPackCatalog(ctx)
 	}
 	// Globals may replace an existing file. Commit them last so a failed
 	// import never needs to reconstruct or overwrite the previous values.

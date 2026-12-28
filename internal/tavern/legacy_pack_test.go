@@ -146,3 +146,48 @@ func TestLegacyPackInvalid(t *testing.T) {
 		t.Fatal("partial import before conflict", err)
 	}
 }
+
+func TestLegacyPackReplaceWithGlobals(t *testing.T) {
+	l := &Library{dir: t.TempDir()}
+	ctx := t.Context()
+	if _, err := l.ImportPack(ctx, libraryPack(t, "local", "1", "prior")); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(l.dir, packDBName)
+	before, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := legacyPackFixture(t, "other")
+	plan, err := l.prepare(ctx, source, t.TempDir())
+	if err != nil || !plan.replacePackCatalog {
+		t.Fatal("expected replacement", err)
+	}
+	for _, item := range plan.moves {
+		if item.from == dest || item.to == dest {
+			t.Fatal("live database must not be moved aside")
+		}
+	}
+	plan.globals = fields{"shared": []byte("2")}
+	fixtureFile(t, filepath.Join(l.dir, globalsFile), []byte(`{"shared":1}`))
+	if err := plan.publish(ctx); !errors.Is(err, errStale) {
+		t.Fatal("expected late conflict", err)
+	}
+	if raw, err := os.ReadFile(dest); err != nil || !bytes.Equal(raw, before) {
+		t.Fatal("original catalog missing", err)
+	}
+	plan, err = l.prepare(ctx, source, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.globals = fields{"new": []byte("3")}
+	if err := plan.publish(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := l.Packs(true); err != nil || len(all) != 3 {
+		t.Fatal("missing catalog entries", err)
+	}
+	if globals, err := l.globalVars(); err != nil || len(globals) != 2 {
+		t.Fatal("missing globals", err)
+	}
+}

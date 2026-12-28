@@ -42,22 +42,56 @@ func (m *migration) copyPackCatalog() (bool, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return false, errPackStorage
 	}
-	in, err := os.Open(path)
-	if err != nil {
-		return false, errPackStorage
-	}
-	defer in.Close()
-	out, err := os.OpenFile(filepath.Join(m.snapshot, packDBName), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return false, errPackStorage
-	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(out, h), in)
-	if out.Close() != nil || err != nil || n != info.Size() {
-		return false, errPackStorage
+	if err := copyPackFile(path, filepath.Join(m.snapshot, packDBName), h); err != nil {
+		return false, err
 	}
 	m.digest += fmt.Sprintf("/%x", h.Sum(nil))
 	return true, nil
+}
+
+func copyPackFile(path, dst string, digest io.Writer) error {
+	in, err := os.Open(path)
+	if err != nil {
+		return errPackStorage
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return errPackStorage
+	}
+	_, err = io.Copy(io.MultiWriter(out, digest), in)
+	if out.Close() != nil || err != nil {
+		return errPackStorage
+	}
+	return nil
+}
+
+// Never rename the live catalog out of the way. A process exit between
+// two renames would leave the library with no visible database.
+func (m *migration) publishPackCatalog(ctx context.Context) error {
+	dest := filepath.Join(m.root, packDBName)
+	backup := filepath.Join(m.snapshot, "previous.sqlite")
+	if len(m.globals) > 0 {
+		// Globals are the only remaining write that can require a rollback.
+		if err := os.Link(dest, backup); err != nil {
+			if err := copyPackFile(dest, backup, io.Discard); err != nil {
+				return err
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.Rename(filepath.Join(m.snapshot, packDBName), dest); err != nil {
+		return errPackStorage
+	}
+	if len(m.globals) > 0 {
+		if err := m.publishGlobals(ctx); err != nil {
+			return errors.Join(err, os.Rename(backup, dest))
+		}
+	}
+	return nil
 }
 
 func (m *migration) stagePacks(ctx context.Context, source *sql.DB) error {
@@ -121,11 +155,10 @@ func (m *migration) stagePacks(ctx context.Context, source *sql.DB) error {
 	if tx.Commit() != nil {
 		return cmp.Or(ctx.Err(), errPackStorage)
 	}
-	dest := filepath.Join(m.root, packDBName)
-	if existing {
-		m.moves = append(m.moves, move{dest, filepath.Join(m.snapshot, "previous.sqlite")})
+	m.replacePackCatalog = existing
+	if !existing {
+		m.moves = append(m.moves, move{filepath.Join(m.snapshot, packDBName), filepath.Join(m.root, packDBName)})
 	}
-	m.moves = append(m.moves, move{filepath.Join(m.snapshot, packDBName), dest})
 	return nil
 }
 
