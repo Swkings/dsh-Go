@@ -33,3 +33,7 @@
 .dsh-ui-donut .dsh-ui-legend strong { margin-inline-start: auto }
 .dsh-ui-chart .dsh-ui-chart-data { margin: 10px 0 0; padding: 0; border: 0 }
 .dsh-ui-chart-data .dsh-ui-table { margin-top: 6px; color: var(--ink) }
+.dsh-ui-chart .dsh-ui-heatmap { border-spacing: 2px; border-collapse: separate }
+.dsh-ui-heatmap td { text-align: center; min-width: 32px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums }
+.dsh-ui-heat-scale { display: flex; align-items: center; gap: 8px; margin: 7px auto; width: min(260px,100%); color: var(--muted) }
+.dsh-ui-heat-scale i { height: 8px; border-radius: 6px; flex: 1 }

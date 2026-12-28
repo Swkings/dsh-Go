@@ -179,7 +179,13 @@ it("matches the original axis ranges, including flat lines and all-zero bars", (
     "7.5",
     "8",
   ])
-  expect(values(draw({ values: [0, 0, 0] }), "svg text").slice(0, -3)).toEqual(["0", "0.25", "0.5", "0.75", "1"])
+  expect(values(draw({ values: [0, 0, 0] }), "svg text").slice(0, -3)).toEqual([
+    "0",
+    "0.25",
+    "0.5",
+    "0.75",
+    "1",
+  ])
   expect(
     values(draw({ kind: "column", series: { values: [3800, 5920, 5021] } }), "svg text").slice(0, -3),
   ).toEqual(["0", "2000", "4000", "6000"])
@@ -223,7 +229,7 @@ it("does not execute labels, action data or untrusted SVG; legends and table mat
 })
 
 it.each([
-  { kind: "gauge", values: [1, 2, 3] },
+  { kind: "gauge", value: { "=": "live.value" } },
   { series: [null, "Infinity", "bad"] },
   { series: [{ axis: "right", values: [1, 2] }] },
   { kind: "line", values: [1, 2, 3], stacked: true },
@@ -239,4 +245,98 @@ it.each([
   const view = draw(data)
   expect(view.querySelector(".dsh-ui-card")).toBeNull()
   expect(view.querySelector("pre > code.language-dsh-ui")).not.toBeNull()
+})
+
+it("plots multiple scatter series with per-series fits, proportional bubble area and labelled data", async () => {
+  const view = draw({
+    kind: "bubble",
+    trend: true,
+    xUnit: "h",
+    xLabel: "Duration",
+    yLabel: "Output",
+    unit: "kg",
+    series: [
+      { name: "Team", points: [[1, 3, 10, "a"], { x: 2, y: 4, size: 40, name: "b" }] },
+      [
+        [2, 3],
+        [2, 1],
+      ],
+    ],
+  })
+  const marks = [...view.querySelectorAll("circle")]
+  expect(marks).toHaveLength(4)
+  expect(Number(marks[0].getAttribute("r")) * 2).toBe(Number(marks[1].getAttribute("r")))
+  expect(view.querySelectorAll("[stroke-dasharray]")).toHaveLength(1)
+  expect(values(view, "figcaption")).toEqual(["气泡图 · Duration · h · Output · kg"])
+  const table = await toggleData(view)
+  expect(values(table, "tbody tr:first-child td")).toEqual(["a", "1", "3", "10"])
+  expect(values(table, "tbody tr:last-child td")).toEqual(["", "2", "1", "—"])
+})
+
+it.each(["points", "scatter"])("accepts a single flat series in %s", kind => {
+  const view = draw({ kind, series: [{ x: -10, y: "45%" }, [0, "1_500"], [12, "7,010"]] })
+  expect(view.querySelectorAll("circle")).toHaveLength(3)
+  expect(view.querySelector("svg")?.outerHTML).not.toMatch(/NaN|Infinity/)
+})
+
+it("respects manual radar limits and leaves gaps for missing observations", async () => {
+  const view = draw({
+    kind: "spider",
+    min: 0,
+    max: 10,
+    series: [
+      [0, 5, 10],
+      [1, null, 5],
+    ],
+  })
+  expect(view.querySelectorAll("polygon")).toHaveLength(5)
+  expect(view.querySelectorAll("circle")).toHaveLength(5)
+  expect(values(await toggleData(view), "tbody tr:nth-child(2) td")).toEqual(["5", "—"])
+})
+
+it("uses gauge bands in numeric order and preserves unclamped values in the table", async () => {
+  const view = draw({
+    kind: "dial",
+    min: 100,
+    max: 0,
+    value: 120,
+    goal: 90,
+    ranges: [
+      { max: 100, color: "green" },
+      { max: 60, tone: "warning" },
+    ],
+  })
+  expect(values(await toggleData(view), "tbody tr > *")).toEqual(["120", "0", "100", "90"])
+  expect(view.querySelectorAll("path")[1].getAttribute("stroke")).toBe("var(--series-2)")
+  expect(view.querySelectorAll("line")).toHaveLength(2)
+  expect(values(draw({ kind: "gauge", value: 205 }), "svg text")).toEqual(["0", "250", "205"])
+})
+
+it("maps flat heat data to columns, distinguishing a zero from an empty cell", async () => {
+  const view = draw({ kind: "matrix", columns: ["Sun", "Mon"], rows: ["Late", "Early"], values: [-4, 0, 5] })
+  expect(values(view, ".dsh-ui-heatmap td")).toEqual(["-4", "0", "5", "—"])
+  expect(values(view, ".dsh-ui-heat-scale span")).toEqual(["-5", "5"])
+  expect(values(await toggleData(view), "tbody tr th")).toEqual(["Late", "Early"])
+  const grid = draw({
+    kind: "heatmap",
+    matrix: [
+      [null, 1, 2],
+      [3, 4],
+    ],
+  })
+  expect(values(grid, "tbody td")).toEqual(["—", "1", "2", "3", "4", "—"])
+})
+
+it.each([
+  { kind: "radar", categories: ["one", "two"], values: [1, 2] },
+  { kind: "bubble", points: Array.from({ length: 301 }, () => [1, 2]) },
+  { kind: "points", points: [[2, { "=": "private" }]] },
+  { kind: "heat", values: [Array(61).fill(1)] },
+  { kind: "heat", values: Array.from({ length: 21 }, () => Array(20).fill(1)) },
+  { kind: "gauge", value: 1, bands: [{ to: 1, tone: "url(unsafe)" }] },
+  { kind: "matrix", values: [["bad", null]] },
+])("preserves invalid or oversized chart input (%#)", data => {
+  const view = draw(data)
+  expect(view.querySelector("figure")).toBeNull()
+  expect(view.querySelector("pre code")!.textContent).toContain(data.kind)
 })

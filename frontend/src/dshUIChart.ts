@@ -4,84 +4,21 @@
 // See THIRD_PARTY_NOTICES.md.
 import { tr } from "./i18n"
 import { el } from "./ui"
-import { invalid, items, object, text, type Data } from "./dshUIFields"
+import { invalid, items, text, type Data } from "./dshUIFields"
 import "./dshUIChart.css"
 
-type Series = { name: string; values: (number | null)[] }
-
-function point(value: unknown) {
-  if (typeof value === "string") {
-    const n = value.trim().replace(/[,_]/g, "").replace(/%$/, "").trim()
-    if (!n || /^0[xob]/i.test(n)) return null
-    value = Number(n)
-  }
-  if (value && typeof value === "object") throw invalid
-  return typeof value === "number" && Number.isFinite(value) ? value : null
-}
-
-const barKind = (kind: unknown) => kind === "bar" || kind === "column" || kind === "columns"
-
-function readSeries(raw: Data, count: number, stacked: boolean): Series[] {
-  let rows = raw.series ?? raw.values
-  if (rows && !Array.isArray(rows)) rows = object(rows).item ?? [rows]
-  if (Array.isArray(rows) && rows.every(value => value == null || typeof value !== "object")) rows = [rows]
-  return items(rows, 6).map((item, index) => {
-    const info: Data = Array.isArray(item) ? { values: item } : object(item)
-    const kind = info.kind ?? info.type
-    if (
-      info.axis === "right" ||
-      info.axis === "secondary" ||
-      info.axis === "y2" ||
-      (kind && kind !== raw.kind && !(stacked && barKind(kind)))
-    )
-      throw invalid
-    const values = items(info.values, count)
-    return {
-      name: text(info.name ?? "", 40).trim() || tr("第 {0} 组", index + 1),
-      values: Array.from({ length: count }, (_, i) => point(values[i])),
-    }
-  })
-}
-
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag)
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value))
-  return node
-}
-
-function legend(label: string, i: number) {
-  const entry = el("span", "", label)
-  const marker = el("i")
-  marker.style.backgroundColor = color(i)
-  entry.prepend(marker)
-  return entry
-}
-const color = (index: number) => "var(--series-" + index + ")"
-
-// Keep bars on a zero baseline. Lines get 10% breathing room on either side,
-// then the same 1, 2, 2.5, 5 tick spacing as the original chart.
-function ticks(values: number[], bars: boolean) {
-  const low = Math.min(...values)
-  const high = Math.max(...values)
-  const pad = (high - low || Math.abs(high) || 1) * 0.1
-  const start = bars ? Math.min(low, 0) : Math.max(low >= 0 ? 0 : -Infinity, low - pad)
-  const end = bars ? Math.max(high, 0) : Math.min(high <= 0 ? 0 : Infinity, high + pad)
-  if (start === end) return [0, 0.25, 0.5, 0.75, 1]
-  const target = (end - start) / 4
-  const magnitude = 10 ** Math.floor(Math.log10(target))
-  const step = [1, 2, 2.5, 5, 10].map(n => n * magnitude).find(n => n >= target)
-  if (!step || !Number.isFinite(step)) throw invalid
-  const first = Math.floor(start / step)
-  const last = Math.ceil(end / step)
-  const points = Array.from({ length: last - first + 1 }, (_, i) => {
-    const value = (first + i) * step
-    const tidy = Number(value.toPrecision(12))
-    return Math.abs(tidy - value) <= step * 1e-6 ? tidy : value
-  })
-  const span = points.at(-1)! - points[0]
-  if (!(span > 0) || !Number.isFinite(span)) throw invalid
-  return points
-}
+import {
+  barKind,
+  chartTable,
+  chartFigure,
+  color,
+  legend,
+  readSeries,
+  svg,
+  ticks,
+  type Series,
+} from "./dshUIChartCore"
+import { specialChart } from "./dshUIChartSpecial"
 
 // Each sign grows away from zero. The net total belongs in the table,
 // never in the axis range: a loss must not shorten a positive stack.
@@ -103,7 +40,12 @@ function stackBars(series: Series[], count: number) {
   return { bases, range: [...up, ...down], totals }
 }
 
-function cartesian(categories: string[], series: Series[], bars: boolean, stack?: ReturnType<typeof stackBars>) {
+function cartesian(
+  categories: string[],
+  series: Series[],
+  bars: boolean,
+  stack?: ReturnType<typeof stackBars>,
+) {
   const axis = ticks(stack?.range ?? series.flatMap(row => row.values).filter(v => v != null), bars)
   const lo = axis[0],
     hi = axis.at(-1)!
@@ -215,30 +157,11 @@ function donut(categories: string[], first: Series) {
   return [group]
 }
 
-function dataTable(categories: string[], series: Series[], title: string) {
-  const table = el("table", "dsh-ui-table")
-  table.setAttribute("aria-label", title)
-  table.tabIndex = 0
-  const header = table.createTHead().insertRow()
-  for (const label of [tr("分类"), ...series.map(row => row.name)]) {
-    const th = el("th", "", label)
-    th.scope = "col"
-    header.append(th)
-  }
-  const body = table.createTBody()
-  categories.forEach((name, i) => {
-    const row = body.insertRow()
-    const th = el("th", "", name)
-    th.scope = "row"
-    row.append(th)
-    for (const entry of series) row.append(el("td", "numeric", String(entry.values[i] ?? "—")))
-  })
-  return table
-}
-
 export function chart(raw: Data) {
   const kind = raw.kind ?? "bar"
   if (typeof kind !== "string") throw invalid
+  const special = specialChart(kind, raw)
+  if (special) return special
   const namedStack = ["stacked", "stackedBar", "stackedColumn"].includes(kind)
   const stacked = namedStack || raw.stacked === true || raw.stacked === "true"
   const type = ["pie", "donut", "ring", "doughnut"].includes(kind)
@@ -261,31 +184,27 @@ export function chart(raw: Data) {
   ]
     .filter(Boolean)
     .join(" · ")
-  const figure = el("figure", "dsh-ui-chart")
-  figure.dataset.kind = type
-  figure.append(
-    el("figcaption", "", title),
-    ...(type === "donut" ? donut(categories, series[0]) : cartesian(categories, series, type === "bar", stack)),
+  return chartFigure(
+    raw,
+    type,
+    title,
+    type === "donut" ? donut(categories, series[0]) : cartesian(categories, series, type === "bar", stack),
+    () => {
+      const columns = [...series]
+      if (stack) {
+        const values = stack.totals.map(total => {
+          if (total == null || Number.isInteger(total)) return total
+          // Only tidy float noise like 0.1 + 0.2, preserving significant digits on large totals.
+          const tidy = Number(total.toPrecision(12))
+          return Math.abs(total - tidy) <= Number.EPSILON * Math.abs(total) ? tidy : total
+        })
+        columns.push({ name: tr("合计"), values })
+      }
+      return chartTable(
+        title,
+        [tr("分类"), ...columns.map(row => row.name)],
+        categories.map((cat, i) => [cat, ...columns.map(row => row.values[i])]),
+      )
+    },
   )
-  if (raw.caption != null) figure.append(el("small", "", text(raw.caption)))
-  const details = el("details", "dsh-ui-chart-data")
-  details.append(el("summary", "", tr("查看数据表")))
-  // A restored snapshot sets open directly, without clicking the summary.
-  details.ontoggle = () => {
-    if (!details.open) return
-    details.ontoggle = null
-    const columns = [...series]
-    if (stack) {
-      const values = stack.totals.map(total => {
-        if (total == null || Number.isInteger(total)) return total
-        // Only tidy float noise like 0.1 + 0.2, preserving significant digits on large totals.
-        const tidy = Number(total.toPrecision(12))
-        return Math.abs(total - tidy) <= Number.EPSILON * Math.abs(total) ? tidy : total
-      })
-      columns.push({ name: tr("合计"), values })
-    }
-    details.append(dataTable(categories, columns, title))
-  }
-  figure.append(details)
-  return figure
 }

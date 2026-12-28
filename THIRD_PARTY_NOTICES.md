@@ -119,7 +119,7 @@ used under the MIT License with the author's permission.
 | `app/lib/ui/chat/dsh_ui/dsh_ui_model.dart` | `ds-bot/src/shared/views.js`（`normalizeView`、校验与上限、`viewSummary`） |
 | `app/lib/ui/chat/dsh_ui/dsh_ui_reply.dart` | `ds-bot/src/shared/views.js`（`validateOptions`） |
 | `app/lib/ui/chat/dsh_ui/dsh_ui_chart.dart` | `ds-bot/src/client/widget-chart.js`（`niceTicks`、数值轴、提示框） |
-| `frontend/src/dshUI.ts`、`dshUIFields.ts`、`dshUIChart.ts` | 依照上述 Dart 实现和 `dsh_ui_chart_xy.dart` 移植只读组件、数值轴与堆叠柱，使用 WebView DOM 和 SVG 渲染 |
+| `frontend/src/dshUI.ts`、`dshUIFields.ts`、`dshUIChart*.ts` | 依照上述 Dart 实现和 `dsh_ui_chart_*.dart` 移植只读组件、数值轴、堆叠柱及散点、雷达、仪表和热力图，使用 WebView DOM 和 SVG 渲染 |
 | `app/test/chat/dsh_ui/dsh_ui_model_test.dart` | `ds-bot/test/views.test.js` 的用例 |
 | `packages/dsh_client/lib/src/dsbot_api.dart` | `src/client/inks.js`（配色表）、`src/client/characters.js`（`fnv1a`、`defaultColor`） |
 | `app/android/.../runtime/GuestSetup.kt` | `ds-bot/src/host/tools.js`、`prompt.js`（`show_view` 说明与提示规则） |
