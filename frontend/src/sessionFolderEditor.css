@@ -1,0 +1,52 @@
+.session-folder-editor { width: min(454px, calc(100vw - 26px)); }
+.session-folder-editor :is(.folder-home, form) { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.session-folder-editor .folder-target { margin: 0 0 12px; max-height: 4.65em; overflow: auto; white-space: pre-wrap; }
+.session-folder-editor .folder-list:empty { display: none; }
+.session-folder-editor .folder-row { display: flex; align-items: center; padding: 3px 0; }
+.session-folder-editor .folder-row + .folder-row { border-top: 1px solid var(--line); }
+.session-folder-editor .folder-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: 8px;
+  border: 0;
+  justify-content: flex-start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.session-folder-editor .folder-name > svg { margin-inline-start: auto; color: var(--muted); }
+.session-folder-editor .folder-name[aria-current] { color: var(--accent); background: var(--soft); opacity: 1; }
+.session-folder-editor .folder-name[aria-current] > svg { color: inherit; }
+.session-folder-editor .icon-button { width: 38px; height: 40px; }
+.session-folder-editor .folder-new { color: var(--accent); }
+.session-folder-editor .folder-marks {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: none;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 5px;
+}
+.folder-marks legend { margin-bottom: 6px; font-size: 13px; color: var(--muted); }
+.folder-marks label { position: relative; }
+.folder-marks input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.folder-marks .session-folder-mark { width: 100%; height: 40px; border-radius: 9px; }
+.folder-marks label:hover .session-folder-mark { background: var(--hover); }
+.folder-marks input:checked + .session-folder-mark { background: var(--soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.folder-marks input:focus-visible + .session-folder-mark { outline: 2px solid var(--accent); outline-offset: 1px; }
+.session-folder-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; font-size: 17px; color: var(--muted); }
+.session-folder-mark[data-tint] svg { color: var(--folder-light); fill: currentColor; }
+[data-theme=dark] .session-folder-mark[data-tint] svg { color: var(--folder-dark); }
+.session-folder-mark[data-tint="0"] { --folder-light: #173f65; --folder-dark: #c5def8; }
+.session-folder-mark[data-tint="1"] { --folder-light: #3e3463; --folder-dark: #dbd6f7; }
+.session-folder-mark[data-tint="2"] { --folder-light: #562b4e; --folder-dark: #efd0e7; }
+.session-folder-mark[data-tint="3"] { --folder-light: #602a2a; --folder-dark: #f7d0cd; }
+.session-folder-mark[data-tint="4"] { --folder-light: #563500; --folder-dark: #eed7bb; }
+.session-folder-mark[data-tint="5"] { --folder-light: #2a4618; --folder-dark: #cee2c4; }
+.session-folder-mark[data-tint="6"] { --folder-light: #00483d; --folder-dark: #bce5db; }
+.session-folder-mark[data-tint="7"] { --folder-light: #004552; --folder-dark: #bae3ed; }
+@media (max-width: 440px) {
+  .session-folder-editor .folder-marks { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .session-folder-editor input[type=text] { font-size: 16px; }
+}
