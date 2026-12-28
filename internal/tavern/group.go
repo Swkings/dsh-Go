@@ -136,6 +136,9 @@ func (l *Library) NewGroup(cardID, user string, group Group, greetings bool) (Ch
 			after = m.global
 		}
 	}
+	if err = l.initializeGreetings(path, t); err != nil {
+		return Chat{}, err
+	}
 	return l.publishTree(cardID, id, path, t, before, after)
 }
 

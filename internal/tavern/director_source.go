@@ -84,7 +84,7 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 			card[key] = raw
 		}
 	}
-	if ext.DSHGo.Story != nil && ext.DSHGo.V != nil {
+	if (ext.DSHGo.Story != nil || ext.DSHGo.State != nil) && ext.DSHGo.V != nil {
 		card["storyVersion"] = ext.DSHGo.V
 	}
 	return card, options.Every, nil

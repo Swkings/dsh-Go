@@ -280,6 +280,9 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 		}
 		t[0].Next = 1
 	}
+	if err = l.initializeGreetings(path, t); err != nil {
+		return Chat{}, err
+	}
 	if header.Prompts != nil {
 		return l.publishTree(cardID, id, path, t, before, after)
 	}
