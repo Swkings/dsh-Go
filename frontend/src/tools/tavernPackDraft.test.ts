@@ -345,3 +345,56 @@ it("rejects empty packs, invalid paths and stale sources without displaying raw 
   expect(save().disabled).toBe(true)
   expect(q(".tavern-pack-draft-findings").hidden).toBe(true)
 })
+
+it("exports the selected character and only checked books from a multi-character revision", async () => {
+  const saved = { id: "private-saved", name: "Atlas", entries: 6 }
+  const draft = {
+    id: "private-multi",
+    revision: 7,
+    multiple: true,
+    hasDefinition: true,
+    books: [saved],
+    changes: 2,
+    updatedAt: 2000,
+  }
+  service.TavernPackAuthorDrafts.mockResolvedValueOnce([draft])
+  await open()
+  expect(q<HTMLSelectElement>(".tavern-pack-draft-source").options[1].textContent).toContain("多角色")
+  books()[0].click()
+  select(1)
+  expect(dialog().textContent).toContain("当前角色是这份多角色草稿的主卡")
+  expect(dialog().innerHTML).not.toContain("private-")
+  expect(books()[0].checked).toBe(false)
+  books()[0].click()
+  await preview()
+  const request = service.TavernPreviewPackDraft.mock.lastCall![0]
+  expect(request).toMatchObject({ cardId: card.id, draftId: draft.id, draftRevision: 7, bookIds: [saved.id] })
+  await click(".tavern-pack-draft-save")
+  expect(service.TavernExportPackDraft).toHaveBeenCalledExactlyOnceWith(request, result.previewId)
+})
+
+it("distinguishes a card-only copy from an exportable book revision", async () => {
+  service.TavernPackAuthorDrafts.mockResolvedValueOnce([
+    {
+      id: "private-card",
+      revision: 2,
+      changes: 1,
+      updatedAt: 1000,
+      multiple: true,
+      hasDefinition: false,
+      canSaveCard: true,
+    },
+  ])
+  await open()
+  select(1)
+  expect(dialog().textContent).toContain("没有可导出的玩法声明或世界书")
+  expect(dialog().textContent).not.toContain("请至少选择一本世界书")
+  expect(q(".tavern-pack-draft-preview").closest("[hidden]")).not.toBeNull()
+  await preview()
+  expect(service.TavernPreviewPackDraft).not.toHaveBeenCalled()
+  select(0)
+  expect(q(".tavern-pack-draft-preview").closest("[hidden]")).toBeNull()
+  expect(dialog().textContent).not.toContain("多角色草稿的主卡")
+  await preview()
+  expect(save().disabled).toBe(false)
+})

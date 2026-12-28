@@ -116,7 +116,7 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
               "p",
               "",
               tr(
-                "新增 {0} 份单角色作者草稿。旧稿可能含私密声明和世界书原文，可从角色设定选择导出。当前角色卡和世界书保持不变。",
+                "新增 {0} 份角色草稿。旧稿可能含私密声明和世界书原文，可在角色设定中选择草稿。当前角色卡和世界书保持不变。",
                 p.drafts - bookCount,
               ),
             ),
@@ -180,7 +180,7 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
       "p",
       "muted",
       tr(
-        "导入角色、对话及分支、世界书、预设、人设、全局变量、正则规则、玩法包及其绑定、单角色作者草稿和独立世界书草稿。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
+        "导入角色、对话及分支、世界书、预设、人设、全局变量、正则规则、玩法包及其绑定、角色草稿和独立世界书草稿。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
       ),
     ),
     choices,

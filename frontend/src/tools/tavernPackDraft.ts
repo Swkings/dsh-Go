@@ -42,6 +42,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
   const books = el("section", "tool-list")
   const bookTitle = el("h3", "", tr("独立世界书"))
   const source = el("select", "tavern-pack-draft-source")
+  const scope = el("p", "muted")
   const warning = el("p")
   let selection = sourceState(null)
   const status = el("p", "muted")
@@ -54,6 +55,9 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
   const preview = button(tr("预览"), undefined, "tavern-pack-draft-preview")
   const save = button(tr("确认导出"), undefined, "primary tavern-pack-draft-save")
   const fields = el("fieldset", "tavern-library")
+  const exportFields = el("div", "tool-list")
+  exportFields.append(warning, packLabel, versionLabel, rootLabel, pathLabel, pathHint, bookTitle, books)
+  const actions = row(preview, save)
   let reviewed: { request: PackDraftRequest; previewId: string } | undefined
   let revision = 0
 
@@ -63,6 +67,10 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
     selection = next
     root.checked = next.root
     paths.value = next.paths
+    scope.textContent = next.draft?.multiple
+      ? tr("当前角色是这份多角色草稿的主卡。其他角色卡不会随玩法包导出。")
+      : ""
+    exportFields.hidden = actions.hidden = next.draft?.hasDefinition === false && !next.books.length
     warning.textContent = next.draft
       ? tr("仅使用该修订保存的内容。完整玩法声明（如有）和所选世界书原文可能含有私密信息，分享前请检查文件。")
       : tr("导出会保留已保存角色卡的完整 dshgo 声明和所选世界书原文，可能含有私密内容。分享前请检查文件。")
@@ -93,7 +101,11 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
     rootLabel.hidden = pathLabel.hidden = pathHint.hidden = booksOnly
     paths.disabled = root.checked || booksOnly
     const empty = booksOnly && !selection.selected.size
-    status.textContent = empty ? tr("这份旧稿没有玩法声明，请至少选择一本世界书。") : ""
+    status.textContent = exportFields.hidden
+      ? tr("这份旧稿没有可导出的玩法声明或世界书。")
+      : empty
+        ? tr("这份旧稿没有玩法声明，请至少选择一本世界书。")
+        : ""
     preview.disabled = empty || !pack.value.trim() || !version.value.trim()
   }
   pack.oninput = version.oninput = paths.oninput = root.onchange = changed
@@ -181,7 +193,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
             item.books?.length ?? 0,
           )
           const suffix = Number.isNaN(date.valueOf()) ? "" : " · " + date.toLocaleString(locale())
-          source.append(el("option", "", text + suffix))
+          source.append(el("option", "", (item.multiple ? tr("多角色") + " · " : "") + text + suffix))
           options.push(sourceState(item.books, item))
         }
         source.onchange = () => select(options[source.selectedIndex])
@@ -190,20 +202,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
       }
       select(options[0])
       retry.remove()
-      fields.append(
-        warning,
-        packLabel,
-        versionLabel,
-        rootLabel,
-        pathLabel,
-        pathHint,
-        bookTitle,
-        books,
-        findings,
-        status,
-        problem,
-        row(preview, save),
-      )
+      fields.append(scope, exportFields, findings, status, problem, actions)
       dialog.append(fields)
     } catch (error) {
       if (!dialog.open) return
