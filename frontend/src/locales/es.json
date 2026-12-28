@@ -2626,7 +2626,7 @@
   "风险 · {0}": "Riesgo · {0}",
   "私密笔记": "Notas privadas",
   "自动导演": "Dirección automática",
-  "导演记忆 · {0} 条": "Memoria de dirección · {0} entradas",
+  "导演记忆 · {0} 条": "Recuerdos de dirección · {0}",
   "仅用于当前对话，与自动导演分开设置。切换后，旧计划和笔记失效。关闭会停止正在运行的导演任务。": "Solo se aplica a este chat y se configura por separado de la dirección automática. Al cambiar este ajuste se invalidan los planes y notas anteriores. Desactivarlo detiene las tareas de dirección en curso.",
   "确认开启导演记忆": "Confirmar y activar la memoria de dirección",
   "辅助模型可收到记忆标题和标识，主回复模型可收到命中、常驻或预取的记忆正文。世界书宏可修改变量。生成的回复和变量仍可能随对话导出。": "El modelo auxiliar puede recibir los títulos e identificadores de los recuerdos. El modelo principal puede recibir el texto completo de los recuerdos coincidentes, siempre activos o precargados. Las macros del libro de mundo pueden modificar variables. Las respuestas generadas y las variables pueden incluirse al exportar el chat.",

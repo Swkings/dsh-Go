@@ -128,14 +128,11 @@ export function showDirector(
   function display(next: DirectorState) {
     if (!dialog.open) return
     window.clearTimeout(timer)
-    if (
-      !state ||
-      state.updatedAt !== next.updatedAt ||
-      state.stale !== next.stale ||
-      state.memoryEnabled !== next.memoryEnabled
-    )
+    const memoryChanged = state?.memoryEnabled !== next.memoryEnabled
+    if (!state || state.updatedAt !== next.updatedAt || state.stale !== next.stale || memoryChanged)
       showResult(result, next, insert)
-    showMemory(next)
+    if (!state || state.memoryCount !== next.memoryCount || memoryChanged || memory.contains(agree))
+      showMemory(next)
     showStory(story, next.story)
     showEvents(events, next.events, next.enabled)
     state = next
