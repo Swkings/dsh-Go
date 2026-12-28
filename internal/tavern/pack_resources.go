@@ -144,8 +144,7 @@ func (r *packRegexBatch) addRegex(raw []byte, checks []storyObject, local, stabl
 		}
 		check := checks[i]
 		if check["status"] == "incompatible" || check["status"] == "skipped" {
-			code, _ := check["code"].(string)
-			r.issue(code)
+			r.issue(publicPackCode(check["code"]))
 			continue
 		}
 		row["id"] = id

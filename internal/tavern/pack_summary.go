@@ -14,7 +14,7 @@ func packRows(value any) []storyObject {
 // codes and display metadata, not the manifest, scripts or private values.
 func packCodes(codes []string, rows any) []string {
 	for _, issue := range packRows(rows) {
-		code, _ := issue["code"].(string)
+		code := publicPackCode(issue["code"])
 		if code != "" && !slices.Contains(codes, code) {
 			codes = append(codes, code)
 		}
