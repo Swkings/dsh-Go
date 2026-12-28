@@ -1,12 +1,14 @@
 package tavern
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 )
 
 type stateResult struct {
 	Value, Runtime                                                   any
+	PackRuntime                                                      json.RawMessage `json:"-"`
 	ValueExists, RuntimeExists, Valid, Changed, Initialized, Applied bool
 	Changes, Receipts, Effects, Issues                               []any
 }
@@ -14,6 +16,8 @@ type stateResult struct {
 type stateSession struct {
 	stateResult
 	rules                    []stateRule
+	active                   packRuleSources
+	packRuntime              storyObject
 	plan                     stateToolPlan
 	originalRuntime          any
 	hadRuntime               bool
@@ -71,11 +75,16 @@ func applyState(definition storyObject, value any, exists bool, runtime any, has
 	return s.finish(accepted || actor == "model")
 }
 
-func startStateSession(definition storyObject, value any, exists bool, runtime any, hasRuntime bool) *stateSession {
+func newStateSession(value any, exists bool, runtime any, hasRuntime bool) *stateSession {
 	s := &stateSession{structural: map[string]bool{}, originalRuntime: runtime, hadRuntime: hasRuntime}
 	s.Value, s.ValueExists = storyCopy(value), exists
 	s.Runtime, s.RuntimeExists = storyCopy(runtime), hasRuntime
 	s.Receipts, s.Effects, s.Issues = []any{}, []any{}, []any{}
+	return s
+}
+
+func startStateSession(definition storyObject, value any, exists bool, runtime any, hasRuntime bool) *stateSession {
+	s := newStateSession(value, exists, runtime, hasRuntime)
 	if raw, ok := definition["schema"]; ok {
 		var compiler stateSchemaCompiler
 		s.root = compiler.compile(raw, "/schema", 0)
@@ -88,14 +97,18 @@ func startStateSession(definition storyObject, value any, exists bool, runtime a
 			s.rules = s.compileRules(definition)
 		}
 	}
-	s.readOnly = s.root == nil || s.root.blocked
-	if hasRuntime {
-		if issue := stateRuntimeIssue(runtime); issue != nil {
+	return s.initialize(definition)
+}
+
+func (s *stateSession) initialize(definition storyObject) *stateSession {
+	s.readOnly = s.readOnly || s.root == nil || s.root.blocked
+	if s.RuntimeExists {
+		if issue := stateRuntimeIssue(s.Runtime); issue != nil {
 			s.Issues = append(s.Issues, issue)
 			s.readOnly = true
 		}
 	}
-	if !exists && !s.readOnly {
+	if !s.ValueExists && !s.readOnly {
 		initial, ok, issues := stateInitial(s.root, definition)
 		if ok {
 			s.Value, s.ValueExists, s.Initialized = initial, true, true
@@ -137,7 +150,8 @@ func (s *stateSession) finishTurn(settle bool, events *eventTurn, invocation str
 	}
 	s.Valid = valid && s.ValueExists
 	s.Applied = s.Valid && settle
-	s.Changed = s.Initialized || s.baselineExists != s.ValueExists || !stateEqual(s.baseline, s.Value) || s.hadRuntime != s.RuntimeExists || !stateEqual(s.originalRuntime, s.Runtime)
+	s.Changed = s.Initialized || s.baselineExists != s.ValueExists || !stateEqual(s.baseline, s.Value) ||
+		s.hadRuntime != s.RuntimeExists || !stateEqual(s.originalRuntime, s.Runtime) || s.PackRuntime != nil
 	return s.stateResult
 }
 

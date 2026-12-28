@@ -13,6 +13,7 @@ type stateRule struct {
 	once    bool
 	when    any
 	actions []any
+	pack    *packRuleOwner
 }
 
 func (s *stateSession) annotations(obj storyObject, path string, known ...string) {
@@ -140,7 +141,19 @@ func (s *stateSession) judge(rule stateRule, fired []any) storyObject {
 	status := "once_skipped"
 	var matched any
 	var issues []any
-	if !rule.once || !slices.Contains(fired, any(rule.key)) {
+	var skipped bool
+	if rule.once {
+		if rule.pack != nil {
+			var issue storyObject
+			skipped, issue = s.packFired(rule.pack)
+			if issue != nil {
+				status, issues = "runtime_error", []any{issue}
+			}
+		} else {
+			skipped = slices.Contains(fired, any(rule.key))
+		}
+	}
+	if !skipped && len(issues) == 0 {
 		result, problems := evaluateStoryExpression(rule.when, s.Value)
 		if len(problems) != 0 {
 			status = "condition_error"
@@ -156,6 +169,10 @@ func (s *stateSession) judge(rule stateRule, fired []any) storyObject {
 	}
 	op := storyObject{"op": "rule", "id": rule.key}
 	receipt := s.receipt("rules", rule.key, op, len(issues) == 0, false, stateCandidate{Issues: issues})
+	if rule.pack != nil {
+		rule.pack.mark(receipt)
+		receipt["sourceIndex"] = rule.index
+	}
 	receipt["status"], receipt["matched"], receipt["consumedOnce"] = status, matched, false
 	return receipt
 }
@@ -163,6 +180,7 @@ func (s *stateSession) judge(rule stateRule, fired []any) storyObject {
 func (s *stateSession) runRules(rules []stateRule) {
 	ledger, _ := s.Runtime.(storyObject)
 	fired, _ := ledger["firedRules"].([]any)
+	packChanged := false
 	for _, rule := range rules {
 		judgment := s.judge(rule, fired)
 		if judgment["matched"] != true {
@@ -179,14 +197,24 @@ func (s *stateSession) runRules(rules []stateRule) {
 			s.actionCount++
 			action := raw.(storyObject)
 			if action["type"] == "state" {
+				first := len(s.Receipts)
 				if s.apply(action["ops"].([]any), "rules", rule.key) {
 					successful = true
+				}
+				if rule.pack != nil {
+					for _, receipt := range s.Receipts[first:] {
+						rule.pack.mark(receipt.(storyObject))
+					}
 				}
 				continue
 			}
 			// Events are inert effects. No script, named handler, or macro is run.
 			effect := storyCopy(action).(storyObject)
 			effect["ruleId"], effect["source"] = rule.key, "rules"
+			if rule.pack != nil {
+				rule.pack.mark(effect)
+				effect["sourceIndex"], effect["actionIndex"] = rule.index, j
+			}
 			text, _ := directJSON(effect)
 			s.effectBytes += len(text)
 			if s.effectBytes > 256*1024 {
@@ -195,17 +223,27 @@ func (s *stateSession) runRules(rules []stateRule) {
 				break
 			}
 			s.Effects = append(s.Effects, effect)
-			s.ledger()
+			if rule.pack == nil {
+				s.ledger()
+			}
 			successful = true
 		}
 		if rule.once && successful {
-			fired = append(fired, rule.key)
-			s.ledger()["firedRules"] = fired
+			if rule.pack != nil {
+				s.consumePackRule(rule.pack)
+				packChanged = true
+			} else {
+				fired = append(fired, rule.key)
+				s.ledger()["firedRules"] = fired
+			}
 			judgment["consumedOnce"] = true
 		}
 		judgment["actionAccepted"] = successful
 		if s.ruleLimit {
 			break
 		}
+	}
+	if packChanged {
+		s.PackRuntime = encoded(s.packRuntime)
 	}
 }
