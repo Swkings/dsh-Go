@@ -88,7 +88,7 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 		v.refuse("state-protected")
 		return v, nil
 	}
-	if v.saved["dshgoPackDefinitionConfigId"] != nil {
+	if v.saved["dshgoPackDefinitionConfigId"] != nil && (!t.acceptsPackStory(leaf) || card["stateDefinition"] != nil) {
 		v.refuse("gameplay_state_unavailable")
 		return v, nil
 	}

@@ -9,6 +9,7 @@ import (
 // Capture the same set for the entire turn, including all speakers. A catalog
 // connection is never held across a model request or UI callback.
 type packTurn struct {
+	story   *packStoryConfig
 	scopes  []PackScope
 	facts   []scopeFact
 	books   []worldBook
@@ -73,6 +74,11 @@ func (s packStore) boundResources(scope PackScope, b PackBinding, books, regex b
 
 func (l *Library) capturePacks(card, chat string, group *groupRoster, books bool) (*packTurn, error) {
 	p := &packTurn{scopes: packScopes(card, chat, group)}
+	host := PackScope{"character", card}
+	hostOutsideGroup := books && group != nil && !slices.Contains(p.scopes, host)
+	if hostOutsideGroup {
+		p.scopes = append(p.scopes, host)
+	}
 	p.facts = make([]scopeFact, len(p.scopes))
 	s, err := l.packCatalog(false)
 	if errors.Is(err, errPackMissing) {
@@ -90,6 +96,10 @@ func (l *Library) capturePacks(card, chat string, group *groupRoster, books bool
 			return nil, err
 		}
 		p.facts[i] = snapshot.fact()
+		// A host outside the roster can supply a story but no speaker resources.
+		if hostOutsideGroup && scope == host {
+			continue
+		}
 		for _, b := range snapshot.Bindings {
 			if !p.facts[i].active(b) {
 				continue

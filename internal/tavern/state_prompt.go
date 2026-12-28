@@ -30,6 +30,9 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 	if generation == "impersonate" || header.StateDisabled && !directing {
 		return nil, nil
 	}
+	if run.packs != nil && run.packs.story != nil && run.packs.story.protected {
+		return nil, nil
+	}
 	card, _, err := run.lib.directorCard(strings.TrimSuffix(run.path, ".tree"))
 	if errors.Is(err, errDirectorProtected) {
 		return nil, nil
