@@ -10,9 +10,15 @@ import (
 type PackCompositionView struct {
 	Rows                    []PackCompositionRow `json:"rows"`
 	State                   *PackStateReview     `json:"state,omitempty"`
+	Events                  *PackEventReview     `json:"events,omitempty"`
 	BookConflict            bool                 `json:"bookConflict,omitempty"`
 	StateReferencesEligible bool                 `json:"stateReferencesEligible"`
 	EventReferencesEligible bool                 `json:"eventReferencesEligible"`
+}
+
+type PackEventReview struct {
+	Handlers int      `json:"handlers"`
+	Issues   []string `json:"issues"`
 }
 
 type PackStateReview struct {
@@ -47,6 +53,9 @@ func (c packComposition) view() *PackCompositionView {
 	}
 	if c.state.present {
 		view.State = c.reviewState()
+	}
+	if c.events.present {
+		view.Events = &PackEventReview{Handlers: len(c.events.handlers), Issues: c.events.issues}
 	}
 	for _, r := range c.rows {
 		item := PackCompositionRow{
@@ -123,7 +132,7 @@ func (l *Library) previewComposition(tx *sql.Tx, target PackTarget, draft, prior
 	if err != nil {
 		return nil, err
 	}
-	_, own, err := l.cardDefinitions(dir)
+	data, own, err := l.cardDefinitions(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -176,13 +185,19 @@ func (l *Library) previewComposition(tx *sql.Tx, target PackTarget, draft, prior
 	if err != nil {
 		return nil, err
 	}
-	view := c.view()
-	if target.ChatID != "" && c.state.eligible && c.state.executable {
+	c.events.checkHost(data, own)
+	checkState := c.state.eligible && c.state.executable
+	if target.ChatID != "" && (checkState || len(c.events.handlers) > 0) {
 		protected, err := priorPackProtection(tx, prior, draft)
 		if err != nil {
 			return nil, err
 		}
-		view.State.checkSaved(doc, c.state.root, c.protected || protected, own["state"] != nil)
+		c.protected = c.protected || protected
+		c.events.checkBranch(doc, doc.leaf(), c.protected)
+	}
+	view := c.view()
+	if target.ChatID != "" && checkState {
+		view.State.checkSaved(doc, c.state.root, c.protected, own["state"] != nil)
 	}
 	view.BookConflict, err = l.previewPackBooks(tx, target.CardID, doc, group, snapshots)
 	return view, err

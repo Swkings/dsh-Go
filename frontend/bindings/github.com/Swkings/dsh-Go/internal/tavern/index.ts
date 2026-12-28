@@ -33,6 +33,7 @@ export type {
     PackDraftPreview,
     PackDraftRequest,
     PackEdit,
+    PackEventReview,
     PackImport,
     PackMember,
     PackRef,

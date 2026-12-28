@@ -1,0 +1,158 @@
+package tavern
+
+import (
+	"fmt"
+	"slices"
+)
+
+type packEventHandler struct {
+	eventHandler
+	source   packExecutionSource
+	wireName string
+}
+
+type packEventComposition struct {
+	present  bool
+	handlers []packEventHandler
+	issues   []string
+}
+
+func (c *packEventComposition) issue(code string) {
+	if !slices.Contains(c.issues, code) {
+		c.issues = append(c.issues, code)
+	}
+}
+
+func (c *packEventComposition) reject(code string) {
+	c.handlers = nil
+	c.issue(code)
+}
+
+// Call with the host's original dshgo and its global, host and chat bindings
+// in declaration order. A wire name selects a local target, never a grant.
+func composePackEvents(card storyObject, packs directorPacks, sources []packDefinitionSource) packEventComposition {
+	var c packEventComposition
+	active := activePackRules(packs, sources)
+	for _, source := range sources {
+		own, _ := source.manifest["dshgo"].(storyObject)
+		director, _ := own["director"].(storyObject)
+		_, declared := director["eventRules"]
+		if _, ok := active[source.bindingID]; ok && declared {
+			c.present = true
+			break
+		}
+	}
+	if !c.present {
+		return c
+	}
+	for _, snapshot := range packs {
+		for _, b := range snapshot.Bindings {
+			if _, ok := active[b.BindingID]; !ok && b.Enabled && !b.Removed {
+				c.issue("gameplay_state_unavailable")
+			}
+		}
+	}
+	// Legacy handlers retain their own authorization and consumption domain.
+	if code := packEventCarrierIssue(card); code != "" {
+		c.issue(code)
+	}
+	director, _ := card["director"].(storyObject)
+	if _, legacy := director["eventRules"]; legacy {
+		c.issue("not_composed")
+	}
+	if len(c.issues) != 0 {
+		return c
+	}
+	count := 0
+	for _, source := range sources {
+		identity, ok := active[source.bindingID]
+		if !ok {
+			continue
+		}
+		own, _ := source.manifest["dshgo"].(storyObject)
+		if code := packEventCarrierIssue(own); code != "" {
+			c.reject(code)
+			return c
+		}
+		if patches, _ := source.manifest["schemaPatches"].([]any); len(patches) != 0 {
+			c.reject("not_composed")
+			return c
+		}
+		for _, ref := range packRows(source.manifest["references"]) {
+			path, _ := stateTokens(ref["pointer"])
+			if packReferencePosition(own, path) == "event" {
+				c.reject("unsupported_reference")
+				return c
+			}
+		}
+		director, _ := own["director"].(storyObject)
+		raw, declared := director["eventRules"]
+		if !declared {
+			continue
+		}
+		registry, _ := raw.(storyObject)
+		rules, _ := registry["rules"].([]any)
+		count += len(rules)
+		if count > 256 {
+			c.reject("event_rules_composition_limit")
+			return c
+		}
+		d := parseEventDefinition(raw, storyDefault(own, "v", 1))
+		c.issues = packCodes(c.issues, d.issues)
+		if !d.executable {
+			if !d.defined {
+				c.issue("card_events_shape")
+			}
+			c.handlers = nil
+			return c
+		}
+		for _, h := range d.handlers {
+			if code := packEventHandlerIssue(h); code != "" {
+				c.issue(code)
+				continue
+			}
+			wire := fmt.Sprintf("dshgo.pack.event:%x", legacyConfigDigest(storyObject{"source": identity.identity(), "name": h.name}))
+			c.handlers = append(c.handlers, packEventHandler{h, identity, wire})
+		}
+	}
+	return c
+}
+
+func packEventCarrierIssue(own storyObject) string {
+	if !storyVersionOne(storyDefault(own, "v", 1)) {
+		return "dshgo_source_version"
+	}
+	director, _ := own["director"].(storyObject)
+	if _, declared := own["director"]; declared && director == nil {
+		return "director_source_shape"
+	}
+	if director["secretSlots"] != nil {
+		return "state-protected"
+	}
+	if _, state := own["state"]; state || own["story"] != nil {
+		return "not_composed"
+	}
+	return ""
+}
+
+// Effects-only conditions see a present null root in Dart. Never evaluate
+// against unrelated message variables, nor partially accept mixed actions.
+func packEventHandlerIssue(h eventHandler) string {
+	if len(h.actions) == 0 || slices.ContainsFunc(h.actions, func(raw any) bool {
+		kind := raw.(storyObject)["type"]
+		return kind != "notice" && kind != "unlock"
+	}) {
+		return "card_event_action"
+	}
+	value, issues := evaluateStoryExpression(h.when, nil)
+	if len(issues) > 0 || !storyTruthy(value) {
+		return "card_event_guard"
+	}
+	for _, expectation := range h.expect {
+		actual, exists := stateLookup(nil, expectation.path)
+		if exists != expectation.exists || exists && !stateEqual(actual, expectation.value) {
+			return "card_event_guard"
+		}
+	}
+	return ""
+}

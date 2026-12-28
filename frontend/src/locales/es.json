@@ -2665,6 +2665,7 @@
   "预览": "Vista previa",
   "当前范围预览 · 已保存": "Vista previa del ámbito · Guardado",
   "组合预览 · 主卡视角": "Vista combinada · Tarjeta principal",
+  "可用的本地通知与解锁处理器 · {0}": "Controladores locales de avisos y desbloqueos disponibles · {0}",
   "已识别状态规则 {0} 条 · 被替换的字段 {1} 个": "Reglas de estado reconocidas {0} · Campos sustituidos {1}",
   "按顺序列出各绑定可提供的内容。引用检查不会执行包内动作。": "Se muestra en orden lo que puede aportar cada vínculo. Comprobar referencias no ejecuta acciones del paquete.",
   "状态规则中的事件引用无效或有歧义。": "Hay referencias a eventos no válidas o ambiguas en las reglas de estado.",

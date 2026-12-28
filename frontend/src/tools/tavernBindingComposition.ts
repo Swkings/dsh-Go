@@ -19,6 +19,11 @@ export function bindingComposition(view?: PackCompositionView | null) {
     panel.append(el("p", "", tr("已识别状态规则 {0} 条 · 被替换的字段 {1} 个", rules, replacements)))
     if (issues?.length) panel.append(el("p", "problem", tr("问题码 · {0}", maskSecrets(issues.join(" · ")))))
   }
+  if (view.events) {
+    const { handlers, issues } = view.events
+    panel.append(el("p", "", tr("可用的本地通知与解锁处理器 · {0}", handlers)))
+    if (issues?.length) panel.append(el("p", "problem", tr("问题码 · {0}", maskSecrets(issues.join(" · ")))))
+  }
   if (!view.stateReferencesEligible)
     panel.append(el("p", "problem", tr("状态规则中的事件引用无效或有歧义。")))
   if (!view.eventReferencesEligible)

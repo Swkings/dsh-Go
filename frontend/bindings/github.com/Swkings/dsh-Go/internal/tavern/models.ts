@@ -258,6 +258,7 @@ export interface PackCompositionRow {
 export interface PackCompositionView {
     "rows": PackCompositionRow[] | null;
     "state"?: PackStateReview | null;
+    "events"?: PackEventReview | null;
     "bookConflict"?: boolean;
     "stateReferencesEligible": boolean;
     "eventReferencesEligible": boolean;
@@ -292,6 +293,11 @@ export interface PackEdit {
     "aliases"?: { [_ in string]?: string } | null;
     "castImports"?: { [_ in string]?: PackCastRef } | null;
     "imports"?: { [_ in string]?: PackCastRef } | null;
+}
+
+export interface PackEventReview {
+    "handlers": number;
+    "issues": string[] | null;
 }
 
 export interface PackImport {

@@ -12,6 +12,7 @@ import (
 type packComposition struct {
 	rows                                             []composedPack
 	state                                            packStateComposition
+	events                                           packEventComposition
 	protected                                        bool
 	stateReferencesEligible, eventReferencesEligible bool
 }
@@ -50,12 +51,16 @@ func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []Pac
 	}
 	byID := map[string]packDeclaration{}
 	var definitions []packDefinitionSource
+	var definitionScopes directorPacks
 	stateEligible := true
 	versions := map[PackRef]PackVersion{}
 	for _, snapshot := range ordered {
 		scope, fact := snapshot.Scope, snapshot.fact()
 		shared := scope.Kind != "character"
 		definition := shared || scope.TargetID == host
+		if definition && len(snapshot.Bindings) != 0 {
+			definitionScopes = append(definitionScopes, snapshot)
+		}
 		for _, b := range snapshot.Bindings {
 			if !fact.active(b) {
 				if definition && b.Enabled && !b.Removed {
@@ -117,6 +122,7 @@ func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []Pac
 	}
 	legacy := newPackDeclaration(storyObject{"dshgo": card}, true)
 	c.state = composePackState(card, definitions)
+	c.events = composePackEvents(card, definitionScopes, definitions)
 	c.state.eligible = c.state.eligible && stateEligible
 	director, _ := card["director"].(storyObject)
 	c.protected = director["secretSlots"] != nil || slices.ContainsFunc(definitions, packDefinitionSource.protected)

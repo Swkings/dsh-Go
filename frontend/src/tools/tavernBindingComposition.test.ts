@@ -29,6 +29,17 @@ it("warns about active book collisions and shows state review counts without cla
   expect(panel.textContent).toContain("schema_parent")
 })
 
+it("distinguishes local effect eligibility from reference checks and actual execution", () => {
+  const [panel] = bindingComposition({
+    ...proposal,
+    events: { handlers: 0, issues: ["card_event_guard", "card_event_action"] },
+  })
+  expect(panel.textContent).toContain("可用的本地通知与解锁处理器 · 0")
+  expect(panel.textContent).toContain("card_event_guard · card_event_action")
+  expect(panel.textContent).not.toContain("事件规则中的事件引用无效")
+  expect(panel.textContent).toContain("不会执行包内动作")
+})
+
 it("shows the host view without interpreting pack markup or listing roles from another scope", () => {
   expect(bindingComposition()).toEqual([])
   expect(bindingComposition({ ...proposal, rows: [] })).toEqual([])
