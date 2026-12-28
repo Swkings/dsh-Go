@@ -704,6 +704,36 @@ if (target?.ssh) {
     await call("Disconnect")
   })
 
+  test("MCP settings stay disabled until an explicit action", {timeout: 15000}, async t => {
+    let requests = 0
+    const server = require("node:http").createServer((req, res) => {
+      requests++
+      res.writeHead(503).end()
+    })
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+    t.after(() => server.close())
+    const {call} = open(t)
+    await call("Connect", launch)
+    const generation = await call("PromptConnection")
+    const name = "local-ark"
+    const current = await call("MCPSettings", generation)
+    const origin = "http://127.0.0.1:" + server.address().port
+    const saved = await call("CreateMCPServer", generation, current.revision, name, origin + "/mcp")
+    assert.deepEqual(saved.servers, [{name, origin, enabled: false}])
+    assert.equal(requests, 0)
+    const result = await call("ProbeMCPServer", generation, name)
+    assert.equal(result.ok, false)
+    assert.equal("message" in result, false)
+    assert.ok(requests > 0)
+    const active = await call("SetMCPServerEnabled", generation, saved.revision, name, true)
+    assert.equal(active.servers[0].enabled, true)
+    await call("RestartMCPServer", generation, name)
+    const off = await call("SetMCPServerEnabled", generation, active.revision, name, false)
+    const after = await call("RemoveMCPServer", generation, off.revision, name)
+    assert.deepEqual(after.servers, [])
+    await call("Disconnect")
+  })
+
   test("runtime preferences use the current host revision and restore its default", {timeout: 15000}, async t => {
     const {call} = open(t)
     await call("Connect", launch)
