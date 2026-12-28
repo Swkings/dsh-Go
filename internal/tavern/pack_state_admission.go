@@ -39,7 +39,7 @@ func (cfg *packStateConfig) definition() storyObject {
 // A prospective definition can adopt a saved value only as it stands. Never
 // insert new defaults or coerce a previous version's value to fit a new one.
 func (cfg *packStateConfig) permits(saved fields, initializing bool) bool {
-	if cfg.id == "" || saved[eventKey] != nil || saved[storyKey] != nil || !validStoryLedger(saved["dshgoStateRuntime"]) {
+	if cfg.id == "" || saved[eventKey] != nil || saved[storyKey] != nil && cfg.story == nil || !validStoryLedger(saved["dshgoStateRuntime"]) {
 		return false
 	}
 	vars, ok := storyJSON(saved["messageVariables"]).(storyObject)

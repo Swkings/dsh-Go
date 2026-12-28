@@ -117,8 +117,8 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 		if e != nil {
 			return nil, e
 		}
-		packs.story = t.composePackStory(card, snapshots, sources)
 		packs.state = t.currentPackState(card, snapshots, sources)
+		packs.story = t.composePackStory(card, snapshots, sources, packs.state)
 	}
 	if err != nil && !errors.Is(err, errDirectorProtected) {
 		return nil, err

@@ -100,7 +100,7 @@ func (t tree) storyView(card fields, leaf int, cfg *packStoryConfig) storyObject
 	}
 	saved := t.storyState(leaf)
 	if cfg != nil {
-		if card == nil || cfg.protected || !t.acceptsPackStory(leaf) {
+		if card == nil || cfg.protected || !cfg.accepts(t, leaf, saved) {
 			return unresolvedStory()
 		}
 	} else if saved[packConfigKey] != nil || t.protectedBranch(leaf) {
@@ -178,7 +178,7 @@ func (run *modelTurn) settleStory(child int) error {
 	var card fields
 	var d *storyDefinition
 	if cfg != nil {
-		if cfg.protected || !t.acceptsPackStory(child) {
+		if cfg.protected || !cfg.accepts(t, child, saved) {
 			return nil
 		}
 		d = cfg.story
@@ -206,7 +206,15 @@ func (run *modelTurn) settleStory(child int) error {
 	for _, key := range []string{"storyInvocation", "storyChanges", "storyEffects", "storyIssues"} {
 		delete(own, key)
 	}
-	value, issues := conditionDocument(card, saved)
+	var value any
+	var issues []any
+	if cfg != nil && cfg.state != nil {
+		// accepts already validated the post-rule value against the
+		// compiled schema shared by this turn's state and story.
+		value = storyJSON(saved["messageVariables"]).(storyObject)["dshgo"]
+	} else {
+		value, issues = conditionDocument(card, saved)
+	}
 	result := storyObject{"committed": false, "issues": issues}
 	if len(issues) == 0 {
 		raw, exists := saved[storyKey]

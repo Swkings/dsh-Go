@@ -9,6 +9,7 @@ import (
 
 type packStateConfig struct {
 	id          string
+	story       *storyDefinition
 	composition packStateComposition
 	active      packRuleSources
 	snapshot    packStateSnapshot
@@ -21,6 +22,7 @@ type packStateSnapshot struct {
 	Sources  [32]byte
 	Host     json.RawMessage `json:",omitempty"`
 	Bindings []packStateDeclaration
+	Story    json.RawMessage `json:",omitempty"`
 }
 
 type packStateDeclaration struct {
@@ -45,6 +47,7 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 	active := activePackRules(packs, sources)
 	var snapshot packStateSnapshot
 	story := storyJSON(card["story"])
+	var replaced bool
 	director, _ := storyJSON(card["director"]).(storyObject)
 	blocked := director["secretSlots"] != nil || director["eventRules"] != nil
 	for _, source := range sources {
@@ -54,7 +57,7 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 		}
 		own, _ := source.manifest["dshgo"].(storyObject)
 		if value, present := own["story"]; present {
-			story = value
+			story, replaced = value, true
 		}
 		options, _ := own["director"].(storyObject)
 		// A later null can clear the story, never another source's secrets.
@@ -79,24 +82,36 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 		// A binding without current rules can still own a pending prompt.
 		snapshot.Bindings = append(snapshot.Bindings, row)
 	}
-	declared := snapshot.declaresState()
+	// A story-only binding can still evaluate the host's state.
+	declared := snapshot.declaresState() || replaced && cardStateDefinition(card) != nil
 	if !declared && !fallback {
 		return nil
 	}
-	if blocked || story != nil || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
+	if blocked || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
 		return &packStateConfig{fallback: !declared}
 	}
 	if raw := card["stateDefinition"]; raw != nil {
 		snapshot.Host = encoded(storyJSON(raw))
 	}
+	if story != nil {
+		snapshot.Story = encoded(story)
+	}
 	snapshot.Sources = packs.digest()
-	return snapshot.compile(snapshot.configID())
+	cfg := snapshot.compile(snapshot.configID())
+	cfg.fallback = !declared
+	return cfg
 }
 
 // Compile exactly the bytes that can be recovered from the private tree.
 // In particular, no live catalog lookup can replace an old source or epoch.
 func (s packStateSnapshot) compile(id string) *packStateConfig {
 	cfg := &packStateConfig{fallback: !s.declaresState()}
+	if s.Story != nil {
+		cfg.story = parsePackStory(s.Story)
+		if cfg.story == nil || storyInvalid(cfg.story.issues) {
+			return cfg
+		}
+	}
 	host := storyObject{}
 	if s.Host != nil {
 		host["state"] = storyJSON(s.Host)

@@ -19,6 +19,7 @@ type packStorySnapshot struct {
 type packStoryConfig struct {
 	id                              string
 	story                           *storyDefinition
+	state                           *packStateConfig
 	protected, fallback, historical bool
 	snapshot                        packStorySnapshot
 }
@@ -44,10 +45,10 @@ func (l *Library) currentPackStory(path string, t tree, card fields) (*packStory
 	if err != nil {
 		return nil, err
 	}
-	return t.composePackStory(card, packs, sources), nil
+	return t.composePackStory(card, packs, sources, t.currentPackState(card, packs, sources)), nil
 }
 
-func (t tree) composePackStory(card fields, packs directorPacks, sources []packDefinitionSource) *packStoryConfig {
+func (t tree) composePackStory(card fields, packs directorPacks, sources []packDefinitionSource, mixed *packStateConfig) *packStoryConfig {
 	cfg := &packStoryConfig{fallback: true}
 	raw := card["story"]
 	state := card["stateDefinition"] != nil
@@ -74,6 +75,9 @@ func (t tree) composePackStory(card fields, packs directorPacks, sources []packD
 			cfg.fallback = false
 		}
 	}
+	if mixed != nil && mixed.id != "" && mixed.story != nil {
+		return mixed.storyConfig()
+	}
 	if cfg.fallback && len(t[0].PackStories) == 0 && len(t[0].LegacyStories) == 0 {
 		return nil
 	}
@@ -89,6 +93,10 @@ func (t tree) composePackStory(card fields, packs directorPacks, sources []packD
 	return cfg
 }
 
+func (cfg *packStateConfig) storyConfig() *packStoryConfig {
+	return &packStoryConfig{id: cfg.id, story: cfg.story, state: cfg, fallback: cfg.fallback}
+}
+
 func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {
 	raw := t.storyState(leaf)[packConfigKey]
 	if raw == nil {
@@ -97,6 +105,13 @@ func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {
 	var id string
 	if json.Unmarshal(raw, &id) != nil {
 		return nil, false
+	}
+	if _, mixed := t[0].PackStates[id]; mixed {
+		cfg, valid := t.savedPackState(leaf)
+		if !valid || cfg.story == nil {
+			return nil, false
+		}
+		return cfg.storyConfig(), true
 	}
 	s, found := t[0].PackStories[id]
 	legacy, historical := t[0].LegacyStories[id]
@@ -115,12 +130,23 @@ func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {
 	return &packStoryConfig{id: id, story: d, snapshot: s, historical: historical}, true
 }
 
+func (cfg *packStoryConfig) accepts(t tree, leaf int, saved fields) bool {
+	if cfg.state == nil {
+		return t.acceptsPackStory(leaf)
+	}
+	if t.protectedBranch(leaf) || !cfg.state.permits(saved, false) {
+		return false
+	}
+	_, valid := t.savedPackState(leaf)
+	return valid
+}
+
 func (t tree) acceptsPackStory(leaf int) bool {
 	if t.protectedBranch(leaf) {
 		return false
 	}
 	cfg, valid := t.savedPackStory(leaf)
-	if !valid {
+	if !valid || cfg != nil && cfg.state != nil {
 		return false
 	}
 	saved := t.storyState(leaf)
@@ -145,6 +171,10 @@ func (t tree) acceptsPackStory(leaf int) bool {
 }
 
 func (cfg *packStoryConfig) adopt(t tree, saved fields) {
+	if cfg.state != nil {
+		cfg.state.adopt(t, saved)
+		return
+	}
 	if t[0].PackStories == nil {
 		t[0].PackStories = map[string]packStorySnapshot{}
 	}

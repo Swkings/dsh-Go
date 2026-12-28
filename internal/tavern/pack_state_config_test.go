@@ -122,7 +122,7 @@ func TestPackStateConfigAdmission(t *testing.T) {
 		{`{"dshgo":{"state":{"schema":{}}}}`, `{}`},
 		{`{"schemaPatches":[{"path":"/missing/x","node":{}}]}`, `{}`},
 		{`{"schemaPatches":[{"path":"","node":null}]}`, `{}`},
-		{inert, `{"dshgo":{"story":{"outline":"private"}}}`},
+		{inert, `{"dshgo":{"story":{"outline":false}}}`},
 		{`{"dshgo":{"state":{},"director":{"secretSlots":[]}}}`, `{"dshgo":{"director":{"secretSlots":null}}}`},
 		{`{"dshgo":{"state":{},"director":{"eventRules":{}}}}`, `{"dshgo":{"director":{"eventRules":null}}}`},
 		{`{"dshgo":{"state":` + rule + `},"references":[{"pointer":"/state/rules/0/do/0/name","kind":"event","source":"self","localId":"open"}]}`, `{}`},
@@ -134,7 +134,7 @@ func TestPackStateConfigAdmission(t *testing.T) {
 			t.Fatal("incompatible state combination fell back to the card")
 		}
 	}
-	card["story"] = []byte(`{"outline":"retired"}`)
+	card["story"] = []byte(`{"outline":false}`)
 	if load(inert, `{}`).id != "" || load(inert, `{"dshgo":{"story":null}}`).id == "" {
 		t.Fatal("explicit null did not supersede an earlier story")
 	}
