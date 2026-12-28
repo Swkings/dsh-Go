@@ -6,6 +6,7 @@ import { el } from "./ui"
 import { scatter, radar } from "./dshUIChartPoints"
 import { funnel, waterfall } from "./dshUIChartFlow"
 import { gantt } from "./dshUIChartGantt"
+import { boxplot, candlestick } from "./dshUIChartMarkets"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import {
   chartFigure,
@@ -47,6 +48,16 @@ export function specialChart(kind: string, raw: Data) {
     case "calendar":
     case "matrix":
       return heatmap(raw)
+    case "boxplot":
+    case "box":
+    case "boxPlot":
+    case "whisker":
+      return boxplot(raw)
+    case "candlestick":
+    case "candle":
+    case "kline":
+    case "ohlc":
+      return candlestick(raw)
   }
 }
 

@@ -3,33 +3,24 @@
 // Date precision and milestones from dsh_ui_chart_model.dart. See THIRD_PARTY_NOTICES.md.
 import { tr } from "./i18n"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
-import { chartFigure, chartTable, clamp, color, plotFrame, plotText, point, svg } from "./dshUIChartCore"
+import {
+  chartFigure,
+  chartTable,
+  chartTime,
+  clamp,
+  color,
+  plotFrame,
+  plotText,
+  point,
+  svg,
+} from "./dshUIChartCore"
 import { truncate } from "./dshUIChartFlow"
 
 const day = 86400000
-// The wire format is wall time. Zone suffixes do not shift tasks on the timeline.
-const datePattern =
-  /^\s*(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?:(?:\s+|T)(\d{1,2})[:：](\d{2})(?::(\d{2})(?:\.\d+)?)?)?\s*(?:Z|[+-]\d{2}:?\d{2})?\s*$/
 function timestamp(raw: unknown) {
-  if (typeof raw !== "string") throw invalid
-  const m = datePattern.exec(raw)
-  if (!m) throw invalid
-  const [year, month, date, hour, minute, second] = m.slice(1).map(v => Number(v || 0))
-  const d = new Date(0)
-  d.setUTCFullYear(year, month - 1, date)
-  if (
-    month < 1 ||
-    month > 12 ||
-    date < 1 ||
-    d.getUTCDate() !== date ||
-    hour > 24 ||
-    minute > 59 ||
-    second > 59 ||
-    (hour === 24 && (minute || second))
-  )
-    throw invalid
-  const value = d.setUTCHours(hour, minute, second)
-  return { value, timed: m[4] !== undefined }
+  const time = chartTime(raw)
+  if (!time) throw invalid
+  return time
 }
 function task(value: unknown) {
   const row = object(value)
