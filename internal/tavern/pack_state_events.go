@@ -4,7 +4,7 @@ package tavern
 // may append rules, never replace a field, its visibility or its defaults.
 func (s packStateSnapshot) eventOwner() (string, bool) {
 	var owner string
-	if s.Story != nil || s.LegacyCheck != "" {
+	if s.Story != nil {
 		return owner, false
 	}
 	present := s.Host != nil

@@ -181,5 +181,6 @@ func (n *node) publishEventEffects(invocation string, effects []any, consumed []
 	own["directorEventIssues"] = encoded(issues)
 	extra["dshgo"] = encoded(own)
 	n.Row["extra"] = encoded(extra)
+	n.LegacyPackEventAudit = false
 	return nil
 }

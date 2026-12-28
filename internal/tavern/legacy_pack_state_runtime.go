@@ -4,10 +4,8 @@ package tavern
 // A sibling with the same configuration cannot attest to this branch's once
 // records. In particular no saved prompt or other effect is adopted here.
 func (cfg *packStateConfig) validLegacyLedgers(saved fields) bool {
-	vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
-	value, exists := vars["dshgo"]
-	visible, public := publicState(cfg.composition.root, value)
-	if !exists || !public || !stateEqual(value, visible) {
+	c := packEventComposition{hostState: cfg.definition(), root: cfg.composition.root}
+	if !c.validHostValue(saved) {
 		return false
 	}
 	type identity struct{ binding, key string }
@@ -49,8 +47,23 @@ func (cfg *packStateConfig) validLegacyLedgers(saved fields) bool {
 			source, ok := cfg.active[id]
 			row, _ := raw.(storyObject)
 			epoch, integer := stateNativeInt(row["onceEpoch"])
-			if !ok || !integer || len(row) != 3 || row["installedPackId"] != source.installedPackID ||
-				epoch != int64(source.onceEpoch) || !valid(id, row["rules"]) {
+			if !ok || !integer || row["installedPackId"] != source.installedPackID || epoch != int64(source.onceEpoch) {
+				return false
+			}
+			keys := 2
+			if rules, present := row["rules"]; present {
+				keys++
+				if !valid(id, rules) {
+					return false
+				}
+			}
+			if _, present := row["events"]; present {
+				keys++
+				if !cfg.validLegacyEvents(rows, source) {
+					return false
+				}
+			}
+			if keys == 2 || len(row) != keys {
 				return false
 			}
 		}

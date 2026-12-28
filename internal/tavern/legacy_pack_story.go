@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 )
 
 // The original identifier covers the Dart configuration, not the
@@ -39,13 +40,20 @@ func (m *migration) loadLegacyConfigs(ctx context.Context, db *sql.DB, t tree, c
 			continue
 		}
 		if state[storyKey] == nil {
-			if states[id] || t[0].Group != nil || state["messageVariables"] == nil || len(m.migratedBindings) == 0 {
+			if t[0].Group != nil || state["messageVariables"] == nil || len(m.migratedBindings) == 0 {
 				continue
 			}
-			states[id] = true
-			if err := m.loadLegacyPackState(ctx, db, t, id, chat); err != nil {
-				return err
+			if !states[id] {
+				states[id] = true
+				if err := m.loadLegacyPackState(ctx, db, t, id, chat); err != nil {
+					return err
+				}
 			}
+			// The configuration covers declarations, not the separate audit
+			// text. A local state edit can replace this ID but keep that text.
+			t[i].LegacyPackEventAudit = slices.ContainsFunc(t[0].PackStates[id].Bindings, func(d packStateDeclaration) bool {
+				return d.EventRules != nil
+			})
 			continue
 		}
 		if seen[id] || state["dshgoStateRuntime"] != nil {

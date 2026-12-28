@@ -56,7 +56,9 @@ func (n *node) eventSummary(result storyObject, valid bool, issues []any, codes 
 	var extra struct {
 		DSHGo struct{ DirectorEventEffects, DirectorEventIssues []any }
 	}
-	json.Unmarshal(n.Row["extra"], &extra)
+	if !n.LegacyPackEventAudit {
+		json.Unmarshal(n.Row["extra"], &extra)
+	}
 	notices, unlocks := []string{}, []string{}
 	if valid {
 		for _, effect := range stateRows(extra.DSHGo.DirectorEventEffects) {

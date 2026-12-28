@@ -1,6 +1,6 @@
 package tavern
 
-func legacyStateOnly(own storyObject) bool {
+func legacyStateOnly(own storyObject, pack bool) bool {
 	if own == nil || !storyVersionOne(storyDefault(own, "v", 1)) {
 		return false
 	}
@@ -8,7 +8,11 @@ func legacyStateOnly(own storyObject) bool {
 		if key == "v" {
 			continue
 		}
-		if _, ok := value.(storyObject); key != "state" || !ok {
+		block, ok := value.(storyObject)
+		if pack && key == "director" && len(block) == 1 && block["eventRules"] != nil {
+			continue
+		}
+		if key != "state" || !ok {
 			return false
 		}
 	}
@@ -27,27 +31,31 @@ func (c legacyIdentity) matchesStateHost(id string, source, extensions storyObje
 		stateEqual(x["conflicts"], []any{}) && stateEqual(c.mapping, []any{}) &&
 		source["kind"] == "card" && source["characterId"] == id && stateEqual(source["roles"], []any{"host"}) &&
 		declared == present && source["rawPresent"] == present && stateEqual(raw, old) && stateEqual(source["raw"], raw) &&
-		(!present || legacyStateOnly(host))
+		(!present || legacyStateOnly(host, false))
 }
 
 // Dart records both the effective value and the owner of each field and
 // rule slot. Check both: equal-looking rules may have different once keys.
-func (c legacyIdentity) matchesStateComposition(host storyObject, refs map[string]storyObject, actual packStateComposition) bool {
+func (c legacyIdentity) matchesStateComposition(host storyObject, refs map[string]storyObject, cfg *packStateConfig) bool {
+	actual := cfg.composition
 	x := c.identity
 	facts := legacyConfigFacts(x)
 	state, events := facts["/state"], facts["/director/eventRules"]
 	if len(actual.issues) != 0 || len(actual.conflicts) != 0 || !ordinaryEventState(actual.root) ||
 		state["present"] != true || state["executable"] != true || state["compositionEligible"] != true ||
-		events["compositionEligible"] != true || !stateEqual(events["registries"], []any{}) ||
+		events["compositionEligible"] != true ||
 		!stateEqual(facts["/references"]["items"], []any{}) {
 		return false
 	}
-	for _, path := range []string{"/story", "/director/eventRules", "/director/secretSlots", "/director/every", "/tools", "/references", "/components/custom", "/dice/skills"} {
+	for _, path := range []string{"/story", "/director/secretSlots", "/director/every", "/tools", "/references", "/components/custom", "/dice/skills"} {
 		if facts[path]["present"] != false {
 			return false
 		}
 	}
 	effective := storyObject{"state": actual.state}
+	if !cfg.matchesLegacyRegistries(refs, events, effective) {
+		return false
+	}
 	owners := map[string]storyObject{}
 	for _, field := range legacyConfigRows(x["fieldSources"]) {
 		path, _ := field["path"].(string)

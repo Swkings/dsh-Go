@@ -33,7 +33,7 @@ func (m *migration) loadLegacyPackState(ctx context.Context, db *sql.DB, t tree,
 	}
 	s.LegacyCheck = s.configID()
 	cfg := s.compile(id)
-	if cfg.id == "" || !s.declaresState() || !c.matchesStateComposition(host, refs, cfg.composition) {
+	if cfg.id == "" || !s.declaresState() || !c.matchesStateComposition(host, refs, cfg) {
 		return nil
 	}
 	if t[0].PackStates == nil {
@@ -141,8 +141,11 @@ func (d *packStateDeclaration) readLegacyState(source storyObject, raw string) b
 	}
 	if present {
 		own, _ := ext.(storyObject)
-		if !legacyStateOnly(own) {
+		if !legacyStateOnly(own, true) {
 			return false
+		}
+		if director, ok := own["director"].(storyObject); ok {
+			d.EventRules = encoded(director["eventRules"])
 		}
 		if state, ok := own["state"].(storyObject); ok {
 			// Draft exports can repeat the root in state.schema.
@@ -152,5 +155,5 @@ func (d *packStateDeclaration) readLegacyState(source storyObject, raw string) b
 			d.State = encoded(state)
 		}
 	}
-	return d.State != nil || d.SchemaPatches != nil
+	return d.State != nil || d.SchemaPatches != nil || d.EventRules != nil
 }

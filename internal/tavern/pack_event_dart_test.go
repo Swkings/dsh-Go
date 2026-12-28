@@ -272,4 +272,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 			t.Fatal("replayed consumed proposal", i)
 		}
 	}
+	if packState {
+		migrateDartStateEvents(t, filepath.Join(dir, "dart"), archive, bindings, wantCargo[1])
+	}
 }
