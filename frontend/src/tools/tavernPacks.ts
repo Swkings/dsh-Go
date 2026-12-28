@@ -94,7 +94,7 @@ export function packLibrary(
       status.remove()
       problem.remove()
       status.textContent = problem.textContent = ""
-      showBindings(dialog, { kind: "global" }, refreshChat, {
+      showBindings(dialog, { kind: "global" }, refreshChat, updateShelf, {
         adding,
         back: () => {
           dialog.append(status, problem, body)
@@ -239,10 +239,7 @@ export function packLibrary(
       create.onclick = () => {
         if (cast.retry) return run(adopt)
         const style = member ? "primary tavern-pack-member-confirm" : "primary tavern-pack-cast-confirm"
-        const note = member
-          ? tr("只为选中的清单成员创建独立角色，不复制素材或其他成员。切换玩法包版本不会覆盖新角色。")
-          : tr("只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。")
-        confirm(button(tr("确认创建"), undefined, style), note, adopt, source)
+        confirm(button(tr("确认创建"), undefined, style), cast.note, adopt, source)
       }
       return create
     }

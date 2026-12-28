@@ -12,6 +12,9 @@ const service = vi.hoisted(() => ({
   TavernBindings: vi.fn(),
   TavernPreviewBindings: vi.fn(),
   TavernSetBindings: vi.fn(),
+  TavernImportPackMember: vi.fn(),
+  TavernImportPackCast: vi.fn(),
+  TavernReadPackCast: vi.fn(),
 }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 vi.mock("../api", () => ({ api: {} }))
@@ -326,6 +329,10 @@ it.each([
   ["unavailable", "此版本不可用"],
   ["scope", "绑定范围无效"],
   ["edit", "绑定更改无效"],
+  ["cast-invalid", "角色导入引用无效"],
+  ["cast-missing", "找不到角色导入记录"],
+  ["cast-pending", "角色导入尚未确认"],
+  ["cast-mismatch", "角色导入来源与玩法包或成员不一致"],
 ])("localizes binding error %s", (code, message) => {
   expect(tavernError("tavern/pack-" + code)).toContain(message)
 })
@@ -349,4 +356,207 @@ it("can disable a chat binding that prevents the transcript from opening", async
   expect(service.TavernChat).toHaveBeenLastCalledWith("host", "chat")
   expect(q(".tavern-bindings-recover")).toBeNull()
   expect(q(".tavern-bindings-chat").closest("[hidden]")).toBeNull()
+})
+
+const targets = ["first", "second"].map(bindingId => ({
+  bindingId,
+  name: "Harbour",
+  scope: { kind: "character", targetId: "private-scope-id" },
+}))
+const crew = {
+  ...first,
+  cast: [{ localId: "captain", name: "<b>Ada</b> password=synthetic" }],
+  resources: [{ localId: "captain", kind: "castCard", path: "private-file" }],
+}
+const castRef = { domainId: "private-domain", operationId: "private-op" }
+const linked = {
+  ...bound,
+  aliases: { island: "second" },
+  castImports: { captain: castRef },
+}
+const shelf = [
+  { card: { id: "host", name: "Pilot" }, chats: [room] },
+  { card: { id: "child", name: "Sailor password=synthetic" }, chats: [] },
+]
+const receipt = {
+  ref: first.ref,
+  localCastId: "captain",
+  characterId: "child",
+  fromManifest: true,
+  historyPending: false,
+}
+
+async function alias(name: string, index: number) {
+  q<HTMLInputElement>(".tavern-binding-alias-name").value = name
+  q<HTMLSelectElement>(".tavern-binding-alias-target").selectedIndex = index
+  await click(".tavern-binding-alias-apply")
+}
+
+it("previews saved links without a write and keeps receipt IDs and hidden data out of the DOM", async () => {
+  await mount()
+  const snapshot = { token, targets, bindings: [linked, second] }
+  service.TavernBindings.mockResolvedValue(snapshot)
+  service.TavernPreviewBindings.mockResolvedValue(snapshot)
+  service.TavernReadPackCast.mockResolvedValue({ ...receipt, ...castRef })
+  service.TavernShelf.mockResolvedValue(shelf)
+  await click(".tavern-bindings-chat")
+  expect(dialog().textContent).toContain("#second")
+  expect(q(".tavern-bindings-save").disabled).toBe(true)
+  await click(".tavern-bindings-preview")
+  expect(service.TavernPreviewBindings).toHaveBeenCalledExactlyOnceWith(chatTarget, token, [])
+  expect(dialog().textContent).toContain("当前范围预览 · 已保存")
+  expect(dialog().textContent).toContain("别名 1 · 角色关联 1")
+  expect(dialog().textContent).not.toMatch(/island|captain|private-/)
+  await press("返回编辑")
+  await click(".tavern-binding-links")
+  expect(dialog().textContent).toContain("island → 角色玩法包 · Harbour · #second")
+  expect(service.TavernReadPackCast).not.toHaveBeenCalled()
+  await click(".tavern-binding-inspect")
+  expect(service.TavernReadPackCast).toHaveBeenCalledExactlyOnceWith("private-domain", "private-op")
+  expect(dialog().textContent).toContain("captain · Sailor password=•••••• · 清单角色 · spring")
+  expect(dialog().innerHTML).not.toMatch(/private-|synthetic/)
+  await click(".tavern-binding-alias-edit")
+  await alias("island", 2)
+  await press("返回编辑")
+  expect(q(".tavern-bindings-save").disabled).toBe(true)
+  expect(service.TavernSetBindings).not.toHaveBeenCalled()
+})
+
+it("edits aliases as literal names, removes stale mappings and sends explicit empty maps on clear", async () => {
+  await mount()
+  service.TavernBindings.mockResolvedValue({ token, targets, bindings: [linked] })
+  service.TavernPreviewBindings.mockResolvedValue({ token, bindings: [] })
+  await click(".tavern-bindings-chat")
+  await click(".tavern-binding-links")
+  for (const key of ["", "card", "self", "island"]) {
+    await alias(key, 2)
+    expect(dialog().textContent).toContain("保留名称")
+  }
+  await alias("password=synthetic", 1)
+  expect(dialog().textContent).toContain("可能包含私密信息")
+  await click(".tavern-binding-alias-edit")
+  await alias("coast", 1)
+  await alias("temporary", 1)
+  await click(".tavern-binding-alias-remove")
+  await alias("__proto__", 2)
+  await click(".tavern-binding-unlink")
+  await press("返回编辑")
+  await press("预览更改")
+  expect(service.TavernPreviewBindings.mock.calls[0][2]).toEqual([
+    { kind: "setAliases", bindingId: "first", aliases: { temporary: "first", ["__proto__"]: "second" } },
+    { kind: "setCastImports", bindingId: "first", imports: {} },
+  ])
+  expect(linked.aliases).toEqual({ island: "second" })
+  expect(linked.castImports).toEqual({ captain: castRef })
+  await press("返回编辑")
+  await click(".tavern-binding-links")
+  await click(".tavern-binding-alias-clear")
+  await press("返回编辑")
+  await press("保存")
+  expect(service.TavernSetBindings.mock.calls[0][3]).toEqual([
+    { kind: "setAliases", bindingId: "first", aliases: {} },
+    { kind: "setCastImports", bindingId: "first", imports: {} },
+  ])
+})
+
+it("creates only the confirmed manifest member and links the recovered receipt when saving the new row", async () => {
+  await mount()
+  const draft = q<HTMLTextAreaElement>("[aria-label=酒馆消息]")
+  draft.value = "untouched"
+  service.TavernPacks.mockResolvedValue([crew])
+  service.TavernBindings.mockResolvedValue({ token, targets, bindings: [] })
+  service.TavernShelf.mockResolvedValue(shelf)
+  service.TavernImportPackMember.mockRejectedValue(new Error("private-native-file"))
+  service.TavernReadPackCast.mockResolvedValueOnce(null).mockImplementationOnce(async (domainId, operationId) => ({
+    ...receipt,
+    domainId,
+    operationId,
+  }))
+  await click(".tavern-packs-open")
+  await click(".tavern-bindings-global")
+  await click(".tavern-binding-add")
+  await click(".tavern-binding-links")
+  await alias("island", 2)
+  await click(".tavern-binding-member-create")
+  expect(dialog().textContent).toContain("放弃更改不会删除角色")
+  expect(dialog().textContent).toContain("清单角色 · <b>Ada</b> password=••••••")
+  expect(dialog().textContent).not.toMatch(/private-|synthetic/)
+  expect(dialog().querySelector("b")).toBeNull()
+  await press("取消")
+  expect(service.TavernImportPackMember).not.toHaveBeenCalled()
+  await click(".tavern-binding-member-create")
+  await click(".tavern-binding-cast-confirm")
+  expect(service.TavernImportPackMember).toHaveBeenCalledExactlyOnceWith(first.ref, "captain", "local", expect.any(String))
+  expect(dialog().textContent).toContain("角色创建结果尚未确认")
+  expect(q(".tavern-binding-unlink")).toBeNull()
+  expect(service.TavernSetBindings).not.toHaveBeenCalled()
+  const [, , domainId, operationId] = service.TavernImportPackMember.mock.calls[0]
+  await press("重试创建")
+  expect(service.TavernImportPackMember.mock.calls[1]).toEqual(service.TavernImportPackMember.mock.calls[0])
+  expect(service.TavernReadPackCast).toHaveBeenLastCalledWith(domainId, operationId)
+  expect(service.TavernImportPackCast).not.toHaveBeenCalled()
+  expect(q<HTMLSelectElement>("[aria-label=选择角色]").options).toHaveLength(2)
+  expect(q<HTMLSelectElement>("[aria-label=选择角色]").value).toBe("host")
+  expect(draft.value).toBe("untouched")
+  await press("返回编辑")
+  expect(q(".tavern-binding-links").textContent).toContain("别名 1 · 角色关联 1")
+  await press("保存")
+  expect(service.TavernSetBindings.mock.calls[0][3]).toEqual([
+    {
+      kind: "create",
+      clientKey: expect.any(String),
+      packRef: first.ref,
+      enabled: true,
+      aliases: { island: "second" },
+      castImports: { captain: { domainId, operationId } },
+    },
+  ])
+})
+
+it("waits for import history before replacing an existing link and keeps it across version switches", async () => {
+  await mount()
+  service.TavernPacks.mockResolvedValue([crew, newest])
+  service.TavernBindings.mockResolvedValue({ token, targets, bindings: [linked] })
+  service.TavernShelf.mockResolvedValue(shelf)
+  service.TavernImportPackCast.mockImplementation(async (_, __, domainId, operationId) => ({
+    ...receipt,
+    fromManifest: false,
+    domainId,
+    operationId,
+    historyPending: service.TavernImportPackCast.mock.calls.length === 1,
+  }))
+  await click(".tavern-bindings-chat")
+  await click(".tavern-binding-links")
+  await click(".tavern-binding-card-create")
+  expect(dialog().textContent).toContain("将替换此编号的角色关联")
+  await press("确认创建并关联")
+  expect(dialog().textContent).toContain("导入历史尚未确认")
+  await press("返回编辑")
+  expect(q(".tavern-bindings-save").disabled).toBe(true)
+  await click(".tavern-binding-links")
+  await press("确认导入历史")
+  expect(service.TavernImportPackCast.mock.calls[1]).toEqual(service.TavernImportPackCast.mock.calls[0])
+  const [, , domainId, operationId] = service.TavernImportPackCast.mock.calls[0]
+  await press("返回编辑")
+  switchVersion("summer")
+  service.TavernPreviewBindings.mockResolvedValue({
+    token,
+    bindings: [{ ...linked, issues: ["cast_source_version_mismatch"] }],
+  })
+  await press("预览更改")
+  expect(service.TavernPreviewBindings.mock.calls[0][2]).toEqual([
+    { kind: "selectVersion", bindingId: "first", packVersion: "summer" },
+    { kind: "setCastImports", bindingId: "first", imports: { captain: { domainId, operationId } } },
+  ])
+  expect(dialog().textContent).toContain("cast_source_version_mismatch")
+  await press("返回编辑")
+  await click(".tavern-binding-links")
+  await click(".tavern-binding-cast-clear")
+  await press("返回编辑")
+  await press("保存")
+  expect(service.TavernSetBindings.mock.calls[0][3].at(-1)).toEqual({
+    kind: "setCastImports",
+    bindingId: "first",
+    imports: {},
+  })
 })

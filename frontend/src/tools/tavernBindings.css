@@ -1,5 +1,6 @@
 .tavern-bindings { width: min(590px, calc(100vw - 24px)); max-height: 90dvh }
-.tavern-bindings[open], .tavern-binding-panel, .tavern-binding-rows, .tavern-binding {
+.tavern-bindings[open], .tavern-binding-panel, .tavern-binding-rows, .tavern-binding,
+.tavern-binding-links-panel, .tavern-binding-links-panel section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -8,8 +9,9 @@
 .tavern-bindings :is(h3, p) { font-size: 14px }
 .tavern-bindings p:empty { display: none }
 .tavern-bindings :is(button, .tool-row > *) { min-width: 0; max-width: 100%; overflow-wrap: anywhere }
-.tavern-binding { gap: 8px; background: var(--panel); border-radius: 12px; padding: 12px }
-.tavern-binding strong { unicode-bidi: plaintext }
+.tavern-binding, .tavern-binding-links-panel section { gap: 8px; background: var(--panel); border-radius: 12px; padding: 12px }
+.tavern-bindings strong { unicode-bidi: plaintext; overflow-wrap: anywhere }
+.tavern-binding-alias-name { flex: 1 1 120px }
 @media (max-width: 480px) {
   .tavern-bindings { padding: 14px }
   .tavern-bindings button { min-height: 38px }

@@ -2,6 +2,7 @@ import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desk
 import type {
   Character,
   PackCast,
+  PackCastRef,
   PackRef,
   PackVersion,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
@@ -32,7 +33,11 @@ export function packCast(pack: PackVersion, localID: string, fromManifest: boole
         ? tr("确认导入历史")
         : tr("刷新角色架")
 
-  async function create(dialog: HTMLDialogElement, update: CastShelf) {
+  const note = fromManifest
+    ? tr("只为选中的清单成员创建独立角色，不复制素材或其他成员。切换玩法包版本不会覆盖新角色。")
+    : tr("只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。")
+
+  async function create(dialog: HTMLDialogElement, update: CastShelf, link?: (ref: PackCastRef) => void) {
     const intent: Intent = prior ?? { domain: pack.availability.domainId, operation: requestID() }
     unresolved.set(key, intent)
     const { domain, operation } = intent
@@ -54,7 +59,11 @@ export function packCast(pack: PackVersion, localID: string, fromManifest: boole
 
     if (!dialog.open) return
     const receipt = intent.receipt
-    if (castKey(receipt.ref, receipt.localCastId, receipt.fromManifest) !== key) {
+    if (
+      receipt.domainId !== domain ||
+      receipt.operationId !== operation ||
+      castKey(receipt.ref, receipt.localCastId, receipt.fromManifest) !== key
+    ) {
       unresolved.delete(key)
       throw new Error("tavern/pack-operation-conflict")
     }
@@ -64,9 +73,12 @@ export function packCast(pack: PackVersion, localID: string, fromManifest: boole
     const history = receipt.historyPending ? tr("导入历史尚未确认。") : ""
     if (!shelf || !created) return [tr("暂时无法在角色架核对新角色，请刷新角色架。"), history].join(" ").trim()
     update(shelf, receipt.characterId)
-    if (!receipt.historyPending) unresolved.delete(key)
+    if (!receipt.historyPending) {
+      unresolved.delete(key)
+      link?.({ domainId: domain, operationId: operation })
+    }
     return [tr("已创建独立角色「{0}」。", maskSecrets(created.card.name)), history].join(" ").trim()
   }
 
-  return { label, retry: !!prior, create }
+  return { label, note, retry: !!prior, create }
 }

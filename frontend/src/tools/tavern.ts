@@ -204,11 +204,20 @@ export const tavern: Tool = {
       if (character && chat) return refreshSavedChat(character, chat.id)
       if (character && sessions.value) return open(sessions.value)
     }
+    function packShelf(view: HTMLDialogElement) {
+      const current = loadID
+      return (shelf: Character[], id: string) => {
+        if (disposed || popup !== view || current !== loadID) return
+        // Opening a chat closes its dialog and clears the draft. Only refresh the picker here.
+        listCharacters(shelf, character?.card.id ?? id)
+      }
+    }
     function bindings(kind: "character" | "chat") {
       if (!character || library.disabled || cancel || disposed || (kind === "chat" && !chat)) return
       const target = { kind, cardId: character.card.id, ...(kind === "chat" && { chatId: chat!.id }) }
       const title = kind === "chat" ? tr("对话玩法包") : tr("角色玩法包")
-      showBindings(dialog(title), target, refreshBindingChat)
+      const view = dialog(title)
+      showBindings(view, target, refreshBindingChat, packShelf(view))
     }
     const prompts = action(tr("预设与人设"), () => {
       const owner = character
@@ -361,15 +370,7 @@ export const tavern: Tool = {
           () => {
             const view = dialog(tr("玩法包"))
             const current = loadID
-            packLibrary(
-              view,
-              (shelf, id) => {
-                if (disposed || popup !== view || current !== loadID) return
-                // Opening a chat closes its dialog and clears the draft. Only refresh the picker here.
-                listCharacters(shelf, character?.card.id ?? id)
-              },
-              refreshBindingChat,
-            )
+            packLibrary(view, packShelf(view), refreshBindingChat)
             view.addEventListener("close", () => {
               if (!disposed && current === loadID && !popup && !character && cards.value) void selectCharacter()
             })
@@ -541,7 +542,9 @@ export const tavern: Tool = {
           const target = { kind: "chat", cardId: character.card.id, chatId: id }
           const recover = button(tr("对话玩法包"), undefined, "tavern-bindings-recover")
           recover.onclick = () => {
-            if (current === loadID && !disposed) showBindings(dialog(tr("对话玩法包")), target, refreshBindingChat)
+            if (current !== loadID || disposed) return
+            const view = dialog(tr("对话玩法包"))
+            showBindings(view, target, refreshBindingChat, packShelf(view))
           }
           error.append(" ", recover)
         }

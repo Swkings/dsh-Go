@@ -4,7 +4,12 @@ import { tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { button, el, iconButton } from "../ui"
 import { row } from "./common"
-import { bindingRow, type BindingRow } from "./tavernBindingsDraft"
+import { aliasesChanged, bindingRow, castChanged, type BindingRow } from "./tavernBindingsDraft"
+
+export function bindingTag(id: string) {
+  const text = maskSecrets(id)
+  return "#" + (text.length > 12 ? text.slice(0, 6) + "…" + text.slice(-4) : text)
+}
 
 function summary(item: HTMLElement, bound: BoundPack) {
   if (bound.unavailable) item.append(el("p", "problem", tr("此版本不可用，请选择其他版本。")))
@@ -23,11 +28,19 @@ export function bindingPreview(bindings: BoundPack[]) {
       : version + " · " + (bound.enabled ? tr("已启用") : tr("已停用"))
     item.append(row(el("strong", "", maskSecrets(bound.name)), el("small", "", state)))
     summary(item, bound)
+    const aliases = Object.keys(bound.aliases ?? {}).length
+    const imports = Object.keys(bound.castImports ?? {}).length
+    if (aliases || imports) item.append(el("small", "muted", tr("别名 {0} · 角色关联 {1}", aliases, imports)))
     return item
   })
 }
 
-export function bindingEditor(rows: BindingRow[], packs: PackVersion[], redraw: () => void) {
+export function bindingEditor(
+  rows: BindingRow[],
+  packs: PackVersion[],
+  redraw: () => void,
+  links: (r: BindingRow, pack?: PackVersion) => void,
+) {
   const result = el("div", "tavern-binding-rows")
   const versions = new Map<string, PackVersion[]>()
   for (const pack of packs) {
@@ -76,9 +89,18 @@ export function bindingEditor(rows: BindingRow[], packs: PackVersion[], redraw: 
       redraw()
     }
     const heading = row(el("strong", "", maskSecrets(name)), picker)
+    if (r.saved) heading.append(el("small", "muted", bindingTag(r.id)))
     if (!r.removed && !unavailable) heading.append(el("small", "muted", r.enabled ? tr("已启用") : tr("已停用")))
     item.append(heading)
-    if (same && r.saved && r.saved.enabled === r.enabled && r.saved.removed === r.removed) summary(item, r.saved)
+    if (
+      same &&
+      r.saved &&
+      r.saved.enabled === r.enabled &&
+      r.saved.removed === r.removed &&
+      !aliasesChanged(r) &&
+      !castChanged(r)
+    )
+      summary(item, r.saved)
     else item.append(el("p", "", tr("未保存，预览可查看资源数量。")))
     const actions = row()
     if (!r.removed) {
@@ -125,6 +147,15 @@ export function bindingEditor(rows: BindingRow[], packs: PackVersion[], redraw: 
       redraw()
     }
     actions.append(remove)
+    if (!r.removed || r.aliases.size || r.castImports.size) {
+      const edit = button(
+        tr("别名 {0} · 角色关联 {1}", r.aliases.size, r.castImports.size),
+        undefined,
+        "tavern-binding-links",
+      )
+      edit.onclick = () => links(r, group[index])
+      actions.append(edit)
+    }
     item.append(actions)
     return item
   }

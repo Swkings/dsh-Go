@@ -11,14 +11,17 @@ import { requestID } from "../requestID"
 import { button, el } from "../ui"
 import { row } from "./common"
 import { bindingEdits, bindingRow, type BindingRow } from "./tavernBindingsDraft"
+import { bindingLinks } from "./tavernBindingsLinks"
 import { bindingEditor, bindingPreview } from "./tavernBindingsRows"
 import { tavernError } from "./tavernError"
+import type { CastShelf } from "./tavernPackCast"
 import "./tavernBindings.css"
 
 export function showBindings(
   dialog: HTMLDialogElement,
   target: PackTarget,
   refreshChat: () => void | Promise<void>,
+  updateShelf: CastShelf,
   library?: { adding?: PackRef; back: () => void },
 ) {
   const panel = el("section", "tavern-binding-panel")
@@ -58,7 +61,7 @@ export function showBindings(
   const active = () => dialog.open && panel.parentElement === dialog
 
   function exit(back: boolean) {
-    if (body.disabled && edits.length) return
+    if (body.disabled && (edits.length || body.querySelector(".tavern-binding-links-panel"))) return
     function leave() {
       if (!back || !library) return dialog.close()
       panel.remove()
@@ -126,6 +129,30 @@ export function showBindings(
     if (adding && !offered) problem.textContent = tavernError("tavern/pack-unavailable")
   }
 
+  function links(binding: BindingRow, pack?: PackVersion) {
+    clear()
+    const back = button(tr("返回编辑"))
+    back.onclick = () => draw()
+    body.replaceChildren(
+      row(back),
+      bindingLinks(binding, pack, scope.targets ?? [], {
+        dialog,
+        updateShelf,
+        changed() {
+          operation = ""
+          edits = bindingEdits(scope.bindings ?? [], rows)
+          clear()
+        },
+        run: task =>
+          run(async () => {
+            const message = await task()
+            if (active()) status.textContent = message ?? ""
+          }),
+      }),
+    )
+    dialog.scrollTop = 0
+  }
+
   function draw(preview?: PackScopeView) {
     clear()
     edits = bindingEdits(scope.bindings ?? [], rows)
@@ -137,19 +164,23 @@ export function showBindings(
       edit.onclick = () => draw()
       body.replaceChildren(
         row(edit, save),
-        el("h3", "", tr("当前范围预览 · 尚未保存")),
+        el("h3", "", edits.length ? tr("当前范围预览 · 尚未保存") : tr("当前范围预览 · 已保存")),
         ...bindingPreview(preview.bindings ?? []),
       )
       dialog.scrollTop = 0
     } else {
-      const editor = bindingEditor(rows, packs, () => {
-        operation = ""
-        draw()
-      })
+      const editor = bindingEditor(
+        rows,
+        packs,
+        () => {
+          operation = ""
+          draw()
+        },
+        links,
+      )
       body.replaceChildren(editor)
-      if (packs.length || rows.length) {
-        const check = button(tr("预览更改"), undefined, "tavern-bindings-preview")
-        check.disabled = !edits.length
+      if (scope.token.domainId) {
+        const check = button(edits.length ? tr("预览更改") : tr("预览"), undefined, "tavern-bindings-preview")
         check.onclick = () => run(() => submit(true))
         body.prepend(row(check, save))
       }
