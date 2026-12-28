@@ -98,3 +98,24 @@ func TestLegacyStoryProtection(t *testing.T) {
 		t.Fatal("secret payload copied into migrated chat", err)
 	}
 }
+
+func TestLegacyStoryProtectionFlag(t *testing.T) {
+	source := legacyV5(t)
+	fixtureSQL(t, source, `
+		INSERT INTO node_states(node_id,full_json) VALUES
+		('root','{"dshgoDirectorProtected":true}');
+		INSERT INTO node_states(node_id,delta_json) VALUES
+		('a','[{"op":"remove","path":"/dshgoDirectorProtected"}]'),
+		('b','[{"op":"replace","path":"/dshgoDirectorProtected","value":false}]'),
+		('b1','[{"op":"add","path":"/dshgoDirectorProtected","value":true}]');
+	`)
+	l, card, id, nodes := migrateStory(t, source, "story")
+	for i, n := range nodes[1:] {
+		if n.protected(n.macroState()) != (i == 0 || i == 4) {
+			t.Fatalf("lost protection change on node %d", i+1)
+		}
+	}
+	if v := stateRead(t, l, card, id); v.Writable || v.ValueExists || v.ValueJSON != "" {
+		t.Fatal("protected branch returned state")
+	}
+}
