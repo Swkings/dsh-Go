@@ -16,6 +16,18 @@ func legacyConfigRows(raw any) []storyObject {
 	return rows
 }
 
+func legacyConfigFacts(identity storyObject) map[string]storyObject {
+	facts := map[string]storyObject{}
+	for _, row := range legacyConfigRows(identity["definitions"]) {
+		path, _ := row["path"].(string)
+		if path == "" || facts[path] != nil || !stateEqual(row["issues"], []any{}) {
+			return nil
+		}
+		facts[path] = row
+	}
+	return facts
+}
+
 func legacyConfigStory(identity storyObject, mapping any) json.RawMessage {
 	effective, _ := identity["effective"].(storyObject)
 	if !stateEqual(identity["conflicts"], []any{}) || !legacyStateless(effective) {
@@ -25,14 +37,7 @@ func legacyConfigStory(identity storyObject, mapping any) json.RawMessage {
 	if owner == nil {
 		return nil
 	}
-	facts := map[string]storyObject{}
-	for _, row := range legacyConfigRows(identity["definitions"]) {
-		path, _ := row["path"].(string)
-		if path == "" || facts[path] != nil || !stateEqual(row["issues"], []any{}) {
-			return nil
-		}
-		facts[path] = row
-	}
+	facts := legacyConfigFacts(identity)
 	story, state, events := facts["/story"], facts["/state"], facts["/director/eventRules"]
 	refs := legacyConfigRows(facts["/references"]["items"])
 	if story["present"] != true || story["executable"] != true || !stateEqual(story["source"], owner) ||

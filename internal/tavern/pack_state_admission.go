@@ -13,6 +13,9 @@ func (t tree) currentPackState(card fields, packs directorPacks, sources []packD
 				if _, ok := cfg.active[b.BindingID]; !ok {
 					return &packStateConfig{fallback: cfg.fallback}
 				}
+				if len(cfg.active) == 1 {
+					cfg.onlyVersion = b.PackRef.PackVersion
+				}
 			}
 		}
 	}
@@ -38,9 +41,19 @@ func (cfg *packStateConfig) definition() storyObject {
 
 // A prospective definition can adopt a saved value only as it stands. Never
 // insert new defaults or coerce a previous version's value to fit a new one.
-func (cfg *packStateConfig) permits(saved fields, initializing bool) bool {
+func (cfg *packStateConfig) permits(previous *packStateConfig, saved fields, initializing bool) bool {
 	if cfg.id == "" || saved[eventKey] != nil || saved[storyKey] != nil && cfg.story == nil || !validStoryLedger(saved["dshgoStateRuntime"]) {
 		return false
+	}
+	// A Dart snapshot is evidence of a value, never an activation grant.
+	// Require the exact remapped source, epoch, version and definition for
+	// its first local adoption. Host and binding revisions use a new domain.
+	if previous != nil && previous.snapshot.LegacyCheck != "" {
+		current := cfg.snapshot
+		current.Sources, current.LegacyVersion = previous.snapshot.Sources, cfg.onlyVersion
+		if current.configID() != previous.snapshot.LegacyCheck {
+			return false
+		}
 	}
 	vars, ok := storyJSON(saved["messageVariables"]).(storyObject)
 	if !ok && saved["messageVariables"] != nil {

@@ -48,10 +48,11 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 	p := &stateTurn{saved: saved}
 	if run.packs != nil {
 		if cfg := run.packs.state.onBranch(run.t, saved); cfg != nil {
-			if header.StateDisabled || !cfg.permits(saved, run.parent == 0 && run.t.leaf() == 0) {
+			if header.StateDisabled {
 				return nil, nil
 			}
-			if _, ok := run.t.savedPackState(run.parent); !ok {
+			previous, ok := run.t.savedPackState(run.parent)
+			if !ok || !cfg.permits(previous, saved, run.parent == 0 && run.t.leaf() == 0) {
 				return nil, nil
 			}
 			p.config = cfg

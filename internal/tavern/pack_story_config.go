@@ -134,11 +134,11 @@ func (cfg *packStoryConfig) accepts(t tree, leaf int, saved fields) bool {
 	if cfg.state == nil {
 		return t.acceptsPackStory(leaf)
 	}
-	if t.protectedBranch(leaf) || !cfg.state.permits(saved, false) {
+	if t.protectedBranch(leaf) {
 		return false
 	}
-	_, valid := t.savedPackState(leaf)
-	return valid
+	previous, valid := t.savedPackState(leaf)
+	return valid && cfg.state.permits(previous, saved, false)
 }
 
 func (t tree) acceptsPackStory(leaf int) bool {

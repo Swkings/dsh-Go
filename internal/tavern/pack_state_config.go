@@ -13,16 +13,19 @@ type packStateConfig struct {
 	composition packStateComposition
 	active      packRuleSources
 	snapshot    packStateSnapshot
+	onlyVersion string
 	fallback    bool
 }
 
 // Preserve the original rule slots and their source order. The flattened
 // state alone cannot distinguish two bindings that use the same rule id.
 type packStateSnapshot struct {
-	Sources  [32]byte
-	Host     json.RawMessage `json:",omitempty"`
-	Bindings []packStateDeclaration
-	Story    json.RawMessage `json:",omitempty"`
+	Sources       [32]byte
+	Host          json.RawMessage `json:",omitempty"`
+	Bindings      []packStateDeclaration
+	Story         json.RawMessage `json:",omitempty"`
+	LegacyVersion string          `json:",omitempty"`
+	LegacyCheck   string          `json:",omitempty"`
 }
 
 type packStateDeclaration struct {
@@ -32,6 +35,7 @@ type packStateDeclaration struct {
 }
 
 func (s packStateSnapshot) configID() string {
+	s.LegacyCheck = ""
 	return fmt.Sprintf("go-state-v1-%x", sha256.Sum256(encoded(s)))
 }
 
@@ -156,7 +160,8 @@ func (cfg *packStateConfig) adopt(t tree, saved fields) {
 }
 
 func (t tree) savedPackState(leaf int) (*packStateConfig, bool) {
-	raw := t.storyState(leaf)[packConfigKey]
+	saved := t.storyState(leaf)
+	raw := saved[packConfigKey]
 	if raw == nil {
 		return nil, true
 	}
@@ -165,11 +170,20 @@ func (t tree) savedPackState(leaf int) (*packStateConfig, bool) {
 		return nil, false
 	}
 	snapshot, found := t[0].PackStates[id]
-	if !found || snapshot.configID() != id {
+	if !found {
+		return nil, false
+	}
+	legacy := snapshot.LegacyCheck != ""
+	if legacy {
+		if fmt.Sprintf("%x", snapshot.Sources) != id || snapshot.configID() != snapshot.LegacyCheck ||
+			t.protectedBranch(leaf) || saved[packRuntimeKey] != nil || saved["dshgoStateRuntime"] != nil {
+			return nil, false
+		}
+	} else if snapshot.configID() != id {
 		return nil, false
 	}
 	cfg := snapshot.compile(id)
-	if cfg.id == "" {
+	if cfg.id == "" || legacy && !cfg.permits(nil, saved, false) {
 		return nil, false
 	}
 	return cfg, true

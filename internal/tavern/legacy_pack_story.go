@@ -19,10 +19,11 @@ func (s legacyPackStory) matches(id string) bool {
 	return hex.EncodeToString(s.Snapshot.Sources[:]) == id && s.Snapshot.configID() == s.Check
 }
 
-func (t tree) loadLegacyStories(ctx context.Context, db *sql.DB, chat oldChat, meta fields) error {
+func (m *migration) loadLegacyConfigs(ctx context.Context, db *sql.DB, t tree, chat oldChat, meta fields) error {
 	// Inspect every physical branch before translating any binding IDs. A
 	// different swipe can have adopted a different version of the same pack.
 	seen := map[string]bool{}
+	states := map[string]bool{}
 	protected := make([]bool, len(t))
 	for i, n := range t {
 		state := meta
@@ -30,11 +31,24 @@ func (t tree) loadLegacyStories(ctx context.Context, db *sql.DB, chat oldChat, m
 			state = n.macroState()
 		}
 		protected[i] = protected[n.Parent] || n.protected(state)
-		if protected[i] || state[packConfigKey] == nil || state[storyKey] == nil || state["dshgoStateRuntime"] != nil || state[eventKey] != nil {
+		if protected[i] || state[packConfigKey] == nil || state["dshgoStateRuntime"] != nil || state[eventKey] != nil {
 			continue
 		}
 		var id string
-		if json.Unmarshal(state[packConfigKey], &id) != nil || len(id) != sha256.Size*2 || seen[id] {
+		if json.Unmarshal(state[packConfigKey], &id) != nil || len(id) != sha256.Size*2 {
+			continue
+		}
+		if state[storyKey] == nil {
+			if states[id] || t[0].Group != nil || state[packRuntimeKey] != nil || state["messageVariables"] == nil || len(m.migratedBindings) == 0 {
+				continue
+			}
+			states[id] = true
+			if err := m.loadLegacyPackState(ctx, db, t, id, chat); err != nil {
+				return err
+			}
+			continue
+		}
+		if seen[id] {
 			continue
 		}
 		seen[id] = true

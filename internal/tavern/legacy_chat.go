@@ -239,7 +239,7 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := t.loadLegacyStories(ctx, db, chat, meta); err != nil {
+	if err := m.loadLegacyConfigs(ctx, db, t, chat, meta); err != nil {
 		return err
 	}
 	if err := m.remapPackRuntime(ctx, t, meta); err != nil {

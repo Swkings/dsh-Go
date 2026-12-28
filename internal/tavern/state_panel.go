@@ -109,13 +109,13 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 	}
 	v.Revision = fmt.Sprintf("%x", sha256.Sum256(encoded([]any{cardID, id, card, t, packs.digest()})))
 	v.Writable = leaf != 0
-	accepted := v.config == nil || v.config.permits(v.saved, false)
+	accepted := v.config == nil || v.config.permits(previous, v.saved, false)
 	var extra struct {
 		DSHGo struct{ StateChanges, StateEffects, StateIssues []any }
 	}
 	// A new definition cannot classify old notices or diagnostics when
 	// neither a verified snapshot nor an adoptable state is available.
-	if previous != nil || accepted {
+	if previous != nil && previous.snapshot.LegacyCheck == "" || previous == nil && accepted {
 		json.Unmarshal(t[leaf].Row["extra"], &extra)
 	}
 	v.Changes = stateRows(extra.DSHGo.StateChanges)

@@ -13,11 +13,29 @@ import (
 	"unicode/utf8"
 )
 
+func readLegacyPackConfig(ctx context.Context, db *sql.DB, id string, chat oldChat, isGroup bool) (packStorySnapshot, bool, error) {
+	c, ok, err := readLegacyIdentity(ctx, db, id, chat, isGroup)
+	if !ok {
+		return packStorySnapshot{}, false, err
+	}
+	story := legacyConfigStory(c.identity, c.mapping)
+	if story == nil {
+		return packStorySnapshot{}, false, nil
+	}
+	return packStorySnapshot{Sources: c.sum, Story: story}, true, nil
+}
+
+type legacyIdentity struct {
+	sum      [32]byte
+	identity storyObject
+	mapping  any
+}
+
 // Only resolve a reference in the database that owns the chat. A missing
 // or unverifiable snapshot leaves that branch read-only, even if the same
 // pack is installed locally.
-func readLegacyPackConfig(ctx context.Context, db *sql.DB, id string, chat oldChat, isGroup bool) (packStorySnapshot, bool, error) {
-	var zero packStorySnapshot
+func readLegacyIdentity(ctx context.Context, db *sql.DB, id string, chat oldChat, isGroup bool) (legacyIdentity, bool, error) {
+	var zero legacyIdentity
 	if len(id) != 2*sha256.Size {
 		return zero, false, nil
 	}
@@ -51,8 +69,7 @@ func readLegacyPackConfig(ctx context.Context, db *sql.DB, id string, chat oldCh
 	v, _ := storyJSON(vector).(storyObject)
 	d, _ := storyJSON(definitions).(storyObject)
 	identity, _ := v["identity"].(storyObject)
-	// Chat creation captures a null id, but only persists it on schema
-	// initialization. Such configurations cannot be stateless stories.
+	// A null id from chat creation cannot attest to this particular chat.
 	if !storyVersionOne(v["v"]) || !storyVersionOne(d["v"]) || !storyVersionOne(identity["v"]) ||
 		identity["hostCharacterId"] != chat.character || identity["chatId"] != chat.id || identity["isGroup"] != isGroup ||
 		!storyFinite(identity) || !stateEqual(v["sources"], identity["sources"]) {
@@ -63,15 +80,11 @@ func readLegacyPackConfig(ctx context.Context, db *sql.DB, id string, chat oldCh
 			return zero, false, nil
 		}
 	}
-	story := legacyConfigStory(identity, storyJSON(mapping))
-	if story == nil {
-		return zero, false, nil
-	}
-	sum := legacyConfigDigest(identity)
+	sum := legacyConfigDigest(storyCopy(identity).(storyObject))
 	if hex.EncodeToString(sum[:]) != id {
 		return zero, false, nil
 	}
-	return packStorySnapshot{Sources: sum, Story: story}, true, nil
+	return legacyIdentity{sum, identity, storyJSON(mapping)}, true, nil
 }
 
 func legacyConfigDigest(identity storyObject) [32]byte {
