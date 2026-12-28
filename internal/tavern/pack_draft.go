@@ -15,6 +15,7 @@ type PackDraftPreview struct {
 	Entries        int      `json:"entries"`
 	Issues         []string `json:"issues"`
 	AppliedChanges *int     `json:"appliedChanges,omitempty"`
+	Media          int      `json:"media,omitempty"`
 }
 
 var (
@@ -53,6 +54,9 @@ func (l *Library) ExportPackDraft(req PackDraftRequest, expectedPreviewID string
 		return nil, errPackDraftStale
 	}
 	preview, raw, err := l.capturePackDraft(req)
+	if errors.Is(err, errPackDraftMedia) {
+		return nil, errPackDraftStale
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -64,22 +68,31 @@ func (l *Library) ExportPackDraft(req PackDraftRequest, expectedPreviewID string
 
 // Read one consistent set of sources. Never keep a lock or a private copy
 // of the user's card while waiting for confirmation in the WebView.
-func (l *Library) draftSources(req PackDraftRequest) ([]byte, [][]byte, error) {
+func (l *Library) draftSources(req PackDraftRequest) ([]byte, [][]byte, []draftAsset, error) {
 	if strings.TrimSpace(req.PackID) == "" || strings.TrimSpace(req.PackVersion) == "" {
-		return nil, nil, errPackInvalid
+		return nil, nil, nil, errPackInvalid
 	}
-	if len(req.BookIDs) >= packMaxEntries {
-		return nil, nil, errPackLimit
+	if len(req.BookIDs)+len(req.MediaIDs) >= packMaxEntries {
+		return nil, nil, nil, errPackLimit
 	}
 	if req.SelectChanges && req.DraftID == "" || !req.SelectChanges && req.ChangeNumbers != nil {
-		return nil, nil, errDraftSelection
+		return nil, nil, nil, errDraftSelection
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	dir, err := l.directory(req.CardID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
+	card, books, err := l.draftDocuments(dir, req)
+	if err != nil || len(req.MediaIDs) == 0 {
+		return card, books, nil, err
+	}
+	media, err := draftMedia(dir, req.DraftID, req.MediaIDs)
+	return card, books, media, err
+}
+
+func (l *Library) draftDocuments(dir string, req PackDraftRequest) ([]byte, [][]byte, error) {
 	if req.DraftID != "" || req.DraftRevision != 0 {
 		draft, err := readAuthorDraft(dir, req.CardID, req.DraftID)
 		if err != nil || req.DraftRevision != draft.Revision {
@@ -118,7 +131,7 @@ func (l *Library) capturePackDraft(req PackDraftRequest) (PackDraftPreview, []by
 		req.ChangeNumbers = slices.Clone(req.ChangeNumbers)
 		slices.Sort(req.ChangeNumbers)
 	}
-	card, books, err := l.draftSources(req)
+	card, books, media, err := l.draftSources(req)
 	if err != nil {
 		return PackDraftPreview{}, nil, err
 	}
@@ -127,8 +140,11 @@ func (l *Library) capturePackDraft(req PackDraftRequest) (PackDraftPreview, []by
 		return PackDraftPreview{}, nil, err
 	}
 	_, present := manifest["dshgo"]
-	if !present && len(books) == 0 {
+	if !present && len(books) == 0 && len(media) == 0 {
 		return PackDraftPreview{}, nil, errPackDraftEmpty
+	}
+	if len(media) > 0 {
+		addDraftMedia(manifest, files, media)
 	}
 	raw, err := encodePack(manifest, files)
 	if err != nil {
@@ -140,7 +156,7 @@ func (l *Library) capturePackDraft(req PackDraftRequest) (PackDraftPreview, []by
 	}
 	v := PackVersion{Manifest: manifest, Inspection: inspection}
 	v.describe()
-	preview := PackDraftPreview{HasDefinition: present, Resources: len(v.Resources), Issues: v.Issues}
+	preview := PackDraftPreview{HasDefinition: present, Resources: len(v.Resources), Issues: v.Issues, Media: len(media)}
 	if req.SelectChanges {
 		preview.AppliedChanges = new(len(req.ChangeNumbers))
 	}

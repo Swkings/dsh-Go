@@ -73,6 +73,7 @@ Future<(String, String)> _save(Directory root) async {
 
 Future<void> main(List<String> args) async {
   final root = Directory(args[0]);
+  if (args.length == 3) return _saveMedia(root, args[1], File(args[2]));
   final (id, books) = await _save(root);
   final engine = await TavernEngine.openDirectory(root);
   try {
@@ -104,6 +105,64 @@ Future<void> main(List<String> args) async {
     await engine.close();
   }
   await _saveMultiple(Directory('${args[1]}.multi'), args[1]);
+}
+
+Future<void> _saveMedia(Directory root, String output, File charx) async {
+  final engine = await TavernEngine.openDirectory(root);
+  try {
+    final card = await engine.importCard(await charx.readAsBytes(), fileName: 'private-source.charx');
+    final target = TavernAuthoringTarget(kind: TavernAuthoringTargetKind.character, id: card.id);
+    final stale = await engine.createAuthoringDraft([target]);
+    await engine.updateCharacterFields(card.id, {'description': 'private-revision'});
+    final current = await engine.createAuthoringDraft([target]);
+    final draft = await engine.editAuthoringDraft(
+      current.id,
+      draftRevision: current.draftRevision,
+      changes: [
+        TavernAuthoringChange(
+          id: 'note',
+          physicalResourceId: target.physicalResourceId,
+          path: '/data/extensions/dshgo/note',
+          operation: TavernAuthoringChangeKind.set,
+          value: 'private-unselected',
+        ),
+      ],
+    );
+    TavernGameplayExportRequest request(TavernAuthoringDraft source) => TavernGameplayExportRequest.packFromDraft(
+      draftId: source.id,
+      draftRevision: source.draftRevision,
+      physicalResourceId: target.physicalResourceId,
+      changeIds: const [],
+      schemaRoots: const [],
+      packId: 'media',
+      packVersion: '1',
+      at: DateTime.utc(2026, 11, 14),
+      draftResources: [
+        TavernGameplayDraftResource.asset(
+          physicalResourceId: target.physicalResourceId,
+          assetUri: 'embeded://art/scene.png',
+          media: TavernAuthoringMediaSelection.currentSource,
+          localId: 'asset-1',
+          path: 'assets/1.png',
+        ),
+      ],
+      references: [
+        for (final pointer in ['/theme/background', '/cast/0/sprites'])
+          {'kind': 'asset', 'source': 'self', 'pointer': pointer, 'localId': 'asset-1'},
+      ],
+    );
+    try {
+      await engine.previewGameplayExport(request(stale));
+      throw StateError('A changed character was accepted for current media.');
+    } on TavernAuthoringException catch (e) {
+      if (e.code != 'authority_conflict') rethrow;
+    }
+    final intent = request(draft);
+    final p = await engine.previewGameplayExport(intent);
+    await File(output).writeAsBytes(await engine.exportGameplayPackFromDraft(intent, expectedPreviewId: p.previewId));
+  } finally {
+    await engine.close();
+  }
 }
 
 Future<void> _saveMultiple(Directory root, String path) async {

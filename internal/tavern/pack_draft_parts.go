@@ -18,6 +18,7 @@ type PackDraftRequest struct {
 	PackVersion   string   `json:"packVersion"`
 	SchemaRoots   []string `json:"schemaRoots"`
 	BookIDs       []string `json:"bookIds"`
+	MediaIDs      []string `json:"mediaIds,omitempty"`
 }
 
 var errPackDraftSchema = errors.New("tavern/pack-draft-schema")

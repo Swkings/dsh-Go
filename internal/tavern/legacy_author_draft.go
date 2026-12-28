@@ -31,6 +31,7 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 		return cmp.Or(ctx.Err(), errDatabase)
 	}
 	defer rows.Close()
+	var media []*legacyMediaCheck
 	for rows.Next() {
 		var id, text string
 		var revision int
@@ -65,6 +66,9 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 				return err
 			}
 			added = added || ok
+			if ok && p.media != nil {
+				media = append(media, p.media)
+			}
 		}
 		if !added {
 			m.preview.SkippedDrafts++
@@ -91,7 +95,7 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 	if rows.Err() != nil {
 		return cmp.Or(ctx.Err(), errDatabase)
 	}
-	return nil
+	return m.stageAuthorMedia(ctx, db, media)
 }
 
 func (m *migration) stageAuthorProjection(p authorProjection, history string, primary int) (bool, error) {
@@ -126,6 +130,9 @@ func (m *migration) stageAuthorProjection(p authorProjection, history string, pr
 			}
 		}
 	}
+	if p.media != nil {
+		p.media.draftID = strings.TrimSuffix(name, ".draft")
+	}
 	if card.existing {
 		return m.stageAuthorFile(card.destination, name, raw)
 	}
@@ -158,6 +165,7 @@ func authorObject(text string) storyObject {
 type authorProjection struct {
 	owner string
 	file  authorDraftFile
+	media *legacyMediaCheck
 }
 
 // Replay the whole revision once. Each character sees only its own primary
@@ -244,7 +252,7 @@ func legacyAuthorCandidates(text string) ([]authorProjection, []authorSharedBook
 		} else if len(books) == 0 && len(draft.Candidate) == 0 {
 			continue
 		}
-		out = append(out, authorProjection{card.id, draft})
+		out = append(out, authorProjection{owner: card.id, file: draft, media: checkLegacyMedia(card.id, card.source)})
 	}
 	return out, shared
 }
