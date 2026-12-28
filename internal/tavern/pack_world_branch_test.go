@@ -146,3 +146,31 @@ func TestPackWorldEmptyChat(t *testing.T) {
 		t.Fatal("empty-chat checkpoint contained the wrong domains")
 	}
 }
+
+func TestPackWorldConflictNotice(t *testing.T) {
+	l := &Library{dir: t.TempDir()}
+	c, err := l.Import([]byte(`{"name":"Visitor"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := boundFixture(t, l, "story", "RESTRICTED", `{"findRegex":"unused","replaceString":"","placement":[1]}`)
+	id := addBound(t, l, PackTarget{Kind: "global"}, v)
+	history := `{"chat_metadata":{"dshgoPackRuntime":{"v":1,"bindings":{"` + id + `":{"installedPackId":"foreign","onceEpoch":1}}}}}`
+	chat, err := l.New(c.ID, "", history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, requests := promptModel(t)
+	out, err := l.Generate(t.Context(), c.ID, chat.ID, "go", model, Channel{}, func(string) {})
+	if err != nil || len(out.PackIssues) != 1 || out.PackIssues[0] != "pack_runtime_identity" {
+		t.Fatal("missing conflict notice", err)
+	}
+	sent := encoded(<-requests)
+	if bytes.Contains(sent, []byte("RESTRICTED")) || bytes.Contains(sent, []byte("pack_runtime_identity")) {
+		t.Fatal("invalid pack reached model")
+	}
+	raw, err := l.Export(c.ID, chat.ID)
+	if err != nil || bytes.Contains(raw, []byte("pack_runtime_identity")) || !bytes.Contains(raw, []byte("foreign")) {
+		t.Fatal("transient warning changed original snapshot", err)
+	}
+}

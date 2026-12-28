@@ -84,6 +84,7 @@ export interface Chat {
     "undoToken"?: string;
     "group"?: Group | null;
     "regexSkipped": number;
+    "packIssues"?: string[] | null;
     "title": string;
     "continuations": Choice[] | null;
     "id": string;

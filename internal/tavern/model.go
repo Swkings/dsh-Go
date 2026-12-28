@@ -166,7 +166,11 @@ func (run *modelTurn) generate(ctx context.Context, actor, text, generation stri
 func (run *modelTurn) view(regex regexSet) (Chat, error) {
 	run.lib.mu.Lock()
 	defer run.lib.mu.Unlock()
-	return run.lib.storedChat(strings.TrimSuffix(run.path, ".tree"), run.host, run.id, run.t, regex)
+	chat, err := run.lib.storedChat(strings.TrimSuffix(run.path, ".tree"), run.host, run.id, run.t, regex)
+	if state := run.t[run.parent].World; state != nil {
+		chat.PackIssues = state.packIssues
+	}
+	return chat, err
 }
 
 type modelAnswer struct {

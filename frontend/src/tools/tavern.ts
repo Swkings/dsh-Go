@@ -427,10 +427,15 @@ export const tavern: Tool = {
       updateSummary(character, chat)
       const last = chat.messages?.at(-1)
       stage?.cue(last?.role === "user" ? "user" : "assistant", chat.branches?.at(-1)?.display ?? last?.content)
-      rules.hidden = !chat.regexSkipped
-      rules.textContent = chat.regexSkipped
-        ? tr("本次跳过了 {0} 条不兼容或超出处理限制的正则规则。", chat.regexSkipped)
-        : ""
+      const warnings = []
+      if (chat.regexSkipped)
+        warnings.push(tr("本次跳过了 {0} 条不兼容或超出处理限制的正则规则。", chat.regexSkipped))
+      if (chat.packIssues?.length)
+        warnings.push(
+          tr("玩法包存档与当前绑定不匹配，已跳过受影响的世界书。错误码为 {0}。", chat.packIssues.join(", ")),
+        )
+      rules.hidden = !warnings.length
+      rules.textContent = warnings.join(" ")
       for (const [index, item] of (chat.messages ?? []).entries()) {
         const mine = item.role === "user"
         const branch = chat.branches?.[index]

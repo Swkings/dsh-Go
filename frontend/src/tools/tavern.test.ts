@@ -282,6 +282,7 @@ test("a preset can be inspected before applying it to one chat and editing a per
     ...chat,
     user: "Rin",
     regexSkipped: 2,
+    packIssues: ["pack_runtime_identity"],
     branches: [{ ...chat.branches[0], display: "**Welcome**" }],
   })
   click("保存")
@@ -290,6 +291,7 @@ test("a preset can be inspected before applying it to one chat and editing a per
   expect(draft.value).toBe("A wave")
   expect(root.querySelector(".mine .markdown strong")?.textContent).toBe("Welcome")
   expect(root.textContent).toContain("跳过了 2 条")
+  expect(root.textContent).toContain("已跳过受影响的世界书。错误码为 pack_runtime_identity。")
   click("编辑")
   expect(document.querySelector<HTMLTextAreaElement>("dialog textarea")?.value).toBe("Hello")
   dispose?.()

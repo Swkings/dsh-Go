@@ -2203,6 +2203,7 @@
   "本机引擎仅监听回环地址。鸿蒙可能暂停后台任务。每次打开应用只能启动一次 Node.js，停止后请彻底退出并重新打开应用。": "The engine listens only on loopback. HarmonyOS may suspend background tasks. Node.js can start once per process. After stopping it, quit and reopen the app.",
   "鸿蒙引擎未就绪，请检查内置运行时。": "The HarmonyOS engine is not ready. Check the bundled runtime.",
   "未能确认鸿蒙引擎已停止，请检查本机任务后重试。": "Could not confirm that the HarmonyOS engine stopped. Check local tasks and try again.",
+  "玩法包存档与当前绑定不匹配，已跳过受影响的世界书。错误码为 {0}。": "The gameplay pack save does not match the current binding. Affected world books were skipped. Error codes are {0}.",
   "本次跳过了 {0} 条不兼容或超出处理限制的正则规则。": "Skipped {0} regular expression rules that were incompatible or exceeded processing limits.",
   "新增 {0} 条正则规则。规则可能修改消息显示或发送给模型的内容。": "Adds {0} regular expression rules. They may change how messages appear or what is sent to the model.",
   "设置已保存，暂时无法刷新消息。请重新打开对话。": "Settings saved. Messages could not be refreshed. Reopen the chat.",

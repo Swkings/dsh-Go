@@ -44,6 +44,7 @@ type Chat struct {
 	UndoToken       string    `json:"undoToken,omitempty"`
 	Group           *Group    `json:"group,omitempty"`
 	RegexSkipped    int       `json:"regexSkipped"`
+	PackIssues      []string  `json:"packIssues,omitempty"`
 	Title           string    `json:"title"`
 	Continuations   []Choice  `json:"continuations"`
 	ID              string    `json:"id"`
