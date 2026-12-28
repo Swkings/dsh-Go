@@ -13,6 +13,10 @@ type stateResult struct {
 
 type stateSession struct {
 	stateResult
+	rules                    []stateRule
+	plan                     stateToolPlan
+	originalRuntime          any
+	hadRuntime               bool
 	root                     *stateSchema
 	baseline                 any
 	baselineExists, readOnly bool
@@ -58,11 +62,18 @@ func stateRuntimeIssue(runtime any) storyObject {
 // The caller owns publication. A rejected manual edit can still return a
 // valid preview of defaults, so only Applied authorizes saving that preview.
 func applyState(definition storyObject, value any, exists bool, runtime any, hasRuntime bool, ops []any, actor string) stateResult {
-	s := stateSession{structural: map[string]bool{}}
+	s := startStateSession(definition, value, exists, runtime, hasRuntime)
+	accepted := s.apply(ops, actor, actor)
+	// A completed no-tool reply still runs derive and rules. A rejected user
+	// edit cannot trigger either, even when the existing state is valid.
+	return s.finish(accepted || actor == "model")
+}
+
+func startStateSession(definition storyObject, value any, exists bool, runtime any, hasRuntime bool) *stateSession {
+	s := &stateSession{structural: map[string]bool{}, originalRuntime: runtime, hadRuntime: hasRuntime}
 	s.Value, s.ValueExists = storyCopy(value), exists
 	s.Runtime, s.RuntimeExists = storyCopy(runtime), hasRuntime
 	s.Receipts, s.Effects, s.Issues = []any{}, []any{}, []any{}
-	var rules []stateRule
 	if raw, ok := definition["schema"]; ok {
 		var compiler stateSchemaCompiler
 		s.root = compiler.compile(raw, "/schema", 0)
@@ -72,7 +83,7 @@ func applyState(definition storyObject, value any, exists bool, runtime any, has
 		}
 		s.Issues = append(s.Issues, compiler.issues...)
 		if s.root != nil && !s.root.blocked {
-			rules = s.compileRules(definition)
+			s.rules = s.compileRules(definition)
 		}
 	}
 	s.readOnly = s.root == nil || s.root.blocked
@@ -91,15 +102,15 @@ func applyState(definition storyObject, value any, exists bool, runtime any, has
 		}
 	}
 	s.baseline, s.baselineExists = storyCopy(s.Value), s.ValueExists
-	accepted := s.apply(ops, actor, actor)
-	// A completed no-tool reply still runs derive and rules. A rejected user
-	// edit cannot trigger either, even when the existing state is valid.
-	settle := accepted || actor == "model"
+	return s
+}
+
+func (s *stateSession) finish(settle bool) stateResult {
 	valid := !s.readOnly
 	if settle && valid && s.ValueExists {
 		valid = s.recalculate()
 		if valid {
-			s.runRules(rules)
+			s.runRules(s.rules)
 		}
 	}
 	s.Changes = s.changes()
@@ -119,7 +130,7 @@ func applyState(definition storyObject, value any, exists bool, runtime any, has
 	}
 	s.Valid = valid && s.ValueExists
 	s.Applied = s.Valid && settle
-	s.Changed = exists != s.ValueExists || !stateEqual(value, s.Value) || hasRuntime != s.RuntimeExists || !stateEqual(runtime, s.Runtime)
+	s.Changed = s.Initialized || s.baselineExists != s.ValueExists || !stateEqual(s.baseline, s.Value) || s.hadRuntime != s.RuntimeExists || !stateEqual(s.originalRuntime, s.Runtime)
 	return s.stateResult
 }
 
@@ -155,7 +166,7 @@ func (s *stateSession) apply(ops []any, actor, source string) bool {
 		if s.readOnly {
 			c.Issues = []any{storyIssue("session_read_only", "", "Definition or runtime is not executable; the original state is preserved.")}
 		} else {
-			c = stateWrite(s.root, s.Value, s.ValueExists, s.baseline, actor, op)
+			c = s.write(actor, op)
 		}
 		if len(c.Issues) != 0 {
 			s.receipt(actor, source, op, false, false, c)

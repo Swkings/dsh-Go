@@ -74,9 +74,10 @@ type stateCandidate struct {
 	Structural              []string
 }
 
-func stateWrite(root *stateSchema, current any, exists bool, baseline any, actor string, operation any) stateCandidate {
+func (s *stateSession) write(actor string, operation any) stateCandidate {
+	root, current, exists, baseline := s.root, s.Value, s.ValueExists, s.baseline
 	result := stateCandidate{Value: current, Clamps: []any{}, Issues: []any{}}
-	direct, err := result.apply(root, current, exists, baseline, actor, operation)
+	direct, err := result.apply(root, current, exists, baseline, actor, operation, s.plan)
 	if err == nil {
 		err = statePermissions(root, current, direct, actor, false)
 	}
@@ -100,7 +101,7 @@ func stateWrite(root *stateSchema, current any, exists bool, baseline any, actor
 	return result
 }
 
-func (r *stateCandidate) apply(root *stateSchema, current any, exists bool, baseline any, actor string, operation any) (any, storyObject) {
+func (r *stateCandidate) apply(root *stateSchema, current any, exists bool, baseline any, actor string, operation any, plan stateToolPlan) (any, storyObject) {
 	row, ok := operation.(storyObject)
 	if !ok || !storyFinite(row) {
 		return nil, storyIssue("operation_shape", "", "An operation must be a finite JSON object.")
@@ -141,12 +142,15 @@ func (r *stateCandidate) apply(root *stateSchema, current any, exists bool, base
 	if err = statePermission(node, actor, path, false); err != nil {
 		return nil, err
 	}
-	if actor == "model" {
+	if actor == "model" && (!plan.allows(op, path) || !stateModelOperationAllowed(node, op, old)) {
 		return nil, storyIssue("model_capability", path, "The captured strict capability set does not include this operation.")
 	}
 	candidate := storyCopy(current)
 	switch op {
 	case "set", "add":
+		if actor == "model" && op == "set" && !stateModelValue(node, value) {
+			return nil, storyIssue("model_value", path, "Value is outside the supported non-null strict branches.")
+		}
 		if op == "add" {
 			if value, err = stateAdd(old, value, path); err != nil {
 				return nil, err
@@ -162,6 +166,9 @@ func (r *stateCandidate) apply(root *stateSchema, current any, exists bool, base
 		array, ok := target.([]any)
 		if !present || !ok || node.items == nil {
 			return nil, storyIssue("push_array", path, "push requires an existing array and a defined items schema.")
+		}
+		if actor == "model" && !stateModelValue(node.items, value) {
+			return nil, storyIssue("model_value", path, "New item is outside the supported non-null strict branches.")
 		}
 		item, err := stateAssigned(node.items, storyCopy(value), append(tokens, strconv.Itoa(len(array))), baseline, false, r)
 		if err != nil {
@@ -203,6 +210,9 @@ func (r *stateCandidate) move(root *stateSchema, candidate any, exists bool, act
 	}
 	if err = statePermission(node, actor, statePointer(source), false); err != nil {
 		return nil, err
+	}
+	if actor == "model" && !stateModelWhole(node, item) {
+		return nil, storyIssue("model_capability", statePointer(source), "Move cannot remove protected or unknown source descendants.")
 	}
 	if slices.Equal(source, target) {
 		return candidate, nil

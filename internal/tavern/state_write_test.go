@@ -6,6 +6,12 @@ import (
 	"testing"
 )
 
+func stateWrite(root *stateSchema, current any, exists bool, baseline any, actor string, operation any) stateCandidate {
+	s := stateSession{root: root, baseline: baseline}
+	s.Value, s.ValueExists = current, exists
+	return s.write(actor, operation)
+}
+
 func writeSchema(t *testing.T, src string) *stateSchema {
 	t.Helper()
 	var c stateSchemaCompiler
@@ -153,4 +159,43 @@ func TestStateWriteNumberEdges(t *testing.T) {
 	checkWriteIssue(t, stateWrite(root, 1, true, 1, "user", writeOp("set", "", 1.5)).Issues, "value_type")
 	root = writeSchema(t, `{"type":"number","exclusiveMaximum":3}`)
 	checkWriteIssue(t, stateWrite(root, 1, true, 1, "user", writeOp("set", "", 8)).Issues, "value_exclusive_maximum")
+}
+
+func TestStateCapturedModelPermissions(t *testing.T) {
+	def := storyFixture(t, `{"schema":{"type":"object","properties":{
+	  "counts":{"type":"array","items":{"type":"integer"}},
+	  "score":{"type":["integer","null"],"x-dsh-step":3},
+	  "profile":{"type":"object","properties":{"name":{"type":"string"}}},
+	  "hidden":{"type":"integer","x-dsh-hidden":true},
+	  "note":{"type":"string","x-dsh-by":["user"]}}}}`)
+	original := storyFixture(t, `{"counts":[1],"score":1,"profile":{"name":"old","unknown":5},"hidden":9,"note":"safe"}`)
+	s := startStateSession(def, original, true, nil, false)
+	invoke := func(op, path string, value any, code string) {
+		t.Helper()
+		accepted := s.apply([]any{writeOp(op, path, value)}, "model", "tool:0:request")
+		if accepted != (code == "") {
+			t.Fatal(op, path, s.Issues)
+		}
+		if !accepted && s.Issues[len(s.Issues)-1].(storyObject)["code"] != code {
+			t.Fatal(op, path, code, s.Issues)
+		}
+	}
+	invoke("set", "/score", 2, "model_capability")
+	s.plan = stateModelPlan(s.root, s.baseline, s.baselineExists)
+	invoke("set", "/hidden", 2, "hidden")
+	invoke("set", "/note", "unsafe", "permission")
+	invoke("set", "/score", nil, "model_value")
+	invoke("push", "/counts", nil, "model_value")
+	invoke("move", "/score", "/profile", "model_capability")
+	invoke("set", "/profile", storyObject{"name": "new"}, "model_capability")
+	invoke("set", "/profile/name", "new", "")
+	invoke("push", "/counts", 2, "")
+	invoke("add", "/counts/1", 2, "")
+	invoke("add", "/score", 2, "")
+	invoke("add", "/score", 2, "")
+	got := s.finish(true)
+	want := storyFixture(t, `{"counts":[1,4],"score":4,"profile":{"name":"new","unknown":5},"hidden":9,"note":"safe"}`)
+	if !got.Applied || !stateEqual(got.Value, want) || !stateEqual(original["score"], 1) {
+		t.Fatal(got)
+	}
 }
