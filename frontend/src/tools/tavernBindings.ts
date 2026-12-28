@@ -13,6 +13,7 @@ import { row } from "./common"
 import { bindingEdits, bindingRow, type BindingRow } from "./tavernBindingsDraft"
 import { bindingLinks } from "./tavernBindingsLinks"
 import { bindingEditor, bindingPreview } from "./tavernBindingsRows"
+import { bindingComposition } from "./tavernBindingComposition"
 import { tavernError } from "./tavernError"
 import type { CastShelf } from "./tavernPackCast"
 import "./tavernBindings.css"
@@ -166,6 +167,7 @@ export function showBindings(
         row(edit, save),
         el("h3", "", edits.length ? tr("当前范围预览 · 尚未保存") : tr("当前范围预览 · 已保存")),
         ...bindingPreview(preview.bindings ?? []),
+        ...bindingComposition(preview.composition),
       )
       dialog.scrollTop = 0
     } else {
