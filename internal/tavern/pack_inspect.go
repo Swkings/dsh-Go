@@ -23,7 +23,7 @@ func inspectPack(pack decodedPack) (storyObject, error) {
 			if !utf8.Valid(raw) || json.Unmarshal(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")), &document) != nil {
 				return nil, errPackInvalid
 			}
-			issues, err := inspectPackDocument(resource, document, raw)
+			issues, err := inspectPackDocument(resource, document)
 			if err != nil {
 				return nil, err
 			}
@@ -36,7 +36,9 @@ func inspectPack(pack decodedPack) (storyObject, error) {
 	return storyObject{"resources": rows, "dshgo": storyObject{"issues": packDefinitionIssues(pack.manifest)}}, nil
 }
 
-func inspectPackDocument(resource storyObject, value any, raw []byte) ([]any, error) {
+// The Dart catalog preserves fields that may have no live Go representation.
+// Validate the V3 envelope here and leave shelf validation to ImportPackCast.
+func inspectPackDocument(resource storyObject, value any) ([]any, error) {
 	obj, _ := value.(storyObject)
 	switch resource["kind"] {
 	case "castCard":
@@ -45,9 +47,6 @@ func inspectPackDocument(resource storyObject, value any, raw []byte) ([]any, er
 		}
 		data, _ := obj["data"].(storyObject)
 		if _, ok := data["name"].(string); !ok {
-			return nil, errPackInvalid
-		}
-		if _, err := decodeCard("", raw); err != nil {
 			return nil, errPackInvalid
 		}
 		extensions, _ := data["extensions"].(storyObject)
@@ -60,9 +59,6 @@ func inspectPackDocument(resource storyObject, value any, raw []byte) ([]any, er
 	case "lorebook":
 		targets, err := packBookPointers(obj["entries"])
 		if err != nil || !mappedPackEntries(resource, targets) {
-			return nil, errPackInvalid
-		}
-		if _, err := parseBook(raw); err != nil {
 			return nil, errPackInvalid
 		}
 		return []any{}, nil

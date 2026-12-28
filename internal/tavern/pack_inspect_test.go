@@ -1,6 +1,7 @@
 package tavern
 
 import (
+	"bytes"
 	"errors"
 	"slices"
 	"testing"
@@ -17,6 +18,8 @@ func TestPackResourceMappings(t *testing.T) {
 		{"lorebook", `{"entries":{"a/b~c":{}}}`, []string{"/entries/a~1b~0c"}, true},
 		{"lorebook", `{"entries":{"a/b~c":{}}}`, []string{"/entries/a/b~c"}, false},
 		{"lorebook", `{"entries":[]}`, []string{"/entries/0"}, false},
+		{"lorebook", `{"name":42,"entries":{}}`, nil, true},
+		{"lorebook", `{"entries":[42]}`, []string{"/entries/0"}, false},
 		{"regex", `[42,{"findRegex":false},{"findRegex":"a","replaceString":"b"}]`, []string{"/1", "/2"}, true},
 		{"regex", `[42,{}]`, []string{"/0", "/1"}, false},
 		{"regex", `[{}]`, nil, false},
@@ -26,6 +29,10 @@ func TestPackResourceMappings(t *testing.T) {
 		{"regex", `42`, nil, false},
 		{"regex", `{broken`, nil, false},
 		{"castCard", `{"spec":"chara_card_v3","spec_version":"3.9","data":{"name":"Stored only"}}`, nil, true},
+		{"castCard", `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Keeper","id":42}}`, nil, true},
+		{"castCard", `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Keeper","alternate_greetings":["a",7]}}`, nil, true},
+		{"castCard", `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":42}}`, nil, false},
+		{"castCard", `{"spec":"chara_card_v3","spec_version":"3.0","data":{}}`, nil, false},
 		{"castCard", `{"name":"Unwrapped"}`, nil, false},
 		{"castCard", `{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Legacy"}}`, nil, false},
 		{"asset", "\xff", nil, true},
@@ -40,6 +47,31 @@ func TestPackResourceMappings(t *testing.T) {
 		if (err == nil) != test.valid || err != nil && !errors.Is(err, errPackInvalid) {
 			t.Errorf("%s %s %v: %v", test.kind, test.data, test.pointers, err)
 		}
+	}
+}
+
+func TestPackInspectionDefersCastImport(t *testing.T) {
+	// Dart accepts an empty name in a stored V3 envelope. The live Go shelf
+	// needs a displayable character, and must reject it only upon adoption.
+	l := &Library{dir: t.TempDir()}
+	t.Cleanup(l.Close)
+	raw := packCodecZIP(t,
+		packCodecFile{packRoot, `{"formatVersion":1,"packId":"cast","packVersion":"one",
+			"resources":[{"localId":"cast","kind":"castCard","path":"cast.json"}]}`},
+		packCodecFile{"cast.json", `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":""}}`})
+	saved, err := l.ImportPack(t.Context(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := saved.Version
+	if _, err := l.ImportPackCast(v.Ref, "cast", v.Availability.DomainID, "adopt"); err != errPackInvalid {
+		t.Fatal("invalid shelf card accepted", err)
+	}
+	if shelf, err := l.Shelf(); err != nil || len(shelf) != 0 {
+		t.Fatal("failed adoption changed the shelf", err)
+	}
+	if got, err := l.ExportPack(v.Ref); err != nil || !bytes.Equal(got, raw) {
+		t.Fatal("failed adoption changed the archive", err)
 	}
 }
 
