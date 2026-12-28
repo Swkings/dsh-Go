@@ -88,19 +88,6 @@ func TestTavernPackDocuments(t *testing.T) {
 	if len(bindings) != 1 || bindings[0].(map[string]any)["bindingId"] == preview["bindingId"] {
 		t.Fatal("wrong committed binding")
 	}
-	v.start("TavernRemovePack", ref, version["availability"], "remove")
-	if v.result("").(map[string]any)["changed"] != true {
-		t.Fatal("remove failed")
-	}
-	if read()["bindings"].([]any)[0].(map[string]any)["unavailable"] != true {
-		t.Fatal("withdrawal not reflected")
-	}
-	v.start("TavernPacks", false)
-	if len(v.result("").([]any)) != 0 {
-		t.Fatal("removed version still active")
-	}
-	v.start("TavernExportPack", ref)
-	export("gameplay.dshpack", raw.Bytes())
 	domain := version["availability"].(map[string]any)["domainId"]
 	v.start("TavernReadPackCast", domain, "create")
 	if v.result("") != nil {
@@ -120,6 +107,20 @@ func TestTavernPackDocuments(t *testing.T) {
 	if len(cards) != 1 || cards[0].(map[string]any)["card"].(map[string]any)["id"] != cast["characterId"] {
 		t.Fatal("shelf differs from receipt")
 	}
+	verifyBindingLinks(t, v, ref, domain, cast["characterId"], bindings[0].(map[string]any)["bindingId"])
+	v.start("TavernRemovePack", ref, version["availability"], "remove")
+	if v.result("").(map[string]any)["changed"] != true {
+		t.Fatal("remove failed")
+	}
+	if read()["bindings"].([]any)[0].(map[string]any)["unavailable"] != true {
+		t.Fatal("withdrawal not reflected")
+	}
+	v.start("TavernPacks", false)
+	if len(v.result("").([]any)) != 0 {
+		t.Fatal("removed version still active")
+	}
+	v.start("TavernExportPack", ref)
+	export("gameplay.dshpack", raw.Bytes())
 	v.start("TavernImportPackMember", ref, "captain", domain, "create")
 	v.result("tavern/pack-operation-conflict")
 	v.start("TavernImportPackMember", ref, "captain", domain, "member")
@@ -130,5 +131,50 @@ func TestTavernPackDocuments(t *testing.T) {
 	v.start("TavernShelf")
 	if len(v.result("").([]any)) != 2 {
 		t.Fatal("expected two independent characters")
+	}
+}
+
+func verifyBindingLinks(t *testing.T, v *tavernView, ref, domain, card, global any) {
+	t.Helper()
+	target := map[string]any{"kind": "character", "cardId": card}
+	read := func() map[string]any {
+		v.start("TavernBindings", target)
+		return v.result("").(map[string]any)
+	}
+	initial := read()
+	choices := initial["targets"].([]any)
+	if len(choices) != 1 || choices[0].(map[string]any)["bindingId"] != global {
+		t.Fatal("wrong alias choices")
+	}
+	edits := []map[string]any{{"kind": "create", "clientKey": "crew", "packRef": ref,
+		"aliases":     map[string]any{"harbor": global},
+		"castImports": map[string]any{"captain": map[string]any{"domainId": domain, "operationId": "create"}},
+	}}
+	v.start("TavernPreviewBindings", target, initial["token"], edits)
+	view := v.result("").(map[string]any)["composition"].(map[string]any)
+	entries := view["rows"].([]any)
+	if len(entries) != 2 || len(read()["bindings"].([]any)) != 0 {
+		t.Fatal("wrong composition or preview changed the character scope")
+	}
+	draft := entries[1].(map[string]any)
+	if draft["cast"] != float64(1) || draft["scope"] != "character" || draft["manifest"] != nil || draft["castImports"] != nil {
+		t.Fatal("composition did not limit the response to display data")
+	}
+	v.start("TavernSetBindings", target, initial["token"], "bind-crew", edits)
+	v.result("")
+	saved := read()
+	b := saved["bindings"].([]any)[0].(map[string]any)
+	imported := b["castImports"].(map[string]any)["captain"].(map[string]any)
+	if b["aliases"].(map[string]any)["harbor"] != global || imported["operationId"] != "create" || len(imported) != 2 {
+		t.Fatal("wrong reference readback")
+	}
+	v.start("TavernSetBindings", target, saved["token"], "clear", []map[string]any{
+		{"kind": "setAliases", "bindingId": b["bindingId"], "aliases": map[string]string{}},
+		{"kind": "setCastImports", "bindingId": b["bindingId"], "imports": map[string]string{}},
+	})
+	v.result("")
+	b = read()["bindings"].([]any)[0].(map[string]any)
+	if len(b["aliases"].(map[string]any)) != 0 || len(b["castImports"].(map[string]any)) != 0 {
+		t.Fatal("empty dictionaries were not applied")
 	}
 }
