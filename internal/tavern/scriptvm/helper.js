@@ -2,8 +2,23 @@
   "use strict"
   const { ID, Name, Button, Content, Messages, Variables } = input
   const rows = Messages || []
-  const clone = value => JSON.parse(JSON.stringify(value))
+  function clone(value) {
+    if (value === undefined || value === null || typeof value === "string" || typeof value === "boolean") return value
+    if (typeof value === "number") return Number.isFinite(value) ? value || 0 : null
+    return JSON.parse(JSON.stringify(value))
+  }
   const result = { Echo: [] }
+  const pending = new Set()
+  function track(task) {
+    pending.add(task)
+    // Keep failures for the transaction check even if the caller catches a rejection.
+    task.then(() => pending.delete(task), () => {})
+    return task
+  }
+  async function settle() {
+    // Nested dispatch and asynchronous variable edits can enqueue more work.
+    while (pending.size) await Promise.all(pending)
+  }
   let variables = Variables || {}
   function chatOnly(options) {
     if (options?.type && options.type !== "chat") throw new TypeError()
@@ -23,8 +38,42 @@
     const copy = getVariables(options)
     const save = next => replaceVariables(next === undefined ? copy : next, options)
     const next = update(copy)
-    return typeof next?.then === "function" ? next.then(save) : save(next)
+    return typeof next?.then === "function" ? track(Promise.resolve(next).then(save)) : save(next)
   }
+  const plain = value => value !== null && typeof value === "object" && !Array.isArray(value)
+  function merge(into, values, overwrite) {
+    for (const key of Object.keys(values)) {
+      const present = Object.hasOwn(into, key)
+      const value = values[key]
+      if (present && plain(into[key]) && plain(value)) merge(into[key], value, overwrite)
+      else if (overwrite || !present) {
+        // Variable names, including __proto__, are always literal JSON keys.
+        Object.defineProperty(into, key, { value: clone(value), enumerable: true, writable: true, configurable: true })
+      }
+    }
+    return into
+  }
+  async function mergeVariables(values, options, overwrite) {
+    return replaceVariables(merge(getVariables(options), values || {}, overwrite), options)
+  }
+  const insertVariables = (values, options) => track(mergeVariables(values, options, false))
+  const insertOrAssignVariables = (values, options) => track(mergeVariables(values, options, true))
+  async function removeVariable(path, options) {
+    const copy = getVariables(options)
+    const keys = Array.from(String(path).matchAll(/[^.[\]]+|\[(\d+)\]/g), m => m[1] === undefined ? m[0] : Number(m[1]))
+    if (!keys.length) throw new TypeError()
+    let at = copy
+    for (const [i, key] of keys.entries()) {
+      if (at === null || typeof at !== "object" || !Object.hasOwn(at, key)) {
+        return { variables: copy, delete_occurred: false }
+      }
+      if (i < keys.length - 1) at = at[key]
+      else if (Array.isArray(at) && typeof key === "number") at.splice(key, 1)
+      else delete at[key]
+    }
+    return { variables: await replaceVariables(copy, options), delete_occurred: true }
+  }
+  const deleteVariable = (path, options) => track(removeVariable(path, options))
 
   const getLastMessageId = () => rows.length - 1
   const floor = n => Number(n) < 0 ? rows.length + Number(n) : Number(n)
@@ -60,7 +109,6 @@
   // One VM owns one script. These names are local, never subscriptions to
   // the host's lifecycle or a way to request another button from it.
   const handlers = new Map()
-  const pending = new Set()
   const getButtonEvent = name => "dsh_button__" + ID + "__" + name
   function eventKey(name) {
     const text = String(name)
@@ -104,17 +152,9 @@
     const group = handlers.get(key) || []
     // Snapshot and retire one-shot listeners before any callback re-enters.
     handlers.set(key, group.filter(h => !h.once))
-    const task = Promise.all(group.map(async h => h.fn.apply(null, args))).then(() => {})
-    pending.add(task)
-    // Keep failures for settleEvents even if the caller catches a rejection.
-    task.then(() => pending.delete(task), () => {})
-    return task
+    return track(Promise.all(group.map(async h => h.fn.apply(null, args))).then(() => {}))
   }
   function eventEmitAndWait(name, ...args) { eventEmit(name, ...args) }
-  async function settleEvents() {
-    // Even an unawaited, nested dispatch must finish before publication.
-    while (pending.size) await Promise.all(pending)
-  }
   const tavern_events = {}
   for (const key of [
     "MESSAGE_SENT", "MESSAGE_RECEIVED", "MESSAGE_EDITED", "MESSAGE_UPDATED", "MESSAGE_SWIPED", "MESSAGE_DELETED",
@@ -137,18 +177,19 @@
     getButtonEvent, eventOnButton, eventOn, eventOnce, eventMakeFirst, eventMakeLast,
     eventRemoveListener, eventClearEvent, eventClearListener, eventClearAll, eventEmit, eventEmitAndWait, tavern_events,
     getChatMessages, getLastMessageId, getContext: SillyTavern.getContext,
-    getVariables, replaceVariables, updateVariablesWith, triggerSlash,
+    getVariables, replaceVariables, updateVariablesWith, insertVariables, insertOrAssignVariables, deleteVariable,
+    triggerSlash,
   }
   Object.assign(globalThis, TavernHelper, { $, TavernHelper, SillyTavern, window: globalThis })
   const AsyncFunction = (async () => {}).constructor
   await new AsyncFunction(Content)()
   for (const fn of ready) await fn()
-  await settleEvents()
+  await settle()
   if (Button) {
     const group = handlers.get(getButtonEvent(Button))
     if (!group?.length) throw new Error()
     for (const { fn } of [...group]) await fn()
-    await settleEvents()
+    await settle()
   }
   return JSON.stringify(result)
 })
