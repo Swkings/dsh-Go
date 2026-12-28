@@ -154,7 +154,7 @@ export function bindingLinks(r: BindingRow, pack: PackVersion | undefined, targe
   function source(id: string, name: string, member: boolean) {
     const kind = member ? tr("清单角色") : tr("角色卡")
     const label = [kind, name, ...(name === id ? [] : [id])].map(maskSecrets).join(" · ")
-    const cast = packCast(pack!, id, member)
+    const cast = packCast(pack!, id, member, { id: r.id, previous: imports.get(id) })
     const create = button(cast.label, undefined, member ? "tavern-binding-member-create" : "tavern-binding-card-create")
     const adopt = () =>
       actions.run(async () => {
@@ -168,16 +168,20 @@ export function bindingLinks(r: BindingRow, pack: PackVersion | undefined, targe
         }
       })
     create.onclick = () => {
-      if (cast.retry) return adopt()
+      if (cast.confirmed) return adopt()
       const cancel = button(tr("取消"))
       cancel.onclick = draw
-      const confirm = button(tr("确认创建并关联"), undefined, "primary tavern-binding-cast-confirm")
+      const prompt = cast.retry ? tr("确认继续并关联") : tr("确认创建并关联")
+      const confirm = button(prompt, undefined, "primary tavern-binding-cast-confirm")
       confirm.onclick = () => {
         if (group.contains(confirm)) adopt()
       }
       group.replaceChildren(el("strong", "", label), el("p", "", cast.note))
       if (imports.has(id)) group.append(el("p", "", tr("将替换此编号的角色关联，原角色仍会保留。")))
-      group.append(el("p", "", tr("角色会立即创建。关联需另行保存，放弃更改不会删除角色。")), row(cancel, confirm))
+      const note = cast.retry
+        ? tr("核对后会关联到当前绑定。关联需另行保存，放弃更改不会删除角色。")
+        : tr("角色会立即创建。关联需另行保存，放弃更改不会删除角色。")
+      group.append(el("p", "", note), row(cancel, confirm))
       cancel.focus()
     }
     return row(el("strong", "", label), create)

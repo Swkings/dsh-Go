@@ -561,3 +561,96 @@ it("waits for import history before replacing an existing link and keeps it acro
     imports: {},
   })
 })
+
+async function mountWithPendingMember(binding: typeof bound) {
+  await mount()
+  service.TavernPacks.mockResolvedValue([crew])
+  service.TavernBindings.mockResolvedValue({ token, targets, bindings: [binding] })
+  service.TavernShelf.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(shelf)
+  service.TavernImportPackMember.mockImplementation(async (_, __, domainId, operationId) => ({
+    ...receipt,
+    domainId,
+    operationId,
+  }))
+}
+
+async function saveRecoveredMember() {
+  await press("确认继续并关联")
+  await press("返回编辑")
+  await press("保存")
+  expect(service.TavernImportPackMember).toHaveBeenCalledTimes(1)
+  const [, , domainId, operationId] = service.TavernImportPackMember.mock.calls[0]
+  expect(service.TavernSetBindings.mock.calls[0][3]).toEqual([
+    { kind: "setCastImports", bindingId: "first", imports: { captain: { domainId, operationId } } },
+  ])
+}
+
+it("requires confirmation before linking a standalone import recovered by a shelf refresh", async () => {
+  await mountWithPendingMember(linked)
+  await click(".tavern-packs-open")
+  await click(".tavern-pack-entry")
+  await click(".tavern-pack-member-create")
+  await click(".tavern-pack-member-confirm")
+  await click("dialog header button")
+  await click(".tavern-bindings-chat")
+  await click(".tavern-binding-links")
+  await press("刷新角色架")
+  expect(dialog().textContent).toContain("将替换此编号的角色关联")
+  expect(dialog().textContent).toContain("若角色已创建，将使用该角色，不会重复创建")
+  expect(dialog().textContent).not.toContain("角色会立即创建")
+  await press("取消")
+  await press("返回编辑")
+  expect(q(".tavern-bindings-save").disabled).toBe(true)
+  await click(".tavern-binding-links")
+  await press("刷新角色架")
+  await saveRecoveredMember()
+})
+
+it("requires a new confirmation when retrying for another binding or as a standalone import", async () => {
+  await mount()
+  service.TavernPacks.mockResolvedValue([crew])
+  service.TavernBindings.mockResolvedValue({ token, bindings: [bound, { ...linked, bindingId: "second" }] })
+  service.TavernShelf.mockResolvedValue(shelf)
+  service.TavernImportPackCast.mockRejectedValueOnce(new Error("offline")).mockImplementation(
+    async (_, __, domainId, operationId) => ({ ...receipt, fromManifest: false, domainId, operationId }),
+  )
+  service.TavernReadPackCast.mockResolvedValue(null)
+  await click(".tavern-bindings-chat")
+  await click(".tavern-binding-links")
+  await click(".tavern-binding-card-create")
+  await press("确认创建并关联")
+  await press("返回编辑")
+  await click(".tavern-binding:nth-of-type(2) .tavern-binding-links")
+  await press("重试创建")
+  expect(dialog().textContent).toContain("确认继续并关联")
+  expect(dialog().textContent).toContain("将替换此编号的角色关联")
+  expect(service.TavernImportPackCast).toHaveBeenCalledTimes(1)
+  await press("取消")
+  await click("dialog header button")
+  await click(".tavern-packs-open")
+  await click(".tavern-pack-entry")
+  await press("重试创建")
+  expect(service.TavernImportPackCast).toHaveBeenCalledTimes(1)
+  await press("继续独立导入")
+  expect(service.TavernImportPackCast.mock.calls[1]).toEqual(service.TavernImportPackCast.mock.calls[0])
+  expect(service.TavernSetBindings).not.toHaveBeenCalled()
+})
+
+it("asks again if the same binding gained a different link while an import was unconfirmed", async () => {
+  await mountWithPendingMember(bound)
+  service.TavernImportPackCast.mockImplementation(async (_, __, domainId, operationId) => ({
+    ...receipt,
+    fromManifest: false,
+    domainId,
+    operationId,
+  }))
+  await click(".tavern-bindings-chat")
+  await click(".tavern-binding-links")
+  await click(".tavern-binding-member-create")
+  await press("确认创建并关联")
+  await click(".tavern-binding-card-create")
+  await press("确认创建并关联")
+  await press("刷新角色架")
+  expect(dialog().textContent).toContain("将替换此编号的角色关联")
+  await saveRecoveredMember()
+})

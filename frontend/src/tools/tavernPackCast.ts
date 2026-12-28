@@ -10,7 +10,7 @@ import { tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { requestID } from "../requestID"
 
-type Intent = { domain: string; operation: string; receipt?: PackCast }
+type Intent = { domain: string; operation: string; receipt?: PackCast; destination?: string }
 export type CastShelf = (shelf: Character[], id: string) => void
 
 // Closing the dialog must not turn an unanswered request into another character.
@@ -21,10 +21,18 @@ function castKey(ref: PackRef, localID: string, fromManifest: boolean) {
   return JSON.stringify([ref.installedPackId, ref.packVersion, fromManifest, localID])
 }
 
-export function packCast(pack: PackVersion, localID: string, fromManifest: boolean) {
+export function packCast(
+  pack: PackVersion,
+  localID: string,
+  fromManifest: boolean,
+  binding?: { id: string; previous?: PackCastRef },
+) {
   const { ref } = pack
   const key = castKey(ref, localID, fromManifest)
   const prior = unresolved.get(key)
+  // Reuse the import request, but only reuse consent for the same link and the same replacement.
+  const destination = binding && JSON.stringify([binding.id, binding.previous?.domainId, binding.previous?.operationId])
+  const confirmed = !!prior && prior.destination === destination
   const label = !prior
     ? tr("创建独立角色")
     : !prior.receipt
@@ -33,12 +41,15 @@ export function packCast(pack: PackVersion, localID: string, fromManifest: boole
         ? tr("确认导入历史")
         : tr("刷新角色架")
 
-  const note = fromManifest
-    ? tr("只为选中的清单成员创建独立角色，不复制素材或其他成员。切换玩法包版本不会覆盖新角色。")
-    : tr("只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。")
+  const note = prior
+    ? tr("将继续上次的导入。若角色已创建，将使用该角色，不会重复创建。")
+    : fromManifest
+      ? tr("只为选中的清单成员创建独立角色，不复制素材或其他成员。切换玩法包版本不会覆盖新角色。")
+      : tr("只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。")
 
   async function create(dialog: HTMLDialogElement, update: CastShelf, link?: (ref: PackCastRef) => void) {
     const intent: Intent = prior ?? { domain: pack.availability.domainId, operation: requestID() }
+    intent.destination = destination
     unresolved.set(key, intent)
     const { domain, operation } = intent
     if (!intent.receipt || intent.receipt.historyPending) {
@@ -80,5 +91,5 @@ export function packCast(pack: PackVersion, localID: string, fromManifest: boole
     return [tr("已创建独立角色「{0}」。", maskSecrets(created.card.name)), history].join(" ").trim()
   }
 
-  return { label, note, retry: !!prior, create }
+  return { label, note, retry: !!prior, confirmed, create }
 }

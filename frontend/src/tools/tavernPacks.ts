@@ -237,9 +237,10 @@ export function packLibrary(
         }
       }
       create.onclick = () => {
-        if (cast.retry) return run(adopt)
+        if (cast.confirmed) return run(adopt)
         const style = member ? "primary tavern-pack-member-confirm" : "primary tavern-pack-cast-confirm"
-        confirm(button(tr("确认创建"), undefined, style), cast.note, adopt, source)
+        const prompt = cast.retry ? tr("继续独立导入") : tr("确认创建")
+        confirm(button(prompt, undefined, style), cast.note, adopt, source)
       }
       return create
     }
