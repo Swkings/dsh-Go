@@ -137,6 +137,9 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	}
 	slices.Reverse(in.Recent)
 	h.Write(encoded(in))
+	// Defaults and rule bodies may disclose hidden values. The definition
+	// affects local plan eligibility, but is never a director prompt.
+	delete(in.Card, "stateDefinition")
 	return in, fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 

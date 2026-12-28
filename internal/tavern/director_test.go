@@ -194,3 +194,17 @@ func TestDirectorProtected(t *testing.T) {
 		t.Fatal("manual bypassed protected runtime", err)
 	}
 }
+
+func TestDirectorOmitsStateDefinition(t *testing.T) {
+	l, card, id := directorLibrary(t, counterCard, "")
+	helper := directorHelper(t, func(w http.ResponseWriter, _ *http.Request, in directorInput) {
+		if in.Card["stateDefinition"] != nil || bytes.Contains(encoded(in), []byte("quiet")) {
+			t.Error("director received hidden state defaults")
+		}
+		directorSuccess(w, "visible")
+	})
+	result, err := l.RunDirector(t.Context(), card, id, helper)
+	if err != nil || result.Stale || result.Output == nil {
+		t.Fatal("state-bearing cards must retain a usable plan", err)
+	}
+}
