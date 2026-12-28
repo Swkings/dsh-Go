@@ -12,6 +12,13 @@ export function bindingComposition(view?: PackCompositionView | null) {
     el("h3", "", tr("组合预览 · 主卡视角")),
     el("p", "muted", tr("按顺序列出各绑定可提供的内容。引用检查不会执行包内动作。")),
   )
+  if (view.bookConflict)
+    panel.append(el("p", "problem", tr("玩法包和已有世界书的标识冲突。请停用其中一个来源后重试。")))
+  if (view.state) {
+    const { rules, replacements, issues } = view.state
+    panel.append(el("p", "", tr("已识别状态规则 {0} 条 · 被替换的字段 {1} 个", rules, replacements)))
+    if (issues?.length) panel.append(el("p", "problem", tr("问题码 · {0}", maskSecrets(issues.join(" · ")))))
+  }
   if (!view.stateReferencesEligible)
     panel.append(el("p", "problem", tr("状态规则中的事件引用无效或有歧义。")))
   if (!view.eventReferencesEligible)

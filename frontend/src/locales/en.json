@@ -2569,6 +2569,7 @@
   "预览": "Preview",
   "当前范围预览 · 已保存": "Scope preview · Saved",
   "组合预览 · 主卡视角": "Combined preview · Host card",
+  "已识别状态规则 {0} 条 · 被替换的字段 {1} 个": "Recognized state rules {0} · Overridden fields {1}",
   "按顺序列出各绑定可提供的内容。引用检查不会执行包内动作。": "Each binding’s possible contributions appear in order. Checking references does not run pack actions.",
   "状态规则中的事件引用无效或有歧义。": "Some event references in state rules are invalid or ambiguous.",
   "事件规则中的事件引用无效或有歧义。": "Some event references in event rules are invalid or ambiguous.",

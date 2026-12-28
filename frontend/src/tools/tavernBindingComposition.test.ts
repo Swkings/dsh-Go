@@ -16,6 +16,17 @@ const group = {
 }
 const proposal = { rows: [group], eventReferencesEligible: true, stateReferencesEligible: true }
 
+it("warns about active book collisions and shows state review counts without claiming execution", () => {
+  const [panel] = bindingComposition({
+    ...proposal,
+    bookConflict: true,
+    state: { rules: 2, replacements: 1, issues: ["schema_parent"] },
+  })
+  expect(panel.textContent).toContain("玩法包和已有世界书的标识冲突")
+  expect(panel.textContent).toContain("已识别状态规则 2 条 · 被替换的字段 1 个")
+  expect(panel.textContent).toContain("schema_parent")
+})
+
 it("shows the host view without interpreting pack markup or listing roles from another scope", () => {
   expect(bindingComposition()).toEqual([])
   expect(bindingComposition({ ...proposal, rows: [] })).toEqual([])
