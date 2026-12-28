@@ -1,6 +1,7 @@
 import { tr } from "../i18n"
 import { System } from "@wailsio/runtime"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import type { MigrationPreview } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import { el, errorText, notify } from "../ui"
 import { card, row } from "./common"
 import { tavernAction as action, tavernError } from "./tavernError"
@@ -21,6 +22,33 @@ function explain(error: unknown) {
     "tavern/invalid-lorebook": tr("无法解析世界书，请检查 JSON 文件。"),
   }
   return Object.entries(errors).find(([code]) => message.includes(code))?.[1] ?? tavernError(error)
+}
+
+function bindingChoice(counts: HTMLElement, p: MigrationPreview) {
+  const bindings = p.bindings ?? 0
+  const enabled = p.enabledBindings ?? 0
+  const skipped = p.skippedBindings ?? 0
+  if (!bindings && !skipped) return
+  counts.append(
+    el("p", "", tr("新增 {0} 条玩法包绑定，其中 {1} 条在旧版中已启用。", bindings, enabled)),
+    el("p", "muted", tr("跳过 {0} 条重复或无法迁移的绑定。本机已有绑定的范围保持不变。", skipped)),
+  )
+  if (!bindings || !enabled) return
+  const restore = el("input")
+  restore.type = "checkbox"
+  const choice = el("label", "tool-row")
+  choice.append(restore, tr("沿用旧版的绑定启用状态"))
+  counts.append(
+    choice,
+    el(
+      "p",
+      "",
+      tr(
+        "不勾选时，新导入的绑定全部停用。启用全局、角色或对话绑定可能影响已有对话。世界书内容可能发给模型，正则规则可能改写消息显示或模型输入。",
+      ),
+    ),
+  )
+  return restore
 }
 
 export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<void>) {
@@ -73,7 +101,9 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
           counts.append(
             el("p", "", tr("所有酒馆对话中的宏都能读取全局变量。发送消息时，变量值可能随提示词发给模型。")),
           )
-        if (p.cards + p.books + p.chats + p.presets + p.personas + p.globals === 0 && !p.regexes && !p.packs) {
+        const restore = bindingChoice(counts, p)
+        const additions = [p.cards, p.books, p.chats, p.presets, p.personas, p.globals, p.regexes, p.packs, p.bindings]
+        if (!additions.some(Boolean)) {
           counts.append(el("p", "", tr("没有新内容可导入。")))
           return
         }
@@ -86,7 +116,8 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
                 const close = dialog.querySelector("header button") as HTMLButtonElement
                 close.disabled = true
                 try {
-                  await service.TavernConfirmMigration(p.id)
+                  if (restore?.checked) await service.TavernConfirmMigrationBindings(p.id)
+                  else await service.TavernConfirmMigration(p.id)
                 } finally {
                   dialog.oncancel = null
                   close.disabled = false
@@ -116,7 +147,7 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
       "p",
       "muted",
       tr(
-        "导入角色、对话及分支、世界书、预设、人设和全局变量。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
+        "导入角色、对话及分支、世界书、预设、人设、全局变量、正则规则、玩法包及其绑定。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
       ),
     ),
     choices,

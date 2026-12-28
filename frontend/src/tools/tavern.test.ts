@@ -15,6 +15,7 @@ const service = vi.hoisted(() => ({
   TavernUpdateCard: vi.fn(),
   TavernPreviewMigration: vi.fn(),
   TavernConfirmMigration: vi.fn(),
+  TavernConfirmMigrationBindings: vi.fn(),
   TavernBooks: vi.fn(),
   TavernImportBook: vi.fn(),
   TavernUseBook: vi.fn(),
@@ -458,32 +459,100 @@ test("migration sends an interrupted local catalog through SQLite recovery befor
   close()
 })
 
+const catalogPreview = {
+  id: "catalog",
+  version: 18,
+  cards: 0,
+  books: 0,
+  chats: 0,
+  presets: 0,
+  personas: 0,
+  globals: 0,
+  messages: 0,
+  alternatives: 0,
+  skipped: 0,
+  regexes: 0,
+  packs: 2,
+}
+
 test("a pack-only backup requires confirmation and keeps removed versions inactive", async () => {
   const close = await promptPage()
   service.TavernConfirmMigration.mockClear().mockResolvedValueOnce(undefined)
-  service.TavernPreviewMigration.mockResolvedValueOnce({
-    id: "catalog",
-    version: 18,
-    cards: 0,
-    books: 0,
-    chats: 0,
-    presets: 0,
-    personas: 0,
-    globals: 0,
-    messages: 0,
-    alternatives: 0,
-    skipped: 0,
-    regexes: 0,
-    packs: 2,
-  })
+  service.TavernPreviewMigration.mockResolvedValueOnce(catalogPreview)
   click("迁移旧版酒馆")
   click("选择备份 ZIP")
   const dialog = document.querySelector("dialog")!
   await vi.waitFor(() => expect(dialog.textContent).toContain("新增 2 个玩法包版本"))
   expect(dialog.textContent).toContain("保留已移除状态，不自动启用或创建角色")
+  expect(dialog.querySelector("input[type=checkbox]")).toBeNull()
   expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
   click("确认导入")
   await vi.waitFor(() => expect(service.TavernConfirmMigration).toHaveBeenCalledExactlyOnceWith("catalog"))
+  close()
+})
+
+const bindingPreview = {
+  ...catalogPreview,
+  id: "links",
+  packs: 0,
+  bindings: 2,
+  enabledBindings: 1,
+  skippedBindings: 3,
+}
+
+test.each([false, true])("migrating only pack bindings requires explicit activation (%s)", async restore => {
+  const close = await promptPage()
+  service.TavernShelf.mockClear()
+  service.TavernConfirmMigration.mockClear()
+  service.TavernConfirmMigrationBindings.mockClear()
+  service.TavernPreviewMigration.mockResolvedValueOnce(bindingPreview)
+  click("迁移旧版酒馆")
+  click("选择备份 ZIP")
+  const dialog = document.querySelector("dialog")!
+  await vi.waitFor(() => expect(dialog.textContent).toContain("新增 2 条玩法包绑定，其中 1 条在旧版中已启用"))
+  expect(dialog.textContent).toContain("跳过 3 条重复或无法迁移的绑定")
+  expect(dialog.textContent).toContain("本机已有绑定的范围保持不变")
+  expect(dialog.textContent).toContain("新导入的绑定全部停用")
+  expect(dialog.textContent).toContain("启用全局、角色或对话绑定可能影响已有对话")
+  expect(dialog.textContent).toContain("世界书内容可能发给模型")
+  const choice = dialog.querySelector<HTMLInputElement>("label input[type=checkbox]")!
+  expect(choice.checked).toBe(false)
+  if (restore) choice.click()
+  expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
+  expect(service.TavernConfirmMigrationBindings).not.toHaveBeenCalled()
+  click("确认导入")
+  await vi.waitFor(() => expect(service.TavernShelf).toHaveBeenCalledOnce())
+  const normal = service.TavernConfirmMigration
+  const enabled = service.TavernConfirmMigrationBindings
+  expect(restore ? enabled : normal).toHaveBeenCalledExactlyOnceWith("links")
+  expect(restore ? normal : enabled).not.toHaveBeenCalled()
+  close()
+})
+
+test("changing the migration source clears consent and skipped bindings alone cannot be imported", async () => {
+  const close = await promptPage()
+  service.TavernPreviewMigration.mockResolvedValueOnce(bindingPreview)
+    .mockResolvedValueOnce({ ...bindingPreview, id: "next" })
+    .mockResolvedValueOnce({ ...bindingPreview, id: "off", enabledBindings: 0 })
+    .mockResolvedValueOnce({ ...catalogPreview, packs: 0, skippedBindings: 2 })
+  click("迁移旧版酒馆")
+  const dialog = document.querySelector("dialog")!
+  const choice = () => dialog.querySelector<HTMLInputElement>("input[type=checkbox]")
+  click("选择旧目录")
+  await vi.waitFor(() => expect(choice()?.checked).toBe(false))
+  choice()!.click()
+  expect(choice()?.checked).toBe(true)
+  click("选择备份 ZIP")
+  await vi.waitFor(() => expect(choice()?.checked).toBe(false))
+  click("选择旧目录")
+  await vi.waitFor(() => expect(dialog.textContent).toContain("其中 0 条在旧版中已启用"))
+  expect(choice()).toBeNull()
+  expect(dialog.querySelector(".primary")).not.toBeNull()
+  click("选择备份 ZIP")
+  await vi.waitFor(() => expect(dialog.textContent).toContain("跳过 2 条重复或无法迁移的绑定"))
+  expect(dialog.textContent).toContain("没有新内容可导入")
+  expect(choice()).toBeNull()
+  expect(dialog.querySelector(".primary")).toBeNull()
   close()
 })
 
