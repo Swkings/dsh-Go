@@ -6,11 +6,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	_ "github.com/ncruces/go-sqlite3/driver"
@@ -27,12 +25,8 @@ type oldChat struct {
 var errDatabase = errors.New("tavern/invalid-legacy-database")
 
 func (m *migration) readDatabase(ctx context.Context) error {
-	path := filepath.ToSlash(filepath.Join(m.snapshot, legacyDB))
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	uri := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&immutable=1&_pragma=query_only(1)&_pragma=trusted_schema(0)"}
-	db, err := sql.Open("sqlite3", uri.String())
+	uri := sqliteFileURI(filepath.Join(m.snapshot, legacyDB), "mode=ro&immutable=1&_pragma=query_only(1)&_pragma=trusted_schema(0)")
+	db, err := sql.Open("sqlite3", uri)
 	if err != nil {
 		return errDatabase
 	}

@@ -2,6 +2,7 @@ package tavern
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,6 +10,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/ncruces/go-sqlite3"
+	"github.com/ncruces/go-sqlite3/vfs"
 )
 
 func testPackStore(t *testing.T, root string) packStore {
@@ -242,5 +246,37 @@ func TestPackStorePath(t *testing.T) {
 	}
 	if info, err := os.Stat(target); err != nil || info.Size() != 0 {
 		t.Fatal("modified external file", err)
+	}
+}
+
+type sqlitePathProbe struct {
+	vfs.VFS
+	path string
+}
+
+// Stop at the VFS boundary to check the actual SQLite URI parser on every OS.
+func (p *sqlitePathProbe) FullPathname(name string) (string, error) {
+	p.path = name
+	return "", sqlite3.CANTOPEN
+}
+
+func TestSQLiteFileURI(t *testing.T) {
+	probe := &sqlitePathProbe{}
+	vfs.Register("tavernpath", probe)
+	defer vfs.Unregister("tavernpath")
+	for _, path := range []string{
+		"C:/Users/甲/100% #/gameplay.sqlite",
+		"//server/share/tavern.sqlite3",
+		"/tmp/x?mode=memory&vfs=os#/gameplay.sqlite",
+	} {
+		db, err := sql.Open("sqlite3", sqliteFileURI(path, "vfs=tavernpath&mode=ro"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = db.Ping()
+		db.Close()
+		if probe.path != path {
+			t.Fatalf("SQLite received %q, want %q", probe.path, path)
+		}
 	}
 }

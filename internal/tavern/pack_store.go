@@ -48,6 +48,12 @@ CREATE TABLE gameplay_operations (
 
 type packStore struct{ db *sql.DB }
 
+// SQLite decodes the filename before passing it to the Go VFS. A file:///
+// URL would turn a Windows drive path like C:/data into /C:/data.
+func sqliteFileURI(path, query string) string {
+	return "file:" + url.PathEscape(filepath.ToSlash(path)) + "?" + query
+}
+
 func openPackDB(root string) (*sql.DB, error) {
 	if root == "" {
 		return nil, errPackStorage
@@ -68,12 +74,8 @@ func openPackDB(root string) (*sql.DB, error) {
 	} else if err != nil || !info.Mode().IsRegular() {
 		return nil, errPackStorage
 	}
-	path = filepath.ToSlash(path)
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	uri := url.URL{Scheme: "file", Path: path, RawQuery: "mode=rw&_pragma=foreign_keys(1)&_pragma=trusted_schema(0)"}
-	db, err := sql.Open("sqlite3", uri.String())
+	uri := sqliteFileURI(path, "mode=rw&_pragma=foreign_keys(1)&_pragma=trusted_schema(0)")
+	db, err := sql.Open("sqlite3", uri)
 	if err != nil {
 		return nil, errPackStorage
 	}
