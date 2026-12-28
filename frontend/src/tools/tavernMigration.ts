@@ -1,5 +1,5 @@
 import { tr } from "../i18n"
-import { packStoryNotice } from "./tavernStory"
+import { bindingNotices } from "./tavernBindings"
 import { System } from "@wailsio/runtime"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { MigrationPreview } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
@@ -43,14 +43,8 @@ function bindingChoice(counts: HTMLElement, p: MigrationPreview) {
   choice.append(restore, tr("沿用旧版的绑定启用状态"))
   counts.append(
     choice,
-    el(
-      "p",
-      "",
-      tr(
-        "不勾选时，新导入的绑定全部停用。启用全局、角色或对话绑定可能影响已有对话。世界书内容可能发给模型，正则规则可能改写消息显示或模型输入。",
-      ),
-    ),
-    packStoryNotice(),
+    el("p", "", tr("不勾选时，新导入的绑定全部停用。启用全局、角色或对话绑定可能影响已有对话。")),
+    ...bindingNotices(),
   )
   return restore
 }

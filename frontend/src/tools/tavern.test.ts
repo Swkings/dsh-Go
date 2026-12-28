@@ -519,7 +519,10 @@ test.each([false, true])("migrating only pack bindings requires explicit activat
   expect(dialog.textContent).toContain("新导入的绑定全部停用")
   expect(dialog.textContent).toContain("启用全局、角色或对话绑定可能影响已有对话")
   expect(dialog.textContent).toContain("手动或自动规划都可能向导演模型发送章节进度")
-  expect(dialog.textContent).toContain("世界书内容可能发给模型")
+  expect(dialog.textContent).toContain("世界书内容可能发送给模型")
+  expect(dialog.textContent).toContain("公开状态摘要和当前生效来源的提示")
+  expect(dialog.textContent).toContain("规则可修改对话状态并发出通知")
+  expect(dialog.querySelectorAll("input[type=checkbox]")).toHaveLength(1)
   const choice = dialog.querySelector<HTMLInputElement>("label input[type=checkbox]")!
   expect(choice.checked).toBe(false)
   if (restore) choice.click()

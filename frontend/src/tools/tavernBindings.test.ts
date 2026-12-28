@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { applyLanguage, tr } from "../i18n"
 import type { ToolContext } from "../shell"
 import { tavern } from "./tavern"
 import { tavernError } from "./tavernError"
@@ -167,6 +168,28 @@ it("lets the user return to the pack list while a global scope read is in flight
   expect(dialog().querySelectorAll("fieldset")).toHaveLength(1)
 })
 
+it.each([
+  ["en", "prompts from active sources", "event handlers"],
+  ["es", "indicaciones de las fuentes activas", "controladores de eventos"],
+  ["ja", "現在有効な提供元のプロンプト", "イベントハンドラー"],
+  ["ko", "현재 활성화된 출처의 프롬프트", "이벤트 처리기"],
+  ["ru", "подсказки из активных источников", "обработчиками событий"],
+])("explains active prompts and state limits in %s using the existing setting", async (lang, prompt, limit) => {
+  try {
+    await applyLanguage(lang)
+    await mount()
+    await click(".tavern-bindings-character")
+    const text = dialog().textContent
+    expect(text).toContain(tr("角色卡状态"))
+    expect(text).toContain(prompt)
+    expect(text).toContain(limit)
+    expect(text).not.toContain("{0}")
+    expect(dialog().querySelector("input[type=checkbox]")).toBeNull()
+  } finally {
+    await applyLanguage("zh")
+  }
+})
+
 it("previews only the pending chat scope and saves the same batch against the original token", async () => {
   await mount()
   const draft = q<HTMLTextAreaElement>("[aria-label=酒馆消息]")
@@ -180,7 +203,13 @@ it("previews only the pending chat scope and saves the same batch against the or
   await click(".tavern-bindings-chat")
   expect(service.TavernBindings).toHaveBeenCalledExactlyOnceWith(chatTarget)
   expect(dialog().textContent).toContain("世界书内容可能发送给模型")
-  expect(dialog().textContent).toContain("包内脚本、状态规则和工具不会执行")
+  expect(dialog().textContent).toContain("包内脚本和自定义工具不会执行")
+  expect(dialog().textContent).toContain("独立状态定义沿用「角色卡状态」的自动更新设置")
+  expect(dialog().textContent).toContain("模型可能收到公开状态摘要和当前生效来源的提示")
+  expect(dialog().textContent).toContain("规则可修改对话状态并发出通知")
+  expect(dialog().textContent).toContain("暂不支持将状态与剧情、秘密槽或事件处理器混用")
+  expect(dialog().textContent).toContain("已有对话不会自动补填缺失值")
+  expect(dialog().textContent).toContain("存档无效或版本不兼容时，无法编辑状态")
   expect(dialog().textContent).toContain("开启自动导演后，不含状态、事件规则和秘密槽的玩法包剧情可随完整回复推进")
   expect(q(".tavern-bindings-save").disabled).toBe(true)
   await click(".tavern-binding-add")
@@ -192,6 +221,7 @@ it("previews only the pending chat scope and saves the same batch against the or
     { kind: "create", clientKey: expect.any(String), packRef: first.ref, enabled: true },
   ])
   expect(dialog().textContent).toContain("当前范围预览 · 尚未保存")
+  expect(dialog().textContent).toContain("公开状态摘要和当前生效来源的提示")
   expect(dialog().textContent).toContain("2 本世界书和 4 条正则规则")
   expect(dialog().textContent).toContain("invalid_regex")
   expect(dialog().textContent).not.toMatch(/private|synthetic/)

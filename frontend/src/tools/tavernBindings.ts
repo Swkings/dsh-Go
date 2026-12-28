@@ -19,6 +19,26 @@ import { tavernError } from "./tavernError"
 import type { CastShelf } from "./tavernPackCast"
 import "./tavernBindings.css"
 
+export function bindingNotices() {
+  return [
+    el("p", "", tr("世界书内容可能发送给模型，正则可能改写消息显示或模型输入。包内脚本和自定义工具不会执行。")),
+    el(
+      "p",
+      "",
+      tr(
+        "已启用玩法包的独立状态定义沿用「{0}」的自动更新设置。开启后，模型可能收到公开状态摘要和当前生效来源的提示。规则可修改对话状态并发出通知。",
+        tr("角色卡状态"),
+      ),
+    ),
+    el(
+      "p",
+      "muted",
+      tr("暂不支持将状态与剧情、秘密槽或事件处理器混用。已有对话不会自动补填缺失值。存档无效或版本不兼容时，无法编辑状态。"),
+    ),
+    packStoryNotice(),
+  ]
+}
+
 export function showBindings(
   dialog: HTMLDialogElement,
   target: PackTarget,
@@ -39,19 +59,7 @@ export function showBindings(
     back.onclick = () => exit(true)
     panel.append(row(back, el("strong", "", tr("全局玩法包"))))
   }
-  panel.append(
-    el(
-      "p",
-      "",
-      tr(
-        "世界书内容可能发送给模型，正则可能改写消息显示或模型输入。包内脚本、状态规则和工具不会执行。",
-      ),
-    ),
-    packStoryNotice(),
-    status,
-    problem,
-    body,
-  )
+  panel.append(...bindingNotices(), status, problem, body)
   dialog.classList.add("tavern-bindings")
   dialog.append(panel)
   dialog.scrollTop = 0
