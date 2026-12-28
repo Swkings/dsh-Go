@@ -576,6 +576,10 @@ export function Subscribe(id: string, method: string, args: { [_ in string]?: an
     return $Call.ByID(1872626423, id, method, args);
 }
 
+export function TavernAgentRuns(cardID: string, id: string): $CancellablePromise<tavern$0.AgentRun[] | null> {
+    return $Call.ByID(4044449038, cardID, id);
+}
+
 export function TavernBooks(cardID: string, id: string): $CancellablePromise<tavern$0.BookInfo[] | null> {
     return $Call.ByID(2068586163, cardID, id);
 }

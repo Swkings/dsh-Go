@@ -30,4 +30,14 @@ func TestTavernStateReadback(t *testing.T) {
 	if after["values"] != float64(9) || after["automaticEnabled"] != false {
 		t.Fatal("state limit or toggle not saved")
 	}
+	v.start("TavernAgentRuns", card, id)
+	runs := v.result("").([]any)
+	if len(runs) != 1 {
+		t.Fatal("stale edit created history")
+	}
+	run := runs[0].(map[string]any)
+	if run["kind"] != "state.user" || run["committed"] != true || run["current"] != true ||
+		run["node"] != after["nodeId"] || run["changes"] != float64(1) || run["accepted"] != float64(1) {
+		t.Fatal("missing committed change")
+	}
 }
