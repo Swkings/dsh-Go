@@ -18,6 +18,7 @@ import { maskSecrets } from "./privacy"
 import { pendingGroups, type SessionAttention } from "./sessionAttention"
 import type { SessionArchive } from "./sessionArchive"
 import { folderMark, showFolderEditor } from "./sessionFolderEditor"
+import { showFolderImport } from "./sessionFolderImport"
 import { SessionFolderMoves } from "./sessionFolderMoves"
 import { organizeRows, SessionFolders, type DrawerItem } from "./sessionFolders"
 import { orderChoice } from "./sessionOrder"
@@ -86,6 +87,7 @@ export class SessionList {
     this.manage.classList.add("session-folder-manage")
     this.manage.onclick = () => this.manageFolders()
     this.refreshButton.onclick = () => {
+      this.folders?.refreshImport()
       this.updateSearch(true)
       if (this.stop) void this.refresh()
       else if (this.connected) this.watch()
@@ -359,6 +361,15 @@ export class SessionList {
     const bulk = button(tr("批量移动对话"), undefined, "folder-bulk")
     preferences.append(bulk)
     const dialog = showFolderEditor(state.folders, edit => state.change(edit), undefined, preferences)
+    if (state.canImport) {
+      const legacy = button(tr("导入旧版会话文件夹"), undefined, "folder-import")
+      preferences.append(legacy)
+      legacy.onclick = () => {
+        if (!dialog.open || this.folders !== state || this.suspended) return
+        dialog.close()
+        this.trackEditor(showFolderImport(state))
+      }
+    }
     bulk.onclick = () => {
       if (!dialog.open || this.folders !== state || this.suspended) return
       dialog.close()

@@ -1,4 +1,7 @@
-import type { SessionFolder } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/models"
+import type {
+  LegacySessionFolders,
+  SessionFolder,
+} from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/models"
 import { api } from "./api"
 import { tr } from "./i18n"
 import { requestID } from "./requestID"
@@ -70,6 +73,8 @@ export class SessionFolders {
   private saving = Promise.resolve()
   private pendingRemoval = new Set<string>()
   private failed = false
+  private supported = false
+  private refreshNeeded = false
   folders: SessionFolder[] = []
   ready = false
 
@@ -91,14 +96,64 @@ export class SessionFolders {
     return this.loading
   }
 
+  get canImport() {
+    return this.supported && !this.failed && this.ready && !this.folders.length
+  }
+
+  refreshImport() {
+    if (this.refreshNeeded) this.load()
+  }
+
+  previewImport() {
+    if (!this.canImport) throw new Error("drawer/unavailable")
+    return api.previewLegacySessionFolders(this.scope)
+  }
+
+  applyImport(preview: LegacySessionFolders, includeSort: boolean) {
+    this.ready = false
+    this.changed()
+    this.loading = this.applyAndRead(preview, includeSort)
+    return this.loading
+  }
+
+  private async applyAndRead(preview: LegacySessionFolders, includeSort: boolean) {
+    const created = includeSort ? preview.sort === "created" : this.created
+    try {
+      await api.applyLegacySessionFolders(this.scope, preview.previewId, includeSort)
+    } finally {
+      // A lost reply can still mean the local archive was updated.
+      await this.read()
+    }
+    const count = this.folders.reduce((n, group) => n + (group.sessionIds?.length ?? 0), 0)
+    if (
+      !this.ready ||
+      this.created !== created ||
+      this.folders.length !== preview.folders ||
+      count !== preview.sessions
+    ) {
+      this.ready = false
+      this.refreshNeeded = true
+      this.changed()
+      throw new Error("drawer/unconfirmed")
+    }
+  }
+
   private async read() {
+    this.refreshNeeded = false
     try {
       const saved = await api.loadSessionFolders()
+      if (this.scope && this.scope !== saved.scope) throw new Error("dsh/disconnected")
       this.scope = saved.scope
+      this.supported = !!saved.canImport
       this.created = saved.sort === "created"
       this.folders = saved.folders ?? []
     } catch {
-      // Do not overwrite the existing archive if the keyring could not open it.
+      // Initial failure permits temporary edits. After a write, never save over an unread archive.
+      if (this.scope) {
+        this.refreshNeeded = true
+        this.changed()
+        return
+      }
     }
     this.ready = true
     if (this.pendingRemoval.size) {
@@ -109,11 +164,15 @@ export class SessionFolders {
   }
 
   get problem() {
+    if (this.refreshNeeded) return tr("暂时无法核对导入结果，请刷新会话列表。")
     return this.failed ? tr("未能保存文件夹或排序，本次连接仍可使用。") : ""
   }
 
   flush() {
-    return this.pendingRemoval.size ? this.loading.then(() => this.saving) : this.saving
+    if (this.ready || (!this.scope && !this.pendingRemoval.size)) return this.saving
+    // The dialog reports import errors. Disconnect only waits for writes to finish.
+    const drain = () => this.saving
+    return this.loading.then(drain, drain)
   }
 
   private save() {
