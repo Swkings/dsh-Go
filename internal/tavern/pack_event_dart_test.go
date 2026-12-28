@@ -17,7 +17,7 @@ func TestDartTavernPackEvents(t *testing.T) {
 	if root == "" {
 		t.Skip("DSH_DART_TAVERN unset, Dart tavern not run")
 	}
-	for _, mode := range []string{"local", "ordinary state", "native", "combined", "story host", "story pack"} {
+	for _, mode := range []string{"local", "ordinary state", "native", "mixed host", "mixed root", "combined", "story host", "story pack"} {
 		t.Run(mode, func(t *testing.T) { compareDartPackEvents(t, root, mode) })
 	}
 }
@@ -25,7 +25,9 @@ func TestDartTavernPackEvents(t *testing.T) {
 func compareDartPackEvents(t *testing.T, root, mode string) {
 	combined := mode == "combined" || mode == "story host"
 	native := mode == "native"
-	ordinary := mode == "ordinary state" || combined || native
+	mixedRoot, mixedHost := mode == "mixed root", mode == "mixed host"
+	packState := native || mixedRoot || mixedHost
+	ordinary := mode == "ordinary state" || combined || packState
 	ext := storyFixture(t, localPackEvents)
 	card := storyFixture(t, ordinaryEventHost)
 	var host storyObject
@@ -45,9 +47,14 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		host["story"] = storyFixture(t, `{"acts":[{"id":"dock","when":{"==":[{"var":"cargo"},16]}},{"id":"sea"}]}`)
 	}
 	manifest := storyObject{"formatVersion": 1, "packId": "bells", "packVersion": "1", "dshgo": ext}
-	if native {
+	if packState {
 		manifest = nativeEventManifest(t, "1")
-		ext, host = manifest["dshgo"].(storyObject), nil
+		ext = manifest["dshgo"].(storyObject)
+		if mixedHost {
+			removeEventRoot(manifest)
+		} else {
+			host = nil
+		}
 	}
 	registry := ext["director"].(storyObject)["eventRules"].(storyObject)
 	first := packRows(registry["rules"])[0]
@@ -68,24 +75,30 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), "dart", "run", "tool/wails_pack_events.dart", filepath.Join(dir, "dart"), pack, result)
-	var storyManifest storyObject
+	var extra storyObject
 	bindings := 2
 	if mode == "story pack" {
-		storyManifest = storyObject{"formatVersion": 1, "packId": "voyage", "packVersion": "story", "dshgo": storyFixture(t, `{"story":{"acts":[{"id":"dock","maxTurns":1},{"id":"sea"}]}}`)}
-		raw, err := encodePack(storyManifest, nil)
+		extra = storyObject{"formatVersion": 1, "packId": "voyage", "packVersion": "story", "dshgo": storyFixture(t, `{"story":{"acts":[{"id":"dock","maxTurns":1},{"id":"sea"}]}}`)}
+	} else if mixedRoot {
+		extra = storyCopy(manifest).(storyObject)
+		extra["packId"], extra["packVersion"] = "harbor", "rules"
+		removeEventRoot(extra)
+	}
+	if extra != nil {
+		raw, err := encodePack(extra, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		path := filepath.Join(dir, "story.dshpack")
+		path := filepath.Join(dir, "extra.dshpack")
 		if err := os.WriteFile(path, raw, 0600); err != nil {
 			t.Fatal(err)
 		}
 		cmd.Args = append(cmd.Args, path)
 		bindings++
 	}
-	if native {
+	if native || mixedRoot {
 		cmd.Args = append(cmd.Args, "native")
-		bindings = 1
+		bindings--
 	} else if ordinary {
 		path := filepath.Join(dir, "card.json")
 		if err := os.WriteFile(path, encoded(storyObject{"spec": "chara_card_v3", "spec_version": "3.0", "data": card}), 0600); err != nil {
@@ -125,8 +138,8 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 	var sources []packDefinitionSource
 	for _, b := range dart.Snapshot.Bindings {
 		source := manifest
-		if b.PackRef.PackVersion == "story" {
-			source = storyManifest
+		if b.PackRef.PackVersion != "1" {
+			source = extra
 		}
 		sources = append(sources, packDefinitionSource{b.BindingID, source})
 	}
@@ -149,6 +162,10 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 	wantCargo := []int{11, 14}
 	if native {
 		wantCargo = []int{7, 9}
+	} else if mixedRoot {
+		wantCargo = []int{12, 15}
+	} else if mixedHost {
+		wantCargo = []int{13, 16}
 	}
 	if combined {
 		wantEffects = []int{6, 0}
@@ -168,7 +185,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 			t.Fatal("missing state defaults")
 		}
 		saved := fields{"messageVariables": encoded(storyObject{"dshgo": initial})}
-		if native {
+		if packState {
 			c.native.adopt(doc, saved)
 		}
 		doc[0].Row["chat_metadata"] = encoded(saved)
@@ -199,7 +216,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 			slot.literal.sent = true
 		}
 		child := doc.append(leaf, fields{})
-		if native {
+		if packState {
 			p.config = c.native
 			p.addSession(startPackStateSession(c.native.composition, c.native.active, saved), c.native.definition())
 		} else if ordinary {

@@ -21,6 +21,11 @@ func nativeEventManifest(t *testing.T, version string) storyObject {
 		"schemaPatches": []any{storyObject{"path": "", "node": state["schema"]}}}
 }
 
+func removeEventRoot(m storyObject) {
+	delete(m, "schemaPatches")
+	delete(m["dshgo"].(storyObject)["state"].(storyObject), "schema")
+}
+
 func installNativeEvents(t *testing.T, l *Library, version string) PackVersion {
 	t.Helper()
 	m := nativeEventManifest(t, version)
@@ -59,7 +64,7 @@ func TestPackStateEventProtection(t *testing.T) {
 		case "story":
 			own["story"] = storyObject{}
 		case "other":
-			other["dshgo"] = storyFixture(t, ordinaryEventRules)
+			other = nativeEventManifest(t, "2")
 		case "mismatch":
 			own["state"].(storyObject)["schema"] = storyObject{"type": "string"}
 		}

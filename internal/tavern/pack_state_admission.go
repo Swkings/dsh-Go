@@ -62,7 +62,24 @@ func (cfg *packStateConfig) permits(previous *packStateConfig, saved fields, ini
 	value, exists := vars["dshgo"]
 	if cfg.events != nil || previous != nil && previous.events != nil {
 		if previous == nil {
-			return initializing && !exists && saved[packConfigKey] == nil && saved[packRuntimeKey] == nil && saved["dshgoStateRuntime"] == nil
+			if saved[packConfigKey] != nil || saved[packRuntimeKey] != nil {
+				return false
+			}
+			if !exists {
+				return initializing && saved["dshgoStateRuntime"] == nil
+			}
+			// A plain host branch can own a public value and its own
+			// ordinary prompts, never a queue attributed to a new binding.
+			ledger, _ := storyJSON(saved["dshgoStateRuntime"]).(storyObject)
+			for _, prompt := range packRows(ledger["pendingPrompts"]) {
+				if raw, exists := prompt["executionSource"]; exists {
+					source, _ := raw.(storyObject)
+					if source["kind"] != "legacy" {
+						return false
+					}
+				}
+			}
+			return cfg.snapshot.Host != nil && cfg.events.validHostValue(saved)
 		}
 		return cfg.sameEventState(previous, saved)
 	}

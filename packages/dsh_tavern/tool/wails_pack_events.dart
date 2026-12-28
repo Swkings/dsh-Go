@@ -99,7 +99,7 @@ Future<void> main(List<String> args) async {
           : utf8.encode('{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Guide","first_mes":"Welcome"}}'),
     );
     final pack = await engine.importGameplayPack(await File(args[1]).readAsBytes());
-    final story = args.length == 4 && args[3].endsWith('.dshpack')
+    final extra = args.length >= 4 && args[3].endsWith('.dshpack')
         ? await engine.importGameplayPack(await File(args[3]).readAsBytes())
         : null;
     const scope = TavernPackScopeTarget(kind: TavernGameplayScope.global);
@@ -108,9 +108,9 @@ Future<void> main(List<String> args) async {
       expected: (await engine.readGameplayBindings(scope)).token,
       operationId: 'bind',
       edits: [
-        for (final key in ['a', if (args.length != 4 || args[3] != 'native') 'b'])
+        for (final key in ['a', if (args.last != 'native') 'b'])
           TavernPackBindingCreate(clientKey: key, packRef: pack.ref),
-        if (story != null) TavernPackBindingCreate(clientKey: 'story', packRef: story.ref),
+        if (extra != null) TavernPackBindingCreate(clientKey: 'extra', packRef: extra.ref),
       ],
     );
     final chat = await engine.createChat(card.id);

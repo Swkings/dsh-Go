@@ -1,46 +1,48 @@
 package tavern
 
-// A single root patch owns the value, ordinary rules and event declarations.
-// Recompile all three from one private state snapshot on every branch read.
-func (s packStateSnapshot) eventOwner() *packStateDeclaration {
-	if s.Host != nil || s.Story != nil || s.LegacyCheck != "" {
-		return nil
+// The card or one binding owns the complete public root. Other bindings
+// may append rules, never replace a field, its visibility or its defaults.
+func (s packStateSnapshot) eventOwner() (string, bool) {
+	var owner string
+	if s.Story != nil || s.LegacyCheck != "" {
+		return owner, false
 	}
-	var row *packStateDeclaration
-	for _, b := range s.Bindings {
-		if b.State == nil && b.SchemaPatches == nil && b.EventRules == nil {
+	present := s.Host != nil
+	for _, row := range s.Bindings {
+		own, _ := storyJSON(row.State).(storyObject)
+		if row.SchemaPatches == nil {
+			for key := range own {
+				if key != "rules" {
+					return owner, false
+				}
+			}
 			continue
 		}
-		if row != nil {
-			return nil
+		patches := packRows(storyJSON(row.SchemaPatches))
+		if present || len(patches) != 1 || patches[0]["path"] != "" {
+			return owner, false
 		}
-		row = &b
+		if schema, declared := own["schema"]; declared && !stateEqual(schema, patches[0]["node"]) {
+			return owner, false
+		}
+		present = true
+		owner = row.BindingID
 	}
-	if row == nil {
-		return nil
-	}
-	patches := packRows(storyJSON(row.SchemaPatches))
-	if len(patches) != 1 || patches[0]["path"] != "" {
-		return nil
-	}
-	own, _ := storyJSON(row.State).(storyObject)
-	if schema, declared := own["schema"]; declared && !stateEqual(schema, patches[0]["node"]) {
-		return nil
-	}
-	return row
+	return owner, present
 }
 
-func (s packStateSnapshot) compileStateEvents(state packStateComposition, row packStateDeclaration, source packExecutionSource) *packEventComposition {
-	if s.eventOwner() == nil || !ordinaryEventState(state.root) {
-		return nil
-	}
-	d := parseEventDefinition(storyJSON(row.EventRules), 1)
-	if !d.executable || len(d.handlers) == 0 {
+func (s packStateSnapshot) compileStateEvents(state packStateComposition, active packRuleSources) *packEventComposition {
+	if _, ok := s.eventOwner(); !ok || !ordinaryEventState(state.root) {
 		return nil
 	}
 	c := packEventComposition{present: true, root: state.root, hostState: state.state.(storyObject)}
-	c.issues = packCodes(c.issues, d.issues)
-	c.addPackHandlers(d, source, map[string]bool{"group.speaker": true})
+	count := 0
+	reserved := map[string]bool{"group.speaker": true}
+	for _, row := range s.Bindings {
+		if row.EventRules != nil && !c.addPackRegistry(storyJSON(row.EventRules), active[row.BindingID], reserved, &count) {
+			return nil
+		}
+	}
 	if len(c.handlers) == 0 {
 		return nil
 	}
@@ -66,9 +68,15 @@ func (cfg *packEventConfig) configID() string {
 // Compatible versions may retain the value. A different binding, a hidden
 // predecessor or a portable value without its original source cannot.
 func (cfg *packStateConfig) sameEventState(previous *packStateConfig, saved fields) bool {
-	a, b := previous.snapshot.eventOwner(), cfg.snapshot.eventOwner()
-	if a == nil || b == nil || a.BindingID != b.BindingID || a.InstalledPackID != b.InstalledPackID || a.OnceEpoch > b.OnceEpoch {
+	a, before := previous.snapshot.eventOwner()
+	b, after := cfg.snapshot.eventOwner()
+	if !before || !after || a != b || !stateEqual(storyJSON(previous.snapshot.Host), storyJSON(cfg.snapshot.Host)) {
 		return false
+	}
+	for id, prior := range previous.active {
+		if next, ok := cfg.active[id]; ok && (prior.installedPackID != next.installedPackID || prior.onceEpoch > next.onceEpoch) {
+			return false
+		}
 	}
 	for _, candidate := range []*packStateConfig{previous, cfg} {
 		if !ordinaryEventState(candidate.composition.root) {

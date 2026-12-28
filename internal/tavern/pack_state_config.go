@@ -53,8 +53,10 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 	active := activePackRules(packs, sources)
 	var snapshot packStateSnapshot
 	story := storyJSON(card["story"])
-	var replaced, events, otherDeclarations bool
+	var replaced, events bool
 	director, _ := storyJSON(card["director"]).(storyObject)
+	_, hostRegistry := director["eventRules"]
+	eventConflict := hostRegistry || card["director"] != nil && director == nil
 	blocked := director["secretSlots"] != nil || director["eventRules"] != nil
 	for _, source := range sources {
 		p, ok := active[source.bindingID]
@@ -72,21 +74,24 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 		}
 		// An untargeted event is an inert effect. Only an explicit reference
 		// at a handler-bearing position needs the event registry.
-		for _, ref := range packRows(source.manifest["references"]) {
+		references := packRows(source.manifest["references"])
+		if _, defined := own["director"]; len(references) > 0 || defined && options == nil {
+			eventConflict = true
+		}
+		for _, ref := range references {
 			path, _ := stateTokens(ref["pointer"])
 			if packReferencePosition(own, path) == "event" {
 				blocked = true
 			}
 		}
 		row := packStateDeclaration{InstalledPackID: p.installedPackID, BindingID: p.bindingID, OnceEpoch: p.onceEpoch}
-		if raw := options["eventRules"]; raw != nil {
-			if events || card["story"] != nil || card["stateDefinition"] != nil || replaced || len(packRows(source.manifest["references"])) != 0 {
-				blocked = true
+		if raw, defined := options["eventRules"]; defined {
+			if raw == nil {
+				eventConflict = true
+			} else {
+				events = true
+				row.EventRules = encoded(raw)
 			}
-			events = true
-			row.EventRules = encoded(raw)
-		} else if len(own) > 0 || len(packRows(source.manifest["references"])) > 0 {
-			otherDeclarations = true
 		}
 		if state, present := own["state"]; present {
 			row.State = encoded(state)
@@ -102,7 +107,10 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 	if !declared && !fallback {
 		return nil
 	}
-	if blocked || events && otherDeclarations || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
+	if events && (!declared || eventConflict || card["story"] != nil || replaced) {
+		blocked = true
+	}
+	if blocked || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
 		return &packStateConfig{fallback: !declared}
 	}
 	if raw := card["stateDefinition"]; raw != nil {
@@ -154,12 +162,10 @@ func (s packStateSnapshot) compile(id string) *packStateConfig {
 	}
 	cfg.composition = composePackState(host, sources)
 	if cfg.composition.eligible && cfg.composition.executable {
-		for _, row := range s.Bindings {
-			if row.EventRules != nil {
-				cfg.events = s.compileStateEvents(cfg.composition, row, active[row.BindingID])
-				if cfg.events == nil {
-					return cfg
-				}
+		if slices.ContainsFunc(s.Bindings, func(b packStateDeclaration) bool { return b.EventRules != nil }) {
+			cfg.events = s.compileStateEvents(cfg.composition, active)
+			if cfg.events == nil {
+				return cfg
 			}
 		}
 		cfg.id, cfg.active, cfg.snapshot = id, active, s

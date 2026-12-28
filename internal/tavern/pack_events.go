@@ -88,8 +88,13 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 	reserved := map[string]bool{"group.speaker": true}
 	director, _ := card["director"].(storyObject)
 	// Preview the same root declaration that will be frozen on the branch.
-	if c.story == nil && c.hostState == nil && director["eventRules"] == nil && slices.ContainsFunc(sources, func(s packDefinitionSource) bool { return len(packRows(s.manifest["schemaPatches"])) > 0 }) {
-		if native := composePackStateConfig(nil, packs, sources, false).nativeEvents(); native != nil {
+	_, storyDeclared := card["story"]
+	if _, cardEvents := director["eventRules"]; !cardEvents && !storyDeclared {
+		var host fields
+		if c.hostState != nil {
+			host = fields{"stateDefinition": encoded(c.hostState)}
+		}
+		if native := composePackStateConfig(host, packs, sources, false).nativeEvents(); native != nil {
 			return native.composition
 		}
 	}
@@ -151,28 +156,30 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 		if !declared {
 			continue
 		}
-		registry, _ := raw.(storyObject)
-		rules, _ := registry["rules"].([]any)
-		count += len(rules)
-		if count > 256 {
-			c.reject("event_rules_composition_limit")
+		if !c.addPackRegistry(raw, identity, reserved, &count) {
 			return c
 		}
-		d := parseEventDefinition(raw, storyDefault(own, "v", 1))
-		c.issues = packCodes(c.issues, d.issues)
-		if !d.executable {
-			if !d.defined {
-				c.issue("card_events_shape")
-			}
-			c.handlers = nil
-			return c
-		}
-		c.addPackHandlers(d, identity, reserved)
 	}
 	return c
 }
 
-func (c *packEventComposition) addPackHandlers(d eventDefinition, identity packExecutionSource, reserved map[string]bool) {
+func (c *packEventComposition) addPackRegistry(raw any, identity packExecutionSource, reserved map[string]bool, count *int) bool {
+	registry, _ := raw.(storyObject)
+	rules, _ := registry["rules"].([]any)
+	*count += len(rules)
+	if *count > 256 {
+		c.reject("event_rules_composition_limit")
+		return false
+	}
+	d := parseEventDefinition(raw, 1)
+	c.issues = packCodes(c.issues, d.issues)
+	if !d.executable {
+		if !d.defined {
+			c.issue("card_events_shape")
+		}
+		c.handlers = nil
+		return false
+	}
 	wires := map[string]string{}
 	for _, h := range d.handlers {
 		if code := packEventHandlerIssue(h, c.hostState != nil); code != "" {
@@ -190,6 +197,7 @@ func (c *packEventComposition) addPackHandlers(d eventDefinition, identity packE
 		}
 		c.handlers = append(c.handlers, packEventHandler{h, identity, wire})
 	}
+	return true
 }
 
 func packEventCarrierIssue(own storyObject, host bool) string {
