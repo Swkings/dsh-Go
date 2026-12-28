@@ -114,6 +114,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
 		"ReadRuntimeSettings", "EditRuntimeSetting",
+		"Providers", "CreateProvider", "DiscoverProvider", "SetProviderKey", "RemoveProviderKey", "RemoveProvider",
 		"SpeechCatalog", "SpeechFollow", "SpeechPrepare", "SpeechCancelPreparation", "SpeechConfigure",
 		"SpeechRecording", "SpeechTranscribeRecording", "SpeechTranscribe", "SpeechVoices", "SpeechSynthesize",
 		"Companion", "ExportCompanion",

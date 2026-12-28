@@ -672,6 +672,38 @@ if (target?.ssh) {
     assert.equal(fs.existsSync(fixture.vaultPath), false)
   })
 
+  test("custom model routes use separate profile and credential receipts", {timeout: 15000}, async t => {
+    const server = require("node:http").createServer((req, res) => {
+      if (req.url !== "/v1/models" || req.headers.authorization) {
+        res.writeHead(400).end()
+        return
+      }
+      res.setHeader("Content-Type", "application/json")
+      res.end(JSON.stringify({data: [{id: "harbor"}]}))
+    })
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+    t.after(() => server.close())
+    const {call} = open(t)
+    await call("Connect", launch)
+    const generation = await call("PromptConnection")
+    const current = await call("Providers", generation)
+    const api = "openai-completions"
+    const address = `http://127.0.0.1:${server.address().port}/v1`
+    const found = await call("DiscoverProvider", generation, api, address, "")
+    assert.equal(found.models[0].id, "harbor")
+    const created = await call("CreateProvider", generation, current.revision, {name: "Harbor", api, ...found})
+    const id = created.createdId
+    const profile = view => view.providers.find(p => p.id === id)
+    assert.equal(profile(created).configured, false)
+    const configured = await call("SetProviderKey", generation, created.revision, id, crypto.randomUUID())
+    assert.equal(profile(configured).configured, true)
+    const cleared = await call("RemoveProviderKey", generation, configured.revision, id)
+    assert.equal(profile(cleared).configured, false)
+    const after = await call("RemoveProvider", generation, cleared.revision, id)
+    assert.equal(profile(after), undefined)
+    await call("Disconnect")
+  })
+
   test("runtime preferences use the current host revision and restore its default", {timeout: 15000}, async t => {
     const {call} = open(t)
     await call("Connect", launch)
