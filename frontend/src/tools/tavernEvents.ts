@@ -28,8 +28,10 @@ export function showEvents(panel: HTMLElement, snapshot: unknown, enabled: boole
   )
   const restricted = codes.includes("state-protected") || codes.includes("director_protected")
   const valid = events.valid === true && !restricted
+  const needsConsent =
+    pack && events.executable === false && issues.length === 1 && issues[0] === "director_pack_prompts_disabled"
   const status = !valid || (pack && !events.executable && codes.length > 0)
-    ? tr("无效或受保护")
+    ? needsConsent ? tr("提示未授权") : tr("无效或受保护")
     : !enabled
       ? tr("自动导演已关闭")
       : events.executable === true

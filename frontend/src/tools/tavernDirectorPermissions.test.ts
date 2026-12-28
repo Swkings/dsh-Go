@@ -1,0 +1,244 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { applyLanguage, languages, tr } from "../i18n"
+import { showDirector } from "./tavernDirector"
+
+const service = vi.hoisted(() => ({
+  TavernDirector: vi.fn(),
+  TavernRunDirector: vi.fn(),
+  TavernSetDirector: vi.fn(),
+  TavernSetDirectorMemory: vi.fn(),
+  TavernSetDirectorPackPrompts: vi.fn(),
+}))
+vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
+vi.mock("../api", () => ({ api: {} }))
+
+const ready = {
+  enabled: false,
+  every: 3,
+  running: false,
+  updatedAt: 1,
+  stale: false,
+  memoryCount: 2,
+  memoryEnabled: false,
+  packPromptsAvailable: true,
+  packPromptsEnabled: false,
+  packPromptsRegistry: "private-registry-A",
+}
+const active = { ...ready, enabled: true, packPromptsEnabled: true, memoryEnabled: true }
+const read = service.TavernDirector
+const grant = service.TavernSetDirectorPackPrompts
+const tick = () => vi.advanceTimersByTimeAsync(0)
+let dialog: HTMLDialogElement
+const q = <T extends HTMLElement = HTMLInputElement>(selector: string) => dialog.querySelector<T>(selector)!
+const toggle = () => q(".tavern-pack-prompts-toggle")
+const agree = () => q<HTMLButtonElement>(".tavern-pack-prompts-confirm")
+const memory = () => q(".tavern-memory-toggle")
+const auto = () => q(`[aria-label="${tr("自动导演")}"]`)
+
+async function open() {
+  dialog = document.createElement("dialog")
+  document.body.replaceChildren(dialog)
+  showDirector(
+    dialog,
+    "host",
+    "room",
+    { endpoint: "https://example.invalid", model: "helper", key: "" },
+    document.createElement("textarea"),
+    vi.fn(async () => {}),
+  )
+  await tick()
+}
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+})
+beforeEach(() => {
+  vi.useFakeTimers()
+  read.mockResolvedValue(ready)
+})
+afterEach(() => {
+  dialog.close()
+  document.body.replaceChildren()
+  vi.useRealTimers()
+  vi.resetAllMocks()
+})
+
+it("requires explicit consent for the current registry only and retires previous suggestions", async () => {
+  const plan = {
+    ...ready,
+    output: { beat: "old beat", notes: "", suggestions: [{ text: "old choice", risk: "" }] },
+  }
+  read.mockResolvedValue(plan)
+  grant.mockResolvedValue({ ...plan, stale: true, packPromptsEnabled: true })
+  await open()
+  expect(q(".tavern-suggestion")).not.toBeNull()
+  expect(toggle().checked).toBe(false)
+  toggle().click()
+  expect(toggle().checked).toBe(false)
+  expect(memory().disabled).toBe(true)
+  const old = agree()
+  for (const warning of [
+    "当前对话",
+    "更换版本",
+    "主模型",
+    "自动导演",
+    "完整回复后",
+    "即使尚未发送",
+    "JSONL",
+    "不会补发",
+  ])
+    expect(q(".tavern-pack-prompts").textContent).toContain(warning)
+  expect(dialog.outerHTML).not.toContain(ready.packPromptsRegistry)
+  q(".tavern-pack-prompts button").click()
+  expect(document.activeElement).toBe(toggle())
+  toggle().click()
+  old.click()
+  expect(grant).not.toHaveBeenCalled()
+  agree().click()
+  agree().click()
+  await tick()
+  expect(grant).toHaveBeenCalledExactlyOnceWith("host", "room", true, ready.packPromptsRegistry)
+  expect(toggle().checked).toBe(true)
+  expect(auto().checked).toBe(false)
+  expect(memory().checked).toBe(false)
+  expect(q(".tavern-suggestion")).toBeNull()
+  expect(q(".tavern-beat").textContent).toBe("old beat")
+  expect(service.TavernSetDirector).not.toHaveBeenCalled()
+  expect(service.TavernRunDirector).not.toHaveBeenCalled()
+  expect(service.TavernSetDirectorMemory).not.toHaveBeenCalled()
+})
+
+it("refreshes a rejected registry without granting the replacement, and ignores detached confirmations", async () => {
+  const next = { ...ready, packPromptsRegistry: "private-registry-B", memoryEnabled: true }
+  read.mockResolvedValueOnce(ready).mockResolvedValue(next)
+  grant
+    .mockRejectedValueOnce(new Error("tavern/director-pack-prompts-stale"))
+    .mockResolvedValue({ ...next, packPromptsEnabled: true })
+  await open()
+  toggle().click()
+  const first = agree()
+  first.click()
+  await tick()
+  expect(q("[role=alert]").textContent).toBe("玩法包或事件规则已变化，请重新核对并授权。")
+  expect(agree()).toBeNull()
+  expect(toggle().checked).toBe(false)
+  expect(memory().checked).toBe(true)
+  expect(dialog.outerHTML).not.toContain("private-registry")
+  toggle().click()
+  first.click()
+  expect(grant).toHaveBeenCalledExactlyOnceWith("host", "room", true, ready.packPromptsRegistry)
+  agree().click()
+  await tick()
+  expect(grant).toHaveBeenLastCalledWith("host", "room", true, next.packPromptsRegistry)
+  expect(toggle().checked).toBe(true)
+  expect(memory().checked).toBe(true)
+})
+
+it("retains focus on polls and allows revocation on protected branches despite late reads", async () => {
+  const running = { ...active, running: true, packPromptsAvailable: false, packPromptsRegistry: "" }
+  let finish!: (s: typeof running) => void
+  read
+    .mockResolvedValueOnce(running)
+    .mockResolvedValueOnce({ ...running })
+    .mockReturnValueOnce(
+      new Promise(resolve => {
+        finish = resolve
+      }),
+    )
+  grant.mockResolvedValue({ ...running, running: false, packPromptsEnabled: false })
+  await open()
+  toggle().focus()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(document.activeElement).toBe(toggle())
+  expect(toggle().checked).toBe(true)
+  expect(toggle().disabled).toBe(false)
+  expect(dialog.textContent).toContain("仍可关闭授权")
+  await vi.advanceTimersByTimeAsync(1000)
+  toggle().click()
+  await tick()
+  expect(grant).toHaveBeenCalledExactlyOnceWith("host", "room", false, "")
+  finish(running)
+  await tick()
+  expect(toggle()).toBeNull()
+  expect(memory().checked).toBe(true)
+  expect(auto().checked).toBe(true)
+})
+
+it("retires the pending review on a memory change, close or private write failure", async () => {
+  const start = { ...ready, memoryEnabled: true }
+  read.mockResolvedValue(start)
+  service.TavernSetDirectorMemory.mockResolvedValue(ready)
+  grant.mockRejectedValue(new Error("private-registry-failure"))
+  await open()
+  toggle().click()
+  const retired = agree()
+  memory().click()
+  await tick()
+  retired.click()
+  expect(grant).not.toHaveBeenCalled()
+  expect(agree()).toBeNull()
+  toggle().click()
+  agree().click()
+  await tick()
+  expect(toggle().checked).toBe(false)
+  expect(dialog.outerHTML).not.toContain("private-registry")
+  toggle().click()
+  dialog.close()
+  agree().click()
+  expect(grant).toHaveBeenCalledOnce()
+})
+
+it("localizes the grant and withdraws it when the current branch is no longer eligible", async () => {
+  grant.mockRejectedValue(new Error("tavern/director-pack-prompts-unavailable"))
+  try {
+    for (const code of Object.keys(languages)) {
+      await applyLanguage(code)
+      read
+        .mockResolvedValueOnce(ready)
+        .mockResolvedValueOnce({ ...ready, packPromptsAvailable: false, packPromptsRegistry: "" })
+      await open()
+      toggle().click()
+      expect(agree().textContent).toBe(tr("确认开启玩法包事件提示"))
+      agree().click()
+      await tick()
+      expect(toggle()).toBeNull()
+      expect(q("[role=alert]").textContent).toBe(tr("当前分支没有可授权的玩法包事件提示。"))
+      dialog.close()
+    }
+  } finally {
+    await applyLanguage("zh")
+  }
+})
+
+it("cancels a manual run when revoking prompts and ignores its late result", async () => {
+  read.mockResolvedValue(active)
+  let finish!: (s: typeof active) => void
+  const cancel = vi.fn()
+  service.TavernRunDirector.mockReturnValue(
+    Object.assign(
+      new Promise(resolve => {
+        finish = resolve
+      }),
+      { cancel },
+    ),
+  )
+  grant.mockResolvedValue({ ...active, packPromptsEnabled: false })
+  await open()
+  q("button.primary").click()
+  toggle().click()
+  await tick()
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(grant).toHaveBeenCalledExactlyOnceWith("host", "room", false, "")
+  finish(active)
+  await tick()
+  expect(toggle().checked).toBe(false)
+  expect(memory().checked).toBe(true)
+  expect(auto().checked).toBe(true)
+})

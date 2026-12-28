@@ -676,3 +676,33 @@ it("distinguishes protected data from historical counters and clears the panel w
   await vi.advanceTimersByTimeAsync(1000)
   expect(summary.childNodes).toHaveLength(0)
 })
+
+it("distinguishes missing prompt consent from blocked packs and keeps only valid historical effects", async () => {
+  const issue = "director_pack_prompts_disabled"
+  const pack = { ...events, pack: true, valid: false, executable: false, handlers: 0, issues: [issue] }
+  const poll = { ...idle, enabled: true, running: true }
+  service.TavernDirector.mockResolvedValueOnce({ ...poll, events: pack })
+    .mockResolvedValueOnce({ ...poll, events: { ...pack, valid: true } })
+    .mockResolvedValueOnce({ ...poll, events: { ...pack, valid: true, executable: true, handlers: 1 } })
+    .mockResolvedValueOnce({ ...poll, events: { ...pack, issues: [issue, "gameplay_state_unavailable"] } })
+    .mockResolvedValueOnce({ ...poll, events: { ...pack, valid: true, issues: ["director_protected", issue] } })
+    .mockResolvedValueOnce({ ...idle, events: { ...pack, valid: true, issues: [issue, "state-protected"] } })
+  await open()
+  const status = () => q(".tavern-events strong small").textContent
+  const summary = q(".tavern-events")
+  expect(status()).toBe("提示未授权")
+  expect(summary.querySelector("ul")).toBeNull()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(status()).toBe("提示未授权")
+  expect(summary.textContent).toContain("At the harbor")
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(status()).toBe("可执行")
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(status()).toBe("无效或受保护")
+  for (const code of ["director_protected", "state-protected"]) {
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(status()).toBe("无效或受保护")
+    expect(summary.textContent).toContain(code)
+    expect(summary.querySelector("dl, ul")).toBeNull()
+  }
+})

@@ -4,6 +4,7 @@ import { locale, tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { field, row } from "./common"
+import { directorPermissions } from "./tavernDirectorPermissions"
 import { tavernError } from "./tavernError"
 import { directorText, showEvents } from "./tavernEvents"
 import { packStoryNotice, showStory } from "./tavernStory"
@@ -67,12 +68,6 @@ export function showDirector(
   const problem = el("p", "problem")
   problem.setAttribute("role", "alert")
   const failure = el("p", "problem")
-  const memory = el("section", "tavern-memory tool-list")
-  memory.hidden = true
-  const memoryToggle = el("input", "tavern-memory-toggle")
-  memoryToggle.type = "checkbox"
-  const back = button(tr("取消"))
-  const agree = button(tr("确认开启导演记忆"), undefined, "primary tavern-memory-confirm")
   const story = el("section", "tavern-story")
   const events = el("section", "tavern-events")
   const result = el("section", "tavern-director-result")
@@ -80,6 +75,11 @@ export function showDirector(
   let timer: number | undefined
   let cancel: (() => void) | undefined
   let saving = false
+  const permissions = directorPermissions(cardID, id, (enabled, write) => {
+    if (!dialog.open || saving) return
+    if (!enabled) cancel?.()
+    void persist(write, "codes-only")
+  })
 
   function insert(text: string) {
     if (!dialog.open || saving) return
@@ -93,10 +93,7 @@ export function showDirector(
   function controls() {
     const busy = !state || saving || !!cancel
     auto.disabled = busy
-    agree.disabled = busy || !!state?.running
-    back.disabled = saving
-    memoryToggle.disabled =
-      !state || saving || (!state.memoryEnabled && (agree.disabled || memory.contains(agree)))
+    permissions.controls(!state || saving, !!cancel || !!state?.running)
     every.disabled = save.disabled = busy || !!state?.running
     run.disabled = busy || !!state?.running || !channel.model || !channel.endpoint
     stop.hidden = !cancel
@@ -108,31 +105,14 @@ export function showDirector(
           : ""
   }
 
-  function showMemory(next: DirectorState) {
-    memory.replaceChildren()
-    memory.hidden = !next.memoryCount && !next.memoryEnabled
-    if (memory.hidden) return
-    memoryToggle.checked = next.memoryEnabled
-    const choice = el("label", "tool-row")
-    choice.append(memoryToggle, tr("导演记忆 · {0} 条", next.memoryCount))
-    memory.append(
-      choice,
-      el(
-        "p",
-        "muted",
-        tr("仅用于当前对话，与自动导演分开设置。切换后，旧计划和笔记失效。关闭会停止正在运行的导演任务。"),
-      ),
-    )
-  }
-
   function display(next: DirectorState) {
     if (!dialog.open) return
     window.clearTimeout(timer)
-    const memoryChanged = state?.memoryEnabled !== next.memoryEnabled
-    if (!state || state.updatedAt !== next.updatedAt || state.stale !== next.stale || memoryChanged)
+    const grantChanged =
+      state?.memoryEnabled !== next.memoryEnabled || state?.packPromptsEnabled !== next.packPromptsEnabled
+    if (!state || state.updatedAt !== next.updatedAt || state.stale !== next.stale || grantChanged)
       showResult(result, next, insert)
-    if (!state || state.memoryCount !== next.memoryCount || memoryChanged || memory.contains(agree))
-      showMemory(next)
+    permissions.display(next)
     showStory(story, next.story)
     showEvents(events, next.events, next.enabled)
     state = next
@@ -173,40 +153,15 @@ export function showDirector(
       await saved()
     } catch (e) {
       problem.textContent = tavernError(e, format)
-      display(previous)
+      const code = e instanceof Error ? e.message : String(e)
+      const changed =
+        code === "tavern/director-pack-prompts-stale" || code === "tavern/director-pack-prompts-unavailable"
+      if (changed && dialog.open) display(await service.TavernDirector(cardID, id).catch(() => previous))
+      else if (state === previous) display(previous)
     } finally {
       saving = false
       controls()
     }
-  }
-
-  memoryToggle.onchange = () => {
-    if (!dialog.open || !state || memoryToggle.disabled) return
-    memoryToggle.checked = state.memoryEnabled
-    if (state.memoryEnabled) {
-      cancel?.()
-      return void persist(() => service.TavernSetDirectorMemory(cardID, id, false), "codes-only")
-    }
-    memory.append(
-      el(
-        "p",
-        "",
-        tr(
-          "辅助模型可收到记忆标题和标识，主回复模型可收到命中、常驻或预取的记忆正文。世界书宏可修改变量。生成的回复和变量仍可能随对话导出。",
-        ),
-      ),
-      row(back, agree),
-    )
-    controls()
-    back.focus()
-  }
-  back.onclick = () => {
-    showMemory(state!)
-    controls()
-    memoryToggle.focus()
-  }
-  agree.onclick = () => {
-    if (memory.contains(agree)) void persist(() => service.TavernSetDirectorMemory(cardID, id, true), "codes-only")
   }
 
   function update() {
@@ -272,7 +227,7 @@ export function showDirector(
         : tr("手动生成前，请在「模型连接」中填写模型名称和地址。"),
     ),
     row(toggle, label, save),
-    memory,
+    ...permissions.sections,
     row(run, stop, status),
     problem,
     failure,
