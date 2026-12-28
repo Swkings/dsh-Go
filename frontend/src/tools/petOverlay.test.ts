@@ -92,6 +92,7 @@ it("checks on every open and return, never equating permission with opt-in", asy
   expect(panel().textContent).toContain("前台服务会显示桌宠")
   expect(panel().textContent).toContain("也可从系统通知关闭")
   expect(panel().textContent).toContain("可查看目标对话和待处理请求")
+  expect(panel().textContent).toContain("回复开头可能在其他应用上方显示 30 秒")
   click("打开悬浮窗设置")
   await wait()
   expect(calls()).toEqual(["status", "status", "settings"])

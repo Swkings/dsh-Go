@@ -2430,6 +2430,7 @@
   "正在悬浮": "Visible sobre otras apps",
   "打开悬浮窗设置": "Abrir ajustes de superposición",
   "应用进入后台后，前台服务会显示桌宠。长按打开「问一句」可查看目标对话和待处理请求。草稿保存在本机。": "Un servicio en primer plano muestra la mascota cuando la app está en segundo plano. Mantén pulsada la mascota para ver el chat de destino y las solicitudes pendientes. Los borradores se guardan en este dispositivo.",
+  "从小窗提问后，回复开头可能在其他应用上方显示 30 秒。轻点气泡可打开完整对话。": "Si preguntas desde la ventana flotante, el inicio de la respuesta puede aparecer sobre otras apps durante 30 segundos. Toca la burbuja para abrir el chat completo.",
   "拖动可移动桌宠，轻点可返回应用。长按后可选择「停用桌宠」，也可从系统通知关闭。": "Arrastra la mascota para moverla y tócala para volver a la app. Para detenerla, mantén pulsada la mascota y elige Desactivar mascota o usa la notificación.",
   "无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠并选择「停用桌宠」。": "No se pudo confirmar el cierre. Si la mascota sigue visible, mantenla pulsada y elige Desactivar mascota.",
   "分支树": "Árbol de ramas",

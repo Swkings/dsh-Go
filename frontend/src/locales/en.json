@@ -2430,6 +2430,7 @@
   "正在悬浮": "Visible over other apps",
   "打开悬浮窗设置": "Open overlay settings",
   "应用进入后台后，前台服务会显示桌宠。长按打开「问一句」可查看目标对话和待处理请求。草稿保存在本机。": "A foreground service shows the pet while the app is in the background. Press and hold to see the target chat and pending requests in the question panel. Drafts stay on this device.",
+  "从小窗提问后，回复开头可能在其他应用上方显示 30 秒。轻点气泡可打开完整对话。": "After you ask from the pet, the start of the reply may appear over other apps for 30 seconds. Tap the bubble to open the full chat.",
   "拖动可移动桌宠，轻点可返回应用。长按后可选择「停用桌宠」，也可从系统通知关闭。": "Drag to move the pet. Tap to return to the app. To stop the pet, press and hold it and choose Stop pet, or use the notification.",
   "无法确认悬浮桌宠已关闭。如果仍在显示，请长按桌宠并选择「停用桌宠」。": "Could not confirm the overlay was turned off. If it is still visible, press and hold the pet and choose Stop pet.",
   "分支树": "Branch tree",

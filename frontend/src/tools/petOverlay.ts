@@ -84,6 +84,7 @@ export function petOverlay(signal: AbortSignal, read: () => { size: number; paus
         "",
         tr("应用进入后台后，前台服务会显示桌宠。长按打开「问一句」可查看目标对话和待处理请求。草稿保存在本机。"),
       ),
+      el("p", "", tr("从小窗提问后，回复开头可能在其他应用上方显示 30 秒。轻点气泡可打开完整对话。")),
       el("p", "", tr("拖动可移动桌宠，轻点可返回应用。长按后可选择「停用桌宠」，也可从系统通知关闭。")),
       issue,
       row(toggle, refresh),
