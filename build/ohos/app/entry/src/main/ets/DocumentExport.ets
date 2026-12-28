@@ -27,6 +27,7 @@ function suffixes(kind: string): string {
     case 'book':
     case 'script':
     case 'preset': return '.json';
+    case 'pack': return '.dshpack';
     case 'backup': return '.zip';
     default: return '';
   }
