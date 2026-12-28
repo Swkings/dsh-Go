@@ -80,6 +80,11 @@ func plainMCPRoute(entry object) (mcpRoute, bool) {
 			if value != "eager" {
 				return mcpRoute{}, false
 			}
+		case "reconnect":
+			// Flutter writes the default even when the user changed no options.
+			if policy := obj(value); len(policy) != 1 || policy["enabled"] != true {
+				return mcpRoute{}, false
+			}
 		default:
 			return mcpRoute{}, false
 		}

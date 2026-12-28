@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -93,5 +94,43 @@ func TestMCPServerEngine(t *testing.T) {
 	removed, err := s.RemoveMCPServer(ctx, generation, disabled.Revision, name)
 	if err != nil || len(removed.Servers) != 0 {
 		t.Fatal("removal not confirmed", err)
+	}
+
+	// McpHostServerFormPage submits these fields even with no advanced edits.
+	type dict = map[string]any
+	entry := dict{
+		"transport": "streamable-http", "url": server.URL + "/mcp", "enabled": true,
+		"headers": dict{}, "toolLoading": "eager", "reconnect": dict{"enabled": true},
+	}
+	before = fixture.Listings.Load()
+	_, err = c.Call(ctx, "settings/mutate", dict{
+		"ns": "mcp-manager", "expectedRevision": removed.Revision,
+		"ops": []dict{{"op": "set", "path": []string{"servers", name}, "value": entry}},
+	})
+	if err != nil {
+		t.Fatal("Host rejected the Flutter defaults", err)
+	}
+	wait("connected", before+1)
+	imported, err := s.MCPSettings(ctx, generation)
+	if err != nil || len(imported.Servers) != 1 || !imported.Servers[0].Enabled || imported.Servers[0].Origin != server.URL {
+		t.Fatal("Flutter service missing from settings", err)
+	}
+	if _, err := s.SetMCPServerEnabled(ctx, generation, imported.Revision, name, false); err != nil {
+		t.Fatal("could not disable Flutter service", err)
+	}
+	wait("disabled", 0)
+	views, err := c.Call(ctx, "settings/describe", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved any
+	for _, raw := range views.(dict)["namespaces"].([]any) {
+		if view := raw.(dict); view["ns"] == "mcp-manager" {
+			saved = view["user"].(dict)["servers"].(dict)[name]
+		}
+	}
+	entry["enabled"] = false
+	if !reflect.DeepEqual(saved, entry) {
+		t.Fatal("switching the service changed other Flutter settings")
 	}
 }

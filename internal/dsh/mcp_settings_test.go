@@ -101,6 +101,35 @@ func TestMCPSettingsLifecycle(t *testing.T) {
 	}
 }
 
+func TestMCPSettingsFlutterDefaults(t *testing.T) {
+	const name = "Docs"
+	view := mcpSettingsView()
+	for _, layer := range []string{"user", "value"} {
+		mcpLayer(view, layer)[name] = object{
+			"transport": "streamable-http", "url": "https://example.test/private", "enabled": true,
+			"headers": object{}, "toolLoading": "eager", "reconnect": object{"enabled": true},
+		}
+	}
+	c := profileClient(t, func(method string, args object) object {
+		if method == "settings/describe" {
+			return describeMCP(view, true)
+		}
+		want := object{"op": "set", "path": []any{"servers", name, "enabled"}, "value": false}
+		if method != "settings/mutate" || !reflect.DeepEqual(args["ops"], []any{want}) {
+			t.Fatal("replaced the Flutter settings instead of switching the server")
+		}
+		for _, layer := range []string{"user", "value"} {
+			obj(mcpLayer(view, layer)[name])["enabled"] = false
+		}
+		view["revision"] = 1
+		return object{"ok": true, "value": view}
+	})
+	off, err := c.SetMCPServerEnabled(t.Context(), 0, name, false)
+	if err != nil || off.Revision != 1 || !reflect.DeepEqual(off.Servers, []MCPServer{{Name: name, Origin: "https://example.test"}}) {
+		t.Fatal("could not switch a default Flutter HTTP server", err)
+	}
+}
+
 func TestMCPSettingsNameOwnership(t *testing.T) {
 	const endpoint = "https://example.test/mcp"
 	view := mcpSettingsView()
@@ -148,8 +177,14 @@ func TestMCPSettingsProtected(t *testing.T) {
 		"headers":           func(v object) { obj(mcpLayer(v, "value")[id])["headers"] = object{"Authorization": "private"} },
 		"oauth":             func(v object) { obj(mcpLayer(v, "user")[id])["oauth"] = object{"credentialKey": "private"} },
 		"nondefault":        func(v object) { obj(mcpLayer(v, "value")[id])["toolLoading"] = "on-demand" },
+		"reconnect off":     func(v object) { obj(mcpLayer(v, "user")[id])["reconnect"] = object{"enabled": false} },
+		"reconnect type":    func(v object) { obj(mcpLayer(v, "user")[id])["reconnect"] = object{"enabled": "true"} },
+		"reconnect empty":   func(v object) { obj(mcpLayer(v, "value")[id])["reconnect"] = object{} },
 		"unknown":           func(v object) { obj(mcpLayer(v, "user")[id])["extension"] = "private" },
 		"command":           func(v object) { obj(mcpLayer(v, "value")[id])["command"] = "private" },
+		"reconnect extra": func(v object) {
+			obj(mcpLayer(v, "value")[id])["reconnect"] = object{"enabled": true, "maxAttempts": 3}
+		},
 		"stdio": func(v object) {
 			for _, layer := range []string{"user", "value"} {
 				mcpLayer(v, layer)[id] = object{"transport": "stdio", "command": "private"}
