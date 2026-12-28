@@ -2,6 +2,16 @@ import { tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { el } from "../ui"
 
+export function packStoryNotice() {
+  return el(
+    "p",
+    "muted",
+    tr(
+      "开启自动导演后，不含状态、事件规则和秘密槽的玩法包剧情可随完整回复推进。手动或自动规划都可能向导演模型发送章节进度。",
+    ),
+  )
+}
+
 type Row = Record<string, unknown>
 
 function record(value: unknown): value is Row {

@@ -7,6 +7,7 @@ import type {
   PackVersion,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import { tr } from "../i18n"
+import { packStoryNotice } from "./tavernStory"
 import { requestID } from "../requestID"
 import { button, el } from "../ui"
 import { row } from "./common"
@@ -43,9 +44,10 @@ export function showBindings(
       "p",
       "",
       tr(
-        "保存后只有世界书和正则规则生效。世界书内容可能发送给模型，正则可能改写消息显示或模型输入。包内剧情、状态和工具等声明不会执行。",
+        "世界书内容可能发送给模型，正则可能改写消息显示或模型输入。包内脚本、状态规则和工具不会执行。",
       ),
     ),
+    packStoryNotice(),
     status,
     problem,
     body,

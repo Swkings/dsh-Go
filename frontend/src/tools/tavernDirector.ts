@@ -6,7 +6,7 @@ import { button, el } from "../ui"
 import { field, row } from "./common"
 import { tavernError } from "./tavernError"
 import { showEvents } from "./tavernEvents"
-import { showStory } from "./tavernStory"
+import { packStoryNotice, showStory } from "./tavernStory"
 import "./tavernDirector.css"
 
 function showResult(
@@ -198,6 +198,7 @@ export function showDirector(
         "手动和自动导演都会额外调用模型，可能产生费用。模型会收到主持角色设定、当前人设、当前分支最近 12 条可见消息、会话变量、群成员与世界书条目目录，以及仍有效的私密笔记。如有剧情，还会发送剧情设定、当前进度、章节目标和已解锁结局的标识。",
       ),
     ),
+    packStoryNotice(),
     el(
       "strong",
       "",
