@@ -14,8 +14,9 @@ func TestTavernPackDocuments(t *testing.T) {
 	var raw bytes.Buffer
 	z := zip.NewWriter(&raw)
 	for path, text := range map[string]string{
-		"pack.json": `{"formatVersion":1,"packId":"harbor","packVersion":"1","resources":[{"kind":"asset","localId":"map","path":"sub/map"}]}`,
+		"pack.json": `{"formatVersion":1,"packId":"harbor","packVersion":"1","resources":[{"kind":"asset","localId":"map","path":"sub/map"},{"kind":"castCard","localId":"captain","path":"crew"}]}`,
 		"sub/map":   "asset",
+		"crew":      `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Captain"}}`,
 	} {
 		w, err := z.Create(path)
 		if err != nil {
@@ -67,4 +68,23 @@ func TestTavernPackDocuments(t *testing.T) {
 	}
 	v.start("TavernExportPack", ref)
 	export("gameplay.dshpack", raw.Bytes())
+	domain := version["availability"].(map[string]any)["domainId"]
+	v.start("TavernReadPackCast", domain, "create")
+	if v.result("") != nil {
+		t.Fatal("unexpected mapping")
+	}
+	v.start("TavernImportPackCast", ref, "captain", domain, "create")
+	cast := v.result("").(map[string]any)
+	if cast["historyPending"] != false || cast["characterId"] == "" {
+		t.Fatal("missing adoption")
+	}
+	v.start("TavernReadPackCast", domain, "create")
+	if v.result("").(map[string]any)["characterId"] != cast["characterId"] {
+		t.Fatal("mapping changed")
+	}
+	v.start("TavernShelf")
+	cards := v.result("").([]any)
+	if len(cards) != 1 || cards[0].(map[string]any)["card"].(map[string]any)["id"] != cast["characterId"] {
+		t.Fatal("shelf differs from receipt")
+	}
 }

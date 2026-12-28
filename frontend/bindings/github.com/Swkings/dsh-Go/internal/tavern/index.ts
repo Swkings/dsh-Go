@@ -22,6 +22,7 @@ export type {
     GroupMember,
     Message,
     MigrationPreview,
+    PackCast,
     PackImport,
     PackRef,
     PackRemoval,

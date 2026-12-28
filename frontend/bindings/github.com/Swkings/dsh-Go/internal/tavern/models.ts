@@ -177,6 +177,19 @@ export interface MigrationPreview {
     "skipped": number;
 }
 
+/**
+ * PackCast records the original adoption. An edited or deleted character
+ * is never replaced by replaying the same import.
+ */
+export interface PackCast {
+    "ref": PackRef;
+    "localCastId": string;
+    "domainId": string;
+    "operationId": string;
+    "characterId": string;
+    "historyPending": boolean;
+}
+
 export interface PackImport {
     "version": PackVersion;
     "reused": boolean;

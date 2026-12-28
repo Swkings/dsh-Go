@@ -708,6 +708,10 @@ export function TavernImportPack(): $CancellablePromise<tavern$0.PackImport | nu
     return $Call.ByID(485850751);
 }
 
+export function TavernImportPackCast(ref: tavern$0.PackRef, localCastID: string, domainID: string, operationID: string): $CancellablePromise<tavern$0.PackCast> {
+    return $Call.ByID(2887765696, ref, localCastID, domainID, operationID);
+}
+
 export function TavernImportPreset(): $CancellablePromise<tavern$0.Preset | null> {
     return $Call.ByID(1022833781);
 }
@@ -746,6 +750,10 @@ export function TavernPreviewMigration(archive: boolean): $CancellablePromise<ta
 
 export function TavernPrompts(cardID: string, id: string): $CancellablePromise<tavern$0.PromptSettings> {
     return $Call.ByID(4060579018, cardID, id);
+}
+
+export function TavernReadPackCast(domainID: string, operationID: string): $CancellablePromise<tavern$0.PackCast | null> {
+    return $Call.ByID(1246332797, domainID, operationID);
 }
 
 export function TavernRecent(query: string): $CancellablePromise<tavern$0.Recent[] | null> {

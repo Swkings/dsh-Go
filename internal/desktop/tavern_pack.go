@@ -41,3 +41,11 @@ func (s *Service) TavernExportPackResource(ref tavern.PackRef, localID string) (
 func (s *Service) TavernRemovePack(ref tavern.PackRef, expected tavern.PackRevision, operationID string) (tavern.PackRemoval, error) {
 	return s.tavern.RemovePack(ref, expected, operationID)
 }
+
+func (s *Service) TavernImportPackCast(ref tavern.PackRef, localCastID, domainID, operationID string) (tavern.PackCast, error) {
+	return s.tavern.ImportPackCast(ref, localCastID, domainID, operationID)
+}
+
+func (s *Service) TavernReadPackCast(domainID, operationID string) (*tavern.PackCast, error) {
+	return s.tavern.ReadPackCast(domainID, operationID)
+}
