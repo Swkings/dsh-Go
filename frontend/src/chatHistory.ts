@@ -14,8 +14,7 @@ import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets, withoutAppNotes } from "./privacy"
 import { ReadAloud } from "./tools/speechRead"
 import { button, copyButton, el, errorText, icon, iconButton } from "./ui"
-import { assistantMarkdown } from "./dshUI"
-import { disposeTimers } from "./dshUITimerHost"
+import { assistantMarkdown, disposeCards } from "./dshUI"
 
 function renderMessage(
   message: Message,
@@ -140,7 +139,7 @@ export class ChatHistory {
   }
 
   suspend() {
-    disposeTimers(this.root)
+    disposeCards(this.root)
     this.versions?.reset()
     this.discardStream()
     this.discardHistory()

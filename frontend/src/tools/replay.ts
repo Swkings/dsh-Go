@@ -5,8 +5,7 @@ import { api } from "../api"
 import { hostedError, hostedHistory } from "../hosted"
 import { tr } from "../i18n"
 import { maskSecrets, withoutAppNotes } from "../privacy"
-import { assistantMarkdown } from "../dshUI"
-import { disposeTimers } from "../dshUITimerHost"
+import { assistantMarkdown, disposeCards } from "../dshUI"
 import { elapsed, replayError } from "../replayReview"
 import type { Tool } from "../shell"
 import { button, el, icon, iconButton, setIconTitle } from "../ui"
@@ -169,7 +168,7 @@ export function mountReplay(parent: HTMLElement, replay: Replay) {
   show(entries.length)
   return () => {
     stop()
-    disposeTimers(body)
+    disposeCards(body)
   }
 }
 

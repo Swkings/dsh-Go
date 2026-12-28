@@ -3,8 +3,10 @@ import { tr } from "./i18n"
 import { copyGrid } from "./dshUICsv"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
+import { plot } from "./dshUIPlot"
 import { checklist, quiz, type PickState } from "./dshUIPractice"
 import { timer, type ClockState } from "./dshUITimer"
+import { disposeTimers } from "./dshUITimerHost"
 import { el, markdown } from "./ui"
 import "./dshUI.css"
 
@@ -128,12 +130,14 @@ function cardFor(source: string, saved?: CardProgress) {
   const root = Array.isArray(json) ? { type: "stack", children: json } : object(json)
   const picks = new Map<number, PickState>()
   const clocks = new Map<number, ClockState>()
+  const data = root.data == null || Array.isArray(root.data) ? null : object(root.data)
+  let hasPlot = false
   let nodes = 0
   function render(node: Data, depth: number): HTMLElement {
     if (
       depth > 6 ||
       ++nodes > 40 ||
-      (node.data != null && !(node.type === "chart" && Array.isArray(node.data))) ||
+      (node.data != null && !(depth === 1 && data) && !(node.type === "chart" && Array.isArray(node.data))) ||
       node.calc != null ||
       node.bind != null ||
       node.action != null
@@ -182,6 +186,9 @@ function cardFor(source: string, saved?: CardProgress) {
         return steps(node)
       case "chart":
         return chart(node)
+      case "plot":
+        hasPlot = true
+        return plot(node, data)
       case "table":
         return table(node)
       case "compare":
@@ -193,7 +200,13 @@ function cardFor(source: string, saved?: CardProgress) {
   const card = el("section", "dsh-ui-card")
   if (root.title != null) card.append(el("strong", "dsh-ui-title", text(root.title, 80)))
   card.append(render(root, 1))
+  if (data && !hasPlot) throw invalid
   return { card, picks, clocks }
+}
+
+export function disposeCards(root: Element) {
+  disposeTimers(root)
+  for (const dialog of root.querySelectorAll<HTMLDialogElement>(".dsh-ui-card dialog[open]")) dialog.close()
 }
 
 // Marked also emits a code block at EOF for an interrupted fence. Inspect

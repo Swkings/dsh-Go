@@ -1,0 +1,14 @@
+.dsh-ui-plot-controls { display: flex; align-items: center; gap: 4px }
+.dsh-ui-plot-controls strong { margin-inline-end: auto }
+.dsh-ui-plot-controls .icon-button { width: 44px; height: 44px; color: var(--ink) }
+.dsh-ui-plot-controls .icon-button svg { width: 18px; height: 18px }
+.dsh-ui-functions .dsh-ui-plot { user-select: none; touch-action: pan-y }
+.dsh-ui-functions .dsh-ui-plot rect { cursor: crosshair }
+.dsh-ui-functions .dsh-ui-plot svg svg text { fill: var(--ink); stroke: var(--bg); stroke-width: 3; paint-order: stroke }
+.dsh-ui-plot-readout { display: block; color: var(--muted); font-variant-numeric: tabular-nums }
+dialog.dsh-ui-plot-dialog { width: min(1180px, 98vw); padding: 14px }
+.dsh-ui-plot-dialog > header { margin-bottom: 0 }
+.dsh-ui-plot-dialog .dsh-ui-plot { touch-action: none }
+.dsh-ui-plot-dialog .dsh-ui-plot > svg { max-width: min(100%, 122vh) }
+.dsh-ui-plot-dialog .dsh-ui-plot rect { cursor: grab }
+.dsh-ui-plot-dialog .dsh-ui-plot rect:active { cursor: grabbing }
