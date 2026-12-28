@@ -3,6 +3,7 @@ import { tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { field } from "./common"
+import { StateNumber, stateJSON } from "./tavernStateJSON"
 
 type ObjectValue = Record<string, unknown>
 
@@ -14,13 +15,17 @@ export interface StateField {
 }
 
 function object(value: unknown): value is ObjectValue {
-  return !!value && typeof value === "object" && !Array.isArray(value)
+  return !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof StateNumber)
+}
+
+function numeric(value: unknown): value is number | StateNumber {
+  return typeof value === "number" || value instanceof StateNumber
 }
 
 function text(value: unknown): string {
   if (typeof value === "string") return value
   if (Array.isArray(value) && value.length && value.every(v => typeof v === "string")) return value.join("、")
-  return JSON.stringify(value)
+  return stateJSON(value)
 }
 
 function line(value: unknown) {
@@ -44,10 +49,10 @@ function inventory(key: string, item: unknown, list: boolean) {
     }
     count = ["count", "qty", "quantity", "amount", "num", "数量"]
       .map(k => item[k])
-      .find(v => typeof v === "number")
+      .find(numeric)
   } else if (list) return text(item)
-  else if (typeof item !== "number" && item !== null && item !== true) return key + " · " + text(item)
-  return typeof count === "number" ? name + " ×" + count : String(name)
+  else if (!numeric(item) && item !== null && item !== true) return key + " · " + text(item)
+  return numeric(count) ? name + " ×" + count : String(name)
 }
 
 function present(value: unknown, schema: ObjectValue) {
@@ -65,8 +70,8 @@ function present(value: unknown, schema: ObjectValue) {
   }
   const low = typeof schema.minimum === "number" ? schema.minimum : 0
   const high = schema.maximum
-  if (hint === "bar" && typeof value === "number" && typeof high === "number" && high > low)
-    return { lines: [text(value)], bar: Math.min(1, Math.max(0, (value - low) / (high - low))) }
+  if (hint === "bar" && numeric(value) && typeof high === "number" && high > low)
+    return { lines: [text(value)], bar: Math.min(1, Math.max(0, (Number(value) - low) / (high - low))) }
   if (group && (!list || !value.every(v => typeof v === "string"))) {
     const size = Object.keys(value).length
     if (size) return { lines: [tr("{0} 项", size)], branch: true }
@@ -97,6 +102,7 @@ function changeMarks(changes: StateSnapshot["changes"]) {
       newExists === true &&
       typeof old === "number" &&
       typeof next === "number" &&
+      Math.max(Math.abs(old), Math.abs(next), Math.abs(next - old)) <= Number.MAX_SAFE_INTEGER &&
       old !== next
     )
       mark = next > old ? "+" + (next - old) : "−" + (old - next)

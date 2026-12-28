@@ -6,6 +6,7 @@ import { button, el } from "../ui"
 import { row } from "./common"
 import { tavernError } from "./tavernError"
 import { stateFields, type StateField } from "./tavernStateFields"
+import { parseStateJSON, stateJSON } from "./tavernStateJSON"
 import "./tavernState.css"
 
 // An imported diagnostic or receipt may contain a private value or rule expression.
@@ -81,7 +82,6 @@ export function showState(dialog: HTMLDialogElement, cardID: string, id: string,
     if (!dialog.open) return
     const panel = el("section", "tavern-state-body")
     const preview = !state.valueExists && state.initialValuesAvailable
-    const value: unknown = preview ? state.initialValues : state.values
     const meta = row(el("strong", "", state.legacy ? tr("局部变量") : tr("角色卡状态")))
     if (!state.writable) meta.append(el("small", "", tr("只读")))
     if (state.canAutomate) {
@@ -117,8 +117,10 @@ export function showState(dialog: HTMLDialogElement, cardID: string, id: string,
     if (preview) panel.append(el("p", "", tr("以下是初始值预览，尚未写入对话。")))
     else if (state.valueExists) panel.append(el("p", "", tr("状态保存在当前消息上，切换分支时会跟随分支变化。")))
     else if (!state.issues?.length) panel.append(el("p", "", tr("暂无状态记录。")))
-    if (state.valueExists || preview || (state.legacy && state.writable))
+    if (state.valueExists || preview || (state.legacy && state.writable)) {
+      const value = state.valueJSON ? parseStateJSON(state.valueJSON) : state.values
       panel.append(stateFields(state, value, expand, item => inspect(item, state, panel)))
+    }
     feedback(panel, state, result)
     screen(panel)
     if (result) {
@@ -130,7 +132,7 @@ export function showState(dialog: HTMLDialogElement, cardID: string, id: string,
   function inspect(item: StateField, state: StateSnapshot, panel: HTMLElement) {
     const { path, title, value } = item
     const string = typeof value === "string"
-    const raw = string ? value : JSON.stringify(value, null, 2)
+    const raw = string ? value : stateJSON(value, 2)
     const visible = item.sensitive ? "••••••" : maskSecrets(raw)
     const back = button(tr("返回列表"))
     back.onclick = () => screen(panel)
