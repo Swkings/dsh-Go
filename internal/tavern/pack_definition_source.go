@@ -5,6 +5,12 @@ type packDefinitionSource struct {
 	manifest  storyObject
 }
 
+func (source packDefinitionSource) protected() bool {
+	ext, _ := source.manifest["dshgo"].(storyObject)
+	director, _ := ext["director"].(storyObject)
+	return director["secretSlots"] != nil
+}
+
 // Only the host's declarations participate, even when another member speaks.
 // The caller holds Library.mu while capturing the scopes and versions.
 func (l *Library) packDefinitions(path string) (directorPacks, []packDefinitionSource, error) {

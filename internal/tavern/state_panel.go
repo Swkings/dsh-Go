@@ -88,6 +88,18 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 		v.refuse("state-protected")
 		return v, nil
 	}
+	// A previously opened editor can outlive a change to another binding
+	// scope. Recheck the current sources on both reads and writes.
+	_, sources, err := l.packDefinitions(path)
+	if err != nil {
+		return stateView{}, err
+	}
+	for _, source := range sources {
+		if source.protected() {
+			v.refuse("state-protected")
+			return v, nil
+		}
+	}
 	if v.saved["dshgoPackDefinitionConfigId"] != nil && (!t.acceptsPackStory(leaf) || card["stateDefinition"] != nil) {
 		v.refuse("gameplay_state_unavailable")
 		return v, nil

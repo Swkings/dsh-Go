@@ -53,7 +53,7 @@ func (l *Library) currentPackStory(path string, t tree, card fields) (*packStory
 		ext, _ := source.manifest["dshgo"].(storyObject)
 		d, _ := ext["director"].(storyObject)
 		// A later definition cannot lift protection from a prior source.
-		if d["secretSlots"] != nil {
+		if source.protected() {
 			return &packStoryConfig{protected: true}, nil
 		}
 		_, declared := ext["state"]
