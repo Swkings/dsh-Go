@@ -828,6 +828,14 @@
   query.value = ""
   query.dispatchEvent(new Event("input"))
   await step()
+  ;(await wait(".session-row button[aria-current=true] + button")).click()
+  ;(await wait("dialog[open] .session-folder-move")).click()
+  ;(await wait(".session-folder-editor .folder-new")).click()
+  const folderName = await wait(".session-folder-editor form input[type=text]")
+  folderName.value = "WebView folder"
+  folderName.dispatchEvent(new Event("input"))
+  folderName.form.requestSubmit()
+  await wait(".session-row.filed", "WebView session")
   document.querySelector("button[data-id=workspaces]").click()
   await wait(".tool-page .tool-row button", "WebView session")
   ;(await wait(".tool-page .tool-row button", "归档")).click()
@@ -838,7 +846,10 @@
   ;(await wait(".session-row button", "WebView session")).click()
   await step()
   ;(await wait("dialog[open] button.primary", "恢复并打开")).click()
-  await wait(".session-row button[aria-current=true]", "WebView session")
+  await wait(".session-row.filed button[aria-current=true]", "WebView session")
+  ;(await wait(".session-folder-toggle", "WebView folder")).click()
+  await wait(".session-folder-toggle[aria-expanded=false]")
+  if (document.querySelector(".session-row.filed")) return
   await wait("button.message-attachment", "dot.png")
   await step()
   ask.value = "本机未发送的文字"
@@ -850,7 +861,8 @@
   const link = await wait(".connect-link input")
   link.value = await (await fetch("/test-login")).text()
   link.form.requestSubmit()
-  await wait(".session-row button", "WebView session")
+  ;(await wait(".session-folder-toggle[aria-expanded=false]", "WebView folder")).click()
+  await wait(".session-row.filed button", "WebView session")
   if (project.hidden || project.value !== chosenWorkspace) return
   // Inspect storage before opening the restored chat could mark it seen again.
   if (!(await seen())) return
