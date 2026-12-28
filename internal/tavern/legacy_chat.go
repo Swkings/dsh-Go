@@ -239,6 +239,9 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	if err := m.remapPackRuntime(ctx, t, meta); err != nil {
+		return err
+	}
 	cfg := settings.config(chat.character, defaults.WorldInfo)
 	profile, err := m.stageRegex(defaults.Regex.overlay([]byte(chat.settings)), chat.character)
 	if err != nil {
