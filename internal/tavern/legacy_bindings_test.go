@@ -57,6 +57,7 @@ func legacyBindingsFixture(t *testing.T) (string, [][]byte) {
 func TestLegacyBindingsMerge(t *testing.T) {
 	ctx := t.Context()
 	source, archives := legacyBindingsFixture(t)
+	fixtureSQL(t, source, `UPDATE gameplay_bindings SET aliases_json='{"next":"d","stale":"gone","skipped":"e"}' WHERE binding_id='c'`)
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("activate=%v", enabled), func(t *testing.T) {
 			l := &Library{dir: t.TempDir()}
@@ -73,7 +74,7 @@ func TestLegacyBindingsMerge(t *testing.T) {
 				packs = 0
 			}
 			p, err := l.Preview(ctx, source)
-			if err != nil || p.Packs != packs || p.Bindings != 4 || p.EnabledBindings != 2 || p.SkippedBindings != 2 {
+			if err != nil || p.Packs != packs || p.Bindings != 4 || p.EnabledBindings != 2 || p.SkippedBindings != 2 || p.SkippedAliases != 2 {
 				t.Fatal("incorrect binding preview counts", err)
 			}
 			if got, err := l.Bindings(PackTarget{Kind: "global"}); err != nil || len(got.Bindings) != 0 {
@@ -108,6 +109,9 @@ func TestLegacyBindingsMerge(t *testing.T) {
 			character, err := s.scope(PackScope{Kind: "character", TargetID: legacyID("card", "card")})
 			if err != nil || len(character.Bindings) != 1 || character.Bindings[0].BindingID != "c" || character.Bindings[0].Enabled {
 				t.Fatal("wrong character target or disabled binding revived", err)
+			}
+			if !reflect.DeepEqual(character.Bindings[0].Aliases, map[string]string{"next": "d"}) {
+				t.Fatal("forward alias lost or skipped target retained")
 			}
 			chat, err := s.scope(PackScope{Kind: "chat", TargetID: legacyID("chat", "story")})
 			if err != nil || len(chat.Bindings) != 1 || chat.Bindings[0].BindingID != "d" || chat.Bindings[0].Enabled != enabled {
@@ -150,6 +154,7 @@ func TestLegacyBindingsCollision(t *testing.T) {
 				t.Fatal(err)
 			}
 			local := created.Snapshot.Bindings[0]
+			fixtureSQL(t, source, fmt.Sprintf(`UPDATE gameplay_bindings SET aliases_json='{"shadow":"%s","rolledBack":"a"}' WHERE binding_id='d'`, local.BindingID))
 			if field == "binding" {
 				fixtureSQL(t, source, fmt.Sprintf(`PRAGMA defer_foreign_keys=ON; BEGIN;
 					UPDATE gameplay_bindings SET binding_id='%[1]s' WHERE binding_id='b';
@@ -165,7 +170,7 @@ func TestLegacyBindingsCollision(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if plan.preview.Bindings != 1 || plan.preview.EnabledBindings != 1 || plan.preview.SkippedBindings != 5 ||
+			if plan.preview.Bindings != 1 || plan.preview.EnabledBindings != 1 || plan.preview.SkippedBindings != 5 || plan.preview.SkippedAliases != 2 ||
 				!reflect.DeepEqual(plan.migratedBindings, map[string]string{"d": "old"}) ||
 				plan.packIDs["old"] != local.PackRef.InstalledPackID {
 				t.Fatal("part of a conflicting scope was accepted")
@@ -181,7 +186,7 @@ func TestLegacyBindingsCollision(t *testing.T) {
 				t.Fatal("late collision left a partial scope", err)
 			}
 			if chat, err := s.scope(PackScope{Kind: "chat", TargetID: legacyID("chat", "story")}); err != nil ||
-				len(chat.Bindings) != 1 || chat.Bindings[0].BindingID != "d" {
+				len(chat.Bindings) != 1 || chat.Bindings[0].BindingID != "d" || len(chat.Bindings[0].Aliases) != 0 {
 				t.Fatal("unrelated scope was lost", err)
 			}
 		})

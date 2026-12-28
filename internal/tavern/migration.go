@@ -32,6 +32,7 @@ type MigrationPreview struct {
 	Bindings        int    `json:"bindings,omitempty"`
 	EnabledBindings int    `json:"enabledBindings,omitempty"`
 	SkippedBindings int    `json:"skippedBindings,omitempty"`
+	SkippedAliases  int    `json:"skippedAliases,omitempty"`
 	Skipped         int    `json:"skipped"`
 }
 

@@ -110,7 +110,7 @@ func (m *migration) stageBindings(ctx context.Context, source *sql.DB, tx *sql.T
 	if scopes.Err() != nil {
 		return cmp.Or(ctx.Err(), errDatabase)
 	}
-	return nil
+	return m.copyBindingAliases(ctx, old, tx)
 }
 
 func (m *migration) mapLegacyPacks(ctx context.Context, old, tx *sql.Tx) error {
@@ -142,7 +142,7 @@ func (m *migration) copyBindingScope(ctx context.Context, old *sql.Tx, catalog b
 		return nil, 0, legacyBindingWriteError(err)
 	}
 	rows, err := old.QueryContext(ctx, `SELECT b.binding_id,b.revision,v.installed_pack_id,v.pack_version,
-		b.enabled,b.removed,b.sort_order,b.once_epoch,b.aliases_json
+		b.enabled,b.removed,b.sort_order,b.once_epoch
 		FROM gameplay_bindings b LEFT JOIN gameplay_pack_versions v
 		ON v.installed_pack_id=b.installed_pack_id AND v.pack_version=b.pack_version
 		WHERE b.scope=? AND b.target=? ORDER BY b.sort_order,b.rowid`, scope.Kind, scope.TargetID)
@@ -154,11 +154,10 @@ func (m *migration) copyBindingScope(ctx context.Context, old *sql.Tx, catalog b
 	enabled := 0
 	for rows.Next() {
 		var b PackBinding
-		var aliases string
 		if rows.Scan(&b.BindingID, &b.BindingRevision, &b.PackRef.InstalledPackID, &b.PackRef.PackVersion,
-			&b.Enabled, &b.Removed, &b.Order, &b.OnceEpoch, &aliases) != nil ||
+			&b.Enabled, &b.Removed, &b.Order, &b.OnceEpoch) != nil ||
 			b.BindingID == "" || !utf8.ValidString(b.BindingID) || b.BindingRevision < 1 || b.OnceEpoch < 1 ||
-			b.Order < 0 || !validLegacyAliases(aliases) {
+			b.Order < 0 {
 			return nil, 0, errDatabase
 		}
 		if b.Enabled {
@@ -171,9 +170,9 @@ func (m *migration) copyBindingScope(ctx context.Context, old *sql.Tx, catalog b
 		if _, err := catalog.tx.ExecContext(ctx, `INSERT INTO gameplay_bindings
 			(binding_id,scope,target,revision,installed_pack_id,pack_version,enabled,removed,
 			 sort_order,once_epoch,aliases_json,cast_imports_json)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,'{}')`, b.BindingID, scope.Kind, target, b.BindingRevision,
+			VALUES(?,?,?,?,?,?,?,?,?,?,'{}','{}')`, b.BindingID, scope.Kind, target, b.BindingRevision,
 			b.PackRef.InstalledPackID, b.PackRef.PackVersion, m.enableBindings && b.Enabled,
-			b.Removed, b.Order, b.OnceEpoch, aliases); err != nil {
+			b.Removed, b.Order, b.OnceEpoch); err != nil {
 			return nil, 0, legacyBindingWriteError(err)
 		}
 		if err := copyBindingSources(ctx, old, catalog, b, columns); err != nil {
@@ -186,17 +185,47 @@ func (m *migration) copyBindingScope(ctx context.Context, old *sql.Tx, catalog b
 	return migrated, enabled, nil
 }
 
-func validLegacyAliases(raw string) bool {
-	var aliases storyObject
-	if !utf8.ValidString(raw) || json.Unmarshal([]byte(raw), &aliases) != nil || aliases == nil {
-		return false
+// An alias can point forward into another scope. Resolve it only once all
+// collisions are known, never against a same-ID binding in the destination.
+func (m *migration) copyBindingAliases(ctx context.Context, old, tx *sql.Tx) error {
+	rows, err := old.QueryContext(ctx, "SELECT binding_id, aliases_json FROM gameplay_bindings")
+	if err != nil {
+		return cmp.Or(ctx.Err(), errDatabase)
 	}
-	for _, value := range aliases {
-		if _, ok := value.(string); !ok {
-			return false
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if rows.Scan(&id, &raw) != nil {
+			return errDatabase
+		}
+		if _, copied := m.migratedBindings[id]; !copied {
+			continue
+		}
+		var aliases storyObject
+		if !utf8.Valid(raw) || json.Unmarshal(raw, &aliases) != nil || aliases == nil {
+			return errDatabase
+		}
+		for key, value := range aliases {
+			target, ok := value.(string)
+			if !ok {
+				return errDatabase
+			}
+			if _, copied := m.migratedBindings[target]; !copied {
+				delete(aliases, key)
+				m.preview.SkippedAliases++
+			}
+		}
+		if len(aliases) > 0 {
+			if _, err := tx.ExecContext(ctx, "UPDATE gameplay_bindings SET aliases_json=? WHERE binding_id=?", string(encoded(aliases)), id); err != nil {
+				return cmp.Or(ctx.Err(), errPackStorage)
+			}
 		}
 	}
-	return true
+	if rows.Err() != nil {
+		return cmp.Or(ctx.Err(), errDatabase)
+	}
+	return nil
 }
 
 func copyBindingSources(ctx context.Context, old *sql.Tx, catalog bindingCatalog, b PackBinding, columns string) error {
