@@ -22,6 +22,21 @@ function numeric(value: unknown): value is number | StateNumber {
   return typeof value === "number" || value instanceof StateNumber
 }
 
+function sensitiveKey(key: string) {
+  const probe = key + "=Bearer value"
+  return maskSecrets(probe) !== probe
+}
+
+// Composite hints discard the keys that identify sensitive fields. Mask each
+// whole subtree first, keeping unrelated siblings visible and searchable.
+export function maskStateFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(maskStateFields)
+  if (!object(value)) return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, sensitiveKey(key) ? "••••••" : maskStateFields(item)]),
+  )
+}
+
 function text(value: unknown): string {
   if (typeof value === "string") return value
   if (Array.isArray(value) && value.length && value.every(v => typeof v === "string")) return value.join("、")
@@ -55,8 +70,10 @@ function inventory(key: string, item: unknown, list: boolean) {
   return numeric(count) ? name + " ×" + count : String(name)
 }
 
-function present(value: unknown, schema: ObjectValue) {
+function present(raw: unknown, schema: ObjectValue) {
   const hint = schema["x-dsh-show"]
+  const composite = hint === "line" || hint === "tags" || hint === "inventory" || hint === "list"
+  const value = composite ? maskStateFields(raw) : raw
   const list = Array.isArray(value)
   const group = list || object(value)
   if (hint === "line") return { lines: [line(value)] }
@@ -154,12 +171,11 @@ export function stateFields(
       for (const key of keys.reverse()) {
         const label = Array.isArray(values) ? "[" + key + "]" : maskSecrets(key) || '""'
         const path = parent + "/" + key.replaceAll("~", "~0").replaceAll("/", "~1")
-        const probe = key + "=value"
         pending.push({
           path,
           label,
           depth,
-          sensitive: maskSecrets(probe) !== probe,
+          sensitive: sensitiveKey(key),
           title: title ? title + " › " + label : label,
           value: (values as ObjectValue)[key],
           schema: childSchema(hint, key),

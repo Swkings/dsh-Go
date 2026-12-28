@@ -5,7 +5,7 @@ import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { row } from "./common"
 import { tavernError } from "./tavernError"
-import { stateFields, type StateField } from "./tavernStateFields"
+import { maskStateFields, stateFields, type StateField } from "./tavernStateFields"
 import { parseStateJSON, stateJSON } from "./tavernStateJSON"
 import "./tavernState.css"
 
@@ -111,7 +111,9 @@ export function showState(dialog: HTMLDialogElement, cardID: string, id: string,
         el(
           "p",
           "",
-          tr("开启后，模型正常完成回复时会自动执行角色卡的状态规则，不额外调用模型，也不运行 JavaScript。"),
+          tr(
+            "开启后，当前模型可收到角色卡定义的公开状态摘要、规则提示和允许模型写入的字段。回复正常完成后，酒馆会处理模型发出的 update_state 调用（如有），并执行角色卡的声明式规则。不额外调用模型，也不运行脚本。",
+          ),
         ),
       )
     if (preview) panel.append(el("p", "", tr("以下是初始值预览，尚未写入对话。")))
@@ -133,7 +135,8 @@ export function showState(dialog: HTMLDialogElement, cardID: string, id: string,
     const { path, title, value } = item
     const string = typeof value === "string"
     const raw = string ? value : stateJSON(value, 2)
-    const visible = item.sensitive ? "••••••" : maskSecrets(raw)
+    const previewJSON = (value: unknown) => maskSecrets(stateJSON(maskStateFields(value), 2))
+    const visible = item.sensitive ? "••••••" : string ? maskSecrets(raw) : previewJSON(value)
     const back = button(tr("返回列表"))
     back.onclick = () => screen(panel)
     const actions = row(back)
@@ -147,11 +150,17 @@ export function showState(dialog: HTMLDialogElement, cardID: string, id: string,
       input.spellcheck = false
       input.autocomplete = "off"
       input.setAttribute("aria-label", title)
-      const masked = visible !== raw
+      const masked = item.sensitive || visible !== raw
       if (!masked) input.value = raw
       const cancel = button(tr("取消"))
       cancel.onclick = () => screen(panel)
       const review = button(tr("核对更改"), undefined, "primary tavern-state-review")
+      if (masked) {
+        review.disabled = true
+        input.oninput = () => {
+          review.disabled = !input.value
+        }
+      }
       const hint = string ? tr("按原文保存，数字和布尔值也会保留为文字。") : tr("请输入有效的 JSON 值。")
       const problem = el("p", "problem")
       problem.setAttribute("role", "alert")
@@ -187,7 +196,7 @@ export function showState(dialog: HTMLDialogElement, cardID: string, id: string,
               ? tr("将替换当前消息上的局部变量值。")
               : tr("保存后会执行角色卡规则，可能同时改变其他状态。"),
           ),
-          el("pre", "", item.sensitive ? "••••••" : maskSecrets(json)),
+          el("pre", "", item.sensitive ? "••••••" : string ? maskSecrets(json) : previewJSON(parseStateJSON(json))),
           row(again, confirm),
         )
         again.focus()

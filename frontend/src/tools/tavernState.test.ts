@@ -142,6 +142,57 @@ it("keeps hidden descendants out of search, changes and diagnostics until explic
   expect(q(".tavern-state-current").textContent).toContain(privateValue)
 })
 
+it.each(["line", "list", "inventory"])("keeps sensitive children out of %s previews and search", async hint => {
+  const marker = "private-marker"
+  const item = { place: "Inn", password: marker, token: { note: marker } }
+  const values = { room: hint === "line" ? item : [item] }
+  await open({
+    values,
+    valueJSON: JSON.stringify(values),
+    schema: { properties: { room: { "x-dsh-show": hint } } },
+  })
+  expect(q(".tavern-state-value").textContent).toContain("Inn")
+  expect(dialog().textContent).not.toContain(marker)
+  search(marker)
+  expect(q(".tavern-state-value")).toBeNull()
+  search("Inn")
+  await click(".tavern-state-value")
+  expect(q(".tavern-state-current").textContent).not.toContain(marker)
+  await click(".tavern-state-edit")
+  expect(input().value).toBe("")
+  input().value = JSON.stringify({ token: { note: marker } })
+  input().dispatchEvent(new Event("input"))
+  await click(".tavern-state-review")
+  expect(q(".tavern-state-confirm")).not.toBeNull()
+  expect(dialog().textContent).not.toContain(marker)
+})
+
+it("requires a replacement before confirming a masked string", async () => {
+  await open({ values: { password: "old-marker" } })
+  await click(".tavern-state-value")
+  await click(".tavern-state-edit")
+  expect(input().value).toBe("")
+  await click(".tavern-state-review")
+  expect(q(".tavern-state-confirm")).toBeNull()
+  expect(service.TavernSetStateValue).not.toHaveBeenCalled()
+  for (const value of ["changed", "", "new-marker"]) {
+    input().value = value
+    input().dispatchEvent(new Event("input"))
+    expect(q(".tavern-state-review").disabled).toBe(!value)
+  }
+  await click(".tavern-state-review")
+  expect(dialog().textContent).not.toContain("new-marker")
+  service.TavernSetStateValue.mockResolvedValue({ applied: true, changed: true, snapshot: current })
+  await click(".tavern-state-confirm")
+  expect(service.TavernSetStateValue).toHaveBeenCalledExactlyOnceWith(
+    "card",
+    "room",
+    "original",
+    "/password",
+    '"new-marker"',
+  )
+})
+
 it("edits a nested legacy string by JSON Pointer with one confirmation and keeps the draft", async () => {
   const state = { ...current, legacy: true, canAutomate: false, values: { "a/~": [{ word: "old" }] } }
   await open(state)
@@ -269,8 +320,12 @@ it("shows exact preview numbers in inventory and keeps numeric-looking strings a
 
 it("uses fresh revisions to toggle automatic rules and never writes stale edits twice", async () => {
   await open()
+  expect(dialog().textContent).toContain("公开状态摘要")
+  expect(dialog().textContent).toContain("规则提示")
+  expect(dialog().textContent).toContain("允许模型写入的字段")
+  expect(dialog().textContent).toContain("update_state")
   expect(dialog().textContent).toContain("不额外调用模型")
-  expect(dialog().textContent).toContain("不运行 JavaScript")
+  expect(dialog().textContent).toContain("不运行脚本")
   service.TavernSetStateEnabled.mockResolvedValueOnce({
     ...current,
     revision: "on",

@@ -2604,7 +2604,7 @@
   "开启自动更新": "Turn on automatic updates",
   "自动更新已开启": "Automatic updates on",
   "自动更新已关闭": "Automatic updates off",
-  "开启后，模型正常完成回复时会自动执行角色卡的状态规则，不额外调用模型，也不运行 JavaScript。": "When enabled, the card’s state rules run after the model finishes a reply successfully. This makes no extra model calls and runs no JavaScript.",
+  "开启后，当前模型可收到角色卡定义的公开状态摘要、规则提示和允许模型写入的字段。回复正常完成后，酒馆会处理模型发出的 update_state 调用（如有），并执行角色卡的声明式规则。不额外调用模型，也不运行脚本。": "When enabled, the current model may receive the character card’s public state summary, rule prompts, and the fields the model can write to. After a successful reply, Tavern processes any update_state calls from the model and applies the card’s declarative rules. This makes no extra model requests and runs no scripts.",
   "以下是初始值预览，尚未写入对话。": "These are initial values. They haven’t been saved to this chat.",
   "状态保存在当前消息上，切换分支时会跟随分支变化。": "State is saved with the current message. Each branch keeps its own state.",
   "暂无状态记录。": "No saved state yet.",

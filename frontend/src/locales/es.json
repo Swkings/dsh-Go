@@ -2604,7 +2604,7 @@
   "开启自动更新": "Activar actualizaciones automáticas",
   "自动更新已开启": "Actualizaciones automáticas activadas",
   "自动更新已关闭": "Actualizaciones automáticas desactivadas",
-  "开启后，模型正常完成回复时会自动执行角色卡的状态规则，不额外调用模型，也不运行 JavaScript。": "Al activar esta opción, las reglas de estado de la tarjeta se aplican cuando el modelo termina de responder correctamente. No se hacen llamadas adicionales al modelo ni se ejecuta JavaScript.",
+  "开启后，当前模型可收到角色卡定义的公开状态摘要、规则提示和允许模型写入的字段。回复正常完成后，酒馆会处理模型发出的 update_state 调用（如有），并执行角色卡的声明式规则。不额外调用模型，也不运行脚本。": "Al activar esta opción, el modelo actual puede recibir el resumen público del estado, las indicaciones de las reglas y los campos que puede modificar, según la tarjeta del personaje. Cuando la respuesta termina correctamente, la Taberna procesa las llamadas a update_state que haya hecho el modelo y aplica las reglas declarativas de la tarjeta. No se hacen solicitudes adicionales al modelo ni se ejecutan scripts.",
   "以下是初始值预览，尚未写入对话。": "Vista previa de los valores iniciales. Aún no se han guardado en este chat.",
   "状态保存在当前消息上，切换分支时会跟随分支变化。": "El estado se guarda con el mensaje actual. Cada rama conserva su propio estado.",
   "暂无状态记录。": "Aún no hay estado guardado.",
