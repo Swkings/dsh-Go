@@ -4,6 +4,7 @@ import { cloudUpload, uploadTarget, type UploadTarget } from "./cloudUpload"
 import { exportSession } from "./archive"
 import { Folder, FolderOpen } from "lucide"
 import { api, rpc, type Session } from "../api"
+import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
 import { button, el, errorText, modal } from "../ui"
 import { action, card, confirmAction, field, rename, row } from "./common"
@@ -120,6 +121,7 @@ export const workspaces: Tool = {
       other,
     )
     const { workspaces } = ctx
+    const { archive } = workspaces
     let sessions: Session[] = []
     let limits: Limits | null = null
     let upload: UploadTarget | null = null
@@ -127,14 +129,20 @@ export const workspaces: Tool = {
     function sessionRow(id: string) {
       const { archived, pinned } = workspaces
       const session = sessions.find(s => s.sessionId === id)
-      const label = session?.title || session?.cwd || id
-      const buttons = row(action(label, () => ctx.openSession(id)))
+      const label = maskSecrets(session?.title || session?.cwd || id)
+      const buttons = row()
       const request = { sessionId: id }
       if (archived.includes(id)) {
-        buttons.append(action(tr("取消归档"), () => rpc("workspace/unarchiveSession", { request })))
+        buttons.append(
+          session && archive
+            ? action(label, () => archive.confirm(id, label, ctx.openSession))
+            : el("span", "", label),
+        )
+        if (archive) buttons.append(action(tr("取消归档"), () => archive.restore(id, () => !page.signal.aborted)))
       } else {
         const pin = pinned.includes(id)
         buttons.append(
+          action(label, () => ctx.openSession(id)),
           action(pin ? tr("取消置顶") : tr("置顶"), () =>
             rpc(pin ? "workspace/unpinSession" : "workspace/pinSession", { request }),
           ),

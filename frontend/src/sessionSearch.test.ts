@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { SessionList } from "./sessions"
+import { SessionArchive } from "./sessionArchive"
 import { ReplyIndex } from "./replyIndex"
 
 const api = vi.hoisted(() => ({
   sessions: vi.fn(),
   loadSessionSeen: async () => ({ scope: "", baseline: null, seen: {} }),
   searchSessions: vi.fn(),
+  promptConnection: vi.fn(),
+  unarchiveSession: vi.fn(),
 }))
 vi.mock("./api", () => ({
   api,
@@ -48,10 +51,18 @@ function search() {
 beforeEach(async () => {
   vi.useFakeTimers()
   api.sessions.mockResolvedValue(rows)
+  api.promptConnection.mockResolvedValue("host")
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
   list = new SessionList(open, vi.fn(), vi.fn())
   document.body.replaceChildren(list.root)
   input = list.root.querySelector("input")!
-  list.reset(true)
+  list.reset(true, new SessionArchive(() => true))
   await step(0)
 })
 
@@ -283,11 +294,135 @@ it("按主机的置顶顺序显示版本组，先排除归档分支再选择代�
   await step()
   hit.resolve({ items: [{ sessionId: "new", snippet: "Plan" }] })
   await step(0)
-  expect(titles()).toEqual(["Ｆｉｌｅ PLAN"])
+  expect(titles()).toEqual(["Ｆｉｌｅ PLAN", "Plan"])
+  expect(list.root.querySelector(".session-list h3:last-of-type")?.textContent).toBe("已归档")
   list.organize([], [])
   expect(titles()).toEqual(["Plan", "Ｆｉｌｅ PLAN"])
   list.organize(["arch"], ["branch"])
   list.reset(true)
   await step(0)
   expect(titles()).toEqual(rows.map(s => s.title))
+})
+
+const archiveFilter = () => list.root.querySelector<HTMLButtonElement>(".session-archived-filter")!
+const firstResult = () => list.root.querySelector<HTMLButtonElement>(".session-row button")!
+const confirm = () => document.querySelector<HTMLButtonElement>("dialog .primary")!
+
+it("归档浏览保留每个版本，普通搜索先列现有对话，归档内标题优先且不混入子代理和空白会话", async () => {
+  api.sessions.mockResolvedValueOnce([
+    ...rows,
+    { ...rows[0], sessionId: "blank", blank: true },
+    { ...rows[1], sessionId: "child", origin: "subagent" },
+  ])
+  await list.refresh()
+  list.setReplyIndex(
+    new ReplyIndex({
+      forks: [{ parentSessionId: "branch", parentPromptSeq: 1, childSessionId: "arch", childPromptSeq: 1 }],
+      recent: ["arch"],
+    }),
+  )
+  list.organize(["arch"], ["old", "branch", "arch", "blank", "child", "missing"])
+  expect(titles()).toEqual(["Plan"])
+  expect(archiveFilter().textContent).toBe("已归档 · 3")
+  const pending = search()
+  type("plan")
+  await step()
+  pending.resolve({
+    items: [
+      { sessionId: "arch", snippet: "Plan token=exampleFixture" },
+      { sessionId: "branch", snippet: "Plan B" },
+      { sessionId: "blank", snippet: "blank" },
+      { sessionId: "child", snippet: "child" },
+    ],
+  })
+  await step(0)
+  expect(titles()).toEqual(["Plan", "Ｆｉｌｅ PLAN", "设计文档", "Product"])
+  expect(list.root.textContent).toContain("token=••••••")
+  archiveFilter().click()
+  expect(titles()).toEqual(["Ｆｉｌｅ PLAN", "设计文档", "Product"])
+  expect(list.root.querySelector(".session-row .icon-button")).toBeNull()
+  type("")
+  expect(titles()).toEqual(["Ｆｉｌｅ PLAN", "Product", "设计文档"])
+  list.organize([], rows.map(row => row.sessionId).concat("child", "blank"))
+  expect(titles()).toEqual(rows.map(row => row.title))
+  list.organize([], [])
+  expect(titles()).toEqual([])
+  archiveFilter().click()
+  expect(archiveFilter().hidden).toBe(true)
+})
+
+it("从归档搜索结果按回车要求确认，主机确认恢复同一会话后才打开", async () => {
+  list.organize([], ["arch"])
+  type("设计")
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  expect(document.querySelector("dialog")?.textContent).toContain("设计文档")
+  document.querySelector("dialog")!.close()
+  expect(api.unarchiveSession).not.toHaveBeenCalled()
+  let finish!: () => void
+  api.unarchiveSession.mockReturnValueOnce(
+    new Promise<void>(done => {
+      finish = done
+    }),
+  )
+  firstResult().click()
+  confirm().click()
+  confirm().click()
+  await step(0)
+  expect(api.unarchiveSession).toHaveBeenCalledExactlyOnceWith("host", "arch")
+  list.organize([], [])
+  expect(open).not.toHaveBeenCalled()
+  finish()
+  await step(0)
+  expect(open).toHaveBeenCalledExactlyOnceWith("arch")
+  expect(document.querySelector("dialog")).toBeNull()
+})
+
+it("恢复未确认时保留错误，不打开、不泄露主机诊断", async () => {
+  list.organize([], ["branch"])
+  archiveFilter().click()
+  api.unarchiveSession.mockRejectedValueOnce(new Error("private diagnostic"))
+  firstResult().click()
+  confirm().click()
+  await step(0)
+  expect(document.querySelector("dialog [role=alert]")?.textContent).toContain("无法确认对话是否已恢复")
+  expect(document.body.textContent).not.toContain("private")
+  expect(open).not.toHaveBeenCalled()
+})
+
+it("切换主机时不延迟发送恢复请求，也不使用前一个主机的迟到回执", async () => {
+  let owner = 1
+  let connect!: (value: string) => void
+  api.promptConnection.mockReturnValueOnce(
+    new Promise<string>(done => {
+      connect = done
+    }),
+  )
+  list.reset(true, new SessionArchive(() => owner === 1))
+  await step(0)
+  list.organize([], ["old"])
+  archiveFilter().click()
+  firstResult().click()
+  confirm().click()
+  owner++
+  connect("previous")
+  await step(0)
+  expect(api.unarchiveSession).not.toHaveBeenCalled()
+  list.reset(true, new SessionArchive(() => owner === 2))
+  await step(0)
+  list.organize([], ["old"])
+  archiveFilter().click()
+  let finish!: () => void
+  api.unarchiveSession.mockReturnValueOnce(
+    new Promise<void>(done => {
+      finish = done
+    }),
+  )
+  firstResult().click()
+  confirm().click()
+  await step(0)
+  expect(api.unarchiveSession).toHaveBeenCalledExactlyOnceWith("host", "old")
+  owner++
+  finish()
+  await step(0)
+  expect(open).not.toHaveBeenCalled()
 })

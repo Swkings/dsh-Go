@@ -13,6 +13,7 @@ import { connectPage } from "./connect"
 import { Navigation } from "./navigation"
 import { WorkspaceFeed } from "./workspaceFeed"
 import { SessionList } from "./sessions"
+import { SessionArchive } from "./sessionArchive"
 import { ReplyStore } from "./replyStore"
 import type { ToolContext } from "./shell"
 import { tools } from "./tools/index"
@@ -196,8 +197,10 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   canChat = typeof target === "string" ? !!target : target.dsh
   transport = typeof target === "string" ? "" : target.transport || ""
   connectedMobile = localMobile
-  history.reset(canChat)
-  workspaces.reset(canChat)
+  const owner = generation
+  const archive = canChat ? new SessionArchive(() => owner === generation && !switching) : undefined
+  history.reset(canChat, archive)
+  workspaces.reset(canChat, archive)
   recovery.reset(canChat)
   if (!resume) chat.reset()
   else if (canChat) chat.resume()

@@ -13,7 +13,7 @@ func (s *Service) Tool(ctx context.Context, method string, args map[string]any) 
 	switch method {
 	case "deepseekChatImport/limits", "directoryPicker/list", "directoryPicker/createDirectory",
 		"workspace/create", "workspace/delete", "workspace/rename",
-		"workspace/pinSession", "workspace/unpinSession", "workspace/archiveSession", "workspace/unarchiveSession",
+		"workspace/pinSession", "workspace/unpinSession", "workspace/archiveSession",
 		"workspaceFiles/list", "workspaceFiles/read", "fileReferences/list",
 		"terminal/list", "terminal/create", "terminal/close", "terminal/rename", "terminal/environment", "terminal/shells",
 		"job/kill", "schedule/catalog", "schedule/history", "schedule/run", "schedule/edit", "schedule/create", "schedule/update", "schedule/delete",

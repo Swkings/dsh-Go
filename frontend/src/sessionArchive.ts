@@ -1,0 +1,54 @@
+import { api } from "./api"
+import { tr } from "./i18n"
+import { button, el, modal } from "./ui"
+
+const unverified = () => tr("无法确认对话是否已恢复，请重新查看归档列表。")
+
+export class SessionArchive {
+  // Capture the connection when the lists bind, never from a later confirmation.
+  private connection = api.promptConnection().catch(() => "")
+
+  constructor(private current: () => boolean) {}
+
+  async restore(id: string, visible: () => boolean, done?: () => void) {
+    const connection = await this.connection
+    if (!this.current() || !visible()) return
+    if (!connection) throw new Error(unverified())
+    try {
+      await api.unarchiveSession(connection, id)
+    } catch {
+      if (this.current() && visible()) throw new Error(unverified())
+      return
+    }
+    if (this.current() && visible()) done?.()
+  }
+
+  confirm(id: string, title: string, open: (id: string) => void) {
+    const dialog = modal(tr("已归档"))
+    const problem = el("p", "problem")
+    problem.setAttribute("role", "alert")
+    const actions = el("div", "actions")
+    const cancel = button(tr("取消"))
+    cancel.onclick = () => dialog.close()
+    const confirm = button(tr("恢复并打开"), undefined, "primary")
+    confirm.onclick = async () => {
+      confirm.disabled = true
+      try {
+        await this.restore(
+          id,
+          () => dialog.open,
+          () => {
+            dialog.close()
+            open(id)
+          },
+        )
+      } catch {
+        problem.textContent = unverified()
+      }
+    }
+    actions.append(cancel, confirm)
+    dialog.append(el("p", "", tr("恢复「{0}」后，对话将重新出现在最近对话中。", title)), problem, actions)
+    dialog.showModal()
+    return dialog
+  }
+}

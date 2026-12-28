@@ -1,4 +1,5 @@
 import { subscribe } from "./api"
+import type { SessionArchive } from "./sessionArchive"
 
 interface Workspace {
   workspaceId: string
@@ -23,6 +24,7 @@ export class WorkspaceFeed {
   readonly spaces = new Map<string, Workspace>()
   pinned: string[] = []
   archived: string[] = []
+  archive?: SessionArchive
   loaded = false
   error = ""
   private stop?: () => void
@@ -30,12 +32,13 @@ export class WorkspaceFeed {
 
   constructor(private organize: (pinned: string[], archived: string[]) => void) {}
 
-  reset(connected: boolean) {
+  reset(connected: boolean, archive?: SessionArchive) {
     this.stop?.()
     this.stop = undefined
     this.spaces.clear()
     this.pinned = []
     this.archived = []
+    this.archive = archive
     this.loaded = false
     this.error = ""
     if (connected) this.follow()

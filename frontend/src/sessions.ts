@@ -1,15 +1,16 @@
 import { tr } from "./i18n"
-import { Ellipsis, GitFork, History, MessageSquare, RefreshCw, Search, Trash2 } from "lucide"
+import { ArchiveRestore, Ellipsis, GitFork, History, MessageSquare, RefreshCw, Search, Trash2 } from "lucide"
 import { api, subscribe, type Session } from "./api"
 import { reportFork } from "./fork"
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
 import { pendingGroups, type SessionAttention } from "./sessionAttention"
+import type { SessionArchive } from "./sessionArchive"
 import { SessionReads } from "./sessionReads"
 import { highlight, SessionSearch } from "./sessionSearch"
 import { button, el, errorText, icon, iconButton, setIconTitle, modal, notify } from "./ui"
 
-type Filter = "pending" | "running" | "unread"
+type Filter = "pending" | "running" | "unread" | "archived"
 
 type SessionUpdate =
   | { type: "ready" | "sessions" }
@@ -33,7 +34,7 @@ export class SessionList {
   private visible = false
   private filter?: Filter
   private filters = el("div", "session-filters")
-  private controls = { pending: button(""), running: button(""), unread: button("") }
+  private controls = { pending: button(""), running: button(""), unread: button(""), archived: button("") }
   private search = el("input")
   private matches = new SessionSearch(() => this.render())
   private results = new Map<string, HTMLButtonElement>()
@@ -44,6 +45,7 @@ export class SessionList {
   private rows: Session[] = []
   private pinned: string[] = []
   private archived = new Set<string>()
+  private archive?: SessionArchive
   private replies?: ReplyIndex
   private version = 0
   private active = ""
@@ -189,7 +191,7 @@ export class SessionList {
     this.render()
   }
 
-  reset(connected: boolean) {
+  reset(connected: boolean, archive?: SessionArchive) {
     this.stop?.()
     this.stop = undefined
     this.syncProblem = ""
@@ -204,6 +206,7 @@ export class SessionList {
     this.rows = []
     this.pinned = []
     this.archived.clear()
+    this.archive = archive
     this.replies = undefined
     this.active = ""
     this.problem = ""
@@ -310,27 +313,28 @@ export class SessionList {
     // Search and management always address a real session, including a
     // matching version that isn't the group's most recent representative.
     const active = this.rows.filter(row => !this.archived.has(row.sessionId))
+    const archived = this.rows.filter(
+      row => this.archived.has(row.sessionId) && !row.blank && row.origin !== "subagent",
+    )
     const groupId = (id: string) => this.replies?.drawerGroupId(id) ?? id
     const markerGroup = terms.length ? (id: string) => id : groupId
     const pending = pendingGroups(active, this.attention, markerGroup)
     const listed = active.filter(row => row.origin !== "subagent" && !row.blank)
     const running = listed.filter(row => row.running)
-    const unread = new Set(
-      listed.filter(row => this.reads?.unread(row, this.active)).map(row => row.sessionId),
-    )
+    const unread = new Set(listed.filter(row => this.reads?.unread(row, this.active)).map(row => row.sessionId))
     if (!pending.size && this.filter === "pending") this.filter = undefined
     this.updateFilter("pending", tr("待确认"), pending.size)
     this.updateFilter("running", tr("运行中"), running.length)
     this.updateFilter("unread", tr("未读"), unread.size)
-    this.filters.hidden = !this.filter && !pending.size && !running.length && !unread.size
+    this.updateFilter("archived", tr("已归档"), archived.length)
+    this.filters.hidden = !this.filter && !pending.size && !running.length && !unread.size && !archived.length
     // Choose a representative only from versions matching the selected status.
     let eligible = active
+    if (this.filter === "archived") eligible = []
     if (this.filter === "running") eligible = running
     if (this.filter === "unread") eligible = listed.filter(row => unread.has(row.sessionId))
     if (this.filter === "pending") eligible = active.filter(row => pending.has(markerGroup(row.sessionId)))
-    const rows = this.matches.results(
-      !terms.length && this.replies ? this.replies.collapse(eligible) : eligible,
-    )
+    const rows = this.matches.results(!terms.length && this.replies ? this.replies.collapse(eligible) : eligible)
     const pinned = new Map<string, number>()
     if (!terms.length && this.pinned.length) {
       for (const id of this.pinned) {
@@ -340,6 +344,8 @@ export class SessionList {
       const rank = (row: Session) => pinned.get(groupId(row.sessionId)) ?? pinned.size
       rows.sort((a, b) => rank(a.row) - rank(b.row))
     }
+    // Archive membership belongs to each physical session, not its version group.
+    if (this.filter === "archived" || (!this.filter && terms.length)) rows.push(...this.matches.results(archived))
     const focused = [...this.results].find(([, button]) => button === document.activeElement)?.[0]
     this.results.clear()
     const fragment = document.createDocumentFragment()
@@ -366,17 +372,20 @@ export class SessionList {
     }
     let previous = ""
     for (const { row, snippet, contentOnly } of rows) {
-      const heading = pinned.has(groupId(row.sessionId))
-        ? tr("已置顶")
-        : contentOnly
-          ? tr("正文匹配")
-          : group(row.updatedAt)
+      const isArchived = this.archived.has(row.sessionId)
+      const heading = isArchived
+        ? tr("已归档")
+        : pinned.has(groupId(row.sessionId))
+          ? tr("已置顶")
+          : contentOnly
+            ? tr("正文匹配")
+            : group(row.updatedAt)
       if (heading !== previous) fragment.append(el("h3", "", heading))
       previous = heading
 
       const item = el("div", "session-row")
       const name = row.title || tr("未命名对话")
-      const pick = button("", MessageSquare)
+      const pick = button("", isArchived ? ArchiveRestore : MessageSquare)
       if (terms.length) this.results.set(row.sessionId, pick)
       pick.title = [name, row.cwd, row.sessionId].filter(Boolean).join("\n")
       const summary = el("span", "session-summary")
@@ -390,6 +399,22 @@ export class SessionList {
         summary.append(preview)
       }
       pick.append(summary)
+      item.append(pick)
+      if (isArchived) {
+        const archive = this.archive
+        pick.disabled = !archive
+        pick.onclick = () => {
+          this.editor = archive?.confirm(row.sessionId, name, id => {
+            if (this.filter === "archived") {
+              this.filter = undefined
+              this.render()
+            }
+            this.open(id)
+          })
+        }
+        fragment.append(item)
+        continue
+      }
       const attention = pending.get(markerGroup(row.sessionId))
       pick.onclick = () =>
         this.open(this.filter === "pending" && attention ? attention.target.sessionId : row.sessionId)
@@ -404,7 +429,6 @@ export class SessionList {
 
       const menu = iconButton(tr("管理对话 · {0}", name), Ellipsis)
       menu.onclick = () => this.edit(row)
-      item.append(pick)
       if (attention) {
         const { kind, target } = attention
         const label = kind === "approval" ? tr("待确认") : kind === "plan" ? tr("计划待审") : tr("待回答")

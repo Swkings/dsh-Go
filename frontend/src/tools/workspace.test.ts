@@ -3,9 +3,12 @@ import { afterEach, expect, test, vi } from "vitest"
 import type { ToolContext } from "../shell"
 import { companion } from "./companion"
 import { splitInput } from "./terminal"
-import { files } from "./workspace"
+import { files, workspaces } from "./workspace"
+import { SessionArchive } from "../sessionArchive"
+import { WorkspaceFeed } from "../workspaceFeed"
 
 const service = vi.hoisted(() => ({ Companion: vi.fn(), PreviewImage: vi.fn(), Tool: vi.fn() }))
+const unarchive = vi.hoisted(() => vi.fn())
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 vi.mock("@wailsio/runtime", () => ({ System: { IsMobile: () => false } }))
 vi.mock("../api", () => ({
@@ -13,7 +16,12 @@ vi.mock("../api", () => ({
     next({ kind: "ready" })
     return vi.fn()
   },
-  api: { sessions: async () => [{ sessionId: "here" }, { sessionId: "there" }] },
+  rpc: async () => null,
+  api: {
+    sessions: async () => [{ sessionId: "here" }, { sessionId: "there" }],
+    promptConnection: async () => "owner",
+    unarchiveSession: unarchive,
+  },
 }))
 
 const root = document.createElement("div")
@@ -30,6 +38,37 @@ test("terminal splits pasted text by host byte limit without splitting emoji", (
   expect(parts.join("")).toBe(original)
   expect(parts.every(p => new TextEncoder().encode(p).length <= 5)).toBe(true)
   expect(parts[0]).toBe("a🐬")
+})
+
+test("工作区的归档标题需先恢复再打开，独立取消归档按钮只恢复", async () => {
+  document.body.append(root)
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+  const feed = new WorkspaceFeed(vi.fn())
+  feed.loaded = true
+  feed.archive = new SessionArchive(() => true)
+  feed.archived = ["here", "missing"]
+  const openSession = vi.fn()
+  const stop = workspaces.mount(root, { ...ctx, workspaces: feed, openSession })
+  await Promise.resolve()
+  const section = [...root.querySelectorAll("details")].find(el => el.textContent?.includes("已归档"))!
+  section.open = true
+  section.dispatchEvent(new Event("toggle"))
+  const byLabel = (label: string) => [...section.querySelectorAll("button")].find(b => b.textContent === label)
+  expect(byLabel("missing")).toBeUndefined()
+  byLabel("取消归档")!.click()
+  await vi.waitFor(() => expect(unarchive).toHaveBeenCalledExactlyOnceWith("owner", "here"))
+  byLabel("here")!.click()
+  expect(openSession).not.toHaveBeenCalled()
+  document.querySelector<HTMLButtonElement>("dialog .primary")!.click()
+  await vi.waitFor(() => expect(openSession).toHaveBeenCalledExactlyOnceWith("here"))
+  expect(unarchive).toHaveBeenCalledTimes(2)
+  if (stop) stop()
 })
 
 test("leaving a file cancels pending image work and discards its late reply", async () => {
