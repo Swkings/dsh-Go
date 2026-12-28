@@ -71,7 +71,7 @@
 .sessions { display: flex; flex: 1; flex-direction: column; min-height: 160px; }
 .sessions-head, .session-search, .session-row { display: flex; align-items: center; }
 .sessions-head { min-height: 49px; padding-left: 11px; justify-content: space-between; }
-.sessions-head h2 { font-size: 13px; color: var(--muted); font-weight: 550; margin: 0; }
+.sessions-head h2 { font-size: 13px; color: var(--muted); font-weight: 550; margin: 0; margin-inline-end: auto; }
 .sessions-head svg { width: 15px; }
 .session-workspace {
   min-width: 0;
@@ -116,6 +116,19 @@
 }
 .empty-sessions svg { opacity: .72; }
 .session-row { border-radius: 9px; margin: 2px 0; }
+.session-folder-toggle {
+  width: 100%;
+  margin-top: 5px;
+  padding: 7px 10px 7px 4px;
+  justify-content: flex-start;
+  gap: 6px;
+  color: var(--muted);
+  text-align: start;
+}
+.session-folder-toggle[aria-expanded=false] > svg { transform: rotate(-90deg); }
+.session-folder-toggle small { margin-inline-start: auto; }
+.session-folder-toggle.contains-current { color: var(--accent); background: var(--soft); }
+.session-row.filed { margin-inline-start: 16px; }
 .session-row:hover { background: var(--hover); }
 .session-row button:first-child {
   flex: 1;

@@ -50,7 +50,7 @@ export function highlight(target: HTMLElement, text: string, terms: string[], ex
   target.append(text.slice(offset))
 }
 
-interface Match {
+export interface Match {
   row: Session
   snippet?: string
   contentOnly?: boolean

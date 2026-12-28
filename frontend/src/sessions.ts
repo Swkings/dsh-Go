@@ -1,15 +1,27 @@
 import { tr } from "./i18n"
-import { ArchiveRestore, Ellipsis, GitFork, History, MessageSquare, RefreshCw, Search, Trash2 } from "lucide"
+import {
+  ArchiveRestore,
+  ChevronDown,
+  Ellipsis,
+  Folders,
+  History,
+  MessageSquare,
+  Pin,
+  RefreshCw,
+  Search,
+} from "lucide"
 import { api, subscribe, type Session } from "./api"
-import { reportFork } from "./fork"
+import { showSessionEditor } from "./sessionEditor"
 import { WorkspacePicker } from "./workspacePicker"
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
 import { pendingGroups, type SessionAttention } from "./sessionAttention"
 import type { SessionArchive } from "./sessionArchive"
+import { folderMark, showFolderEditor } from "./sessionFolderEditor"
+import { membership, organizeRows, SessionFolders, type DrawerItem } from "./sessionFolders"
 import { SessionReads } from "./sessionReads"
 import { highlight, SessionSearch } from "./sessionSearch"
-import { button, el, errorText, icon, iconButton, setIconTitle, modal, notify } from "./ui"
+import { button, el, errorText, icon, iconButton, setIconTitle } from "./ui"
 
 type Filter = "pending" | "running" | "unread" | "archived"
 
@@ -43,6 +55,8 @@ export class SessionList {
   private composing = false
   private suspended = false
   private list = el("div", "session-list")
+  private manage = iconButton(tr("管理文件夹"), Folders)
+  folders?: SessionFolders
   private refreshButton = iconButton(tr("刷新会话"), RefreshCw)
   private rows: Session[] = []
   private pinned: string[] = []
@@ -65,7 +79,9 @@ export class SessionList {
     choose?: (id: string, label: string, pending: boolean) => void,
   ) {
     const header = el("div", "sessions-head")
-    header.append(el("h2"), this.refreshButton)
+    header.append(el("h2"), this.refreshButton, this.manage)
+    this.manage.classList.add("session-folder-manage")
+    this.manage.onclick = () => this.manageFolders()
     this.refreshButton.onclick = () => {
       this.updateSearch(true)
       if (this.stop) void this.refresh()
@@ -94,7 +110,10 @@ export class SessionList {
       }
       this.filters.append(control)
     }
-    this.workspace = new WorkspacePicker((id, label, pending) => choose?.(id, label, pending), () => this.render())
+    this.workspace = new WorkspacePicker(
+      (id, label, pending) => choose?.(id, label, pending),
+      () => this.render(),
+    )
     this.workspace.root.addEventListener("change", () => (this.list.scrollTop = 0))
     this.root.append(header, this.workspace.root, input, this.filters, this.list)
     this.relabel()
@@ -102,6 +121,7 @@ export class SessionList {
   relabel() {
     this.root.querySelector("h2")!.textContent = tr("最近对话")
     setIconTitle(this.refreshButton, tr("刷新会话"))
+    setIconTitle(this.manage, tr("管理文件夹"))
     this.workspace.relabel()
     this.search.placeholder = tr("在主机上搜索对话")
     this.search.title = tr("搜索标题、正文、目录或会话 ID")
@@ -209,6 +229,7 @@ export class SessionList {
     this.attention = {}
     this.filter = undefined
     this.reads = undefined
+    this.folders = undefined
     this.rows = []
     this.pinned = []
     this.archived.clear()
@@ -223,6 +244,11 @@ export class SessionList {
     this.search.parentElement!.hidden = !connected
     this.refreshButton.hidden = !connected
     if (connected) {
+      const folders = new SessionFolders(() => {
+        if (folders === this.folders) this.render()
+      })
+      this.folders = folders
+      void folders.load()
       const reads = (this.reads = new SessionReads())
       void reads.load().then(() => {
         if (this.reads !== reads) return
@@ -315,7 +341,27 @@ export class SessionList {
     control.setAttribute("aria-pressed", String(this.filter === kind))
   }
 
+  private manageFolders(session?: Session) {
+    const state = this.folders
+    if (!state?.ready) return
+    const index = membership(state.folders, id => this.replies?.drawerGroupId(id) ?? id)
+    const target = session && {
+      title: session.title || tr("未命名对话"),
+      folderID: index.folder(session.sessionId),
+    }
+    const ids = session && index.targets(session.sessionId)
+    this.trackEditor(showFolderEditor(state.folders, change => state.change(change, ids), target))
+  }
+
+  private trackEditor(dialog: HTMLDialogElement) {
+    this.editor = dialog
+    dialog.addEventListener("close", () => {
+      if (this.editor === dialog) this.editor = undefined
+    })
+  }
+
   private render() {
+    this.manage.hidden = !this.folders?.ready
     const terms = this.matches.terms
     // Search and management always address a real session, including a
     // matching version that isn't the group's most recent representative.
@@ -330,7 +376,9 @@ export class SessionList {
     const pending = pendingGroups(active, this.attention, markerGroup)
     const listed = active.filter(row => row.origin !== "subagent" && !row.blank)
     const running = listed.filter(row => row.running)
-    const unread = new Set(listed.filter(row => this.reads?.unread(row, this.active)).map(row => row.sessionId))
+    const unread = new Set(
+      listed.filter(row => this.reads?.unread(row, this.active)).map(row => row.sessionId),
+    )
     if (!pending.size && this.filter === "pending") this.filter = undefined
     this.updateFilter("pending", tr("待确认"), pending.size)
     this.updateFilter("running", tr("运行中"), running.length)
@@ -343,7 +391,9 @@ export class SessionList {
     if (this.filter === "running") eligible = running
     if (this.filter === "unread") eligible = listed.filter(row => unread.has(row.sessionId))
     if (this.filter === "pending") eligible = active.filter(row => pending.has(markerGroup(row.sessionId)))
-    const rows = this.matches.results(!terms.length && this.replies ? this.replies.collapse(eligible) : eligible)
+    const rows = this.matches.results(
+      !terms.length && this.replies ? this.replies.collapse(eligible) : eligible,
+    )
     const pinned = new Map<string, number>()
     if (!terms.length && this.pinned.length) {
       for (const id of this.pinned) {
@@ -351,23 +401,33 @@ export class SessionList {
         const key = groupId(id)
         if (!pinned.has(key)) pinned.set(key, pinned.size)
       }
-      const rank = (row: Session) => pinned.get(groupId(row.sessionId)) ?? pinned.size
-      rows.sort((a, b) => rank(a.row) - rank(b.row))
+      if (this.filter) {
+        const rank = (row: Session) => pinned.get(groupId(row.sessionId)) ?? pinned.size
+        rows.sort((a, b) => rank(a.row) - rank(b.row))
+      }
     }
     // Archive membership belongs to each physical session, not its version group.
-    if (this.filter === "archived" || (!this.filter && terms.length)) rows.push(...this.matches.results(archived))
+    if (this.filter === "archived" || (!this.filter && terms.length))
+      rows.push(...this.matches.results(archived))
+    const items: DrawerItem[] =
+      !terms.length && !this.filter
+        ? organizeRows(rows, this.folders?.folders ?? [], groupId, pinned, !!members, this.active)
+        : rows
     const focused = [...this.results].find(([, button]) => button === document.activeElement)?.[0]
     this.results.clear()
+    const focusFolder = this.list.querySelector<HTMLElement>(".session-folder-toggle:focus")?.dataset.folder
+    let restore: HTMLButtonElement | undefined
     const fragment = document.createDocumentFragment()
     const problem = this.problem || this.syncProblem
     if (problem) fragment.append(el("p", "problem", problem))
+    if (this.folders?.problem) fragment.append(el("p", "problem", this.folders.problem))
     if (this.workspace.pending) {
       fragment.append(el("p", "muted", tr("正在同步工作区…")))
       this.list.replaceChildren(fragment)
       return
     }
     if (terms.length) fragment.append(this.matches.status())
-    if (!rows.length && !problem && !this.matches.pending) {
+    if (!items.length && !problem && !this.matches.pending) {
       const hint = el("div", "empty-sessions")
       hint.append(
         icon(History, 21),
@@ -386,7 +446,26 @@ export class SessionList {
       fragment.append(hint)
     }
     let previous = ""
-    for (const { row, snippet, contentOnly } of rows) {
+    for (const entry of items) {
+      if ("folder" in entry) {
+        const { folder, count, current } = entry
+        const toggle = button("", undefined, "session-folder-toggle")
+        toggle.dataset.folder = folder.id
+        toggle.setAttribute("aria-expanded", String(!folder.collapsed))
+        toggle.classList.toggle("contains-current", current && folder.collapsed)
+        toggle.append(
+          icon(ChevronDown, 14),
+          folderMark(folder),
+          el("span", "truncate", folder.name),
+          el("small", "", String(count)),
+        )
+        toggle.onclick = () => this.folders?.toggle(folder.id)
+        if (focusFolder === folder.id) restore = toggle
+        fragment.append(toggle)
+        previous = ""
+        continue
+      }
+      const { row, snippet, contentOnly, filed } = entry
       const isArchived = this.archived.has(row.sessionId)
       const heading = isArchived
         ? tr("已归档")
@@ -395,12 +474,16 @@ export class SessionList {
           : contentOnly
             ? tr("正文匹配")
             : group(row.updatedAt)
-      if (heading !== previous) fragment.append(el("h3", "", heading))
-      previous = heading
+      if (!filed && heading !== previous) {
+        fragment.append(el("h3", "", heading))
+        previous = heading
+      }
 
-      const item = el("div", "session-row")
+      const item = el("div", filed ? "session-row filed" : "session-row")
       const name = row.title || tr("未命名对话")
-      const pick = button("", isArchived ? ArchiveRestore : MessageSquare)
+      const hasPin = filed && pinned.has(groupId(row.sessionId))
+      const pick = button("", isArchived ? ArchiveRestore : hasPin ? Pin : MessageSquare)
+      if (hasPin) pick.setAttribute("aria-label", tr("置顶 · ") + name)
       if (terms.length) this.results.set(row.sessionId, pick)
       pick.title = [name, row.cwd, row.sessionId].filter(Boolean).join("\n")
       const summary = el("span", "session-summary")
@@ -458,90 +541,21 @@ export class SessionList {
     }
     this.list.replaceChildren(fragment)
     if (focused) (this.results.get(focused) ?? this.search).focus()
+    restore?.focus({ preventScroll: true })
   }
 
-  private async edit(session: Session) {
-    const dialog = modal(tr("管理对话"))
-    this.editor = dialog
-    dialog.addEventListener("close", () => {
-      if (this.editor === dialog) this.editor = undefined
-    })
-    const form = el("form", "session-form")
-    const title = el("input")
-    title.value = session.title || ""
-    title.placeholder = tr("对话标题")
-    title.setAttribute("aria-label", title.placeholder)
-    title.required = true
-    const problem = el("p", "problem")
-    problem.setAttribute("role", "alert")
-    const actions = el("div", "actions")
-    const save = button(tr("保存"), undefined, "primary")
-    save.type = "submit"
-    actions.append(save)
-    form.append(title, el("code", "", session.cwd || session.sessionId), problem, actions)
-    dialog.append(form)
-    dialog.showModal()
-    title.select()
-
-    async function run(action: () => Promise<void>) {
-      if (!dialog.open) return
-      for (const b of actions.querySelectorAll("button")) b.disabled = true
-      try {
-        await action()
-        dialog.close()
-      } catch (e) {
-        problem.textContent = errorText(e)
-        for (const b of actions.querySelectorAll("button")) b.disabled = false
-      }
-    }
-    form.onsubmit = e => {
-      e.preventDefault()
-      const text = title.value.trim()
-      if (!text) {
-        problem.textContent = tr("请输入对话标题")
-        return
-      }
-      void run(async () => {
-        await api.rename(session.sessionId, text)
-        await this.refresh()
-      })
-    }
-    if (session.origin !== "subagent") {
-      const fork = button(tr("分叉对话"), GitFork)
-      fork.title = tr("保留原对话，从最近已结束的回合创建新对话")
-      actions.prepend(fork)
-      fork.onclick = () =>
-        run(async () => {
-          const result = await api.fork(session.sessionId, null)
-          if (!dialog.open) return
-          this.open(result.sessionId)
-          void this.refresh()
-          reportFork(result)
-        })
-    }
-    try {
-      if (!(await api.canDelete()) || !dialog.open) return
-      const remove = button(tr("删除"), Trash2, "danger")
-      actions.prepend(remove)
-      remove.onclick = () => {
-        const confirm = button(tr("确认删除"), Trash2, "danger")
-        form.replaceChildren(
-          el("p", "", tr("从主机永久删除「{0}」？此操作无法撤销。", session.title || session.sessionId)),
-          problem,
-          actions,
-        )
-        actions.replaceChildren(confirm)
-        confirm.onclick = () =>
-          run(async () => {
-            await api.delete(session.sessionId)
-            if (!dialog.open) return
-            this.removed(session.sessionId)
-            await this.refresh()
-            notify(tr("已删除对话"))
-          })
-      }
-    } catch (e) {
-      problem.textContent = errorText(e)
-    }
+  private edit(session: Session) {
+    const folders = this.folders
+    this.trackEditor(
+      showSessionEditor(session, {
+        open: this.open,
+        refresh: () => this.refresh(),
+        move: folders?.ready ? () => this.manageFolders(session) : undefined,
+        unfile: () => {
+          if (folders === this.folders) folders?.removeSession(session.sessionId)
+        },
+        removed: this.removed,
+      }),
+    )
   }
 }

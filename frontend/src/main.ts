@@ -229,7 +229,7 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
     chat.leaveForeground()
     history.suspendSearch()
     app.inert = true
-    await Promise.all([chat.flushDrafts(), history.workspace.flush()])
+    await Promise.all([chat.flushDrafts(), history.workspace.flush(), history.folders?.flush()])
     const next = connect ? await connect() : await api.disconnect().then(() => "")
     app.inert = false
     localHost = connect === api.connectLocal ? "本机 DSH" : connect === api.connectMobile ? "手机 DSH" : undefined
