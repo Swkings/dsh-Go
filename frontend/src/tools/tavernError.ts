@@ -3,6 +3,10 @@ import { errorText, notify } from "../ui"
 import { action } from "./common"
 
 const knownErrors = translatedLabels({
+  "tavern/invalid-lorebook": "无法解析世界书，请检查 JSON 文件。",
+  "tavern/pack-draft-empty": "角色没有玩法声明，请至少选择一本世界书。",
+  "tavern/pack-draft-stale": "导出的来源或选项已更改，请重新预览。",
+  "tavern/pack-draft-schema": "请检查状态路径。路径必须存在，不能重复或相互包含。",
   "tavern/pack-invalid": "玩法包格式无效，请检查 .dshpack 文件。",
   "tavern/pack-book-identity": "玩法包和已有世界书的标识冲突。请停用其中一个来源后重试。",
   "tavern/pack-limit": "玩法包或其中的资源超出限制。",

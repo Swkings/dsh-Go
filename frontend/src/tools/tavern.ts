@@ -26,6 +26,7 @@ import { showState } from "./tavernState"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
 import { packLibrary } from "./tavernPacks"
+import { packDraft } from "./tavernPackDraft"
 import { showBindings } from "./tavernBindings"
 import { showTree } from "./tavernTree"
 import { confirmShelfDeletion } from "./tavernDelete"
@@ -587,6 +588,11 @@ export const tavern: Tool = {
             ),
             exportCard(false),
             exportCard(true),
+            action(
+              tr("导出为玩法包"),
+              () => packDraft(dialog(tr("导出为玩法包")), card),
+              "tavern-pack-draft-open",
+            ),
             deleteCharacter,
           ),
         )
