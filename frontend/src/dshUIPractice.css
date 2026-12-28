@@ -1,0 +1,49 @@
+.dsh-ui-quiz, .dsh-ui-checklist {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+}
+.dsh-ui-quiz .dsh-ui-option, .dsh-ui-checklist label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  text-align: start;
+}
+.dsh-ui-quiz .dsh-ui-option {
+  background: var(--panel);
+  border-color: transparent;
+  opacity: 1;
+  line-height: 1.5;
+}
+.dsh-ui-option > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--hover);
+  font-size: 13px;
+  font-weight: 600;
+}
+.dsh-ui-quiz .dsh-ui-option:is([data-tone=good], [data-tone=bad], [data-tone=info]) {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 9%, var(--bg));
+}
+.dsh-ui-verdict:empty { display: none }
+.dsh-ui-verdict { background: var(--panel); border-radius: 10px; padding: 12px }
+.dsh-ui-verdict .markdown { margin-top: 4px }
+.dsh-ui-retry, .dsh-ui-check { justify-self: start }
+.dsh-ui-checklist { gap: 4px }
+.dsh-ui-checklist > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+.dsh-ui-checklist strong { flex: 1 1 6em }
+.dsh-ui-checklist output { margin-inline-start: auto; font-weight: 600 }
+.dsh-ui-checklist label { cursor: pointer }
+.dsh-ui-checklist input { width: 20px; height: 20px; margin: 0 }
+.dsh-ui-checklist input:checked + span > span { color: var(--muted); text-decoration: line-through }
+.dsh-ui-checklist small { display: block }
+.dsh-ui-checklist progress { width: 100%; height: 5px; accent-color: var(--accent) }
+.dsh-ui-checklist progress[value="0"] { opacity: .7 }
+.dsh-ui-checklist:has(output[data-tone=good]) :is(progress, input) { accent-color: var(--good) }

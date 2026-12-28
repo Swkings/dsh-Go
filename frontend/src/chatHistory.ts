@@ -23,6 +23,7 @@ function renderMessage(
   reading: ReadAloud,
   thinking?: HTMLElement,
   quote?: (text: string) => void,
+  previous?: HTMLElement,
 ) {
   const text = maskSecrets(message.role === "user" ? withoutAppNotes(message.text) : message.text)
   const row = el("article", "message " + message.role)
@@ -53,7 +54,7 @@ function renderMessage(
     row.append(bubble)
     if (quote && body.trim()) actions.append(quoteButton(source, body, quote))
   } else if (text && message.role === "assistant") {
-    const content = assistantMarkdown(text)
+    const content = assistantMarkdown(text, previous)
     row.append(content)
     if (quote && text.trim()) actions.append(quoteButton(content, text, quote))
   } else if (text) row.append(el("div", "plain", text))
@@ -176,6 +177,7 @@ export class ChatHistory {
   snapshot(event: ChatEvent) {
     this.discardStream()
     this.commands.clear()
+    const sameScope = !this.root.inert && this.scope === (event.scope ?? "")
     this.scope = event.scope ?? ""
     this.subagent = !!event.subagent
     this.idle = false
@@ -192,17 +194,19 @@ export class ChatHistory {
     }
     this.cursor = event.cursor ?? -1
     this.root.inert = false
-    this.paint(!!event.running)
+    this.paint(!!event.running, sameScope)
   }
 
-  private paint(running?: boolean) {
+  private paint(running?: boolean, keepAnswers = true) {
     this.discardHistory()
     this.reading.stop()
     closeAttachment()
     const viewport = this.scroll.getBoundingClientRect()
     const expanded = new Set<string>()
+    const previous = new Map<number, HTMLElement>()
     let anchor: HTMLElement | undefined
     for (const row of this.root.querySelectorAll<HTMLElement>(".message")) {
+      if (keepAnswers) previous.set(Number(row.dataset.seq), row)
       // Opening a card's source must never open the reasoning block on repaint.
       row.querySelectorAll("details").forEach((detail, index) => {
         if (detail.open) expanded.add(row.dataset.seq + ":" + index)
@@ -213,7 +217,7 @@ export class ChatHistory {
     this.root.replaceChildren(
       ...this.records.flatMap(msg => {
         if (msg.role === "command") return this.commands.record(msg) ?? []
-        const row = this.render(msg)
+        const row = this.render(msg, undefined, previous.get(msg.seq))
         row.querySelectorAll("details").forEach((detail, index) => {
           if (expanded.has(row.dataset.seq + ":" + index)) detail.open = true
         })
@@ -260,7 +264,7 @@ export class ChatHistory {
     }
   }
 
-  private render(message: Message, live?: ThinkingBlock) {
+  private render(message: Message, live?: ThinkingBlock, previous?: HTMLElement) {
     let thinking: HTMLElement | undefined
     if (message.reasoning && message.role !== "tool") {
       const block = live?.matches(message.reasoning) ? live : new ThinkingBlock(this.active, this.scope)
@@ -274,6 +278,7 @@ export class ChatHistory {
       this.reading,
       thinking,
       this.scope && !this.subagent ? this.quote : undefined,
+      previous,
     )
     if (message.role === "user" && this.scope && !this.subagent)
       row

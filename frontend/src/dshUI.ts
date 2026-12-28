@@ -2,6 +2,7 @@ import { lexer, walkTokens } from "marked"
 import { tr } from "./i18n"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
+import { checklist, quiz, type PickState } from "./dshUIPractice"
 import { el, markdown } from "./ui"
 import "./dshUI.css"
 
@@ -111,10 +112,14 @@ function compare(raw: Data) {
   return group
 }
 
-function cardFor(source: string) {
+type CardPicks = { source: string; picks: Map<number, PickState> }
+const progress = new WeakMap<Element, Map<number, CardPicks>>()
+
+function cardFor(source: string, saved?: CardPicks) {
   if (source.length > 16384 || new TextEncoder().encode(source).length > 16384) throw invalid
   const json: unknown = JSON.parse(source)
   const root = Array.isArray(json) ? { type: "stack", children: json } : object(json)
+  const picks = new Map<number, PickState>()
   let nodes = 0
   function render(node: Data, depth: number): HTMLElement {
     if (
@@ -151,6 +156,13 @@ function cardFor(source: string) {
         if (node.caption != null) metric.append(el("small", "", text(node.caption)))
         return metric
       }
+      case "quiz":
+      case "checklist": {
+        const prior = saved?.source === source ? saved.picks.get(nodes) : undefined
+        const { view, state } = node.type === "quiz" ? quiz(node, prior) : checklist(node, prior)
+        picks.set(nodes, state)
+        return view
+      }
       case "steps":
         return steps(node)
       case "chart":
@@ -166,26 +178,33 @@ function cardFor(source: string) {
   const card = el("section", "dsh-ui-card")
   if (root.title != null) card.append(el("strong", "dsh-ui-title", text(root.title, 80)))
   card.append(render(root, 1))
-  return card
+  return { card, picks }
 }
 
 // Marked also emits a code block at EOF for an interrupted fence. Inspect
 // the original tokens only for possible cards, leaving ordinary Markdown alone.
-export function assistantMarkdown(masked: string) {
+export function assistantMarkdown(masked: string, previous?: Element) {
   const body = markdown(masked)
   if (!masked.includes("dsh-ui")) return body
   const blocks = body.querySelectorAll("pre > code")
+  const oldBody = previous?.querySelector(":scope > .markdown")
+  const saved = oldBody && progress.get(oldBody)
+  const cards = new Map<number, CardPicks>()
+  let cardIndex = 0
   let index = 0
   walkTokens(lexer(masked), token => {
     if (token.type !== "code") return
     const block = blocks[index++]?.parentElement
     if (!block || token.lang !== "dsh-ui") return
+    // Broken blocks still occupy a position. Two identical checklists must never exchange ticks.
+    const slot = cardIndex++
     const raw = token.raw.trimEnd()
     const fence = raw.match(/^ {0,3}(\x60{3,}|~{3,})/)?.[1]
     const last = raw.slice(raw.lastIndexOf("\n") + 1).trim()
     if (!fence || !last.startsWith(fence)) return
     try {
-      const card = cardFor(token.text)
+      const { card, picks } = cardFor(token.text, saved?.get(slot))
+      if (picks.size) cards.set(slot, { source: token.text, picks })
       const original = el("details", "dsh-ui-source")
       original.append(el("summary", "", tr("查看原文")))
       block.replaceWith(card)
@@ -195,5 +214,6 @@ export function assistantMarkdown(masked: string) {
       if (error !== invalid && !(error instanceof SyntaxError)) throw error
     }
   })
+  if (cards.size) progress.set(body, cards)
   return body
 }
