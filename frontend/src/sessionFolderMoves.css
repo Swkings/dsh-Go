@@ -1,0 +1,12 @@
+.folder-preferences { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.folder-selection { width: min(454px, calc(100vw - 26px)); }
+.folder-selection .folder-checks { max-height: 50vh; overflow-y: auto; }
+.folder-selection label { display: flex; gap: 10px; align-items: center; padding: 10px 6px; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.folder-selection label:hover { background: var(--hover); }
+.folder-selection label:has(:checked) { background: var(--soft); }
+.folder-selection input { flex: none; }
+.folder-selection small { margin-inline-start: auto; max-width: 40%; }
+.folder-selection .actions { align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.folder-selection .actions .muted { margin-inline-end: auto; font-size: 13px; }
+.folder-moved:not(:empty) { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px; padding-inline-start: 10px; border-radius: 8px; background: var(--soft); overflow-wrap: anywhere; font-size: 13px; }
+.folder-moved button { flex: none; color: var(--accent); }

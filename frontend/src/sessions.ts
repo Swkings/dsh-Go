@@ -18,7 +18,8 @@ import { maskSecrets } from "./privacy"
 import { pendingGroups, type SessionAttention } from "./sessionAttention"
 import type { SessionArchive } from "./sessionArchive"
 import { folderMark, showFolderEditor } from "./sessionFolderEditor"
-import { membership, organizeRows, SessionFolders, type DrawerItem } from "./sessionFolders"
+import { SessionFolderMoves } from "./sessionFolderMoves"
+import { organizeRows, SessionFolders, type DrawerItem } from "./sessionFolders"
 import { orderChoice } from "./sessionOrder"
 import { SessionReads } from "./sessionReads"
 import { highlight, SessionSearch } from "./sessionSearch"
@@ -57,6 +58,7 @@ export class SessionList {
   private suspended = false
   private list = el("div", "session-list")
   private manage = iconButton(tr("管理文件夹"), Folders)
+  private moves = new SessionFolderMoves()
   folders?: SessionFolders
   private refreshButton = iconButton(tr("刷新会话"), RefreshCw)
   private rows: Session[] = []
@@ -116,7 +118,7 @@ export class SessionList {
       () => this.render(),
     )
     this.workspace.root.addEventListener("change", () => (this.list.scrollTop = 0))
-    this.root.append(header, this.workspace.root, input, this.filters, this.list)
+    this.root.append(header, this.workspace.root, input, this.filters, this.moves.notice, this.list)
     this.relabel()
   }
   relabel() {
@@ -168,6 +170,7 @@ export class SessionList {
   // Cancel pending input before Go swaps connections.
   suspendSearch() {
     this.suspended = true
+    this.moves.reset()
     this.folders?.order.observe([])
     this.matches.set("")
   }
@@ -228,6 +231,7 @@ export class SessionList {
     window.clearTimeout(this.pendingRefresh)
     this.editor?.close()
     this.editor = undefined
+    this.moves.reset()
     this.connected = connected
     this.version++
     this.attention = {}
@@ -349,16 +353,18 @@ export class SessionList {
   private manageFolders(session?: Session) {
     const state = this.folders
     if (!state?.ready) return
-    const index = membership(state.folders, id => this.replies?.drawerGroupId(id) ?? id)
-    const target = session && {
-      title: session.title || tr("未命名对话"),
-      folderID: index.folder(session.sessionId),
+    if (session) return this.trackEditor(this.moves.choose(state, [session]))
+    const preferences = el("div", "folder-preferences")
+    preferences.append(orderChoice(state.created, created => state.setCreated(created)))
+    const bulk = button(tr("批量移动对话"), undefined, "folder-bulk")
+    preferences.append(bulk)
+    const dialog = showFolderEditor(state.folders, edit => state.change(edit), undefined, preferences)
+    bulk.onclick = () => {
+      if (!dialog.open || this.folders !== state || this.suspended) return
+      dialog.close()
+      this.trackEditor(this.moves.select(state))
     }
-    const ids = session && index.targets(session.sessionId)
-    const preferences = session ? undefined : orderChoice(state.created, created => state.setCreated(created))
-    this.trackEditor(
-      showFolderEditor(state.folders, change => state.change(change, ids), target, preferences),
-    )
+    this.trackEditor(dialog)
   }
 
   private trackEditor(dialog: HTMLDialogElement) {
@@ -426,6 +432,12 @@ export class SessionList {
       !terms.length && !this.filter
         ? organizeRows(rows, this.folders?.folders ?? [], groupId, pinned, !!members, this.active)
         : rows
+    this.moves.observe(
+      this.suspended ? undefined : this.folders,
+      this.workspace.pending ? [] : items,
+      this.archived,
+      this.replies,
+    )
     const canRead =
       this.visible && !this.suspended && !this.problem && !this.syncProblem && !this.workspace.pending
     this.folders?.order.observe(order && canRead ? items : [])

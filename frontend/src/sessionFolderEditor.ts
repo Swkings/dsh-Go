@@ -53,7 +53,7 @@ function markPicker(initial?: Mark) {
 export function showFolderEditor(
   folders: readonly SessionFolder[],
   change: (operation: FolderEdit) => void,
-  target?: { title: string; folderID: string },
+  target?: { title: string; folderID: string; anyFiled?: boolean },
   preferences?: HTMLElement,
 ) {
   const heading = target ? tr("移到文件夹") : tr("管理文件夹")
@@ -199,7 +199,7 @@ export function showFolderEditor(
     down.onclick = () => move(1)
   }
   if (!target) boundaries()
-  if (target?.folderID) {
+  if (target?.folderID || target?.anyFiled) {
     const remove = button(tr("移出文件夹"), FolderMinus, "folder-remove")
     remove.onclick = () => finish(remove, { kind: "assign", id: "" })
     home.append(remove)

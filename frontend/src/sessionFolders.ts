@@ -152,6 +152,19 @@ export class SessionFolders {
     this.save()
   }
 
+  moveSessions(edit: FolderEdit, ids: readonly string[]) {
+    // A version group can have physical entries in several different folders.
+    // Keep the immutable assignments, including their order, for one undo.
+    const before = this.folders
+    this.change(edit, ids)
+    const after = this.folders
+    return () => {
+      if (this.folders !== after) return
+      this.folders = edit.kind === "create" ? [{ ...after[0], sessionIds: [] }, ...before] : before
+      this.save()
+    }
+  }
+
   change(edit: FolderEdit, target: readonly string[] = []) {
     const folders = this.folders.slice()
     switch (edit.kind) {
