@@ -8,7 +8,10 @@ import (
 	"strings"
 )
 
-var providerID = regexp.MustCompile(`^custom-[a-z0-9]+(-[a-z0-9]+)*$`)
+var (
+	providerID       = regexp.MustCompile(`^custom-[a-z0-9]+(-[a-z0-9]+)*$`)
+	providerTemplate = regexp.MustCompile(`\$\{credential:([A-Za-z_][A-Za-z0-9_]*)\}`)
+)
 
 func providerRef(id string) string {
 	return strings.ToUpper(strings.ReplaceAll(id, "-", "_")) + "_API_KEY"
@@ -38,6 +41,11 @@ func (p *providerCatalog) reserve(raw any, owner string) {
 	case string:
 		if strings.HasPrefix(v, "CUSTOM_") && strings.HasSuffix(v, "_API_KEY") {
 			p.reserved[v] = true
+		}
+		// MCP resolves every template in a transport string through the
+		// same Host credential store, including references not yet set.
+		for _, match := range providerTemplate.FindAllStringSubmatch(v, -1) {
+			p.reserved[match[1]] = true
 		}
 	}
 }
