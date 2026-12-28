@@ -4,6 +4,11 @@ import { action } from "./common"
 
 const knownErrors = translatedLabels({
   "tavern/invalid-lorebook": "无法解析世界书，请检查 JSON 文件。",
+  "tavern/pack-card-unsupported": "当前角色卡或玩法包组合不支持合并导出。",
+  "tavern/pack-card-media": "请确认允许复制必需的图片，且图片格式受支持。",
+  "tavern/pack-card-selection": "请重新检查所选资源，勾选全部必需项。",
+  "tavern/pack-card-stale": "角色卡或玩法包已变更，请重新读取并预览。",
+  "tavern/pack-card-empty": "此范围没有可合并的玩法声明或资源。",
   "tavern/pack-draft-empty": "没有玩法声明时，请至少选择一本世界书或一张图片。",
   "tavern/pack-draft-stale": "导出的来源或选项已更改，请重新预览。",
   "tavern/pack-draft-selection": "无法核对所选变更。请重新打开草稿并检查修订。",

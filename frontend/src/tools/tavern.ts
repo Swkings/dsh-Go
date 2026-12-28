@@ -26,6 +26,7 @@ import { showState } from "./tavernState"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
 import { packLibrary } from "./tavernPacks"
+import { packCard } from "./tavernPackCard"
 import { packDraft } from "./tavernPackDraft"
 import { showBindings } from "./tavernBindings"
 import { showTree } from "./tavernTree"
@@ -588,6 +589,14 @@ export const tavern: Tool = {
             ),
             exportCard(false),
             exportCard(true),
+            action(
+              tr("导出带玩法包的角色卡"),
+              () => {
+                if (disposed || library.disabled || cancel || character?.card.id !== card.id) return
+                packCard(dialog(tr("导出带玩法包的角色卡")), card, chat)
+              },
+              "tavern-pack-card-open",
+            ),
             action(
               tr("作者草稿与玩法包导出"),
               () => {
