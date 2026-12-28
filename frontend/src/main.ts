@@ -354,6 +354,33 @@ document.addEventListener("visibilitychange", () => {
     void chat.resumeDrafts()
   }
 })
+if (mobile && !ohos && System.IsAndroid()) {
+  let latest = 0
+  Events.On("pet:open", async ({ data }) => {
+    const { connection, sessionID } = data ?? {}
+    if (!canChat || switching || typeof connection !== "string" || !connection) return
+    if (typeof sessionID !== "string" || !sessionID.trim()) return
+    const owner = generation
+    const tap = ++latest
+    const current = () => owner === generation && tap === latest && !switching
+    // Android can deliver the tap before the WebView resumes. A dialog's
+    // close handler may change hosts or open another confirmation.
+    while (current()) {
+      const dialog = document.querySelector("dialog[open]")
+      if (dialog || document.hidden) {
+        await new Promise(resolve => {
+          if (dialog) dialog.addEventListener("close", resolve, { once: true })
+          else document.addEventListener("visibilitychange", resolve, { once: true })
+        })
+        continue
+      }
+      if ((await api.promptConnection().catch(() => "")) !== connection) return
+      if (document.hidden || document.querySelector("dialog[open]")) continue
+      if (current()) openSession(sessionID)
+      return
+    }
+  })
+}
 if (ohos)
   window.addEventListener("dsh:ohos-unavailable", () => {
     // Keep unsaved drafts accessible until the user chooses to leave the page.
