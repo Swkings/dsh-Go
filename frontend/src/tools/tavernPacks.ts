@@ -12,6 +12,7 @@ import { requestID } from "../requestID"
 import { button, el, icon } from "../ui"
 import { row } from "./common"
 import { tavernError } from "./tavernError"
+import { packCast, type CastShelf } from "./tavernPackCast"
 import "./tavernPacks.css"
 
 const kinds = translatedLabels({
@@ -35,7 +36,7 @@ function issues(codes: string[]) {
 type PendingRemoval = { id: string; expected: PackRevision }
 type PackAction = () => Promise<void | string>
 
-export function packLibrary(dialog: HTMLDialogElement) {
+export function packLibrary(dialog: HTMLDialogElement, updateShelf: CastShelf) {
   let includeRemoved = false
   const body = el("fieldset", "tavern-library")
   const status = el("p", "muted")
@@ -167,18 +168,40 @@ export function packLibrary(dialog: HTMLDialogElement) {
       const kind = kinds[resource.kind] ?? maskSecrets(resource.kind)
       const info = [kind, maskSecrets(resource.path)]
       if (resource.entries) info.push(tr("条目映射 · {0}", resource.entries))
-      item.append(row(el("strong", "", maskSecrets(resource.localId)), exportOne), el("p", "", info.join(" · ")))
+      const head = row(el("strong", "", maskSecrets(resource.localId)), exportOne)
+      if (resource.kind === "castCard") {
+        const cast = packCast(pack, resource.localId)
+        const create = button(cast.label, undefined, "tavern-pack-cast")
+        const adopt = async () => {
+          try {
+            const message = await cast.create(dialog, updateShelf)
+            if (dialog.open) detail(pack, versions, pending)
+            return message
+          } catch (error) {
+            await load(ref, pending)
+            throw error
+          }
+        }
+        create.onclick = () => (cast.retry ? run(adopt) : confirm("cast", adopt, resource))
+        head.append(create)
+      }
+      item.append(head, el("p", "", info.join(" · ")))
       if (resource.issues?.length) item.append(issues(resource.issues))
       body.append(item)
     }
 
-    function confirm(kind: "remove" | "export", task: PackAction, resource?: PackResource) {
+    function confirm(kind: "remove" | "export" | "cast", task: PackAction, resource?: PackResource) {
       const remove = kind === "remove"
-      const note = remove
-        ? tr("移除后不能再选择此版本。现有绑定不受影响，记录和原文件仍会保留，可随时导出。")
-        : tr("原文件和包内资源可能含有隐私信息。导出时不会遮挡，请妥善保存并在分享前检查。")
+      const cast = kind === "cast"
+      const note = cast
+        ? tr("只用选中的角色卡创建独立角色，不会复制包内其他资源。切换玩法包版本不会覆盖新角色。")
+        : remove
+          ? tr("移除后不能再选择此版本。现有绑定不受影响，记录和原文件仍会保留，可随时导出。")
+          : tr("原文件和包内资源可能含有隐私信息。导出时不会遮挡，请妥善保存并在分享前检查。")
       const cancel = button(tr("取消"))
-      const accept = button(remove ? tr("确认移除") : tr("确认导出"), undefined, remove ? "danger" : "primary")
+      const accept = cast
+        ? button(tr("确认创建"), undefined, "primary tavern-pack-cast-confirm")
+        : button(remove ? tr("确认移除") : tr("确认导出"), undefined, remove ? "danger" : "primary")
       cancel.onclick = () => detail(pack, versions, pending)
       accept.onclick = () => {
         if (body.contains(accept)) void run(task)

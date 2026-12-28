@@ -1,0 +1,61 @@
+import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import type {
+  Character,
+  PackCast,
+  PackVersion,
+} from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
+import { tr } from "../i18n"
+import { maskSecrets } from "../privacy"
+import { requestID } from "../requestID"
+
+type Intent = { domain: string; operation: string; receipt?: PackCast }
+export type CastShelf = (shelf: Character[], id: string) => void
+
+// Closing the dialog must not turn an unanswered request into another character.
+const unresolved = new Map<string, Intent>()
+
+export function packCast(pack: PackVersion, localID: string) {
+  const { ref } = pack
+  const key = JSON.stringify([ref.installedPackId, ref.packVersion, localID])
+  const prior = unresolved.get(key)
+  const label = !prior
+    ? tr("创建独立角色")
+    : !prior.receipt
+      ? tr("重试创建")
+      : prior.receipt.historyPending
+        ? tr("确认导入历史")
+        : tr("刷新角色架")
+
+  async function create(dialog: HTMLDialogElement, update: CastShelf) {
+    const intent: Intent = prior ?? { domain: pack.availability.domainId, operation: requestID() }
+    unresolved.set(key, intent)
+    const { domain, operation } = intent
+    if (!intent.receipt || intent.receipt.historyPending) {
+      try {
+        intent.receipt = await service.TavernImportPackCast(ref, localID, domain, operation)
+      } catch (error) {
+        const code = error instanceof Error ? error.message : String(error)
+        if (!intent.receipt && code.startsWith("tavern/pack-") && code !== "tavern/pack-storage") {
+          unresolved.delete(key)
+          throw error
+        }
+        const recorded = await service.TavernReadPackCast(domain, operation).catch(() => null)
+        if (recorded) intent.receipt = recorded
+        if (!intent.receipt) return tr("角色创建结果尚未确认。重试会沿用同一次操作。")
+      }
+    }
+
+    if (!dialog.open) return
+    const receipt = intent.receipt
+    const shelf = await service.TavernShelf().catch(() => null)
+    if (!dialog.open) return
+    const created = shelf?.find(entry => entry.card.id === receipt.characterId)
+    const history = receipt.historyPending ? tr("导入历史尚未确认。") : ""
+    if (!shelf || !created) return [tr("暂时无法在角色架核对新角色，请刷新角色架。"), history].join(" ").trim()
+    update(shelf, receipt.characterId)
+    if (!receipt.historyPending) unresolved.delete(key)
+    return [tr("已创建独立角色「{0}」。", maskSecrets(created.card.name)), history].join(" ").trim()
+  }
+
+  return { label, retry: !!prior, create }
+}

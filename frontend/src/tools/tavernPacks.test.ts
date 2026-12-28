@@ -5,10 +5,13 @@ import { tavern } from "./tavern"
 import { tavernError } from "./tavernError"
 
 const service = vi.hoisted(() => ({
-  TavernShelf: vi.fn(async () => []),
+  TavernShelf: vi.fn(),
+  TavernChat: vi.fn(),
   TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
   TavernPacks: vi.fn(),
   TavernImportPack: vi.fn(),
+  TavernImportPackCast: vi.fn(),
+  TavernReadPackCast: vi.fn(),
   TavernExportPack: vi.fn(),
   TavernExportPackResource: vi.fn(),
   TavernRemovePack: vi.fn(),
@@ -33,6 +36,9 @@ const pack = {
 }
 const previous = { ...pack, ref: { ...pack.ref, packVersion: "9" }, resources: null, issues: null }
 const removed = { ...pack, removed: true, availability: { domainId: "domain", revision: 4 } }
+const created = { card: { id: "child", name: "<i>Bird</i> password=sample-only" }, chats: [] }
+const receipt = { ref: pack.ref, localCastId: "bird", characterId: created.card.id, historyPending: false }
+const cards = () => q<HTMLSelectElement>("[aria-label=选择角色]")
 const q = <T extends HTMLElement = HTMLButtonElement>(selector: string) => document.querySelector<T>(selector)!
 const dialog = () => q<HTMLDialogElement>("dialog")
 const picker = () => q<HTMLSelectElement>(".tavern-pack-version")
@@ -62,13 +68,22 @@ beforeAll(() => {
     this.dispatchEvent(new Event("close"))
   }
 })
-beforeEach(async () => {
-  vi.useFakeTimers()
-  service.TavernPacks.mockResolvedValue([pack])
+async function mount() {
   const root = document.createElement("section")
   document.body.replaceChildren(root)
   dispose = tavern.mount(root, {} as ToolContext)
   await tick()
+}
+beforeEach(async () => {
+  vi.useFakeTimers()
+  service.TavernShelf.mockResolvedValue([])
+  service.TavernPacks.mockResolvedValue([pack])
+  service.TavernImportPackCast.mockImplementation(async (_, __, domainId, operationId) => ({
+    ...receipt,
+    domainId,
+    operationId,
+  }))
+  await mount()
 })
 afterEach(() => {
   dispose?.()
@@ -227,6 +242,130 @@ it("keeps late native results out of the next library and never falls back to an
   expect(picker()).toBeNull()
   await press("返回列表")
   expect(dialog().textContent).toContain("9")
+})
+
+it("requires explicit selection and confirmation of one castCard, even on removed versions", async () => {
+  service.TavernPacks.mockImplementation(async include => (include ? [removed] : []))
+  service.TavernShelf.mockResolvedValue([created])
+  await click(".tavern-packs-open")
+  await click("dialog input[type=checkbox]")
+  await click(".tavern-pack-entry")
+  expect(dialog().querySelectorAll(".tavern-pack-cast")).toHaveLength(1)
+  await press("创建独立角色")
+  expect(dialog().textContent).toContain("1（已移除）")
+  expect(dialog().textContent).toContain("cast/<img>.json")
+  expect(dialog().textContent).toContain("不会复制包内其他资源")
+  await press("取消")
+  expect(service.TavernImportPackCast).not.toHaveBeenCalled()
+  await press("创建独立角色")
+  const accept = q(".tavern-pack-cast-confirm")
+  accept.click()
+  accept.click()
+  await tick()
+  expect(service.TavernImportPackCast).toHaveBeenCalledExactlyOnceWith(
+    pack.ref,
+    "bird",
+    "domain",
+    expect.any(String),
+  )
+  expect(service.TavernReadPackCast).not.toHaveBeenCalled()
+  expect(service.TavernShelf).toHaveBeenCalledTimes(2)
+  expect(dialog().textContent).toContain("已创建独立角色「<i>Bird</i> password=••••••」")
+  expect(document.body.textContent).not.toContain("sample-only")
+  expect(dialog().querySelector("img,i")).toBeNull()
+  expect(cards().value).toBe("child")
+  dialog().close()
+  await tick()
+  expect(document.body.textContent).toContain("角色设定")
+})
+
+it("queries a lost response and resumes the original intent across dialog closes and domain rotation", async () => {
+  service.TavernImportPackCast.mockRejectedValueOnce(new Error("/private/stage")).mockRejectedValueOnce(
+    new Error("tavern/pack-storage"),
+  )
+  service.TavernReadPackCast.mockResolvedValueOnce(null).mockImplementationOnce(async (domainId, operationId) => ({
+    ...receipt,
+    domainId,
+    operationId,
+  }))
+  service.TavernShelf.mockResolvedValue([created])
+  await openPack()
+  await press("创建独立角色")
+  await press("确认创建")
+  const id = service.TavernImportPackCast.mock.calls[0][3]
+  expect(service.TavernReadPackCast).toHaveBeenCalledExactlyOnceWith("domain", id)
+  expect(dialog().textContent).toContain("角色创建结果尚未确认")
+  expect(dialog().textContent).not.toContain("/private/")
+  expect(service.TavernShelf).toHaveBeenCalledOnce()
+  dialog().close()
+  service.TavernPacks.mockResolvedValue([{ ...pack, availability: { domainId: "new", revision: 1 } }])
+  await openPack()
+  await press("重试创建")
+  expect(service.TavernImportPackCast).toHaveBeenLastCalledWith(pack.ref, "bird", "domain", id)
+  expect(service.TavernReadPackCast).toHaveBeenLastCalledWith("domain", id)
+  expect(dialog().textContent).toContain("已创建独立角色")
+  expect(cards().value).toBe("child")
+})
+
+it("shows an adopted card while history is pending and retries history with the original ID", async () => {
+  service.TavernImportPackCast.mockImplementationOnce(async (_, __, domainId, operationId) => ({
+    ...receipt,
+    domainId,
+    operationId,
+    historyPending: true,
+  }))
+  service.TavernShelf.mockResolvedValue([created])
+  await openPack()
+  await press("创建独立角色")
+  await press("确认创建")
+  expect(cards().value).toBe("child")
+  expect(dialog().textContent).toContain("已创建独立角色")
+  expect(dialog().textContent).toContain("导入历史尚未确认")
+  await press("确认导入历史")
+  expect(service.TavernImportPackCast.mock.calls[1]).toEqual(service.TavernImportPackCast.mock.calls[0])
+  expect(dialog().textContent).not.toContain("导入历史尚未确认")
+  expect(dialog().textContent).toContain("创建独立角色")
+})
+
+it("refreshes only the shelf after confirmation and preserves the active character and draft", async () => {
+  dispose?.()
+  const room = { id: "chat", messages: [], updatedAt: 1 }
+  const current = { card: { id: "old", name: "Old" }, chats: [room] }
+  service.TavernChat.mockResolvedValue(room)
+  service.TavernShelf.mockResolvedValueOnce([current])
+    .mockRejectedValueOnce(new Error("/private/stage"))
+    .mockResolvedValueOnce([current])
+    .mockResolvedValue([created, current])
+  await mount()
+  const message = q<HTMLTextAreaElement>("[aria-label=酒馆消息]")
+  message.value = "unsent"
+  await openPack()
+  await press("创建独立角色")
+  await press("确认创建")
+  expect(dialog().textContent).toContain("暂时无法在角色架核对新角色")
+  expect(dialog().textContent).not.toContain("/private/")
+  await press("刷新角色架")
+  expect(dialog().textContent).not.toContain("已创建独立角色")
+  await press("刷新角色架")
+  expect(dialog().textContent).toContain("已创建独立角色")
+  dialog().close()
+  await tick()
+  expect(cards().options).toHaveLength(2)
+  expect(cards().value).toBe("old")
+  expect(message.value).toBe("unsent")
+  expect(service.TavernChat).toHaveBeenCalledOnce()
+  expect(service.TavernImportPackCast).toHaveBeenCalledOnce()
+})
+
+it("does not treat a rejected creation as an unanswered request", async () => {
+  service.TavernImportPackCast.mockRejectedValueOnce(new Error("tavern/pack-operation-conflict"))
+  await openPack()
+  await press("创建独立角色")
+  await press("确认创建")
+  expect(dialog().textContent).toContain("操作标识已用于")
+  expect(dialog().textContent).toContain("创建独立角色")
+  expect(service.TavernReadPackCast).not.toHaveBeenCalled()
+  expect(service.TavernShelf).toHaveBeenCalledOnce()
 })
 
 it.each([

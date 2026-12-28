@@ -343,7 +343,22 @@ export const tavern: Tool = {
         ),
         action(tr("迁移旧版酒馆"), () => migrateTavern(dialog(tr("迁移旧版酒馆")), () => loadShelf())),
         action(tr("全局脚本库"), () => scriptLibrary(dialog(tr("全局脚本库"))), "tavern-script-library-open"),
-        action(tr("玩法包"), () => packLibrary(dialog(tr("玩法包"))), "tavern-packs-open"),
+        action(
+          tr("玩法包"),
+          () => {
+            const view = dialog(tr("玩法包"))
+            const current = loadID
+            packLibrary(view, (shelf, id) => {
+              if (disposed || popup !== view || current !== loadID) return
+              // Opening a chat closes its dialog and clears the draft. Only refresh the picker here.
+              listCharacters(shelf, character?.card.id ?? id)
+            })
+            view.addEventListener("close", () => {
+              if (!disposed && current === loadID && !popup && !character && cards.value) void selectCharacter()
+            })
+          },
+          "tavern-packs-open",
+        ),
       ),
       details,
       settings,
@@ -551,12 +566,16 @@ export const tavern: Tool = {
       return open(sessions.value, typeof target === "object" ? target : undefined)
     }
 
-    function showShelf(shelf: Character[], cardID?: string, target?: string | Chat) {
+    function listCharacters(shelf: Character[], cardID?: string) {
       characters = shelf
       cards.replaceChildren()
       for (const entry of characters) cards.add(new Option(maskSecrets(entry.card.name), entry.card.id))
       if (cardID && characters.some(c => c.card.id === cardID)) cards.value = cardID
       if (!characters.length) cards.add(new Option(tr("导入 JSON / PNG / CHARX 角色卡，或新建角色"), ""))
+    }
+
+    function showShelf(shelf: Character[], cardID?: string, target?: string | Chat) {
+      listCharacters(shelf, cardID)
       return selectCharacter(target)
     }
 
