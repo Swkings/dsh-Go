@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ChatEvent } from "./api"
 import { Chat } from "./chat"
 import { connectPage } from "./connect"
-import { markdown } from "./ui"
+import * as ui from "./ui"
 import type { ToolContext } from "./shell"
 
 const api = vi.hoisted(() => ({
@@ -186,7 +186,8 @@ describe("会话同步", () => {
     stream("", "思考")
     const details = find<HTMLDetailsElement>("details")
     details.open = true
-    stream("回答", "思考")
+    stream("**回答", "思考")
+    expect(find(".streaming .markdown strong").textContent).toBe("回答")
     expect(find("details")).toBe(details)
     expect(details.open).toBe(true)
     expect(find("article")).toBe(old)
@@ -196,6 +197,78 @@ describe("会话同步", () => {
     emit({ type: "append", sessionId: "a", message: { role: "assistant", text: "**回答**", seq: 2 } })
     expect(find(".streaming").childElementCount).toBe(0)
     expect(find(".markdown strong").textContent).toBe("回答")
+  })
+
+  it("复用已完成的流式段落并保持滚动位置，收到改写时不保留旧段落", () => {
+    chat.open("a")
+    const scroll = find(".chat-scroll")
+    Object.defineProperty(scroll, "scrollHeight", { value: 1000 })
+    scroll.scrollTop = 100
+    scroll.dispatchEvent(new Event("scroll"))
+    const stream = (text: string) =>
+      emit({ sessionId: "a", type: "draft", message: { role: "assistant", text, seq: -1 } })
+    const prefix = "## 步骤\r\n\r\n" + "已完成。\r\n\r\n".repeat(50)
+    stream(prefix + "**检查")
+    const first = find(".streaming h2")
+    expect(first.textContent).toBe("步骤")
+    expect(find(".streaming .markdown strong").textContent).toBe("检查")
+    stream(prefix + "**检查**\n\n- 读取\n- 写入")
+    expect(find(".streaming h2")).toBe(first)
+    expect(find(".streaming li").textContent).toBe("读取")
+    expect(scroll.scrollTop).toBe(100)
+    stream("[说明][link]\n\n")
+    expect(first.isConnected).toBe(false)
+    stream("[说明][link]\n\n[link]: https://example.org")
+    expect(find(".streaming .link-text").textContent).toContain("说明")
+    stream("|状态|\n|---|\n|完成|")
+    expect(find(".streaming td").textContent).toBe("完成")
+    expect(find(".streaming .link-text")).toBeNull()
+  })
+
+  it("代码围栏内不修复标记，不触发远程图片、链接、脚本或卡片", () => {
+    chat.open("a")
+    const stream = (text: string) =>
+      emit({ sessionId: "a", type: "draft", message: { role: "assistant", text, seq: -1 } })
+    const code = "~~~text\n**字面量\n\n`源码"
+    stream(code)
+    expect(find(".streaming code").textContent?.trim()).toBe("**字面量\n\n`源码")
+    stream(
+      code +
+        "\n~~~\n\n![图片](https://example.org/img) [地址](javascript:alert(1))\n\n<img src=x onerror=alert(1)><script>secret=hidden</script>",
+    )
+    const body = find(".streaming .markdown")
+    expect(body.textContent).toContain("图片")
+    expect(body.textContent).toContain("地址")
+    expect(body.innerHTML).not.toContain("hidden")
+    expect(body.querySelector("a,img,script,iframe,[src],[href],[onerror],button")).toBeNull()
+    for (const fence of ["~~~dsh-ui", "```dsh-app"]) {
+      const source = "**说明**\n\n" + fence + "\n{"
+      stream(source)
+      expect(find(".streaming .message > .plain").textContent).toBe(source)
+      expect(find(".streaming .markdown")).toBeNull()
+    }
+  })
+
+  it("异常草稿、工具及子代理消息只显示遮罩后的源码，下一条正文仍能渲染", () => {
+    chat.open("a")
+    const text = "**说明** password=unpublished"
+    const stream = (role: string) => emit({ sessionId: "a", type: "draft", message: { role, text, seq: -1 } })
+    const parser = vi.spyOn(ui, "markdown").mockImplementationOnce(() => {
+      throw new Error("invalid markdown")
+    })
+    try {
+      stream("assistant")
+      expect(find(".streaming .message > .plain").textContent).toBe("**说明** password=••••••")
+      stream("assistant")
+      expect(find(".streaming .markdown strong").textContent).toBe("说明")
+      stream("tool")
+      expect(find(".streaming .message > .plain").textContent).toBe("**说明** password=••••••")
+      emit({ sessionId: "a", type: "snapshot", subagent: true })
+      stream("assistant")
+      expect(find(".streaming .message > .plain").textContent).toBe("**说明** password=••••••")
+    } finally {
+      parser.mockRestore()
+    }
   })
 
   it("已提交消息与实时草稿均遮挡识别到的敏感字段", () => {
@@ -316,7 +389,7 @@ describe("消息发送", () => {
 
 describe("WebView 边界", () => {
   it("不允许 Markdown 生成导航、外网资源、表单或脚本", () => {
-    const fragment = markdown(
+    const fragment = ui.markdown(
       [
         "[跳转](javascript:void(0)) ![图片](https://example.org/x)",
         "<img src=x onerror=alert(1)>",

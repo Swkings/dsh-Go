@@ -18,6 +18,7 @@ import { Compaction } from "./compaction"
 import { Timeline } from "./timeline"
 import { TodoDock } from "./todos"
 import { ChatHistory } from "./chatHistory"
+import { streamMarkdown } from "./streamMarkdown"
 import { Usage } from "./usage"
 import { Inbox } from "./inbox"
 import { maskSecrets } from "./privacy"
@@ -68,6 +69,7 @@ export class Chat {
   private store?: DraftStore
   private composer: Composer
   private cloud = false
+  private subagent = false
   private compaction = new Compaction()
   private active = ""
   private callButton = iconButton(tr("语音通话"), Phone)
@@ -304,6 +306,7 @@ export class Chat {
     if (!creatingForCall) this.stopCall()
     this.scope = ""
     this.compaction.bind("", "")
+    this.subagent = false
     this.composer.bindSession(id, "")
     this.callButton.hidden = false
     this.active = id
@@ -568,8 +571,9 @@ export class Chat {
           this.compaction.bind(this.active, this.scope)
           this.enterForeground()
         }
-        this.composer.bindSession(this.active, this.scope, !!event.subagent)
-        this.callButton.hidden = !!event.subagent
+        this.subagent = !!event.subagent
+        this.composer.bindSession(this.active, this.scope, this.subagent)
+        this.callButton.hidden = this.subagent
         this.pending.inert = false
         this.composer.syncing(false)
         this.history.snapshot(event)
@@ -679,7 +683,7 @@ export class Chat {
       row.append(author, details, el("div", "plain"))
       this.draft.append(row)
     }
-    details.nextElementSibling!.textContent = maskSecrets(message.text)
+    streamMarkdown(details.nextElementSibling!, message.text, message.role === "assistant" && !this.subagent)
   }
 
   private activity(working = this.working, end?: ChatEvent["turnEnd"]) {
