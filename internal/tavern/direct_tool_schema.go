@@ -9,6 +9,7 @@ prefetch 只能选择提供的目录中的精确引用，不猜测、改写或�
 suggestions 必须恰好三项，每项提供非空 text 和对应 risk，供用户选择，不表示用户已采取该行动。
 events 只提出待处理建议，每项 name 标识提案，data 用文本说明；它们不是已执行事件，不是任意 JSON、路径或代码执行接口。
 若输入含 eventNames，可从中原样选择合乎剧情的角色卡事件名。仅提出建议，不预设结果。
+若输入含 eventMap，可参考 name 选择玩法包事件，在提案的 name 中原样填入对应 wireName。仅提出建议。
 五个字段 notes、beat、prefetch、suggestions、events 都必须返回；notes、beat、risk、data 可为空字符串，prefetch 和 events 可为空数组，suggestions 始终为三项。
 保持简洁：prefetch 最多64项，events最多32项。notes、beat、建议和事件文本都按原文保存，不要依赖宏或命令被执行。
 若输入含 groupMembers，请按发言顺序为每位选中的成员返回一项 events，name 为 group.speaker，data 为序列化的 {"characterId":"目录原值"} 字符串。只选目录中未静音且有角色卡的成员。`

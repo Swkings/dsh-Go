@@ -9,6 +9,7 @@ import (
 // Capture the same set for the entire turn, including all speakers. A catalog
 // connection is never held across a model request or UI callback.
 type packTurn struct {
+	events  *packEventConfig
 	story   *packStoryConfig
 	state   *packStateConfig
 	scopes  []PackScope

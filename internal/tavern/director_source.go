@@ -29,6 +29,7 @@ type directorInput struct {
 	registry   string
 	packs      directorPacks
 	packStory  *packStoryConfig
+	EventMap   []eventTarget          `json:"eventMap,omitempty"`
 	EventNames []string               `json:"eventNames,omitempty"`
 	Story      storyObject            `json:"storyProgress,omitempty"`
 	Card       fields                 `json:"card"`
@@ -69,6 +70,10 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	return projectDirectorCard(data, own)
+}
+
+func projectDirectorCard(data, own fields) (fields, int, error) {
 	var options fields
 	json.Unmarshal(own["director"], &options)
 	var every int
@@ -99,14 +104,11 @@ func (l *Library) directorCard(path string) (fields, int, error) {
 // Hash the complete prefix, including hidden edits, but send only the
 // last twelve visible lines to the helper.
 func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, string, error) {
-	card, _, err := l.directorCard(path)
+	host, err := l.hostGameplay(path, t)
 	if err != nil {
 		return directorInput{}, "", err
 	}
-	cfg, err := l.currentPackStory(path, t, card)
-	if err != nil {
-		return directorInput{}, "", err
-	}
+	cfg, card := host.story, host.card
 	if cfg != nil && cfg.protected {
 		return directorInput{}, "", errDirectorProtected
 	}
@@ -169,10 +171,7 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	if in.packStory != nil {
 		h.Write(encoded(in.packStory.id))
 	}
-	in.packs, err = l.directorPacks(path)
-	if err != nil {
-		return directorInput{}, "", err
-	}
+	in.packs = host.packs
 	if len(in.packs) != 0 {
 		digest := in.packs.digest()
 		h.Write(digest[:])
@@ -181,6 +180,10 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	// affects local plan eligibility, but is never a director prompt.
 	delete(in.Card, "stateDefinition")
 	in.projectEventNames()
+	in.projectPackEvents(host.events, t, leaf)
+	if len(in.EventMap) > 0 {
+		h.Write([]byte(in.registry))
+	}
 	return in, fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 

@@ -15,11 +15,8 @@ func TestPackStorySnapshotBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	card, _, err := l.directorCard(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := l.currentPackStory(path, doc, card)
+	declared, err := l.hostGameplay(path, doc)
+	cfg := declared.story
 	if err != nil || cfg == nil || cfg.story == nil || cfg.id == "" || cfg.protected || cfg.fallback {
 		t.Fatal("missing composition", err)
 	}
@@ -79,13 +76,10 @@ func TestPackStorySelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	card, _, err := l.directorCard(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	get := func() *packStoryConfig {
 		t.Helper()
-		cfg, err := l.currentPackStory(path, doc, card)
+		declared, err := l.hostGameplay(path, doc)
+		cfg := declared.story
 		if err != nil {
 			t.Fatal(err)
 		}

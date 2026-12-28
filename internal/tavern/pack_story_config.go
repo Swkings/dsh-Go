@@ -40,14 +40,6 @@ func parsePackStory(raw json.RawMessage) *storyDefinition {
 	return d
 }
 
-func (l *Library) currentPackStory(path string, t tree, card fields) (*packStoryConfig, error) {
-	packs, sources, err := l.packDefinitions(path)
-	if err != nil {
-		return nil, err
-	}
-	return t.composePackStory(card, packs, sources, t.currentPackState(card, packs, sources)), nil
-}
-
 func (t tree) composePackStory(card fields, packs directorPacks, sources []packDefinitionSource, mixed *packStateConfig) *packStoryConfig {
 	cfg := &packStoryConfig{fallback: true}
 	raw := card["story"]
