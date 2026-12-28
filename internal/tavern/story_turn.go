@@ -9,9 +9,12 @@ import (
 	"strings"
 )
 
-const storyKey = "dshgoStoryRuntime"
+const (
+	storyKey = "dshgoStoryRuntime"
+	eventKey = "dshgoDirectorEventRuntime"
+)
 
-var storySlots = []string{storyKey, "messageVariables", "dshgoStateRuntime", "dshgoPackDefinitionConfigId"}
+var storySlots = []string{storyKey, eventKey, "messageVariables", "dshgoStateRuntime", "dshgoPackDefinitionConfigId"}
 
 func (n node) protected(state fields) bool {
 	return n.ProtectedState || state["dshgoSecretRuntime"] != nil || string(state["dshgoDirectorProtected"]) == "true"
