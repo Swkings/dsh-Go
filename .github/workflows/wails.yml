@@ -97,6 +97,7 @@ on:
       - 'packages/dsh_tavern/tool/wails_script_library.dart'
       - 'packages/dsh_tavern/tool/wails_state.dart'
       - 'packages/dsh_tavern/tool/wails_events.dart'
+      - 'packages/dsh_tavern/tool/wails_packs.dart'
       - '.github/workflows/wails.yml'
   workflow_dispatch:
 
@@ -154,7 +155,7 @@ jobs:
           node --test runtime/tests/agent-host-remote*.test.mjs runtime/tests/agent-host-speech.test.mjs runtime/tests/bridge-speech.test.mjs
           node --test runtime/tests/agent-host-companion.test.mjs runtime/tests/companion-store.test.mjs
           go test -race -p 2 -count=1 ./...
-      - name: Verify sessions, approvals, pairing and tavern scripts, state and events with the locked Dart clients
+      - name: Verify sessions, approvals, pairing and tavern scripts, state, events and packs with the locked Dart clients
         env:
           PUB_HOSTED_URL: https://pub.flutter-io.cn
           DSH_DART_PACKAGES: ${{ github.workspace }}/packages/dsh_client/.dart_tool/package_config.json
@@ -169,7 +170,7 @@ jobs:
           (cd packages/dsh_client && dart pub get --enforce-lockfile)
           (cd packages/dsh_remote && dart pub get --enforce-lockfile)
           (cd packages/dsh_tavern && dart pub get --enforce-lockfile)
-          go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents)$' ./internal/tavern
+          go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks)$' ./internal/tavern
           go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
       - name: Test ArkWeb page and Wails calls through Linux N-API
         run: wails3 task ohos:check
