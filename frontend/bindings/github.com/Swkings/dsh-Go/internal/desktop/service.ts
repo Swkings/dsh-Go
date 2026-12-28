@@ -370,6 +370,10 @@ export function LoadSessionSeen(): $CancellablePromise<$models.SessionSeen> {
     return $Call.ByID(314342532);
 }
 
+export function LoadWorkspaceSelection(): $CancellablePromise<$models.WorkspaceSelection> {
+    return $Call.ByID(1704096952);
+}
+
 export function Logins(): $CancellablePromise<$models.LoginDirectory | null> {
     return $Call.ByID(3094889231);
 }
@@ -546,6 +550,13 @@ export function SaveSSHProfile(name: string, address: string, user: string, acce
  */
 export function SaveSessionSeen(update: $models.SessionSeen): $CancellablePromise<void> {
     return $Call.ByID(1275134439, update);
+}
+
+/**
+ * Selecting all conversations forgets only this Host's workspace.
+ */
+export function SaveWorkspaceSelection(update: $models.WorkspaceSelection): $CancellablePromise<void> {
+    return $Call.ByID(769926953, update);
 }
 
 export function SavedComputers(): $CancellablePromise<gateway$0.Computer[] | null> {

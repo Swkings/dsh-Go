@@ -111,6 +111,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "CanDelete", "Delete", "Watch", "Unwatch",
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "SendDuringTurn", "References",
 		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts", "LoadSessionSeen", "SaveSessionSeen",
+		"LoadWorkspaceSelection", "SaveWorkspaceSelection",
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
 		"ReadRuntimeSettings", "EditRuntimeSetting",

@@ -621,6 +621,9 @@ if (target?.ssh) {
     assert.deepEqual(empty, {scope: before.scope, baseline: null, seen: {}})
     const bookmark = {...empty, baseline: 12, seen: {first: 22}}
     await remote.call("SaveSessionSeen", bookmark)
+    const project = {scope: before.scope, workspaceId: "private-workspace"}
+    await remote.call("SaveWorkspaceSelection", project)
+    assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from(project.workspaceId)), false)
     const generation = await remote.call("PromptConnection")
     assert.deepEqual(await remote.call("ReplyVersions", generation), {forks: [], recent: []})
     await assert.rejects(remote.call("ReplyVersions", generation + "-stale"), /dsh\/disconnected/)
@@ -641,6 +644,7 @@ if (target?.ssh) {
     const mobile = await local.call("LoadDrafts")
     assert.deepEqual(mobile.texts, [])
     assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
+    assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: ""})
     await local.call("SaveDrafts", mobile.scope, [{id: "", text: "phone"}])
     local.channel.close()
 
@@ -650,6 +654,8 @@ if (target?.ssh) {
     assert.notEqual(before.scope, after.scope)
     assert.deepEqual(after.texts, changes)
     assert.deepEqual(await restored.call("LoadSessionSeen"), {...bookmark, scope: after.scope})
+    assert.deepEqual(await restored.call("LoadWorkspaceSelection"), {...project, scope: after.scope})
+    await assert.rejects(restored.call("SaveWorkspaceSelection", project), /dsh\/disconnected/)
     await assert.rejects(restored.call("SaveSessionSeen", bookmark), /dsh\/disconnected/)
     await assert.rejects(restored.call("SaveDrafts", before.scope, changes), /dsh\/disconnected/)
     const bytes = fs.readFileSync(fixture.vaultPath)

@@ -39,5 +39,6 @@ export type {
     SessionSeen,
     SpeechTarget,
     SpeechVoiceTarget,
-    UploadTarget
+    UploadTarget,
+    WorkspaceSelection
 } from "./models.js";

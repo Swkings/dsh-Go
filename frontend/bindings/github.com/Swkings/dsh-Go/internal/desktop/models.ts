@@ -272,3 +272,8 @@ export interface UploadTarget {
     "id": string;
     "hostName": string;
 }
+
+export interface WorkspaceSelection {
+    "scope": string;
+    "workspaceId": string;
+}

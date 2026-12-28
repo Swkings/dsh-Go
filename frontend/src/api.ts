@@ -153,6 +153,8 @@ export const api = {
   unwatch: service.Unwatch,
   loadSessionSeen: service.LoadSessionSeen,
   saveSessionSeen: service.SaveSessionSeen,
+  loadWorkspaceSelection: service.LoadWorkspaceSelection,
+  saveWorkspaceSelection: service.SaveWorkspaceSelection,
   loadDrafts: service.LoadDrafts,
   saveDrafts: service.SaveDrafts,
   send: (id: string, text: string, requestID: string, images: Image[] = []) =>
