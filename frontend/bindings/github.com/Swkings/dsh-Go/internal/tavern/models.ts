@@ -27,8 +27,7 @@ export interface BookInfo {
 }
 
 /**
- * Only display data travels over the bridge. Source identities, cast adoption
- * records and the original documents belong to the library.
+ * The editor needs the references, never the source map or full receipts.
  */
 export interface BoundPack {
     "bindingId": string;
@@ -41,6 +40,8 @@ export interface BoundPack {
     "books": number;
     "regexes": number;
     "issues": string[] | null;
+    "aliases": { [_ in string]?: string } | null;
+    "castImports": { [_ in string]?: PackCastRef } | null;
 }
 
 export interface Branch {
@@ -195,7 +196,14 @@ export interface MigrationPreview {
     "bindings"?: number;
     "enabledBindings"?: number;
     "skippedBindings"?: number;
+    "skippedAliases"?: number;
     "skipped": number;
+}
+
+export interface PackAliasTarget {
+    "bindingId": string;
+    "name": string;
+    "scope": PackScope;
 }
 
 /**
@@ -212,6 +220,11 @@ export interface PackCast {
     "historyPending": boolean;
 }
 
+export interface PackCastRef {
+    "domainId": string;
+    "operationId": string;
+}
+
 export interface PackChange {
     "operationId": string;
     "changed": boolean;
@@ -225,6 +238,9 @@ export interface PackEdit {
     "packVersion"?: string;
     "enabled"?: boolean | null;
     "bindingIds"?: string[] | null;
+    "aliases"?: { [_ in string]?: string } | null;
+    "castImports"?: { [_ in string]?: PackCastRef } | null;
+    "imports"?: { [_ in string]?: PackCastRef } | null;
 }
 
 export interface PackImport {
@@ -262,9 +278,15 @@ export interface PackRevision {
     "revision": number;
 }
 
+export interface PackScope {
+    "kind": string;
+    "targetId": string;
+}
+
 export interface PackScopeView {
     "token": PackRevision;
     "bindings": BoundPack[] | null;
+    "targets"?: PackAliasTarget[] | null;
 }
 
 export interface PackTarget {
