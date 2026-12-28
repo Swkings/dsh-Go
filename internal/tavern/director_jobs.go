@@ -9,16 +9,17 @@ import (
 )
 
 type directorJob struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	done     chan struct{}
-	err      error
-	cardID   string
-	source   int
-	hash     string
-	packHash [32]byte
-	input    directorInput
-	model    Channel
+	memoryRevision uint64
+	ctx            context.Context
+	cancel         context.CancelFunc
+	done           chan struct{}
+	err            error
+	cardID         string
+	source         int
+	hash           string
+	packHash       [32]byte
+	input          directorInput
+	model          Channel
 }
 
 // A queue belongs to one chat. A cancelled queue cannot publish into a
@@ -100,6 +101,8 @@ func (l *Library) prepareDirector(path string, job *directorJob) error {
 	if err != nil {
 		return err
 	}
+	books = t[0].Memories.withBook(books, time.Now().UnixMilli())
+	job.memoryRevision = t[0].Memories.revision()
 	job.input.Catalog = directorCatalog(books, strategy)
 	record, err := readDirector(path)
 	if err != nil {
@@ -147,7 +150,10 @@ func (l *Library) executeDirector(path string, job *directorJob) {
 	}
 	var plan *directorPlan
 	if err == nil {
-		plan = &directorPlan{ID: rand.Text(), Source: job.source, Hash: job.hash, UpdatedAt: time.Now().UnixMilli(), Output: output, Allowed: directorAllowed(output, job.input.Catalog)}
+		plan = &directorPlan{
+			ID: rand.Text(), Source: job.source, Hash: job.hash, UpdatedAt: time.Now().UnixMilli(),
+			Output: output, Allowed: directorAllowed(output, job.input.Catalog), MemoryRevision: job.memoryRevision,
+		}
 		plan.EventDigest = plan.eventDigest(job.input.registry)
 	}
 	job.err = l.publishDirector(path, job.source, plan, err)

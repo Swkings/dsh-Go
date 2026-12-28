@@ -210,11 +210,13 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 		}
 		turn.stateTurn.offerTool(deepSeekEndpoint(target))
 	}
+	books := run.books
 	if plan := run.replyPlan(); plan != nil {
 		turn.applyDirector(plan.Output, plan.Allowed)
+		books = run.t[0].Memories.withBook(books, turn.clock.now.UnixMilli())
 	}
 	chat := run.t.chat(run.id)
-	messages, state, err := turn.worldPrompt(ctx, run.t, chat, text, run.books)
+	messages, state, err := turn.worldPrompt(ctx, run.t, chat, text, books)
 	if err != nil {
 		return nil, err
 	}

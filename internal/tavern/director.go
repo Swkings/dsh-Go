@@ -30,13 +30,14 @@ type directorSettings struct {
 }
 
 type directorPlan struct {
-	EventDigest string `json:",omitempty"`
-	ID          string
-	Source      int
-	Hash        string
-	UpdatedAt   int64
-	Output      *DirectOutput
-	Allowed     []DirectorReference
+	MemoryRevision uint64 `json:",omitempty"`
+	EventDigest    string `json:",omitempty"`
+	ID             string
+	Source         int
+	Hash           string
+	UpdatedAt      int64
+	Output         *DirectOutput
+	Allowed        []DirectorReference
 }
 
 // The helper finishes independently of message commits. In particular it
@@ -107,6 +108,12 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	s.Story = t.storyPanel(host.card, s.Enabled)
 	s.Events = t.eventPanel(host)
 	if plan := record.Latest; plan != nil {
+		// A stale branch is reviewable. A plan from an earlier memory
+		// permission must not expose its notes through the panel again.
+		if plan.MemoryRevision != t[0].Memories.revision() {
+			s.Stale = true
+			return s, nil
+		}
 		s.Output, s.UpdatedAt = plan.Output, plan.UpdatedAt
 		_, eligible := l.eligibleDirector(path, t, t.leaf(), plan)
 		s.Stale = !eligible

@@ -25,6 +25,13 @@ func (r directorMemory) active(at int64) bool {
 	return r.ExpiresAt == 0 || r.ExpiresAt > at
 }
 
+func (m *directorMemories) revision() uint64 {
+	if m == nil {
+		return 0
+	}
+	return m.Revision
+}
+
 func (m *directorMemories) count(at int64) int {
 	n := 0
 	for _, row := range m.Rows {
@@ -33,6 +40,32 @@ func (m *directorMemories) count(at int64) int {
 		}
 	}
 	return n
+}
+
+// A memory book is a per-request view. It is never a file book or a
+// permanent addition to the group's shared list of enabled lorebooks.
+func (m *directorMemories) withBook(books []worldBook, at int64) []worldBook {
+	if m == nil || !m.Enabled {
+		return books
+	}
+	var rows worldObject
+	for _, r := range m.Rows {
+		if r.active(at) {
+			rows.set(r.ID, r.Entry)
+		}
+	}
+	orderWorldKeys(rows.keys)
+	book := worldBook{Name: "Memory", id: m.BookID, stName: m.BookID, source: "memory", directorMemory: true}
+	for _, id := range rows.keys {
+		row := directorMemory{ID: id, Entry: rows.values[id]}
+		if e, ok := row.worldEntry(m.BookID); ok {
+			book.Entries = append(book.Entries, e)
+		}
+	}
+	if len(book.Entries) == 0 {
+		return books
+	}
+	return append(books, book)
 }
 
 var errDirectorMemoryUnavailable = errors.New("tavern/director-memory-unavailable")

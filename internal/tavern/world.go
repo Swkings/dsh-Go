@@ -14,6 +14,7 @@ type worldBook struct {
 	Name               string
 	Entries            []worldEntry
 	id, source, stName string
+	directorMemory     bool
 }
 
 type worldEntry struct {

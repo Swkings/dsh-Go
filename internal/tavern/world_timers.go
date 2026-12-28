@@ -129,6 +129,16 @@ func (t *worldTimers) check(kind string, index map[string]*worldItem) {
 			continue
 		}
 		e := index[worldString(record["hash"])]
+		if e != nil && e.legacyMemoryKey != "" && key == e.legacyMemoryKey {
+			// Retain the saved interval. A second timer would extend it past
+			// expiry and might overwrite the cooldown just started by sticky.
+			delete(values, key)
+			if values[e.timerKey] != nil {
+				continue
+			}
+			key = e.timerKey
+			values[key] = value
+		}
 		if start, ok := record["start"]; ok && float64(t.count) <= worldNumber(start) && !worldTruthy(record["protected"]) {
 			delete(values, key)
 			continue

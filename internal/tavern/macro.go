@@ -29,7 +29,7 @@ type macroContext struct {
 	packSources map[[2]string]packWorldSource
 	group       *groupRoster
 	beat        string
-	prefetch    map[[2]string]bool
+	prefetch    map[DirectorReference]bool
 	macroCard
 	regex                                   regexSet
 	preset                                  *promptPreset

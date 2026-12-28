@@ -12,12 +12,19 @@ type directorCatalogEntry struct {
 	Disabled  bool              `json:"disabled"`
 }
 
-// Recheck physical identities on every request. A previously unique UID
-// may now be ambiguous, or belong to an unsupported memory source.
+func (row worldRow) directorReference() DirectorReference {
+	if row.book.directorMemory {
+		return DirectorReference{Kind: "memory", ID: row.uid}
+	}
+	return DirectorReference{Kind: "worldInfo", BookID: row.bookID, UID: row.uid}
+}
+
+// A file can carry the legacy memory source label. Only the private
+// book created for this chat can authorize a memory reference.
 func directorCounts(rows []worldRow) map[[2]string]int {
 	counts := make(map[[2]string]int, len(rows))
 	for _, row := range rows {
-		if row.book.source != "memory" {
+		if row.book.source != "memory" || row.book.directorMemory {
 			counts[row.identity()]++
 		}
 	}
@@ -35,7 +42,7 @@ func directorCatalog(books []worldBook, strategy int) []directorCatalogEntry {
 		var title string
 		json.Unmarshal(row.raw.values["comment"], &title)
 		catalog = append(catalog, directorCatalogEntry{
-			Reference: DirectorReference{Kind: "worldInfo", BookID: row.bookID, UID: row.uid},
+			Reference: row.directorReference(),
 			Title:     title, BookTitle: row.book.Name, Disabled: row.Disable,
 		})
 		if len(catalog) == 512 {
@@ -59,10 +66,10 @@ func directorAllowed(output *DirectOutput, catalog []directorCatalogEntry) []Dir
 
 func (m *macroContext) applyDirector(output *DirectOutput, allowed []DirectorReference) {
 	m.beat = trimWorldSpace(output.Beat)
-	m.prefetch = make(map[[2]string]bool, len(allowed))
+	m.prefetch = make(map[DirectorReference]bool, len(allowed))
 	for _, ref := range output.Prefetch {
-		if ref.Kind == "worldInfo" && ref.ID == "" && slices.Contains(allowed, ref) {
-			m.prefetch[[2]string{ref.BookID, ref.UID}] = true
+		if slices.Contains(allowed, ref) {
+			m.prefetch[ref] = true
 		}
 	}
 }

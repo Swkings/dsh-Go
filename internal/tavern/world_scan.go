@@ -40,7 +40,7 @@ type worldInput struct {
 	CharacterName, Trigger                                         string
 	CharacterTags, ScanInjections                                  []string
 	DryRun                                                         bool
-	prefetch                                                       map[[2]string]bool
+	prefetch                                                       map[DirectorReference]bool
 	packSources                                                    map[[2]string]packWorldSource
 	packRuntime                                                    json.RawMessage
 	tokens                                                         func(string) int
@@ -50,7 +50,7 @@ type worldInput struct {
 
 type worldItem struct {
 	worldEntry
-	bookID, timerKey                            string
+	bookID, timerKey, legacyMemoryKey           string
 	hash                                        int64
 	level                                       float64
 	caseSensitive, wholeWords, groupScoring     bool
@@ -129,7 +129,12 @@ func (in *worldInput) items(ctx context.Context, books []worldBook) ([]*worldIte
 			hash: row.hash(world), caseSensitive: enabled(row.CaseSensitive, in.Settings.CaseSensitive),
 			wholeWords:   enabled(row.MatchWholeWords, in.Settings.MatchWholeWords),
 			groupScoring: enabled(row.UseGroupScoring, in.Settings.GroupScoring),
-			external:     in.prefetch[row.identity()] && counts[row.identity()] == 1,
+			external:     in.prefetch[row.directorReference()] && counts[row.identity()] == 1,
+		}
+		if row.book.directorMemory {
+			// New timers are portable. Keep private row and chat IDs off the wire.
+			e.legacyMemoryKey = e.timerKey
+			e.timerKey = legacyID("director-memory", e.timerKey)
 		}
 		if source, ok := in.packSources[row.identity()]; ok {
 			e.pack = &packWorldEntry{source: source}
