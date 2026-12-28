@@ -27,6 +27,12 @@ func (o *worldObject) set(key string, value json.RawMessage) {
 
 // Only used on object values of an already decoded JSON document.
 func worldFields(raw json.RawMessage) worldObject {
+	obj := orderedFields(raw)
+	orderWorldKeys(obj.keys)
+	return obj
+}
+
+func orderedFields(raw json.RawMessage) worldObject {
 	var obj worldObject
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.Token()
@@ -36,7 +42,6 @@ func worldFields(raw json.RawMessage) worldObject {
 		dec.Decode(&value)
 		obj.set(key.(string), value)
 	}
-	orderWorldKeys(obj.keys)
 	return obj
 }
 

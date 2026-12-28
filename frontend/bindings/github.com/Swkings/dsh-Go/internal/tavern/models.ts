@@ -213,6 +213,8 @@ export interface PackAuthorDraft {
     "revision": number;
     "changes": number;
     "updatedAt": number;
+    "hasDefinition": boolean;
+    "books"?: BookInfo[] | null;
 }
 
 /**

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -56,7 +57,7 @@ func TestLegacyAuthorDraft(t *testing.T) {
 	}
 	card := legacyID("card", "card")
 	drafts, err := l.PackAuthorDrafts(card)
-	if err != nil || len(drafts) != 1 || !idPattern.MatchString(drafts[0].ID) ||
+	if err != nil || len(drafts) != 1 || !idPattern.MatchString(drafts[0].ID) || !drafts[0].HasDefinition || len(drafts[0].Books) != 0 ||
 		drafts[0].Revision != 4 || drafts[0].Changes != 6 || drafts[0].UpdatedAt != 3000 {
 		t.Fatal("draft summary", err)
 	}
@@ -101,7 +102,7 @@ func TestLegacyAuthorDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := l.PackAuthorDrafts(card)
-	if err != nil || len(list) != 2 || list[0].Revision != 5 || list[1] != drafts[0] {
+	if err != nil || len(list) != 2 || list[0].Revision != 5 || !reflect.DeepEqual(list[1], drafts[0]) {
 		t.Fatal("immutable drafts", err)
 	}
 	other := req
@@ -111,8 +112,8 @@ func TestLegacyAuthorDraft(t *testing.T) {
 	}
 	path := filepath.Join(dir, req.DraftID+".draft")
 	raw, err := os.ReadFile(path)
-	if err != nil || bytes.Contains(raw, []byte("private-")) {
-		t.Fatal("private source retained", err)
+	if err != nil || bytes.Contains(raw, []byte("private-")) || bytes.Contains(raw, []byte(`"Books"`)) {
+		t.Fatal("unexpected single-card storage format", err)
 	}
 	actor := legacyID("card", "actor")
 	actorDir, _ := l.directory(actor)
@@ -136,6 +137,29 @@ func TestLegacyAuthorDraft(t *testing.T) {
 	}
 }
 
+func TestLegacyAuthorDraftSingleCardStorage(t *testing.T) {
+	l := &Library{dir: t.TempDir()}
+	t.Cleanup(l.Close)
+	card, err := l.Import([]byte(`{"name":"Current","description":"test","first_mes":"hello"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := l.directory(card.ID)
+	// The previous single-source projection had no Books or HasDefinition.
+	raw := []byte(`{"Revision":2,"Changes":0,"UpdatedAt":100,"Source":[1,2,3],"Data":{"extensions":{"dshgo":null}}}`)
+	id := authorDraftID(card.ID, raw)
+	fixtureFile(t, filepath.Join(dir, id+".draft"), raw)
+	list, err := l.PackAuthorDrafts(card.ID)
+	if err != nil || len(list) != 1 || !list[0].HasDefinition || len(list[0].Books) != 0 {
+		t.Fatal("old explicit null declaration treated as missing", err)
+	}
+	req := PackDraftRequest{CardID: card.ID, DraftID: id, DraftRevision: 2, PackID: "old", PackVersion: "1"}
+	preview, err := l.PreviewPackDraft(req)
+	if err != nil || !preview.HasDefinition || preview.Resources != 0 {
+		t.Fatal("old declaration unavailable for export", err)
+	}
+}
+
 func TestLegacyAuthorDraftRejected(t *testing.T) {
 	for path, value := range map[string]any{
 		"/version": 2, "/sources/0/target/kind": "lorebook", "/sources/0/origin": "seed",
@@ -152,7 +176,7 @@ func TestLegacyAuthorDraftRejected(t *testing.T) {
 		if _, issue := statePut(doc, tokens, value, false); issue != nil {
 			t.Fatal("bad fixture", path)
 		}
-		if _, result, _ := legacyAuthorCandidate(string(encoded(doc))); result != nil {
+		if _, result := legacyAuthorCandidate(string(encoded(doc))); result.Data != nil {
 			t.Error("accepted invalid draft", path)
 		}
 	}

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:dsh_tavern/dsh_tavern.dart';
 
-Future<String> _save(Directory root) async {
+Future<(String, String)> _save(Directory root) async {
   final engine = await TavernEngine.openDirectory(root);
   try {
     final card = await engine.importCard(
@@ -65,7 +65,7 @@ Future<String> _save(Directory root) async {
       target,
       const TavernAuthoringTarget(kind: TavernAuthoringTargetKind.regexLibrary, id: 'global'),
     ]);
-    return saved.id;
+    return (saved.id, await _saveBooks(root, engine, target));
   } finally {
     await engine.close();
   }
@@ -73,7 +73,7 @@ Future<String> _save(Directory root) async {
 
 Future<void> main(List<String> args) async {
   final root = Directory(args[0]);
-  final id = await _save(root);
+  final (id, books) = await _save(root);
   final engine = await TavernEngine.openDirectory(root);
   try {
     final draft = (await engine.readAuthoringDraft(id))!;
@@ -91,7 +91,109 @@ Future<void> main(List<String> args) async {
     final preview = await engine.previewGameplayExport(request);
     final archive = await engine.exportGameplayPackFromDraft(request, expectedPreviewId: preview.previewId);
     await File(args[1]).writeAsBytes(archive);
+    await _exportBooks(engine, books, File('${args[1]}.books'));
   } finally {
     await engine.close();
   }
+}
+
+Future<String> _saveBooks(Directory root, TavernEngine engine, TavernAuthoringTarget card) async {
+  const raw = TavernAuthoringTarget(kind: TavernAuthoringTargetKind.lorebook, id: 'raw');
+  const extra = TavernAuthoringTarget(kind: TavernAuthoringTargetKind.lorebook, id: 'extra');
+  await engine.putLorebook(raw.id, {'entries': {}});
+  final file = File('${root.path}/lorebooks/raw.json');
+  await file.writeAsBytes(
+    utf8.encode('\uFEFF{\r\n "name":"Raw", "entries":{"a/b~c":{"uid":8,"content":"private-raw"}}\r\n}\r\n'),
+  );
+  final imported = await engine.importLorebook(
+    jsonEncode({
+      'name': 'Original',
+      'entries': [
+        {
+          'id': 'first',
+          'keys': ['test'],
+          'content': 'private-original',
+        },
+      ],
+      'future': [9007199254740993, false, null],
+    }),
+    fileName: 'private-source.json',
+  );
+  final wrapped = TavernAuthoringTarget(kind: TavernAuthoringTargetKind.lorebook, id: imported.book.id);
+  await engine.putLorebook(extra.id, {
+    'name': 'Extra',
+    'entries': {
+      '7': {'uid': 7, 'content': 'private-unselected'},
+    },
+  });
+  await engine.createAuthoringDraft([raw]);
+  final captured = await engine.createAuthoringDraft([raw, extra, card, wrapped]);
+  TavernAuthoringChange write(
+    String id,
+    TavernAuthoringTarget target,
+    String path,
+    Object value, [
+    List<String> deps = const [],
+  ]) => TavernAuthoringChange(
+    id: id,
+    physicalResourceId: target.physicalResourceId,
+    path: path,
+    operation: TavernAuthoringChangeKind.set,
+    value: value,
+    dependsOn: deps,
+  );
+  final saved = await engine.editAuthoringDraft(
+    captured.id,
+    draftRevision: captured.draftRevision,
+    changes: [
+      write('title', wrapped, '/book/name', 'Revised'),
+      write('entry', wrapped, '/book/entries/0', {
+        'id': 'first',
+        'keys': ['saved'],
+        'content': 'intermediate',
+        'unknown': {'z': 1, 'a': 2},
+      }),
+      write('extra', extra, '/name', 'Excluded', ['entry']),
+      write('own', card, '/data/extensions/dshgo', {'v': 1, 'future': true}, ['extra']),
+      write('final', wrapped, '/book/entries/0/content', 'private-revised', ['own']),
+    ],
+  );
+  await engine.putLorebook(raw.id, {'name': 'Current', 'entries': {}});
+  return saved.id;
+}
+
+Future<void> _exportBooks(TavernEngine engine, String id, File file) async {
+  final draft = (await engine.readAuthoringDraft(id))!;
+  final request = TavernGameplayExportRequest.packFromDraft(
+    draftId: draft.id,
+    draftRevision: draft.draftRevision,
+    physicalResourceId: draft.sources
+        .singleWhere((s) => s.target.kind == TavernAuthoringTargetKind.character)
+        .physicalResourceId,
+    changeIds: [for (final change in draft.changes) change.id],
+    packId: 'saved',
+    packVersion: '1',
+    schemaRoots: const [],
+    draftResources: [
+      const TavernGameplayDraftResource.json(
+        physicalResourceId: 'lorebook:raw',
+        pointer: '',
+        localId: 'lorebook-1',
+        kind: 'lorebook',
+        path: 'lorebooks/1.json',
+        entries: [TavernGameplayExportEntry(localId: 'entry-a/b~c', pointer: '/entries/a~1b~0c')],
+      ),
+      TavernGameplayDraftResource.json(
+        physicalResourceId: draft.sources.singleWhere((s) => s.sourceFormat == 'dshgo-lorebook').physicalResourceId,
+        pointer: '/book',
+        localId: 'lorebook-2',
+        kind: 'lorebook',
+        path: 'lorebooks/2.json',
+        entries: const [TavernGameplayExportEntry(localId: 'entry-first', pointer: '/entries/0')],
+      ),
+    ],
+    at: DateTime.utc(2026, 11, 14),
+  );
+  final preview = await engine.previewGameplayExport(request);
+  await file.writeAsBytes(await engine.exportGameplayPackFromDraft(request, expectedPreviewId: preview.previewId));
 }
