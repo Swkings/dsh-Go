@@ -14,7 +14,7 @@ func TestTavernPackDocuments(t *testing.T) {
 	var raw bytes.Buffer
 	z := zip.NewWriter(&raw)
 	for path, text := range map[string]string{
-		"pack.json": `{"formatVersion":1,"packId":"harbor","packVersion":"1","resources":[{"kind":"asset","localId":"map","path":"sub/map"},{"kind":"castCard","localId":"captain","path":"crew"}]}`,
+		"pack.json": `{"formatVersion":1,"packId":"harbor","packVersion":"1","dshgo":{"cast":[{"id":"captain","card":{"name":"First mate"}}]},"resources":[{"kind":"asset","localId":"map","path":"sub/map"},{"kind":"castCard","localId":"captain","path":"crew"}]}`,
 		"sub/map":   "asset",
 		"crew":      `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Captain"}}`,
 	} {
@@ -86,5 +86,16 @@ func TestTavernPackDocuments(t *testing.T) {
 	cards := v.result("").([]any)
 	if len(cards) != 1 || cards[0].(map[string]any)["card"].(map[string]any)["id"] != cast["characterId"] {
 		t.Fatal("shelf differs from receipt")
+	}
+	v.start("TavernImportPackMember", ref, "captain", domain, "create")
+	v.result("tavern/pack-operation-conflict")
+	v.start("TavernImportPackMember", ref, "captain", domain, "member")
+	member := v.result("").(map[string]any)
+	if member["fromManifest"] != true || member["characterId"] == cast["characterId"] {
+		t.Fatal("ambiguous role")
+	}
+	v.start("TavernShelf")
+	if len(v.result("").([]any)) != 2 {
+		t.Fatal("expected two independent characters")
 	}
 }

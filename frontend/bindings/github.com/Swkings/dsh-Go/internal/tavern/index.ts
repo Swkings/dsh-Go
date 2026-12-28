@@ -24,6 +24,7 @@ export type {
     MigrationPreview,
     PackCast,
     PackImport,
+    PackMember,
     PackRef,
     PackRemoval,
     PackResource,

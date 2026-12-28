@@ -182,6 +182,7 @@ export interface MigrationPreview {
  * is never replaced by replaying the same import.
  */
 export interface PackCast {
+    "fromManifest": boolean;
     "ref": PackRef;
     "localCastId": string;
     "domainId": string;
@@ -193,6 +194,11 @@ export interface PackCast {
 export interface PackImport {
     "version": PackVersion;
     "reused": boolean;
+}
+
+export interface PackMember {
+    "localId": string;
+    "name": string;
 }
 
 export interface PackRef {
@@ -221,6 +227,7 @@ export interface PackRevision {
 }
 
 export interface PackVersion {
+    "cast": PackMember[] | null;
     "name": string;
     "resources": PackResource[] | null;
     "issues": string[] | null;

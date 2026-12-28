@@ -712,6 +712,10 @@ export function TavernImportPackCast(ref: tavern$0.PackRef, localCastID: string,
     return $Call.ByID(2887765696, ref, localCastID, domainID, operationID);
 }
 
+export function TavernImportPackMember(ref: tavern$0.PackRef, localCastID: string, domainID: string, operationID: string): $CancellablePromise<tavern$0.PackCast> {
+    return $Call.ByID(7196669, ref, localCastID, domainID, operationID);
+}
+
 export function TavernImportPreset(): $CancellablePromise<tavern$0.Preset | null> {
     return $Call.ByID(1022833781);
 }

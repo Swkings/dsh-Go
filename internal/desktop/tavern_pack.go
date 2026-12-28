@@ -49,3 +49,7 @@ func (s *Service) TavernImportPackCast(ref tavern.PackRef, localCastID, domainID
 func (s *Service) TavernReadPackCast(domainID, operationID string) (*tavern.PackCast, error) {
 	return s.tavern.ReadPackCast(domainID, operationID)
 }
+
+func (s *Service) TavernImportPackMember(ref tavern.PackRef, localCastID, domainID, operationID string) (tavern.PackCast, error) {
+	return s.tavern.ImportPackMember(ref, localCastID, domainID, operationID)
+}
