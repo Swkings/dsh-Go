@@ -12,6 +12,7 @@ import (
 // Node zero holds the document header. A parent remembers its own choice,
 // so switching back to a sibling restores the entire path beneath it.
 type node struct {
+	Runs           []AgentRun        `json:",omitempty"`
 	StateDisabled  bool              `json:",omitempty"`
 	ProtectedState bool              `json:",omitempty"`
 	FullState      bool              `json:",omitempty"`
