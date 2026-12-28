@@ -1,5 +1,6 @@
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type {
+  BookInfo,
   Card,
   PackAuthorDraft,
   PackDraftRequest,
@@ -18,6 +19,10 @@ function choice(input: HTMLInputElement, text: string) {
   return label
 }
 
+function sourceState(books: BookInfo[] | null | undefined, draft?: PackAuthorDraft) {
+  return { draft, books: books ?? [], selected: new Set<string>(), root: false, paths: "" }
+}
+
 export function packDraft(dialog: HTMLDialogElement, card: Card) {
   const name = maskSecrets(card.name)
   const pack = field(tr("玩法包标识"), "text", name === card.name ? name.trim() : "")
@@ -27,6 +32,8 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
   packLabel.append(pack)
   versionLabel.append(version)
   const root = el("input", "tavern-pack-draft-root")
+  const rootLabel = choice(root, tr("用整个状态定义生成补丁"))
+  const pathHint = el("p", "", tr("路径只决定为哪些状态字段生成补丁，不会删减导出的声明。"))
   const paths = el("textarea", "tavern-pack-draft-paths")
   paths.placeholder = "/hp\n/items"
   paths.spellcheck = false
@@ -36,8 +43,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
   const bookTitle = el("h3", "", tr("独立世界书"))
   const source = el("select", "tavern-pack-draft-source")
   const warning = el("p")
-  let draft: PackAuthorDraft | undefined
-  const selected = new Map<string, HTMLInputElement>()
+  let selection = sourceState(null)
   const status = el("p", "muted")
   status.setAttribute("role", "status")
   const problem = el("p", "problem")
@@ -51,18 +57,44 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
   let reviewed: { request: PackDraftRequest; previewId: string } | undefined
   let revision = 0
 
+  function select(next: ReturnType<typeof sourceState>) {
+    selection.root = root.checked
+    selection.paths = paths.value
+    selection = next
+    root.checked = next.root
+    paths.value = next.paths
+    warning.textContent = next.draft
+      ? tr("仅使用该修订保存的内容。完整玩法声明（如有）和所选世界书原文可能含有私密信息，分享前请检查文件。")
+      : tr("导出会保留已保存角色卡的完整 dshgo 声明和所选世界书原文，可能含有私密内容。分享前请检查文件。")
+    books.replaceChildren()
+    for (const [i, book] of next.books.entries()) {
+      const input = el("input", "tavern-pack-draft-book")
+      input.checked = next.selected.has(book.id)
+      input.onchange = () => {
+        if (input.checked) next.selected.add(book.id)
+        else next.selected.delete(book.id)
+        changed()
+      }
+      const title = maskSecrets(book.name).trim()
+      const count = tr("世界书 {0} · {1} 条", i + 1, book.entries)
+      books.append(choice(input, title ? count + " · " + title : count))
+    }
+    if (!next.books.length) books.append(el("p", "", tr("暂无独立世界书。")))
+    changed()
+  }
+
   function changed() {
     revision++
     reviewed = undefined
     save.disabled = findings.hidden = true
     findings.replaceChildren()
-    problem.textContent = status.textContent = ""
-    paths.disabled = root.checked
-    books.hidden = bookTitle.hidden = !!draft
-    warning.textContent = draft
-      ? tr("导出使用该修订的完整玩法声明，不含当前角色卡和世界书。声明可能含有私密内容，分享前请检查文件。")
-      : tr("导出会保留已保存角色卡的完整 dshgo 声明和所选世界书原文，可能含有私密内容。分享前请检查文件。")
-    preview.disabled = !pack.value.trim() || !version.value.trim()
+    problem.textContent = ""
+    const booksOnly = selection.draft?.hasDefinition === false
+    rootLabel.hidden = pathLabel.hidden = pathHint.hidden = booksOnly
+    paths.disabled = root.checked || booksOnly
+    const empty = booksOnly && !selection.selected.size
+    status.textContent = empty ? tr("这份旧稿没有玩法声明，请至少选择一本世界书。") : ""
+    preview.disabled = empty || !pack.value.trim() || !version.value.trim()
   }
   pack.oninput = version.oninput = paths.oninput = root.onchange = changed
 
@@ -70,12 +102,14 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
     if (!dialog.open || fields.disabled) return
     changed()
     const current = revision
+    const { draft, books, selected } = selection
+    const roots = root.checked ? [""] : paths.value.split("\n").filter(Boolean)
     const request: PackDraftRequest = {
       cardId: card.id,
       packId: pack.value.trim(),
       packVersion: version.value.trim(),
-      schemaRoots: root.checked ? [""] : paths.value.split("\n").filter(Boolean),
-      bookIds: draft ? [] : [...selected].filter(([, box]) => box.checked).map(([id]) => id),
+      schemaRoots: draft?.hasDefinition === false ? [] : roots,
+      bookIds: books.filter(book => selected.has(book.id)).map(book => book.id),
       ...(draft && { draftId: draft.id, draftRevision: draft.revision }),
     }
     preview.disabled = true
@@ -133,38 +167,36 @@ export function packDraft(dialog: HTMLDialogElement, card: Card) {
       ])
       if (!dialog.open) return
       fields.append(el("strong", "", name))
+      const options = [sourceState(sources)]
       if (drafts?.length) {
-        const label = el("label", "tool-list", tr("玩法声明来源"))
+        const label = el("label", "tool-list", tr("导出来源"))
         source.append(el("option", "", tr("当前角色卡")))
         for (const item of drafts) {
-          const date = new Date(item.updatedAt).toLocaleString(locale())
-          source.append(
-            el("option", "", tr("旧稿 · 修订 {0} · {1} 项变更 · {2}", item.revision, item.changes, date)),
+          const date = new Date(item.updatedAt)
+          const text = tr(
+            "旧稿 {0} · 修订 {1} · {2} 项变更 · {3} 本世界书",
+            options.length,
+            item.revision,
+            item.changes,
+            item.books?.length ?? 0,
           )
+          const suffix = Number.isNaN(date.valueOf()) ? "" : " · " + date.toLocaleString(locale())
+          source.append(el("option", "", text + suffix))
+          options.push(sourceState(item.books, item))
         }
-        source.onchange = () => {
-          draft = drafts[source.selectedIndex - 1]
-          changed()
-        }
+        source.onchange = () => select(options[source.selectedIndex])
         label.append(source)
         fields.append(label)
       }
-      for (const book of sources ?? []) {
-        const input = el("input", "tavern-pack-draft-book")
-        selected.set(book.id, input)
-        input.onchange = changed
-        books.append(choice(input, tr("{0} · {1} 条", maskSecrets(book.name), book.entries)))
-      }
-      if (!selected.size) books.append(el("p", "", tr("暂无独立世界书。")))
-      changed()
+      select(options[0])
       retry.remove()
       fields.append(
         warning,
         packLabel,
         versionLabel,
-        choice(root, tr("用整个状态定义生成补丁")),
+        rootLabel,
         pathLabel,
-        el("p", "", tr("路径只决定为哪些状态字段生成补丁，不会删减导出的声明。")),
+        pathHint,
         bookTitle,
         books,
         findings,

@@ -26,6 +26,12 @@ const tick = () => vi.advanceTimersByTimeAsync(0)
 const open = () => click(".tavern-pack-draft-open")
 const preview = () => click(".tavern-pack-draft-preview")
 const save = () => q(".tavern-pack-draft-save")
+const books = () => dialog().querySelectorAll<HTMLInputElement>(".tavern-pack-draft-book")
+function select(index: number) {
+  const source = q<HTMLSelectElement>(".tavern-pack-draft-source")
+  source.selectedIndex = index
+  source.dispatchEvent(new Event("change"))
+}
 async function click(selector: string) {
   q(selector).click()
   await tick()
@@ -112,16 +118,12 @@ it("exports only the reviewed request without requiring a chat or installing the
 
 it("binds the export to the chosen revision without mixing in checked books from the current card", async () => {
   service.TavernPackAuthorDrafts.mockResolvedValueOnce([
-    { id: "private-id", revision: 4, changes: 7, updatedAt: 2000 },
-    { id: "private-older", revision: 2, changes: 3, updatedAt: 1000 },
+    { id: "private-id", revision: 4, changes: 7, updatedAt: 2000, hasDefinition: true },
+    { id: "private-older", revision: 2, changes: 3, updatedAt: 1000, hasDefinition: true, books: null },
   ])
   await open()
   expect(service.TavernPackAuthorDrafts).toHaveBeenCalledWith("host")
   const source = q<HTMLSelectElement>(".tavern-pack-draft-source")
-  const select = (index: number) => {
-    source.selectedIndex = index
-    source.dispatchEvent(new Event("change"))
-  }
   expect(source.options[1].textContent).toContain("修订 4 · 7 项变更")
   expect(source.innerHTML).not.toContain("private-")
   await click(".tavern-pack-draft-book")
@@ -129,8 +131,9 @@ it("binds the export to the chosen revision without mixing in checked books from
   expect(save().disabled).toBe(false)
   select(1)
   expect(save().disabled).toBe(true)
-  expect(q(".tavern-pack-draft-book").closest("section")?.hidden).toBe(true)
-  expect(dialog().textContent).toContain("不含当前角色卡和世界书")
+  expect(books()).toHaveLength(0)
+  expect(dialog().textContent).toContain("仅使用该修订保存的内容")
+  expect(dialog().textContent).not.toContain("Island")
   await preview()
   const request = service.TavernPreviewPackDraft.mock.lastCall![0]
   expect(request).toMatchObject({ cardId: "host", draftId: "private-id", draftRevision: 4, bookIds: [] })
@@ -150,6 +153,107 @@ it("binds the export to the chosen revision without mixing in checked books from
   expect(service.TavernPreviewPackDraft.mock.lastCall![0]).toEqual(
     service.TavernPreviewPackDraft.mock.calls[0][0],
   )
+})
+
+it("keeps independent selections across drafts of the same revision without rendering their IDs", async () => {
+  const first = { id: "private-first", name: "Atlas token=synthetic", entries: 4 }
+  const second = { id: "private-second", name: "", entries: 3 }
+  const draft = { revision: 3, changes: 5, updatedAt: 2000, hasDefinition: true }
+  service.TavernPackAuthorDrafts.mockResolvedValueOnce([
+    { ...draft, id: "private-A", books: [first, second] },
+    { ...draft, id: "private-B", books: [{ ...first, id: "private-other" }, second] },
+  ])
+  await open()
+  await click(".tavern-pack-draft-book")
+  await click(".tavern-pack-draft-root")
+  select(1)
+  expect(dialog().textContent).toContain("旧稿 1 · 修订 3 · 5 项变更 · 2 本世界书")
+  expect(dialog().textContent).toContain("旧稿 2 · 修订 3")
+  expect(dialog().textContent).toContain("世界书 1 · 4 条 · Atlas")
+  expect(dialog().textContent).toContain("世界书 2 · 3 条")
+  expect(dialog().textContent).toContain("所选世界书原文可能含有私密信息")
+  expect(dialog().innerHTML).not.toMatch(/synthetic|private-|Island/)
+  expect([...books()].map(box => box.checked)).toEqual([false, false])
+  expect(q<HTMLInputElement>(".tavern-pack-draft-root").checked).toBe(false)
+  edit(".tavern-pack-draft-paths", "/x")
+  books()[1].click()
+  await preview()
+  expect(save().disabled).toBe(false)
+  books()[0].click()
+  expect(save().disabled).toBe(true)
+  expect(q(".tavern-pack-draft-findings").hidden).toBe(true)
+  select(2)
+  expect([...books()].map(box => box.checked)).toEqual([false, false])
+  expect(q<HTMLTextAreaElement>(".tavern-pack-draft-paths").value).toBe("")
+  books()[0].click()
+  await preview()
+  expect(service.TavernPreviewPackDraft.mock.lastCall![0]).toMatchObject({
+    draftId: "private-B",
+    bookIds: ["private-other"],
+    schemaRoots: [],
+  })
+  select(1)
+  expect(save().disabled).toBe(true)
+  expect([...books()].map(box => box.checked)).toEqual([true, true])
+  await preview()
+  const req = service.TavernPreviewPackDraft.mock.lastCall![0]
+  expect(req).toMatchObject({
+    draftId: "private-A",
+    draftRevision: 3,
+    bookIds: [first.id, second.id],
+    schemaRoots: ["/x"],
+  })
+  await click(".tavern-pack-draft-save")
+  expect(service.TavernExportPackDraft).toHaveBeenCalledExactlyOnceWith(req, result.previewId)
+  select(0)
+  expect(books()[0].checked).toBe(true)
+  expect(q<HTMLInputElement>(".tavern-pack-draft-root").checked).toBe(true)
+  await preview()
+  expect(service.TavernPreviewPackDraft.mock.lastCall![0]).toMatchObject({
+    bookIds: [book.id],
+    schemaRoots: [""],
+  })
+})
+
+it("requires a saved book when the revision has no declaration and discards stale previews", async () => {
+  const only = { id: "private-snapshot", name: "Snapshot", entries: 1 }
+  service.TavernPackAuthorDrafts.mockResolvedValueOnce([
+    { id: "private-draft", revision: 2, changes: 1, updatedAt: 1e20, hasDefinition: false, books: [only] },
+  ])
+  await open()
+  edit(".tavern-pack-draft-paths", "/hp")
+  select(1)
+  expect(dialog().textContent).toContain("这份旧稿没有玩法声明，请至少选择一本世界书")
+  expect(dialog().innerHTML).not.toMatch(/Invalid Date|private-/)
+  expect(q(".tavern-pack-draft-root").closest("label")?.hidden).toBe(true)
+  expect(q(".tavern-pack-draft-preview").disabled).toBe(true)
+  await preview()
+  expect(service.TavernPreviewPackDraft).not.toHaveBeenCalled()
+  let finish!: (value: typeof result) => void
+  const bookOnly = { ...result, hasDefinition: false, resources: 1, entries: 1 }
+  service.TavernPreviewPackDraft.mockReturnValueOnce(new Promise(resolve => (finish = resolve)))
+  books()[0].click()
+  await preview()
+  books()[0].click()
+  finish(bookOnly)
+  await tick()
+  expect(save().disabled).toBe(true)
+  expect(q(".tavern-pack-draft-preview").disabled).toBe(true)
+  expect(dialog().textContent).not.toContain("仅包含世界书")
+  service.TavernPreviewPackDraft.mockResolvedValueOnce(bookOnly)
+  books()[0].click()
+  await preview()
+  expect(dialog().textContent).toContain("仅包含世界书")
+  expect(save().disabled).toBe(false)
+  expect(service.TavernPreviewPackDraft.mock.lastCall![0]).toMatchObject({
+    draftId: "private-draft",
+    schemaRoots: [],
+    bookIds: [only.id],
+  })
+  books()[0].click()
+  expect(save().disabled).toBe(true)
+  await click(".tavern-pack-draft-save")
+  expect(service.TavernExportPackDraft).not.toHaveBeenCalled()
 })
 
 it("distinguishes omitted patches from the schema root and invalidates every option change", async () => {

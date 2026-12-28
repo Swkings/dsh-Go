@@ -507,7 +507,9 @@ test("a saved draft can be imported on its own without replacing the existing ca
   click("选择备份 ZIP")
   const dialog = document.querySelector("dialog")!
   await vi.waitFor(() => expect(dialog.textContent).toContain("新增 1 份单角色作者草稿"))
-  expect(dialog.textContent).toContain("跳过 2 份")
+  expect(dialog.textContent).toContain("旧稿可能含私密声明和世界书原文")
+  expect(dialog.textContent).toContain("当前角色卡和世界书保持不变")
+  expect(dialog.textContent).toContain("跳过 2 份重复、没有可导出内容或暂不支持的草稿")
   expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
   click("确认导入")
   await vi.waitFor(() => expect(service.TavernConfirmMigration).toHaveBeenCalledExactlyOnceWith("revision"))

@@ -100,9 +100,18 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
             el("p", "", tr("所有酒馆对话中的宏都能读取全局变量。发送消息时，变量值可能随提示词发给模型。")),
           )
         if (p.drafts)
-          counts.append(el("p", "", tr("新增 {0} 份单角色作者草稿，可从角色设定导出玩法包。当前角色卡保持不变。", p.drafts)))
+          counts.append(
+            el(
+              "p",
+              "",
+              tr(
+                "新增 {0} 份单角色作者草稿。旧稿可能含私密声明和世界书原文，可从角色设定选择导出。当前角色卡和世界书保持不变。",
+                p.drafts,
+              ),
+            ),
+          )
         if (p.skippedDrafts)
-          counts.append(el("p", "muted", tr("跳过 {0} 份重复、缺少玩法声明或暂不支持的草稿。", p.skippedDrafts)))
+          counts.append(el("p", "muted", tr("跳过 {0} 份重复、没有可导出内容或暂不支持的草稿。", p.skippedDrafts)))
         const restore = bindingChoice(counts, p)
         const additions = [p.cards, p.books, p.chats, p.presets, p.personas, p.globals, p.regexes, p.packs, p.bindings, p.drafts]
         if (!additions.some(Boolean)) {
@@ -149,7 +158,7 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
       "p",
       "muted",
       tr(
-        "导入角色、对话及分支、世界书、预设、人设、全局变量、正则规则、玩法包及其绑定。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
+        "导入角色、对话及分支、世界书、预设、人设、全局变量、正则规则、玩法包及其绑定、单角色作者草稿。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。",
       ),
     ),
     choices,
