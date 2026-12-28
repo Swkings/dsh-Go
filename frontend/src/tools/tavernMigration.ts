@@ -33,6 +33,8 @@ function bindingChoice(counts: HTMLElement, p: MigrationPreview) {
     el("p", "", tr("新增 {0} 条玩法包绑定，其中 {1} 条在旧版中已启用。", bindings, enabled)),
     el("p", "muted", tr("跳过 {0} 条重复或无法迁移的绑定。本机已有绑定的范围保持不变。", skipped)),
   )
+  if (p.skippedAliases)
+    counts.append(el("p", "muted", tr("有 {0} 个别名的目标未迁入，已跳过这些别名。", p.skippedAliases)))
   if (!bindings || !enabled) return
   const restore = el("input")
   restore.type = "checkbox"

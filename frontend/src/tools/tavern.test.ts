@@ -500,6 +500,7 @@ const bindingPreview = {
   bindings: 2,
   enabledBindings: 1,
   skippedBindings: 3,
+  skippedAliases: 2,
 }
 
 test.each([false, true])("migrating only pack bindings requires explicit activation (%s)", async restore => {
@@ -513,6 +514,7 @@ test.each([false, true])("migrating only pack bindings requires explicit activat
   const dialog = document.querySelector("dialog")!
   await vi.waitFor(() => expect(dialog.textContent).toContain("新增 2 条玩法包绑定，其中 1 条在旧版中已启用"))
   expect(dialog.textContent).toContain("跳过 3 条重复或无法迁移的绑定")
+  expect(dialog.textContent).toContain("有 2 个别名的目标未迁入")
   expect(dialog.textContent).toContain("本机已有绑定的范围保持不变")
   expect(dialog.textContent).toContain("新导入的绑定全部停用")
   expect(dialog.textContent).toContain("启用全局、角色或对话绑定可能影响已有对话")
