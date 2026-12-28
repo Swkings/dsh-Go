@@ -89,6 +89,10 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
         preview.append(counts)
         counts.append(el("p", "muted", tr("新增 {0} 个预设、{1} 个人设。", p.presets, p.personas)))
         counts.append(el("p", "muted", tr("新增 {0} 个全局变量。同名变量保留本机值。", p.globals)))
+        if (p.directorMemories)
+          counts.append(
+            el("p", "", tr("随对话导入 {0} 条导演记忆。默认关闭，可在各对话的「导演」中单独开启。", p.directorMemories)),
+          )
         if (p.packs > 0)
           counts.append(el("p", "", tr("新增 {0} 个玩法包版本。保留已移除状态，不自动启用或创建角色。", p.packs)))
         if (p.regexes > 0)

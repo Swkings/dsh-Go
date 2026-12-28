@@ -13,6 +13,7 @@ const service = vi.hoisted(() => ({
   TavernRegenerate: vi.fn(),
   TavernDirector: vi.fn(),
   TavernSetDirector: vi.fn(),
+  TavernSetDirectorMemory: vi.fn(),
   TavernRunDirector: vi.fn(),
 }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
@@ -41,7 +42,9 @@ const primary = { endpoint: "https://main.invalid", model: "primary", key: "" }
 const secondary = { endpoint: "https://helper.invalid", model: "secondary", key: "" }
 const q = <T extends HTMLElement = HTMLInputElement>(selector: string) => document.querySelector<T>(selector)!
 const draft = () => q<HTMLTextAreaElement>("textarea")
-const auto = () => q("[aria-label=自动导演]")
+const auto = () => q(`dialog [aria-label="${tr("自动导演")}"]`)
+const memory = () => q(".tavern-memory-toggle")
+const agree = () => q<HTMLButtonElement>(".tavern-memory-confirm")
 const every = () => q("[aria-label=每隔几轮生成]")
 const panel = () => q<HTMLDialogElement>("dialog")
 const button = (label: string) => [...document.querySelectorAll("button")].find(b => b.textContent === label)!
@@ -97,6 +100,7 @@ it("notifies before manual use, falls back to main, keeps notes private and appe
   expect(panel().textContent).toContain("可能产生费用")
   expect(panel().textContent).toContain("私密笔记")
   expect(panel().textContent).toContain(primary.model)
+  expect(memory()).toBeNull()
   expect(service.TavernRunDirector).not.toHaveBeenCalled()
   button("生成建议").click()
   await tick()
@@ -171,6 +175,127 @@ it("validates whole turns, rereads changes, and passes helper credentials only f
   await open()
   button("生成建议").click()
   expect(service.TavernRunDirector).toHaveBeenLastCalledWith("b", "room", primary)
+})
+
+it("requests separate consent per chat and forgets previous suggestions and notes on a memory change", async () => {
+  service.TavernDirector.mockResolvedValue({ ...success, memoryEnabled: false, memoryCount: 3 })
+  service.TavernSetDirectorMemory.mockResolvedValue({
+    ...idle, updatedAt: success.updatedAt, memoryEnabled: true, memoryCount: 3,
+  })
+  await open()
+  const oldChoice = q(".tavern-suggestion")
+  expect(memory().checked).toBe(false)
+  expect(q(".tavern-memory").textContent).toContain("导演记忆 · 3 条")
+  memory().click()
+  expect(memory().checked).toBe(false)
+  for (const warning of ["辅助模型可收到记忆标题和标识", "主回复模型可收到命中、常驻或预取的记忆正文", "世界书宏可修改变量", "仍可能随对话导出"])
+    expect(q(".tavern-memory").textContent).toContain(warning)
+  const canceled = agree()
+  button("取消").click()
+  canceled.click()
+  expect(service.TavernSetDirectorMemory).not.toHaveBeenCalled()
+  expect(agree()).toBeNull()
+  memory().click()
+  agree().click()
+  agree().click()
+  await tick()
+  expect(service.TavernSetDirectorMemory).toHaveBeenCalledExactlyOnceWith("a","room",true)
+  expect(memory().checked).toBe(true)
+  expect(auto().checked).toBe(false)
+  expect(panel().querySelector(".tavern-notes, .tavern-suggestion, .tavern-beat")).toBeNull()
+  oldChoice.click()
+  expect(draft().value).toBe(" Draft  ")
+  expect(service.TavernSetDirector).not.toHaveBeenCalled()
+  expect(service.TavernRunDirector).not.toHaveBeenCalled()
+  expect(service.TavernSend).not.toHaveBeenCalled()
+  panel().close()
+  const cards = q<HTMLSelectElement>("[aria-label=选择角色]")
+  cards.value = "b"
+  cards.dispatchEvent(new Event("change"))
+  await tick()
+  await open()
+  expect(memory().checked).toBe(false)
+  memory().click()
+  const retired = agree()
+  panel().close()
+  retired.click()
+  expect(service.TavernSetDirectorMemory).toHaveBeenCalledOnce()
+})
+
+it("allows revocation for a protected chat even with no active entries and ignores the old automatic poll", async () => {
+  const active = { ...success, enabled: true, memoryEnabled: true, memoryCount: 0, running: true, failure: "tavern/director-protected" }
+  let finish!: (value: typeof active) => void
+  service.TavernDirector.mockResolvedValueOnce(active).mockReturnValueOnce(new Promise(done => (finish = done)))
+  service.TavernSetDirectorMemory.mockResolvedValue({ ...idle, enabled: true, memoryEnabled: false, memoryCount: 0 })
+  await open()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(memory().checked).toBe(true)
+  expect(memory().disabled).toBe(false)
+  every().value = "0"
+  memory().click()
+  await tick()
+  expect(service.TavernSetDirectorMemory).toHaveBeenCalledExactlyOnceWith("a", "room", false)
+  finish(active)
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(memory()).toBeNull()
+  expect(panel().querySelector(".tavern-notes")).toBeNull()
+  expect(auto().checked).toBe(true)
+  expect(service.TavernDirector).toHaveBeenCalledTimes(2)
+  expect(service.TavernSetDirector).not.toHaveBeenCalled()
+})
+
+it("stops a manual run on revocation and never displays its late successful result", async () => {
+  const active = { ...success, memoryEnabled: true, memoryCount: 2 }
+  service.TavernDirector.mockResolvedValue(active)
+  let finish!: (value: typeof active) => void
+  const cancel = vi.fn()
+  service.TavernRunDirector.mockReturnValue(Object.assign(new Promise(done => (finish = done)), { cancel }))
+  service.TavernSetDirectorMemory.mockResolvedValue({ ...idle, memoryEnabled: false, memoryCount: 2 })
+  await open()
+  button("生成建议").click()
+  expect(auto().disabled).toBe(true)
+  expect(memory().disabled).toBe(false)
+  memory().click()
+  await tick()
+  expect(cancel).toHaveBeenCalledOnce()
+  finish(active)
+  await tick()
+  expect(memory().checked).toBe(false)
+  expect(panel().querySelector(".tavern-notes, .tavern-suggestion, .tavern-beat")).toBeNull()
+  expect(button("生成建议").disabled).toBe(false)
+})
+
+it("localizes consent and an expired grant without changing the automatic director", async () => {
+  service.TavernDirector.mockResolvedValue({ ...idle, enabled: true, memoryCount: 1, memoryEnabled: false })
+  service.TavernSetDirectorMemory.mockRejectedValue(new Error("tavern/director-memory-unavailable"))
+  try {
+    for (const code of Object.keys(languages)) {
+      await applyLanguage(code)
+      await open()
+      memory().click()
+      expect(agree().textContent).toBe(tr("确认开启导演记忆"))
+      agree().click()
+      await tick()
+      expect(memory().checked).toBe(false)
+      expect(auto().checked).toBe(true)
+      expect(q("dialog [role=alert]").textContent).toBe(tr("当前对话没有可用的导演记忆。"))
+      panel().close()
+    }
+  } finally {
+    await applyLanguage("zh")
+  }
+})
+
+it("keeps the confirmed grant on storage failure and does not print raw errors", async () => {
+  service.TavernDirector.mockResolvedValue({ ...idle, memoryEnabled: true, memoryCount: 1 })
+  service.TavernSetDirectorMemory.mockRejectedValue(new Error("private-memory-text"))
+  await open()
+  memory().click()
+  await tick()
+  expect(memory().checked).toBe(true)
+  expect(memory().disabled).toBe(false)
+  expect(q("dialog [role=alert]").textContent).toContain("操作失败")
+  expect(panel().textContent).not.toContain("private-memory-text")
 })
 
 it("keeps the last success readable on failure but withholds suggestions for an earlier branch", async () => {

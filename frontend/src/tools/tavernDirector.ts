@@ -29,7 +29,9 @@ function showResult(
       if (!text) continue
       const choice = button(text, undefined, "tavern-suggestion")
       if (item.risk.trim()) choice.append(el("small", "muted", tr("风险 · {0}", directorText(item.risk.trim()))))
-      choice.onclick = () => insert(text)
+      choice.onclick = () => {
+        if (result.contains(choice)) insert(text)
+      }
       result.append(choice)
     }
   }
@@ -65,6 +67,12 @@ export function showDirector(
   const problem = el("p", "problem")
   problem.setAttribute("role", "alert")
   const failure = el("p", "problem")
+  const memory = el("section", "tavern-memory tool-list")
+  memory.hidden = true
+  const memoryToggle = el("input", "tavern-memory-toggle")
+  memoryToggle.type = "checkbox"
+  const back = button(tr("取消"))
+  const agree = button(tr("确认开启导演记忆"), undefined, "primary tavern-memory-confirm")
   const story = el("section", "tavern-story")
   const events = el("section", "tavern-events")
   const result = el("section", "tavern-director-result")
@@ -74,7 +82,7 @@ export function showDirector(
   let saving = false
 
   function insert(text: string) {
-    if (!dialog.open) return
+    if (!dialog.open || saving) return
     if (draft.value && !draft.value.endsWith("\n")) draft.value += "\n"
     draft.value += text
     dialog.close()
@@ -85,6 +93,10 @@ export function showDirector(
   function controls() {
     const busy = !state || saving || !!cancel
     auto.disabled = busy
+    agree.disabled = busy || !!state?.running
+    back.disabled = saving
+    memoryToggle.disabled =
+      !state || saving || (!state.memoryEnabled && (agree.disabled || memory.contains(agree)))
     every.disabled = save.disabled = busy || !!state?.running
     run.disabled = busy || !!state?.running || !channel.model || !channel.endpoint
     stop.hidden = !cancel
@@ -96,11 +108,34 @@ export function showDirector(
           : ""
   }
 
+  function showMemory(next: DirectorState) {
+    memory.replaceChildren()
+    memory.hidden = !next.memoryCount && !next.memoryEnabled
+    if (memory.hidden) return
+    memoryToggle.checked = next.memoryEnabled
+    const choice = el("label", "tool-row")
+    choice.append(memoryToggle, tr("导演记忆 · {0} 条", next.memoryCount))
+    memory.append(
+      choice,
+      el(
+        "p",
+        "muted",
+        tr("仅用于当前对话，与自动导演分开设置。切换后，旧计划和笔记失效。关闭会停止正在运行的导演任务。"),
+      ),
+    )
+  }
+
   function display(next: DirectorState) {
     if (!dialog.open) return
     window.clearTimeout(timer)
-    if (!state || state.updatedAt !== next.updatedAt || state.stale !== next.stale)
+    if (
+      !state ||
+      state.updatedAt !== next.updatedAt ||
+      state.stale !== next.stale ||
+      state.memoryEnabled !== next.memoryEnabled
+    )
       showResult(result, next, insert)
+    showMemory(next)
     showStory(story, next.story)
     showEvents(events, next.events, next.enabled)
     state = next
@@ -115,7 +150,7 @@ export function showDirector(
     const previous = state
     try {
       const next = await service.TavernDirector(cardID, id)
-      // A poll started before the user switched off auto mode must not turn it back on.
+      // A poll started before a settings change must not restore the previous grant or plan.
       if (state === previous && !saving) display(next)
     } catch (e) {
       if (!dialog.open || state !== previous || saving) return
@@ -129,28 +164,18 @@ export function showDirector(
     }
   }
 
-  async function update() {
-    const previous = state!
-    const disabling = previous.enabled && !auto.checked
-    if (!disabling && !every.reportValidity()) {
-      auto.checked = previous.enabled
-      return
-    }
+  async function persist(write: () => Promise<DirectorState>, format?: "codes-only") {
+    if (!dialog.open || !state || saving) return
+    const previous = state
     saving = true
+    window.clearTimeout(timer)
     problem.replaceChildren()
     controls()
-    window.clearTimeout(timer)
     try {
-      const next = await service.TavernSetDirector(
-        cardID,
-        id,
-        auto.checked,
-        disabling ? previous.every : every.valueAsNumber,
-      )
-      display(next)
+      display(await write())
       await saved()
     } catch (e) {
-      problem.textContent = tavernError(e)
+      problem.textContent = tavernError(e, format)
       display(previous)
     } finally {
       saving = false
@@ -158,9 +183,51 @@ export function showDirector(
     }
   }
 
+  memoryToggle.onchange = () => {
+    if (!dialog.open || !state || memoryToggle.disabled) return
+    memoryToggle.checked = state.memoryEnabled
+    if (state.memoryEnabled) {
+      cancel?.()
+      return void persist(() => service.TavernSetDirectorMemory(cardID, id, false), "codes-only")
+    }
+    memory.append(
+      el(
+        "p",
+        "",
+        tr(
+          "辅助模型可收到记忆标题和标识，主回复模型可收到命中、常驻或预取的记忆正文。世界书宏可修改变量。生成的回复和变量仍可能随对话导出。",
+        ),
+      ),
+      row(back, agree),
+    )
+    controls()
+    back.focus()
+  }
+  back.onclick = () => {
+    showMemory(state!)
+    controls()
+    memoryToggle.focus()
+  }
+  agree.onclick = () => {
+    if (memory.contains(agree)) void persist(() => service.TavernSetDirectorMemory(cardID, id, true), "codes-only")
+  }
+
+  function update() {
+    const previous = state!
+    const disabling = previous.enabled && !auto.checked
+    if (!disabling && !every.reportValidity()) {
+      auto.checked = previous.enabled
+      return
+    }
+    void persist(() =>
+      service.TavernSetDirector(cardID, id, auto.checked, disabling ? previous.every : every.valueAsNumber),
+    )
+  }
+
   auto.onchange = save.onclick = update
   run.onclick = async () => {
     problem.replaceChildren()
+    const previous = state
     const call = service.TavernRunDirector(cardID, id, channel)
     let stopped: Promise<void> | undefined
     cancel = () => {
@@ -169,11 +236,12 @@ export function showDirector(
     }
     controls()
     try {
-      display(await call)
+      const next = await call
+      if (!stopped && !saving && state === previous) display(next)
     } catch (e) {
       if (!dialog.open) return
       if (stopped) await stopped
-      if (!dialog.open) return
+      if (!dialog.open || saving || state !== previous) return
       await read()
       if (!stopped && tavernError(e) !== failure.textContent && !problem.textContent)
         problem.textContent = tavernError(e)
@@ -207,6 +275,7 @@ export function showDirector(
         : tr("手动生成前，请在「模型连接」中填写模型名称和地址。"),
     ),
     row(toggle, label, save),
+    memory,
     row(run, stop, status),
     problem,
     failure,

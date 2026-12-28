@@ -51,6 +51,7 @@ const knownErrors = translatedLabels({
   "tavern/group-model": "请检查成员的模型设置。",
   "tavern/group-speaker": "该角色不可用，请重新点名。",
   "tavern/director-failed": "导演生成失败，请重试。",
+  "tavern/director-memory-unavailable": "当前对话没有可用的导演记忆。",
   "tavern/director-cadence": "请输入 1 到 1000 之间的整数。",
   "tavern/director-protected": "角色设定含受保护的内容，无法发送给导演模型。",
   "tavern/director-input-limit": "导演输入超过 1 MiB，请缩短角色设定或可见历史。",

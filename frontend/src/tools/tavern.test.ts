@@ -159,6 +159,7 @@ test("legacy import waits for confirmation and reloads the shelf only after appl
     presets: 1,
     personas: 2,
     regexes: 3,
+    directorMemories: 8,
     globals: 0,
     chats: 1,
     messages: 12,
@@ -174,6 +175,8 @@ test("legacy import waits for confirmation and reloads the shelf only after appl
   expect(service.TavernPreviewMigration).toHaveBeenCalledWith(true)
   expect(document.querySelector("dialog")?.textContent).toContain("新增 1 个预设、2 个人设")
   expect(document.querySelector("dialog")?.textContent).toContain("新增 3 条正则规则")
+  expect(document.querySelector("dialog")?.textContent).toContain("随对话导入 8 条导演记忆。默认关闭")
+  expect(document.querySelector("dialog input[type=checkbox]")).toBeNull()
   expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
   click("确认导入")
   await vi.waitFor(() => expect(root.textContent).toContain("Bell"))
