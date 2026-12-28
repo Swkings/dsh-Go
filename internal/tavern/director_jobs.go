@@ -128,12 +128,12 @@ func (l *Library) executeDirector(path string, job *directorJob) {
 	if err == nil {
 		plan = &directorPlan{ID: rand.Text(), Source: job.source, Hash: job.hash, UpdatedAt: time.Now().UnixMilli(), Output: output, Allowed: directorAllowed(output, job.input.Catalog)}
 	}
-	job.err = l.publishDirector(path, plan, err)
+	job.err = l.publishDirector(path, job.source, plan, err)
 }
 
 // A failed helper neither invalidates a prior plan nor changes the result
 // of the already committed main reply. Never persist provider error text.
-func (l *Library) publishDirector(path string, plan *directorPlan, failure error) (result error) {
+func (l *Library) publishDirector(path string, source int, plan *directorPlan, failure error) (result error) {
 	// Report a failed background save on the next panel read, even when
 	// the previous, valid plan is still readable.
 	defer func() {
@@ -153,7 +153,9 @@ func (l *Library) publishDirector(path string, plan *directorPlan, failure error
 	if failure == nil {
 		record.Latest = plan
 		record.Failure = ""
+		record.Runs = append(record.Runs, AgentRun{Kind: "director.success", At: plan.UpdatedAt, Node: source, Committed: true})
 	} else {
+		record.Runs = append(record.Runs, AgentRun{Kind: "director.failure", At: time.Now().UnixMilli(), Node: source, Issues: 1})
 		record.Failure = "tavern/director-failed"
 		if strings.HasPrefix(failure.Error(), "tavern/") {
 			record.Failure = failure.Error()

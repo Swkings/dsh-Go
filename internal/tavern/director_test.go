@@ -123,6 +123,13 @@ func TestDirectorManualPersistenceAndPrivacy(t *testing.T) {
 	if err != nil || last.Output == nil || last.Output.Notes != "latest private notes" || last.Failure != "" || calls.Load() != 3 {
 		t.Fatal("retry did not replace failure", err)
 	}
+	runs, err := reopened.AgentRuns(card, id)
+	if err != nil || len(runs) != 3 || runs[0].At != last.UpdatedAt || runs[2].At != first.UpdatedAt ||
+		runs[0].Kind != "director.success" || !runs[0].Committed || !runs[0].Current || runs[0].Node != 16 ||
+		runs[1].Kind != "director.failure" || runs[1].Committed || runs[1].Node != 16 ||
+		bytes.Contains(encoded(runs), []byte("private")) {
+		t.Fatal("director audit lost a source or reported private details", err)
+	}
 	if raw, err := reopened.Export(card, id); err != nil || string(raw) != history {
 		t.Fatal("manual call changed portable history", err)
 	}

@@ -196,6 +196,14 @@ func TestDirectorAutomaticCadence(t *testing.T) {
 	if got := directorIdle(t, l, card, id); got.Stale || got.Output == nil || got.Output.Notes != "two private notes" || helpers.Load() != 2 {
 		t.Fatal("regenerate did not trigger scheduled helper")
 	}
+	runs, err := l.AgentRuns(card, id)
+	counts := map[string]int{}
+	for _, run := range runs {
+		counts[run.Kind]++
+	}
+	if err != nil || counts["director.tick"] != 4 || counts["director.success"] != 2 {
+		t.Fatal("director history does not match completed turns and plans", err)
+	}
 }
 
 func TestDirectorAutomaticStopQueue(t *testing.T) {

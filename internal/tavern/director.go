@@ -38,6 +38,7 @@ type directorPlan struct {
 type directorRecord struct {
 	Latest  *directorPlan
 	Failure string
+	Runs    []AgentRun `json:",omitempty"`
 }
 
 func readDirector(path string) (directorRecord, error) {

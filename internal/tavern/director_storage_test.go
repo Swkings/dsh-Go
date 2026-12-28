@@ -29,7 +29,7 @@ func TestDirectorStorageFailureAndRecovery(t *testing.T) {
 	if err := os.Mkdir(path+".director", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.publishDirector(path, nil, errShelfBusy); !errors.Is(err, errShelfStorage) {
+	if err := l.publishDirector(path, 0, nil, errShelfBusy); !errors.Is(err, errShelfStorage) {
 		t.Fatal(err)
 	}
 	if err := os.Remove(path + ".director"); err != nil {
@@ -38,7 +38,7 @@ func TestDirectorStorageFailureAndRecovery(t *testing.T) {
 	if state, err := l.Director(card, id); err != nil || state.Failure != errShelfStorage.Error() {
 		t.Fatal("missing storage error", err)
 	}
-	if err := l.publishDirector(path, nil, errShelfBusy); err != nil {
+	if err := l.publishDirector(path, 0, nil, errShelfBusy); err != nil {
 		t.Fatal(err)
 	}
 	if state, err := l.Director(card, id); err != nil || state.Failure != errShelfBusy.Error() {

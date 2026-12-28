@@ -69,8 +69,13 @@ func (l *Library) AgentRuns(cardID, id string) ([]AgentRun, error) {
 	for i := t[0].Next; i != 0; i = t[i].Next {
 		current[i] = true
 	}
-	// Match the Dart chat history: newest at first, then newest insertion.
-	runs := t[0].Runs
+	// A planner publishes independently of the foreground turn. Merge
+	// the two committed histories only on read, never rewrite its tree.
+	director, err := readDirector(path)
+	if err != nil {
+		return nil, err
+	}
+	runs := append(t[0].Runs, director.Runs...)
 	slices.Reverse(runs)
 	slices.SortStableFunc(runs, func(a, b AgentRun) int { return cmp.Compare(b.At, a.At) })
 	runs = runs[:min(len(runs), 100)]

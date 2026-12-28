@@ -40,6 +40,7 @@ func (run *modelTurn) directorTick(child int, finish string) (bool, error) {
 		return false, err
 	}
 	cfg.Count++
+	run.t.recordRun("director.tick", child, nil)
 	return cfg.Count%cfg.Every == 0, nil
 }
 
@@ -52,7 +53,7 @@ func (run *modelTurn) queueDirector() {
 		return
 	}
 	if _, err := l.enqueueDirector(context.Background(), path, run.host, run.t, run.auxiliary); err != nil {
-		l.publishDirector(path, nil, err)
+		l.publishDirector(path, run.t.leaf(), nil, err)
 	}
 }
 
