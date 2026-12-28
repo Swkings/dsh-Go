@@ -69,7 +69,7 @@ func TestWebView(t *testing.T) {
 		keyring.MockInit()
 	}
 	done := make(chan error, 1)
-	var planned atomic.Bool
+	var planned, eventPlanned atomic.Bool
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		type tool struct {
 			Type     string
@@ -95,14 +95,39 @@ func TestWebView(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
+		request := string(raw)
+		if body.Model == "voyage" || body.Model == "voyage-planner" {
+			for _, private := range []string{"eventRules", "private-berth", "hiddenRoute", "Moon reef", "Mooring confirmed", "Harbor badge", "raw-docking-proposal"} {
+				if strings.Contains(request, private) {
+					t.Error("private card data in Voyage model request")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+			}
+		}
 		if body.Model == "voyage" {
-			request := string(raw)
 			n := len(body.Messages)
-			if !body.Stream || n < 2 || body.Messages[n-1].Content != "Set sail" ||
-				body.Messages[n-2].Role != "system" || body.Messages[n-2].Content != `{"cargo":4}` ||
+			if !eventPlanned.Load() || !body.Stream || n < 2 || body.Messages[n-1].Role != "user" ||
 				len(body.Tools) != 1 || body.Tools[0].Type != "function" || body.Tools[0].Function.Name != "update_state" ||
-				strings.Contains(request, "Sail together") || strings.Contains(request, "hiddenRoute") || strings.Contains(request, "Moon reef") {
+				strings.Contains(request, "Sail together") || strings.Contains(request, "Private chart") {
 				t.Error("unexpected Voyage story, state summary or tool request")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if body.Messages[n-1].Content == "Enter port" {
+				if body.Messages[n-2].Role != "system" || body.Messages[n-2].Content != "Harbor signal {{user}}" ||
+					strings.Count(request, "Harbor signal") != 1 {
+					t.Error("expected one literal event prompt on the following turn")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"In port\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+				return
+			}
+			if body.Messages[n-1].Content != "Set sail" || body.Messages[n-2].Role != "system" ||
+				body.Messages[n-2].Content != `{"cargo":4}` || strings.Contains(request, "Harbor signal") {
+				t.Error("unexpected state or premature event prompt")
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
@@ -116,20 +141,35 @@ data: [DONE]
 `))
 			return
 		}
-		if body.Model == "planner" {
+		if body.Model == "planner" || body.Model == "voyage-planner" {
 			var input struct {
-				Recent []struct{ Text string }
+				Recent     []struct{ Text string }
+				EventNames []string
 			}
 			if body.Stream || len(body.Tools) != 1 || body.Choice.Type != "function" || body.Choice.Function.Name != "direct" ||
 				body.Tools[0] != body.Choice || len(body.Messages) != 2 || body.Messages[1].Role != "user" ||
-				json.Unmarshal([]byte(body.Messages[1].Content), &input) != nil || len(input.Recent) != 4 ||
-				input.Recent[0].Text != "Time?" || input.Recent[1].Text != "Before sunrise" ||
-				input.Recent[2].Text != "Forecast?" || input.Recent[3].Text != "Clear skies" || planned.Swap(true) {
-				t.Error("unexpected Tavern director tool request or branch history")
+				json.Unmarshal([]byte(body.Messages[1].Content), &input) != nil {
+				t.Error("unexpected Tavern director tool request")
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			args, _ := json.Marshal(`{"notes":"Private chart","beat":"The tide is rising","prefetch":[],"events":[],"suggestions":[
+			events := "[]"
+			if body.Model == "voyage-planner" {
+				if len(input.EventNames) != 1 || input.EventNames[0] != "dock" || strings.Contains(request, "Harbor signal") ||
+					len(input.Recent) != 1 || input.Recent[0].Text != "At anchor" || eventPlanned.Swap(true) {
+					t.Error("unexpected Voyage event names or branch history")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				events = `[{"name":"dock","data":"raw-docking-proposal"}]`
+			} else if len(input.Recent) != 4 ||
+				input.Recent[0].Text != "Time?" || input.Recent[1].Text != "Before sunrise" ||
+				input.Recent[2].Text != "Forecast?" || input.Recent[3].Text != "Clear skies" || planned.Swap(true) {
+				t.Error("unexpected Tavern director branch history")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			args, _ := json.Marshal(`{"notes":"Private chart","beat":"The tide is rising","prefetch":[],"events":` + events + `,"suggestions":[
 				{"text":"Wait","risk":"Delay"},{"text":"Sail east","risk":"Rough water"},{"text":"Return","risk":"Lost time"}]}`)
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"plan","type":"function","function":{"name":"direct","arguments":` + string(args) + `}}]}}]}`))
@@ -157,7 +197,7 @@ data: [DONE]
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if !planned.Load() {
+	if !planned.Load() || !eventPlanned.Load() {
 		t.Fatal("director tool request missing")
 	}
 	if account != nil && !account.Revoked.Load() {
@@ -223,10 +263,14 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 "tavern_helper":{"scripts":[{"id":"aboard","name":"Crew","enabled":true,
 "button":{"buttons":[{"name":"Board"}]},
 "content":"eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"}]},
-"dshgo":{"state":{"schema":{"type":"object","properties":{
+"dshgo":{"v":1,"state":{"schema":{"type":"object","properties":{
 "cargo":{"type":"integer","default":0,"x-dsh-step":5},
 "hiddenRoute":{"type":"string","default":"Moon reef","x-dsh-hidden":true}}},
 "rules":[{"id":"board","when":true,"do":[{"type":"state","ops":[{"op":"add","path":"/cargo","value":1,"why":"board"}]}]}]},
+"director":{"eventRules":{"v":1,"rules":[{"id":"private-berth","name":"dock","once":true,
+"when":{"==":[{"var":"hiddenRoute"},"Moon reef"]},"expect":[{"path":"/cargo","exists":true,"value":7}],
+"do":[{"type":"notice","text":"Mooring confirmed"},{"type":"unlock","id":"port","kind":"achievement","title":"Harbor badge"},
+{"type":"prompt","text":"Harbor signal {{user}}"}]}]}},
 "story":{"acts":[{"id":"out","title":"Departure","goal":"Sail together","maxTurns":1},{"id":"in","title":"Arrival"}],"endings":[{"id":"port","title":"Safe port","when":true}]}}}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +349,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback", "Tavern story progress", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
+			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",

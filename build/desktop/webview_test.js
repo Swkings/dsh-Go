@@ -312,12 +312,28 @@
   document.querySelector("dialog[open].tavern-state").close()
   if ((await readCargo()) !== "4") return
   document.querySelector("dialog[open].tavern-state").close()
+  ;(await wait(".tavern-helper input[type=url]")).value = modelURL
+  ;(await wait(".tavern-helper input[aria-label=辅助模型名称]")).value = "voyage-planner"
   ;(await wait(".tavern-director-open:enabled")).click()
   await wait(director + ".tavern-story b", "Departure")
   await wait(director + ".tavern-story p", "Sail together")
+  await wait(director + ".tavern-events small", "自动导演已关闭")
+  await step()
+  const eventSummary = (counts, effects = "") => {
+    const view = document.querySelector(director + ".tavern-events")
+    return (
+      [...view.querySelectorAll("dd")].map((n) => n.textContent).join(",") === counts &&
+      [...view.querySelectorAll("li")].map((n) => n.textContent).join(",") === effects &&
+      !/raw-docking-proposal|private-berth|hiddenRoute|Moon reef|Harbor signal/.test(view.closest("dialog").textContent)
+    )
+  }
   ;(await wait(director + "input[type=number]:enabled")).value = "4"
   ;(await wait(director + "input[type=checkbox]:enabled")).click()
   await wait(director + "input[type=checkbox]:checked:enabled")
+  await wait(director + ".tavern-events small", "可执行")
+  ;(await wait(director + "button.primary:enabled", "生成建议")).click()
+  await wait(director + ".tavern-beat", "The tide is rising")
+  if (!eventSummary("1,0,0,0")) return
   document.querySelector("dialog[open].tavern-director").close()
   await step()
   ;(await wait(".tavern-channel input[type=url]")).value = modelURL
@@ -328,7 +344,7 @@
   if ((await readCargo()) !== "7") return
   ;(await wait("dialog[open].tavern-state button", "返回列表")).click()
   ;(await wait(".tavern-runs-open")).click()
-  for (const label of ["你改的", "模型改的", "卡的规则", "剧情", "导演"]) {
+  for (const label of ["你改的", "模型改的", "卡的规则", "剧情", "导演", "卡事件"]) {
     await wait(".tavern-runs-list li strong", label)
   }
   await wait(".tavern-runs-list li p", "当前分支")
@@ -338,6 +354,15 @@
   ;(await wait(".tavern-director-open:enabled")).click()
   await wait(director + ".tavern-story b", "Arrival")
   await wait(director + ".tavern-story", "Safe port")
+  if (!eventSummary("1,1,1,1", "Mooring confirmed,Harbor badge")) return
+  document.querySelector("dialog[open].tavern-director").close()
+  await step()
+  inputLine.value = "Enter port"
+  ;(await wait(".tool-page button.primary:enabled", "发送")).click()
+  await wait(".tavern-bubble .markdown", "In port")
+  ;(await wait(".tavern-director-open:enabled")).click()
+  await wait(director + ".tavern-events small", "可执行")
+  if (!eventSummary("1,1,1,0")) return
   document.querySelector("dialog[open].tavern-director").close()
   await step()
   await tool("创意工坊")
