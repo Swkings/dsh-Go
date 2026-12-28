@@ -9,6 +9,10 @@ import (
 )
 
 type DirectorState struct {
+	PackPromptsAvailable bool   `json:"packPromptsAvailable"`
+	PackPromptsEnabled   bool   `json:"packPromptsEnabled"`
+	PackPromptsRegistry  string `json:"packPromptsRegistry"`
+
 	MemoryEnabled bool `json:"memoryEnabled"`
 	MemoryCount   int  `json:"memoryCount"`
 
@@ -107,6 +111,12 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	}
 	s.Story = t.storyPanel(host.card, s.Enabled)
 	s.Events = t.eventPanel(host)
+	s.PackPromptsRegistry = host.events.promptRegistry(t, t.leaf())
+	s.PackPromptsAvailable = s.PackPromptsRegistry != ""
+	if grant := t[0].PackPromptGrant; grant != nil {
+		// A protected branch can still revoke the chat-wide permission.
+		s.PackPromptsEnabled = !s.PackPromptsAvailable || grant.Registry == s.PackPromptsRegistry
+	}
 	if plan := record.Latest; plan != nil {
 		// A stale branch is reviewable. A plan from an earlier memory
 		// permission must not expose its notes through the panel again.

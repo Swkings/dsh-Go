@@ -69,7 +69,7 @@ func TestPackEventGuardsAndActions(t *testing.T) {
 	add(`{"id":"dup","name":"bell","when":true,"do":[{"type":"notice","text":"hidden"}]}`)
 	add(`{"id":"dup"}`)
 	c := composePackEvents(nil, stateConfigPacks("a", "b"), []packDefinitionSource{src, eventPackSource(t, "b")})
-	if len(c.handlers) != 4 || c.handlers[2].source.bindingID != "b" {
+	if len(c.handlers) != 5 || !hasPackPrompt(c.handlers[2]) || c.handlers[3].source.bindingID != "b" {
 		t.Fatal("bad siblings or mixed actions admitted", len(c.handlers))
 	}
 	for _, code := range []string{"card_event_guard", "card_event_action", "card_event_duplicate_id", "card_event_rule"} {

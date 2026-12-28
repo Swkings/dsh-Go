@@ -12,9 +12,10 @@ type packEventHandler struct {
 }
 
 type packEventComposition struct {
-	present  bool
-	handlers []packEventHandler
-	issues   []string
+	promptGrant string
+	present     bool
+	handlers    []packEventHandler
+	issues      []string
 }
 
 func (c *packEventComposition) issue(code string) {
@@ -140,7 +141,7 @@ func packEventCarrierIssue(own storyObject) string {
 func packEventHandlerIssue(h eventHandler) string {
 	if len(h.actions) == 0 || slices.ContainsFunc(h.actions, func(raw any) bool {
 		kind := raw.(storyObject)["type"]
-		return kind != "notice" && kind != "unlock"
+		return kind != "notice" && kind != "unlock" && kind != "prompt"
 	}) {
 		return "card_event_action"
 	}

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"path/filepath"
+	"slices"
 )
 
 // Capture one set of definitions for planning and the reply. A group speaker
@@ -57,6 +58,20 @@ type eventTarget struct {
 // Keep the admitted handler list local. The planner only needs a name and
 // its exact source-specific selector, without private actions or source IDs.
 func (cfg *packEventConfig) admitted(t tree, leaf int) packEventComposition {
+	c := cfg.onBranch(t, leaf)
+	if !slices.ContainsFunc(c.handlers, hasPackPrompt) {
+		return c
+	}
+	if grant := t[0].PackPromptGrant; grant != nil && grant.Registry == cfg.registry(c) && grant.ID != "" {
+		c.promptGrant = grant.ID
+	} else {
+		c.handlers = slices.DeleteFunc(slices.Clone(c.handlers), hasPackPrompt)
+		c.issue("director_pack_prompts_disabled")
+	}
+	return c
+}
+
+func (cfg *packEventConfig) onBranch(t tree, leaf int) packEventComposition {
 	if cfg == nil {
 		return packEventComposition{}
 	}
@@ -77,7 +92,11 @@ func (cfg *packEventConfig) registry(c packEventComposition) string {
 	for _, h := range c.handlers {
 		refs = append(refs, [2]string{h.wireName, h.id})
 	}
-	return fmt.Sprintf("pack-events-v2-%x", sha256.Sum256(encoded([]any{id, refs})))
+	parts := []any{id, refs}
+	if c.promptGrant != "" {
+		parts = append(parts, c.promptGrant)
+	}
+	return fmt.Sprintf("pack-events-v2-%x", sha256.Sum256(encoded(parts)))
 }
 
 func (in *directorInput) projectPackEvents(cfg *packEventConfig, t tree, leaf int) {

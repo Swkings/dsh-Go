@@ -204,7 +204,8 @@ func TestPackEventHistoryAndCurrentRestrictions(t *testing.T) {
 	editBound(t, l, scope, PackEdit{Kind: "selectVersion", BindingID: binding, PackVersion: unavailable.Ref.PackVersion})
 	state, err := l.Director(card, chat)
 	if err != nil || state.Events["executable"] != false || state.Events["handlers"] != 0 ||
-		!slices.Contains(state.Events["issues"].([]string), "card_event_action") ||
+		!state.PackPromptsAvailable || state.PackPromptsEnabled ||
+		!slices.Contains(state.Events["issues"].([]string), "director_pack_prompts_disabled") ||
 		!slices.Equal(state.Events["notices"].([]string), []string{"private-notice"}) {
 		t.Fatal("historical success hid the current restriction", err, state.Events)
 	}

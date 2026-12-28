@@ -132,6 +132,9 @@ export interface DirectorReference {
 }
 
 export interface DirectorState {
+    "packPromptsAvailable": boolean;
+    "packPromptsEnabled": boolean;
+    "packPromptsRegistry": string;
     "memoryEnabled": boolean;
     "memoryCount": number;
     "events"?: { [_ in string]?: any } | null;

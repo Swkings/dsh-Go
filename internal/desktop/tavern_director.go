@@ -21,3 +21,11 @@ func (s *Service) TavernRunDirector(ctx context.Context, cardID, id string, chan
 func (s *Service) TavernSetDirectorMemory(cardID, id string, enabled bool) (tavern.DirectorState, error) {
 	return s.tavern.SetDirectorMemory(cardID, id, enabled)
 }
+
+func (s *Service) TavernSetDirectorPackPrompts(
+	cardID, id string,
+	enabled bool,
+	expectedRegistry string,
+) (tavern.DirectorState, error) {
+	return s.tavern.SetDirectorPackPrompts(cardID, id, enabled, expectedRegistry)
+}
