@@ -48,7 +48,7 @@ func (run *modelTurn) prepareState(generation string) (*stateTurn, error) {
 		}
 	}
 	if directing {
-		p.prepareEvents(card, run.director)
+		p.prepareEvents(card, run.replyPlan())
 	}
 	if p.session == nil && p.events == nil {
 		return nil, nil

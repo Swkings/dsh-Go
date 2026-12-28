@@ -185,7 +185,7 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 		}
 		turn.stateTurn.offerTool(deepSeekEndpoint(target))
 	}
-	if plan := run.director; plan != nil && (plan.Source != 0 || run.parent == 0) {
+	if plan := run.replyPlan(); plan != nil {
 		turn.applyDirector(plan.Output, plan.Allowed)
 	}
 	chat := run.t.chat(run.id)

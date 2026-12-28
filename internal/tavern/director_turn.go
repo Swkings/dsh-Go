@@ -31,6 +31,15 @@ func (run *modelTurn) captureDirector(main, helper Channel, generation string) {
 	}
 }
 
+// A group can persist its first user line between selecting speakers and
+// requesting their replies. Only the initial empty prefix admits a root plan.
+func (run *modelTurn) replyPlan() *directorPlan {
+	if run.director != nil && run.director.Source == 0 && run.parent != 0 {
+		return nil
+	}
+	return run.director
+}
+
 func (run *modelTurn) directorTick(child int, finish string) (bool, error) {
 	cfg := run.t[0].Director
 	if run.more || cfg == nil || !cfg.Enabled || cfg.Every < 1 || (finish != "stop" && finish != "tool_calls") {
