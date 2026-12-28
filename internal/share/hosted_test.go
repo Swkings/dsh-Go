@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Swkings/dsh-Go/internal/vault"
@@ -148,12 +149,29 @@ func TestHostedRoundTrip(t *testing.T) {
 	if _, err := h.Open(ctx, item.ID); err != nil || gets != 3 {
 		t.Fatal("could not read from history")
 	}
-	if err := h.Delete(ctx, item.ID); err == nil || len(h.records) != 1 {
-		t.Fatal("lost link on failed delete")
-	}
-	if err := h.Delete(ctx, item.ID); err != nil || len(h.records) != 0 || deletes != 2 {
-		t.Fatal("already deleted link not cleared")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		if _, err := h.Delete(item.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		if len(h.records) != 1 || h.records[0].DeleteError != "hosted/forbidden" || h.records[0].DeleteAt != 0 {
+			t.Fatal("lost link on failed delete")
+		}
+		h.Close()
+		h = &Hosted{store: store, transport: host}
+		if rows, err := h.Links(); err != nil || len(rows) != 1 || rows[0].DeleteError != "hosted/forbidden" {
+			t.Fatal("failed delete not restored")
+		}
+		if retry, err := h.Delete(item.ID, true); err != nil || retry.DeleteError != "" {
+			t.Fatal("could not retry failed delete")
+		}
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		if len(h.records) != 0 || deletes != 2 {
+			t.Fatal("already deleted link not cleared")
+		}
+	})
 	h = &Hosted{store: store, transport: host}
 	if items, err := h.Links(); err != nil || len(items) != 0 {
 		t.Fatal("delete was not persisted")
@@ -221,6 +239,7 @@ func TestHostedSaveFailureAndDuplicate(t *testing.T) {
 			store.blocked = true
 			receipt(w)
 		} else {
+			store.blocked = true
 			w.WriteHeader(204)
 		}
 	})}
@@ -248,7 +267,21 @@ func TestHostedSaveFailureAndDuplicate(t *testing.T) {
 		t.Fatal("local retry failed or contacted host")
 	}
 	store.blocked = true
-	if err := h.Delete(ctx, items[0].ID); err == nil || err.Error() != "hosted/deleted-local" || len(h.records) != 1 {
-		t.Fatal("local cleanup failure not reported")
+	if _, err := h.Delete(items[0].ID, true); err != vault.ErrUnavailable || h.records[0].DeleteAt != 0 {
+		t.Fatal("accepted an unpersisted confirmation for a saved link")
 	}
+	synctest.Test(t, func(t *testing.T) {
+		store.blocked = false
+		if _, err := h.Delete(items[0].ID, true); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		if len(h.records) != 1 || h.records[0].DeleteError != "hosted/deleted-local" || calls != 2 {
+			t.Fatal("local cleanup failure not reported")
+		}
+		if _, err := h.URL(items[0].ID); err != hostedGone {
+			t.Fatal("remotely deleted link can still be copied")
+		}
+	})
 }

@@ -16,18 +16,21 @@ import (
 // HostedItem is the only representation of a published link exposed to the WebView.
 // The decryption key and revocation token never leave the native process together.
 type HostedItem struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	TTL       string `json:"ttl"`
-	CreatedAt int64  `json:"createdAt"`
-	ExpiresAt int64  `json:"expiresAt"`
-	Saved     bool   `json:"saved"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	TTL         string `json:"ttl"`
+	CreatedAt   int64  `json:"createdAt"`
+	ExpiresAt   int64  `json:"expiresAt"`
+	Saved       bool   `json:"saved"`
+	DeleteAt    int64  `json:"deleteAt"`
+	DeleteError string `json:"deleteError"`
 }
 
 type hostedRecord struct {
 	HostedItem
 	Key         string `json:"key"`
 	DeleteToken string `json:"deleteToken"`
+	cancel      context.CancelFunc
 }
 
 type Hosted struct {
@@ -36,12 +39,15 @@ type Hosted struct {
 	transport  http.RoundTripper
 	records    []hostedRecord
 	publishing bool
-	deleting   map[string]bool
+	closed     bool
 }
 
 var hostedBusy = errors.New("hosted/busy")
 
 func (h *Hosted) loadLocked() error {
+	if h.closed {
+		return hostedBusy
+	}
 	if h.records != nil {
 		return nil
 	}
@@ -59,7 +65,7 @@ func (h *Hosted) loadLocked() error {
 		}
 		for i, r := range records {
 			key, err := base64.RawURLEncoding.Strict().DecodeString(r.Key)
-			if !hostedID.MatchString(r.ID) || !hostedToken.MatchString(r.DeleteToken) || err != nil || len(key) != 32 {
+			if !hostedID.MatchString(r.ID) || !hostedToken.MatchString(r.DeleteToken) || err != nil || len(key) != 32 || r.DeleteAt < 0 {
 				return vault.ErrInvalid
 			}
 			records[i].Saved = true
@@ -67,6 +73,12 @@ func (h *Hosted) loadLocked() error {
 	}
 	cutoff := time.Now().Add(-30 * 24 * time.Hour).UnixMilli()
 	h.records = slices.DeleteFunc(records, func(r hostedRecord) bool { return r.ExpiresAt != 0 && r.ExpiresAt < cutoff })
+	// Only restart confirmed deletions after the entire vault has been validated.
+	for i := range h.records {
+		if h.records[i].DeleteAt != 0 {
+			h.scheduleLocked(i)
+		}
+	}
 	return nil
 }
 
@@ -150,33 +162,37 @@ func (h *Hosted) Publish(ctx context.Context, draft Draft, ttl string, confirmed
 	return h.records[0].HostedItem, nil
 }
 
-func (h *Hosted) lookup(id string, deleting bool) (hostedRecord, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+func (h *Hosted) findLocked(id string) (int, error) {
 	if err := h.loadLocked(); err != nil {
-		return hostedRecord{}, err
+		return 0, err
 	}
-	if h.deleting[id] {
-		return hostedRecord{}, hostedBusy
-	}
-	for _, record := range h.records {
-		if record.ID == id {
-			if deleting {
-				if h.deleting == nil {
-					h.deleting = map[string]bool{}
-				}
-				h.deleting[id] = true
-			} else if record.ExpiresAt != 0 && record.ExpiresAt <= time.Now().UnixMilli() {
-				return hostedRecord{}, hostedGone
-			}
-			return record, nil
+	for i := range h.records {
+		if h.records[i].ID == id {
+			return i, nil
 		}
 	}
-	return hostedRecord{}, hostedGone
+	return 0, hostedGone
+}
+
+func (h *Hosted) lookup(id string) (hostedRecord, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	i, err := h.findLocked(id)
+	if err != nil {
+		return hostedRecord{}, err
+	}
+	record := h.records[i]
+	if record.DeleteAt != 0 {
+		return hostedRecord{}, hostedBusy
+	}
+	if record.DeleteError == "hosted/deleted-local" || record.ExpiresAt != 0 && record.ExpiresAt <= time.Now().UnixMilli() {
+		return hostedRecord{}, hostedGone
+	}
+	return record, nil
 }
 
 func (h *Hosted) URL(id string) (string, error) {
-	record, err := h.lookup(id, false)
+	record, err := h.lookup(id)
 	if err != nil {
 		return "", err
 	}
@@ -184,28 +200,9 @@ func (h *Hosted) URL(id string) (string, error) {
 }
 
 func (h *Hosted) Open(ctx context.Context, id string) (*Replay, error) {
-	record, err := h.lookup(id, false)
+	record, err := h.lookup(id)
 	if err != nil {
 		return nil, err
 	}
 	return h.download(ctx, record.ID, record.Key)
-}
-
-func (h *Hosted) Delete(ctx context.Context, id string) error {
-	record, err := h.lookup(id, true)
-	if err != nil {
-		return err
-	}
-	_, err = h.request(ctx, http.MethodDelete, "/"+record.ID, nil, record.DeleteToken)
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	delete(h.deleting, id)
-	if err != nil {
-		return err
-	}
-	left := slices.DeleteFunc(slices.Clone(h.records), func(r hostedRecord) bool { return r.ID == record.ID })
-	if err := h.saveLocked(left); err != nil {
-		return errors.New("hosted/deleted-local")
-	}
-	return nil
 }
