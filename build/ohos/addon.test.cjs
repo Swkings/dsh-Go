@@ -258,6 +258,7 @@ if (target?.ssh) {
     assert.equal((await call("TavernSearch", id, chat.id, "出发")).length, 1)
     assert.equal((await call("TavernBooks", id, chat.id))[0].active, true)
     assert.deepEqual((await call("TavernBookAuthorDrafts")) ?? [], [])
+    await assert.rejects(call("TavernConfirmMigrationWithHistory", "missing", false, true), /tavern\/migration-changed/)
     await assert.rejects(call("TavernSaveAuthorBook", "no-draft", 1, "missing"), /tavern\/pack-draft-stale/)
     await assert.rejects(call("TavernSaveAuthorCard", id, "no-draft", 1), /tavern\/pack-draft-stale/)
     await assert.rejects(call("TavernSaveCardAuthorBook", id, "no-draft", 1, "missing"), /tavern\/pack-draft-stale/)

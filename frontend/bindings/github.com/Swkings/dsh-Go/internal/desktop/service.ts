@@ -734,6 +734,10 @@ export function TavernConfirmMigrationBindings(id: string): $CancellablePromise<
     return $Call.ByID(2990093041, id);
 }
 
+export function TavernConfirmMigrationWithHistory(id: string, enableBindings: boolean, includeHistory: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2683611361, id, enableBindings, includeHistory);
+}
+
 export function TavernContinueReply(cardID: string, id: string, target: number, requestID: string, channel: tavern$0.Channel, helper: tavern$0.Channel): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(2243978594, cardID, id, target, requestID, channel, helper);
 }

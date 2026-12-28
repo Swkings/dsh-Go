@@ -210,6 +210,7 @@ export interface MigrationPreview {
     "skippedAliases"?: number;
     "skipped": number;
     "directorMemories": number;
+    "selectableDrafts"?: number;
 }
 
 export interface PackAliasTarget {
@@ -222,6 +223,7 @@ export interface PackAuthorDraft {
     "id": string;
     "revision": number;
     "changes": number;
+    "changeOptions"?: PackDraftChange[] | null;
     "updatedAt": number;
     "hasDefinition": boolean;
     "books"?: BookInfo[] | null;
@@ -279,18 +281,32 @@ export interface PackCompositionView {
     "eventReferencesEligible": boolean;
 }
 
+/**
+ * Both change and book numbers are one-based, in the saved revision's order.
+ * Do not expose paths, old IDs, values or the identity of another primary.
+ */
+export interface PackDraftChange {
+    "kind": string;
+    "book"?: number;
+    "operation": string;
+    "dependsOn": number[] | null;
+}
+
 export interface PackDraftPreview {
     "previewId": string;
     "hasDefinition": boolean;
     "resources": number;
     "entries": number;
     "issues": string[] | null;
+    "appliedChanges"?: number | null;
 }
 
 export interface PackDraftRequest {
     "cardId": string;
     "draftId"?: string;
     "draftRevision"?: number;
+    "selectChanges"?: boolean;
+    "changeNumbers"?: number[] | null;
     "packId": string;
     "packVersion": string;
     "schemaRoots": string[] | null;

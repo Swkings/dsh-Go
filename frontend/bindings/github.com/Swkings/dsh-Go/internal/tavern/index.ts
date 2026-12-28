@@ -30,6 +30,7 @@ export type {
     PackChange,
     PackCompositionRow,
     PackCompositionView,
+    PackDraftChange,
     PackDraftPreview,
     PackDraftRequest,
     PackEdit,

@@ -86,7 +86,9 @@ func (p *tavernImports) preview(ctx context.Context, lib *tavern.Library) (*tave
 	return &preview, nil
 }
 
-func (p *tavernImports) confirm(ctx context.Context, lib *tavern.Library, id string, enableBindings bool) error {
+func (p *tavernImports) confirm(
+	ctx context.Context, lib *tavern.Library, id string, enableBindings, includeHistory bool,
+) error {
 	if !p.mu.TryLock() {
 		return errors.New("share/dialog")
 	}
@@ -95,5 +97,5 @@ func (p *tavernImports) confirm(ctx context.Context, lib *tavern.Library, id str
 		return errors.New("tavern/migration-changed")
 	}
 	defer p.discard()
-	return lib.ConfirmMigration(ctx, id, enableBindings)
+	return lib.ConfirmMigrationWithHistory(ctx, id, enableBindings, includeHistory)
 }

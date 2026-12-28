@@ -28,18 +28,20 @@ func (s *Service) TavernPreviewMigration(ctx context.Context, archive bool) (*ta
 }
 
 func (s *Service) TavernConfirmMigration(ctx context.Context, id string) error {
-	return s.confirmMigration(ctx, id, false)
+	return s.TavernConfirmMigrationWithHistory(ctx, id, false, false)
 }
 
 func (s *Service) TavernConfirmMigrationBindings(ctx context.Context, id string) error {
-	return s.confirmMigration(ctx, id, true)
+	return s.TavernConfirmMigrationWithHistory(ctx, id, true, false)
 }
 
-func (s *Service) confirmMigration(ctx context.Context, id string, enableBindings bool) error {
+func (s *Service) TavernConfirmMigrationWithHistory(
+	ctx context.Context, id string, enableBindings, includeHistory bool,
+) error {
 	if s.imports.pick != nil {
-		return s.imports.confirm(ctx, &s.tavern, id, enableBindings)
+		return s.imports.confirm(ctx, &s.tavern, id, enableBindings, includeHistory)
 	}
-	return s.tavern.ConfirmMigration(ctx, id, enableBindings)
+	return s.tavern.ConfirmMigrationWithHistory(ctx, id, enableBindings, includeHistory)
 }
 
 func (s *Service) TavernBooks(cardID, id string) ([]tavern.BookInfo, error) {
