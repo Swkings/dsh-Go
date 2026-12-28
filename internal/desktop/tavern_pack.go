@@ -53,3 +53,19 @@ func (s *Service) TavernReadPackCast(domainID, operationID string) (*tavern.Pack
 func (s *Service) TavernImportPackMember(ref tavern.PackRef, localCastID, domainID, operationID string) (tavern.PackCast, error) {
 	return s.tavern.ImportPackMember(ref, localCastID, domainID, operationID)
 }
+
+func (s *Service) TavernPackDraftSources(cardID string) ([]tavern.BookInfo, error) {
+	return s.tavern.PackDraftSources(cardID)
+}
+
+func (s *Service) TavernPreviewPackDraft(req tavern.PackDraftRequest) (tavern.PackDraftPreview, error) {
+	return s.tavern.PreviewPackDraft(req)
+}
+
+func (s *Service) TavernExportPackDraft(req tavern.PackDraftRequest, expectedPreviewID string) (bool, error) {
+	raw, err := s.tavern.ExportPackDraft(req, expectedPreviewID)
+	if err != nil {
+		return false, err
+	}
+	return s.saveTavernFile(raw, "gameplay", "dshpack")
+}

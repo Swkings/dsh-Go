@@ -254,6 +254,22 @@ export interface PackCompositionView {
     "eventReferencesEligible": boolean;
 }
 
+export interface PackDraftPreview {
+    "previewId": string;
+    "hasDefinition": boolean;
+    "resources": number;
+    "entries": number;
+    "issues": string[] | null;
+}
+
+export interface PackDraftRequest {
+    "cardId": string;
+    "packId": string;
+    "packVersion": string;
+    "schemaRoots": string[] | null;
+    "bookIds": string[] | null;
+}
+
 export interface PackEdit {
     "kind": string;
     "clientKey"?: string;

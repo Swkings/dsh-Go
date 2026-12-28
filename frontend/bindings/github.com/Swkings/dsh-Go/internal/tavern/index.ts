@@ -29,6 +29,8 @@ export type {
     PackChange,
     PackCompositionRow,
     PackCompositionView,
+    PackDraftPreview,
+    PackDraftRequest,
     PackEdit,
     PackImport,
     PackMember,

@@ -668,6 +668,10 @@ export function TavernExportPack(ref: tavern$0.PackRef): $CancellablePromise<boo
     return $Call.ByID(48399664, ref);
 }
 
+export function TavernExportPackDraft(req: tavern$0.PackDraftRequest, expectedPreviewID: string): $CancellablePromise<boolean> {
+    return $Call.ByID(2267060083, req, expectedPreviewID);
+}
+
 export function TavernExportPackResource(ref: tavern$0.PackRef, localID: string): $CancellablePromise<boolean> {
     return $Call.ByID(4281780132, ref, localID);
 }
@@ -740,6 +744,10 @@ export function TavernNewGroup(cardID: string, user: string, group: tavern$0.Gro
     return $Call.ByID(4044167694, cardID, user, group, greetings);
 }
 
+export function TavernPackDraftSources(cardID: string): $CancellablePromise<tavern$0.BookInfo[] | null> {
+    return $Call.ByID(393129933, cardID);
+}
+
 export function TavernPacks(includeRemoved: boolean): $CancellablePromise<tavern$0.PackVersion[] | null> {
     return $Call.ByID(1936599123, includeRemoved);
 }
@@ -762,6 +770,10 @@ export function TavernPreviewDeepSeek(): $CancellablePromise<$models.DeepSeekPre
 
 export function TavernPreviewMigration(archive: boolean): $CancellablePromise<tavern$0.MigrationPreview | null> {
     return $Call.ByID(1495522887, archive);
+}
+
+export function TavernPreviewPackDraft(req: tavern$0.PackDraftRequest): $CancellablePromise<tavern$0.PackDraftPreview> {
+    return $Call.ByID(3008669727, req);
 }
 
 export function TavernPrompts(cardID: string, id: string): $CancellablePromise<tavern$0.PromptSettings> {
