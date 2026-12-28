@@ -930,6 +930,10 @@ export function TavernSetDirector(cardID: string, id: string, enabled: boolean, 
     return $Call.ByID(3683300057, cardID, id, enabled, every);
 }
 
+export function TavernSetDirectorMemory(cardID: string, id: string, enabled: boolean): $CancellablePromise<tavern$0.DirectorState> {
+    return $Call.ByID(3564117490, cardID, id, enabled);
+}
+
 export function TavernSetGlobalScriptEnabled(id: string, enabled: boolean): $CancellablePromise<void> {
     return $Call.ByID(1391751822, id, enabled);
 }

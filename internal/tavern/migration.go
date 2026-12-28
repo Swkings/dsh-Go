@@ -36,6 +36,8 @@ type MigrationPreview struct {
 	SkippedBindings int    `json:"skippedBindings,omitempty"`
 	SkippedAliases  int    `json:"skippedAliases,omitempty"`
 	Skipped         int    `json:"skipped"`
+
+	DirectorMemories int `json:"directorMemories"`
 }
 
 type legacySelection struct {

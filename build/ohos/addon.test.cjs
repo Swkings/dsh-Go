@@ -232,7 +232,11 @@ if (target?.ssh) {
     }
     await initial.call("TavernSend", id, chat.id, "sail", "trip", channel, {})
     assert.equal(await delta, "出发")
-    assert.equal((await initial.call("TavernDirector", id, chat.id)).enabled, false)
+    const directorSettings = await initial.call("TavernDirector", id, chat.id)
+    assert.equal(directorSettings.enabled, false)
+    assert.equal(directorSettings.memoryEnabled, false)
+    assert.equal(directorSettings.memoryCount, 0)
+    await assert.rejects(initial.call("TavernSetDirectorMemory", id, chat.id, true), /tavern\/director-memory-unavailable/)
     await assert.rejects(initial.call("TavernSetDirector", id, chat.id, true, 0), /tavern\/director-cadence/)
     assert.equal((await initial.call("TavernSetDirector", id, chat.id, true, 3)).enabled, true)
     const plan = await initial.call("TavernRunDirector", id, chat.id, channel)

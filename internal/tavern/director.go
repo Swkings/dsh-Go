@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"time"
 )
 
 type DirectorState struct {
+	MemoryEnabled bool `json:"memoryEnabled"`
+	MemoryCount   int  `json:"memoryCount"`
+
 	Events    map[string]any `json:"events,omitempty"`
 	Story     map[string]any `json:"story,omitempty"`
 	Enabled   bool           `json:"enabled"`
@@ -86,6 +90,9 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 		return DirectorState{}, err
 	}
 	s := DirectorState{Running: len(l.directors[path]) > 0, Failure: record.Failure}
+	if memory := t[0].Memories; memory != nil {
+		s.MemoryEnabled, s.MemoryCount = memory.Enabled, memory.count(time.Now().UnixMilli())
+	}
 	if l.directorSaveErrors[path] {
 		s.Failure = errShelfStorage.Error()
 	}

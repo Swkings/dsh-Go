@@ -17,3 +17,7 @@ func (s *Service) TavernSetDirector(cardID, id string, enabled bool, every int) 
 func (s *Service) TavernRunDirector(ctx context.Context, cardID, id string, channel tavern.Channel) (tavern.DirectorState, error) {
 	return s.tavern.RunDirector(ctx, cardID, id, channel)
 }
+
+func (s *Service) TavernSetDirectorMemory(cardID, id string, enabled bool) (tavern.DirectorState, error) {
+	return s.tavern.SetDirectorMemory(cardID, id, enabled)
+}

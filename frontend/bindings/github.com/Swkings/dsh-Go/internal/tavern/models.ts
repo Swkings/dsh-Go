@@ -132,6 +132,8 @@ export interface DirectorReference {
 }
 
 export interface DirectorState {
+    "memoryEnabled": boolean;
+    "memoryCount": number;
     "events"?: { [_ in string]?: any } | null;
     "story"?: { [_ in string]?: any } | null;
     "enabled": boolean;
@@ -200,6 +202,7 @@ export interface MigrationPreview {
     "skippedBindings"?: number;
     "skippedAliases"?: number;
     "skipped": number;
+    "directorMemories": number;
 }
 
 export interface PackAliasTarget {

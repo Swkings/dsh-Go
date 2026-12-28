@@ -160,6 +160,10 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	}
 	slices.Reverse(in.Recent)
 	h.Write(encoded(in))
+	if memory := t[0].Memories; memory != nil && memory.Revision != 0 {
+		// Revoking and regranting must never revive a plan or its notes.
+		h.Write(encoded([]any{"directorMemory", memory.Revision, memory.Enabled}))
+	}
 	// Same-node edits do not change the transcript. Fingerprint the saved
 	// value here, never in the input sent to the director.
 	saved := t.storyState(leaf)

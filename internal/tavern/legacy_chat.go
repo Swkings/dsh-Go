@@ -242,6 +242,13 @@ func (m *migration) stageChat(ctx context.Context, db *sql.DB, chat oldChat, def
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	t[0].Memories, err = readLegacyMemories(ctx, db, chat.id, m.preview.Version, time.Now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	if memory := t[0].Memories; memory != nil {
+		m.preview.DirectorMemories += len(memory.Rows)
+	}
 	if err := m.loadLegacyConfigs(ctx, db, t, chat, meta); err != nil {
 		return err
 	}

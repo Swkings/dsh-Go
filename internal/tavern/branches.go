@@ -21,6 +21,7 @@ type node struct {
 	ProtectedState bool                         `json:",omitempty"`
 	FullState      bool                         `json:",omitempty"`
 	Director       *directorSettings            `json:",omitempty"`
+	Memories       *directorMemories            `json:",omitempty"`
 	DirectorEvent  string                       `json:",omitempty"`
 	Usage          *ReportedUsage               `json:",omitempty"`
 	Revision       uint64                       `json:",omitempty"` // Tree operations only, kept on the header.
