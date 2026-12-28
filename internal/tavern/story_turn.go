@@ -169,6 +169,15 @@ func conditionDocument(card, state fields) (any, []any) {
 	return value, validateStoryState(definition, value, exists)
 }
 
+// A continued message owns the last successful audit only when its
+// invocation matches the saved progress. An inherited runtime is not enough.
+func ownsStoryAudit(own fields, runtime any) bool {
+	invocation, _ := storyJSON(own["storyInvocation"]).(storyObject)
+	id, _ := invocation["id"].(string)
+	progress, _ := runtime.(storyObject)
+	return storyVersionOne(invocation["version"]) && !storyBlank(id) && progress["lastInvocationId"] == id
+}
+
 // Only the last completed speaker settles a group round. The private tree
 // and the response are published together by saveTurn.
 func (run *modelTurn) settleStory(child int) error {
@@ -203,9 +212,6 @@ func (run *modelTurn) settleStory(child int) error {
 	if !readObject(t[child].Row["extra"], &extra) || !readObject(extra["dshgo"], &own) {
 		return errors.New("tavern/invalid-extra")
 	}
-	for _, key := range []string{"storyInvocation", "storyChanges", "storyEffects", "storyIssues"} {
-		delete(own, key)
-	}
 	var value any
 	var issues []any
 	if cfg != nil && cfg.state != nil {
@@ -216,10 +222,11 @@ func (run *modelTurn) settleStory(child int) error {
 		value, issues = conditionDocument(card, saved)
 	}
 	result := storyObject{"committed": false, "issues": issues}
+	raw, exists := saved[storyKey]
+	runtime := storyJSON(raw)
 	if len(issues) == 0 {
-		raw, exists := saved[storyKey]
 		invocation := rand.Text()
-		candidate := d.settle(storyJSON(raw), exists, value, invocation)
+		candidate := d.settle(runtime, exists, value, invocation)
 		result["issues"] = candidate["issues"]
 		if candidate["valid"] == true {
 			if cfg != nil {
@@ -234,12 +241,18 @@ func (run *modelTurn) settleStory(child int) error {
 				effect.(storyObject)["invocationId"] = invocation
 			}
 			own["storyEffects"] = encoded(effects)
-		} else if d.inspect(storyJSON(raw), exists)["valid"] == true {
+			delete(own, "storyIssues")
+		} else if d.inspect(runtime, exists)["valid"] == true {
 			issues = candidate["issues"].([]any)
 		}
 	}
-	if len(issues) > 0 {
-		own["storyIssues"] = encoded(issues)
+	if result["committed"] == false && (child != run.parent || !ownsStoryAudit(own, runtime)) {
+		for _, key := range []string{"storyInvocation", "storyChanges", "storyEffects", "storyIssues"} {
+			delete(own, key)
+		}
+		if len(issues) > 0 {
+			own["storyIssues"] = encoded(issues)
+		}
 	}
 	extra["dshgo"] = encoded(own)
 	t[child].Row["extra"] = encoded(extra)
