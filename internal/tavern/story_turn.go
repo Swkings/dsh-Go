@@ -107,14 +107,7 @@ func (t tree) storyView(card fields, leaf int, cfg *packStoryConfig) storyObject
 		return unresolvedStory()
 	}
 	raw, exists := saved[storyKey]
-	view := d.inspect(storyJSON(raw), exists)
-	if cfg != nil {
-		// Annotation paths can contain arbitrary manifest text.
-		view["issues"] = slices.DeleteFunc(view["issues"].([]any), func(item any) bool {
-			return item.(storyObject)["kind"] == "unknown"
-		})
-	}
-	return view
+	return d.inspect(storyJSON(raw), exists)
 }
 
 func (t tree) storyPanel(card fields, enabled bool) storyObject {

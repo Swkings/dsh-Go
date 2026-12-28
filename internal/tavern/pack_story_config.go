@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 const packConfigKey = "dshgoPackDefinitionConfigId"
@@ -24,6 +25,18 @@ type packStoryConfig struct {
 
 func (s packStorySnapshot) configID() string {
 	return fmt.Sprintf("go-story-v1-%x", sha256.Sum256(encoded(s)))
+}
+
+// An annotation's diagnostic path contains the author's original key. Filter
+// once before this definition can produce a view or a portable failed turn.
+func parsePackStory(raw json.RawMessage) *storyDefinition {
+	d := parseStory(storyJSON(raw), 1)
+	if d != nil {
+		d.issues = slices.DeleteFunc(d.issues, func(item any) bool {
+			return item.(storyObject)["kind"] == "unknown"
+		})
+	}
+	return d
 }
 
 func (l *Library) currentPackStory(path string, t tree, card fields) (*packStoryConfig, error) {
@@ -59,7 +72,7 @@ func (l *Library) currentPackStory(path string, t tree, card fields) (*packStory
 	if state || events || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
 		return cfg, nil
 	}
-	cfg.story = parseStory(storyJSON(raw), 1)
+	cfg.story = parsePackStory(raw)
 	if cfg.story != nil {
 		cfg.snapshot = packStorySnapshot{Sources: packs.digest(), Story: encoded(storyJSON(raw))}
 		cfg.id = cfg.snapshot.configID()
@@ -80,7 +93,7 @@ func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {
 	if !found || s.configID() != id {
 		return nil, false
 	}
-	d := parseStory(storyJSON(s.Story), 1)
+	d := parsePackStory(s.Story)
 	if d == nil || storyInvalid(d.issues) {
 		return nil, false
 	}
