@@ -23,6 +23,7 @@ func TestPetWire(t *testing.T) {
 	for _, decision := range []string{"allowed-once", "rejected", "answer"} {
 		t.Run(decision, func(t *testing.T) {
 			var replies atomic.Int32
+			receivedCancel := make(chan bool, 1)
 			var c *Client
 			c = fixture(t, func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/api/$events/result" {
@@ -68,7 +69,8 @@ func TestPetWire(t *testing.T) {
 					send(events, petPrompt("approval", object{"toolName": "bash", "callId": "cmd"}))
 					send(follow, object{"type": "snapshot", "cursor": 1, "records": []any{object{"event": object{"seq": 1, "type": "tool/call", "data": object{"name": "bash", "callId": "cmd", "arguments": args}}}}})
 				}
-				read()
+				cancel := read()
+				receivedCancel <- cancel["type"] == "cancel" && cancel["streamId"] == follow
 			})
 			watch, stop := context.WithCancel(ctx)
 			defer stop()
@@ -112,6 +114,16 @@ func TestPetWire(t *testing.T) {
 			})
 			if !errors.Is(err, context.Canceled) || !resolved || replies.Load() != 1 || c.PetPending("s") != nil {
 				t.Fatal("response did not settle", err)
+			}
+			// Close does not wait for hijacked WebSockets. Let the fixture
+			// consume the final cancellation before t.Cleanup closes the client.
+			select {
+			case ok := <-receivedCancel:
+				if !ok {
+					t.Fatal("wrong subscription cancelled")
+				}
+			case <-ctx.Done():
+				t.Fatal("missing stream cancellation")
 			}
 			if !errors.Is(c.PetRespond(ctx, "s", handle, decision, 1), errNotPending) {
 				t.Fatal("repeated response accepted")
