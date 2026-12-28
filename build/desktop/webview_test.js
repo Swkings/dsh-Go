@@ -450,6 +450,52 @@
   document.querySelector(packs).close()
   await wait(actors + " option", "Harbor pilot")
   await step()
+  inputLine.value = "Keep this alias draft"
+  ;(await wait(".tavern-bindings-chat:enabled")).click()
+  ;(await wait(bindings + " .tavern-binding-add:enabled")).click()
+  await wait(bindings + " .tavern-binding-version option:checked", "spring")
+  ;(await wait(bindings + " .tavern-binding-links:enabled")).click()
+  const links = bindings + " .tavern-binding-links-panel"
+  const targetOption = await wait(links + " .tavern-binding-alias-target option", "全局玩法包 · Port manual")
+  targetOption.selected = true
+  ;(await wait(links + " .tavern-binding-alias-name")).value = "portChart"
+  ;(await wait(links + " .tavern-binding-alias-apply:enabled")).click()
+  await wait(links + " strong", "portChart → 全局玩法包 · Port manual")
+  ;(await wait(links + " .tavern-binding-member-create:enabled")).click()
+  await wait(links + " .tavern-binding-cast strong", "Pier guide")
+  await wait(links, "放弃更改不会删除角色")
+  if ((await wait(actors)).textContent.includes("Pier guide")) return
+  ;(await wait(links + " .tavern-binding-cast-confirm:enabled")).click()
+  await wait(bindings + " [role=status]", "已创建独立角色「Pier guide」")
+  await wait(actors + " option", "Pier guide")
+  await wait(actors + " option:checked", "Voyage")
+  ;(await wait(bindings + " button:enabled", "返回编辑")).click()
+  await wait(bindings + " .tavern-binding-links", "别名 1 · 角色关联 1")
+  ;(await wait(bindings + " .tavern-bindings-preview:enabled")).click()
+  await wait(bindings + " .tavern-binding-composition", "已确认角色 1")
+  await wait(bindings + " .tavern-binding-composition", "对话玩法包")
+  if (inputLine.value !== "Keep this alias draft") return
+  await saveBindings()
+  await wait(".tavern-bubble .markdown", "Alongside pier")
+  document.querySelector(bindings).close()
+  await step()
+  ;(await wait(".tavern-bindings-chat:enabled")).click()
+  ;(await wait(bindings + " .tavern-binding-links:enabled", "别名 1 · 角色关联 1")).click()
+  ;(await wait(links + " .tavern-binding-inspect:enabled")).click()
+  await wait(links + " strong", "lookout · Pier guide · 清单角色 · spring")
+  ;(await wait(links + " .tavern-binding-alias-edit:enabled")).click()
+  await wait(links + " .tavern-binding-alias-target option:checked", "全局玩法包 · Port manual")
+  ;(await wait(links + " .tavern-binding-alias-name")).value = "harborChart"
+  ;(await wait(links + " .tavern-binding-alias-apply:enabled")).click()
+  await wait(links + " strong", "harborChart → 全局玩法包 · Port manual")
+  ;(await wait(bindings + " button:enabled", "返回编辑")).click()
+  ;(await wait(bindings + " .tavern-binding-toggle:enabled", "停用")).click()
+  await saveBindings()
+  await wait(".tavern-bubble .markdown", "In port")
+  if (inputLine.value !== "Keep this alias draft") return
+  inputLine.value = ""
+  document.querySelector(bindings).close()
+  await step()
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
   ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()

@@ -214,15 +214,15 @@ data: [DONE]
 func webviewPacks(t *testing.T) func() {
 	t.Helper()
 	var library tavern.Library
-	for _, v := range []struct{ version, localID, name string }{
-		{"spring", "lookout", "Pier lookout"},
-		{"summer", "pilot", "Harbor pilot"},
+	for _, v := range []struct{ version, localID, name, member string }{
+		{"spring", "lookout", "Pier lookout", "Pier guide"},
+		{"summer", "pilot", "Harbor pilot", "Port guide"},
 	} {
 		var buf bytes.Buffer
 		archive := zip.NewWriter(&buf)
 		for name, content := range map[string]string{
 			"pack.json": `{"formatVersion":1,"packId":"port.manual","name":"Port manual","packVersion":"` + v.version +
-				`","dshgo":{"cast":[{"id":"` + v.localID + `","card":{"name":"Port guide","first_mes":"Follow the lights"}}]},` +
+				`","dshgo":{"cast":[{"id":"` + v.localID + `","card":{"name":"` + v.member + `","first_mes":"Follow the lights"}}]},` +
 				`"resources":[{"localId":"` + v.localID + `","kind":"castCard","path":"crew.json"},` +
 				`{"localId":"chart","kind":"lorebook","path":"chart.json","entries":[{"localId":"beacon","pointer":"/entries/0"}]},` +
 				`{"localId":"rewrite","kind":"regex","path":"rewrite.json"}]}`,
@@ -269,9 +269,21 @@ func webviewPacks(t *testing.T) func() {
 		if err != nil {
 			t.Fatal(err)
 		}
+		var target tavern.PackTarget
+		var pierGuide string
 		pilots, guides := 0, 0
 		for _, c := range shelf {
 			switch c.Card.Name {
+			case "Voyage":
+				if len(c.Chats) != 1 {
+					t.Fatal("expected the active Voyage chat")
+				}
+				target = tavern.PackTarget{Kind: "chat", CardID: c.Card.ID, ChatID: c.Chats[0].ID}
+			case "Pier guide":
+				if pierGuide != "" || len(c.Chats) != 0 {
+					t.Fatal("expected a single independent Pier guide")
+				}
+				pierGuide = c.Card.ID
 			case "Pier lookout":
 				t.Fatal("created an unselected cast member")
 			case "Port guide":
@@ -289,6 +301,21 @@ func webviewPacks(t *testing.T) func() {
 		}
 		if pilots != 1 || guides != 1 {
 			t.Fatalf("created %d pilots and %d guides, want one of each", pilots, guides)
+		}
+		chat, err := reopened.Bindings(target)
+		if err != nil || len(chat.Bindings) != 1 || chat.Token.Revision != 2 {
+			t.Fatal("expected chat binding creation and alias edit", err)
+		}
+		linked := chat.Bindings[0]
+		if linked.Enabled || linked.PackRef != binding.PackRef || len(linked.Aliases) != 1 ||
+			linked.Aliases["harborChart"] != binding.BindingID || len(linked.CastImports) != 1 {
+			t.Fatal("chat alias or cast link did not survive the edit")
+		}
+		ref := linked.CastImports["lookout"]
+		cast, err := reopened.ReadPackCast(ref.DomainID, ref.OperationID)
+		if err != nil || cast == nil || !cast.FromManifest || cast.Ref != binding.PackRef ||
+			cast.LocalCastID != "lookout" || cast.CharacterID != pierGuide {
+			t.Fatal("expected the confirmed spring manifest character", err)
 		}
 	}
 }
@@ -440,7 +467,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
 			"Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
-			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "Tavern chat pack links", "Tavern alias edit",
+			"workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
