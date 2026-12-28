@@ -7,128 +7,33 @@ import (
 	"strings"
 )
 
-// Recover only the single, unshadowed root of an ordinary chat. A saved
-// value cannot attest to rules, event registries or a different host.
-func (c legacyIdentity) stateRoot(chat oldChat) (source, binding storyObject) {
-	x := c.identity
-	cards, _ := x["cards"].(storyObject)
-	sources := legacyConfigRows(x["sources"])
-	if len(cards) != 1 || len(sources) != 2 || !stateEqual(x["rosterCharacterIds"], []any{}) ||
-		!stateEqual(x["conflicts"], []any{}) || !stateEqual(c.mapping, []any{}) {
-		return nil, nil
-	}
-	if host, _ := legacyHostStory(cards, sources, chat.character); host == nil || sources[0]["rawPresent"] != false {
-		return nil, nil
-	}
-	facts := legacyConfigFacts(x)
-	state, events := facts["/state"], facts["/director/eventRules"]
-	if state["present"] != true || state["executable"] != true || state["compositionEligible"] != true ||
-		!stateEqual(state["rules"], []any{}) || events["compositionEligible"] != true || !stateEqual(events["registries"], []any{}) ||
-		!stateEqual(facts["/references"]["items"], []any{}) {
-		return nil, nil
-	}
-	for _, path := range []string{"/story", "/director/eventRules", "/director/secretSlots", "/director/every", "/tools", "/references", "/components/custom", "/dice/skills"} {
-		if facts[path]["present"] != false {
-			return nil, nil
-		}
-	}
-	source = sources[1]
-	inspection, _ := source["inspection"].(storyObject)
-	checked, _ := inspection["dshgo"].(storyObject)
-	patches := legacyConfigRows(source["schemaPatches"])
-	if len(patches) != 1 || patches[0]["path"] != "" || !stateEqual(storyDefault(checked, "issues", []any{}), []any{}) {
-		return nil, nil
-	}
-	ledger, _ := x["bindings"].(storyObject)
-	scopes := legacyConfigRows(ledger["scopes"])
-	if len(scopes) != 3 {
-		return nil, nil
-	}
-	for i, want := range []PackScope{{"global", ""}, {"character", chat.character}, {"chat", chat.id}} {
-		scope := scopes[i]
-		target, _ := scope["targetId"].(string)
-		if scope["scope"] != want.Kind || target != want.TargetID || i == 0 && scope["targetId"] != nil {
-			return nil, nil
-		}
-		rows := legacyConfigRows(scope["bindings"])
-		if rows == nil || len(rows) > 1 || len(rows) == 1 && binding != nil {
-			return nil, nil
-		}
-		if len(rows) == 0 {
-			continue
-		}
-		binding = rows[0]
-		ref := storyObject{"kind": "pack", "scope": want.Kind, "bindingId": binding["bindingId"], "packRef": binding["packRef"]}
-		if target != "" {
-			ref["targetId"] = target
-		}
-		field := storyObject{"path": "/state/schema", "winner": ref, "sourcePath": "/schemaPatches/0/node", "shadowed": []any{}}
-		if !legacyPackSource(source, ref, binding, []any{"definition"}) || binding["enabled"] != true ||
-			!stateEqual(binding["sourceMap"], []any{}) || !stateEqual(binding["aliases"], storyObject{}) ||
-			!stateEqual(x["fieldSources"], []any{field}) {
-			return nil, nil
-		}
-	}
-	return source, binding
-}
-
 func (m *migration) loadLegacyPackState(ctx context.Context, db *sql.DB, t tree, id string, chat oldChat) error {
 	c, ok, err := readLegacyIdentity(ctx, db, id, chat, false)
 	if !ok {
 		return err
 	}
-	source, row := c.stateRoot(chat)
-	if row == nil {
-		return nil
-	}
-	ref, _ := row["packRef"].(storyObject)
-	version, _ := ref["packVersion"].(string)
-	old, _ := ref["installedPackId"].(string)
-	binding, _ := row["bindingId"].(string)
-	epoch, ok := stateNativeInt(row["onceEpoch"])
-	revision, valid := stateNativeInt(row["bindingRevision"])
-	digest, _ := row["digest"].(string)
-	if !ok || !valid || m.migratedBindings[binding] != old || m.packIDs[old] == "" {
-		return nil
-	}
-	// stagePackVersion checked the original archive and its digest. Require
-	// the exact source that was copied, not a same-ID local binding.
-	target, _ := source["targetId"].(string)
-	var raw, aliases, inspection string
-	err = db.QueryRowContext(ctx, `SELECT v.manifest_raw, b.aliases_json, v.inspection_json
-		FROM gameplay_bindings b JOIN gameplay_pack_versions v USING(installed_pack_id,pack_version)
-		WHERE b.binding_id=? AND b.scope=? AND b.target=? AND b.revision=? AND b.once_epoch=?
-		AND b.installed_pack_id=? AND b.pack_version=? AND v.digest=?
-		AND b.enabled=1 AND b.removed=0 AND v.removed=0
-		AND NOT EXISTS (SELECT 1 FROM gameplay_source_ids WHERE binding_id=b.binding_id)`,
-		binding, source["scope"], target, revision, epoch, old, version, digest).Scan(&raw, &aliases, &inspection)
-	if err == sql.ErrNoRows {
-		return nil
-	}
+	data, _, err := (&Library{}).cardDefinitions(m.cards[chat.character].path)
 	if err != nil {
-		return cmp.Or(ctx.Err(), errDatabase)
-	}
-	manifest, _ := storyJSON([]byte(strings.TrimPrefix(raw, "\uFEFF"))).(storyObject)
-	ext, present := manifest["dshgo"]
-	if !stateEqual(storyJSON([]byte(aliases)), row["aliases"]) || !stateEqual(storyJSON([]byte(inspection)), source["inspection"]) ||
-		!stateEqual(manifest["schemaPatches"], source["schemaPatches"]) || !stateEqual(storyDefault(manifest, "resources", []any{}), []any{}) ||
-		!stateEqual(storyDefault(manifest, "references", []any{}), []any{}) || source["rawPresent"] != present || !stateEqual(ext, source["raw"]) {
 		return nil
 	}
-	declaration := packStateDeclaration{InstalledPackID: m.packIDs[old], BindingID: binding, OnceEpoch: int(epoch), SchemaPatches: encoded(manifest["schemaPatches"])}
-	if present {
-		// Draft exports can repeat the root in state.schema.
-		own, _ := ext.(storyObject)
-		schema := storyObject{"schema": legacyConfigRows(manifest["schemaPatches"])[0]["node"]}
-		if !stateEqual(own, storyObject{"state": schema}) && !stateEqual(own, storyObject{"v": 1, "state": schema}) {
-			return nil
-		}
-		declaration.State = encoded(schema)
+	extensions, _ := storyJSON(data["extensions"]).(storyObject)
+	sources := legacyConfigRows(c.identity["sources"])
+	if len(sources) < 2 || !c.matchesStateHost(chat.character, sources[0], extensions) {
+		return nil
 	}
-	s := packStateSnapshot{Sources: c.sum, Bindings: []packStateDeclaration{declaration}, LegacyVersion: version}
+	s := packStateSnapshot{Sources: c.sum}
+	host, _ := extensions["dshgo"].(storyObject)
+	if state, present := host["state"]; present {
+		s.Host = encoded(state)
+	}
+	refs := map[string]storyObject{"": {"kind": "card", "characterId": chat.character}}
+	ok, err = m.legacyStateSources(ctx, db, chat, c.identity, sources[1:], refs, &s)
+	if !ok {
+		return err
+	}
 	s.LegacyCheck = s.configID()
 	cfg := s.compile(id)
-	if cfg.id == "" || len(cfg.composition.issues) != 0 || !stateEqual(c.identity["effective"], storyObject{"state": cfg.composition.state}) {
+	if cfg.id == "" || !s.declaresState() || !c.matchesStateComposition(host, refs, cfg.composition) {
 		return nil
 	}
 	if t[0].PackStates == nil {
@@ -136,4 +41,116 @@ func (m *migration) loadLegacyPackState(ctx context.Context, db *sql.DB, t tree,
 	}
 	t[0].PackStates[id] = s
 	return nil
+}
+
+// Compare the whole ordered scope set, not just the rows named by a snapshot.
+// A historical ID is insufficient when a binding was skipped or has changed.
+func (m *migration) legacyStateSources(ctx context.Context, db *sql.DB, chat oldChat, x storyObject, sources []storyObject, refs map[string]storyObject, s *packStateSnapshot) (bool, error) {
+	ledger, _ := x["bindings"].(storyObject)
+	scopes := legacyConfigRows(ledger["scopes"])
+	if len(scopes) != 3 {
+		return false, nil
+	}
+	casts := "'{}'"
+	var hasCasts bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info('gameplay_bindings') WHERE name='cast_imports_json')`).Scan(&hasCasts); err != nil {
+		return false, cmp.Or(ctx.Err(), errDatabase)
+	}
+	if hasCasts {
+		casts = "b.cast_imports_json"
+	}
+	rows, err := db.QueryContext(ctx, `SELECT b.scope, b.binding_id, b.installed_pack_id, b.pack_version, b.revision, b.once_epoch,
+		b.enabled AND NOT b.removed AND NOT v.removed AND NOT EXISTS (SELECT 1 FROM gameplay_source_ids WHERE binding_id=b.binding_id),
+		b.aliases_json, v.manifest_raw, v.digest, v.inspection_json, `+casts+`
+		FROM gameplay_bindings b JOIN gameplay_pack_versions v USING(installed_pack_id,pack_version)
+		WHERE (b.scope='global' AND b.target='') OR (b.scope='character' AND b.target=?) OR (b.scope='chat' AND b.target=?)
+		ORDER BY CASE b.scope WHEN 'global' THEN 0 WHEN 'character' THEN 1 ELSE 2 END, b.sort_order, b.rowid`, chat.character, chat.id)
+	if err != nil {
+		return false, cmp.Or(ctx.Err(), errDatabase)
+	}
+	defer rows.Close()
+	rowError := func() error {
+		if rows.Err() != nil {
+			return cmp.Or(ctx.Err(), errDatabase)
+		}
+		return nil
+	}
+	var versions []string
+	for i, want := range []PackScope{{"global", ""}, {"character", chat.character}, {"chat", chat.id}} {
+		scope := scopes[i]
+		target, _ := scope["targetId"].(string)
+		bindings := legacyConfigRows(scope["bindings"])
+		if bindings == nil || scope["scope"] != want.Kind || target != want.TargetID || i == 0 && scope["targetId"] != nil {
+			return false, nil
+		}
+		for _, binding := range bindings {
+			if len(versions) >= len(sources) || !rows.Next() {
+				return false, rowError()
+			}
+			var kind, id, old, version, aliases, raw, digest, inspection, imports string
+			var revision, epoch int
+			var usable bool
+			if rows.Scan(&kind, &id, &old, &version, &revision, &epoch, &usable, &aliases, &raw, &digest, &inspection, &imports) != nil {
+				return false, cmp.Or(ctx.Err(), errDatabase)
+			}
+			source := sources[len(versions)]
+			ref := storyObject{"kind": "pack", "scope": kind, "bindingId": id, "packRef": storyObject{"installedPackId": old, "packVersion": version}}
+			if target != "" {
+				ref["targetId"] = target
+			}
+			if !usable || kind != want.Kind || m.migratedBindings[id] != old || m.packIDs[old] == "" ||
+				!legacyPackSource(source, ref, binding, []any{"definition"}) || binding["enabled"] != true ||
+				binding["bindingId"] != id || binding["digest"] != digest || !stateEqual(binding["packRef"], ref["packRef"]) ||
+				!stateEqual(binding["bindingRevision"], revision) || !stateEqual(binding["onceEpoch"], epoch) ||
+				!stateEqual(binding["sourceMap"], []any{}) || !stateEqual(binding["aliases"], storyObject{}) ||
+				!stateEqual(storyJSON([]byte(aliases)), binding["aliases"]) || !stateEqual(storyJSON([]byte(imports)), storyObject{}) ||
+				!stateEqual(storyJSON([]byte(inspection)), source["inspection"]) {
+				return false, nil
+			}
+			declaration := packStateDeclaration{InstalledPackID: m.packIDs[old], BindingID: id, OnceEpoch: epoch}
+			if !declaration.readLegacyState(source, raw) {
+				return false, nil
+			}
+			refs[id] = ref
+			s.Bindings = append(s.Bindings, declaration)
+			versions = append(versions, version)
+		}
+	}
+	if rows.Next() || rows.Err() != nil {
+		return false, rowError()
+	}
+	s.bindLegacyVersions(versions)
+	return len(versions) == len(sources), nil
+}
+
+// stagePackVersion already compared the archive and digest. Only the original
+// declarations can supply a rule, never its saved execution receipt.
+func (d *packStateDeclaration) readLegacyState(source storyObject, raw string) bool {
+	manifest, _ := storyJSON([]byte(strings.TrimPrefix(raw, "\uFEFF"))).(storyObject)
+	inspection, _ := source["inspection"].(storyObject)
+	checked, _ := inspection["dshgo"].(storyObject)
+	ext, present := manifest["dshgo"]
+	if !stateEqual(storyDefault(checked, "issues", []any{}), []any{}) ||
+		!stateEqual(manifest["schemaPatches"], source["schemaPatches"]) || !stateEqual(storyDefault(manifest, "resources", []any{}), []any{}) ||
+		!stateEqual(storyDefault(manifest, "references", []any{}), []any{}) || source["rawPresent"] != present || !stateEqual(ext, source["raw"]) {
+		return false
+	}
+	patches := legacyConfigRows(manifest["schemaPatches"])
+	if len(patches) > 0 {
+		d.SchemaPatches = encoded(manifest["schemaPatches"])
+	}
+	if present {
+		own, _ := ext.(storyObject)
+		if !legacyStateOnly(own) {
+			return false
+		}
+		if state, ok := own["state"].(storyObject); ok {
+			// Draft exports can repeat the root in state.schema.
+			if schema, repeated := state["schema"]; repeated && (len(patches) != 1 || patches[0]["path"] != "" || !stateEqual(patches[0]["node"], schema)) {
+				return false
+			}
+			d.State = encoded(state)
+		}
+	}
+	return d.State != nil || d.SchemaPatches != nil
 }

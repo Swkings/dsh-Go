@@ -31,7 +31,7 @@ func (m *migration) loadLegacyConfigs(ctx context.Context, db *sql.DB, t tree, c
 			state = n.macroState()
 		}
 		protected[i] = protected[n.Parent] || n.protected(state)
-		if protected[i] || state[packConfigKey] == nil || state["dshgoStateRuntime"] != nil || state[eventKey] != nil {
+		if protected[i] || state[packConfigKey] == nil || state[eventKey] != nil {
 			continue
 		}
 		var id string
@@ -39,7 +39,7 @@ func (m *migration) loadLegacyConfigs(ctx context.Context, db *sql.DB, t tree, c
 			continue
 		}
 		if state[storyKey] == nil {
-			if states[id] || t[0].Group != nil || state[packRuntimeKey] != nil || state["messageVariables"] == nil || len(m.migratedBindings) == 0 {
+			if states[id] || t[0].Group != nil || state["messageVariables"] == nil || len(m.migratedBindings) == 0 {
 				continue
 			}
 			states[id] = true
@@ -48,7 +48,7 @@ func (m *migration) loadLegacyConfigs(ctx context.Context, db *sql.DB, t tree, c
 			}
 			continue
 		}
-		if seen[id] {
+		if seen[id] || state["dshgoStateRuntime"] != nil {
 			continue
 		}
 		seen[id] = true

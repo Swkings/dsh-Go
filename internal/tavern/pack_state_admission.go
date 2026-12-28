@@ -13,9 +13,7 @@ func (t tree) currentPackState(card fields, packs directorPacks, sources []packD
 				if _, ok := cfg.active[b.BindingID]; !ok {
 					return &packStateConfig{fallback: cfg.fallback}
 				}
-				if len(cfg.active) == 1 {
-					cfg.onlyVersion = b.PackRef.PackVersion
-				}
+				cfg.versions = append(cfg.versions, b.PackRef.PackVersion)
 			}
 		}
 	}
@@ -50,7 +48,8 @@ func (cfg *packStateConfig) permits(previous *packStateConfig, saved fields, ini
 	// its first local adoption. Host and binding revisions use a new domain.
 	if previous != nil && previous.snapshot.LegacyCheck != "" {
 		current := cfg.snapshot
-		current.Sources, current.LegacyVersion = previous.snapshot.Sources, cfg.onlyVersion
+		current.Sources = previous.snapshot.Sources
+		current.bindLegacyVersions(cfg.versions)
 		if current.configID() != previous.snapshot.LegacyCheck {
 			return false
 		}

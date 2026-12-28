@@ -84,11 +84,105 @@ Future<Map<String, Object?>> _capture(Directory root, TavernGameplayScope kind, 
   }
 }
 
+Map<String, Object?> _rule(int step) => {
+  'id': 'arrival',
+  'when': true,
+  'once': true,
+  'do': [
+    {
+      'type': 'state',
+      'ops': [
+        {'op': 'add', 'path': '/score', 'value': step, 'why': 'arrival'},
+      ],
+    },
+    {'type': 'notice', 'text': 'private-notice'},
+  ],
+};
+
+Future<Map<String, Object?>> _mixed(Directory root) async {
+  final engine = await TavernEngine.openDirectory(root);
+  try {
+    final card = await engine.importCard(
+      utf8.encode(
+        jsonEncode({
+          'spec': 'chara_card_v3',
+          'spec_version': '3.0',
+          'data': {
+            'name': 'Guide',
+            'first_mes': 'Welcome',
+            'extensions': {
+              'dshgo': {
+                'v': 1,
+                'state': {
+                  'schema': {
+                    'type': 'object',
+                    'properties': {
+                      'n': {'type': 'integer', 'default': 1},
+                      'score': {'type': 'integer', 'default': 0},
+                    },
+                  },
+                  'rules': [_rule(1)],
+                },
+              },
+            },
+          },
+        }),
+      ),
+    );
+    Future<Uint8List> bind(TavernGameplayScope scope, int step, [String? id]) async {
+      final name = scope.name;
+      final manifest = {
+        'formatVersion': 1,
+        'packId': name,
+        'packVersion': 'one',
+        'dshgo': {
+          'v': 1,
+          'state': {
+            'rules': [_rule(step)],
+          },
+        },
+        if (scope == TavernGameplayScope.global)
+          'schemaPatches': [
+            {
+              'path': '/route',
+              'node': {'type': 'string', 'default': 'sea'},
+            },
+          ],
+      };
+      final zip = Archive()..addFile(ArchiveFile.string('pack.json', jsonEncode(manifest)));
+      final bytes = Uint8List.fromList(ZipEncoder().encode(zip));
+      final pack = await engine.importGameplayPack(bytes);
+      final target = TavernPackScopeTarget(kind: scope, targetId: id);
+      await engine.updateGameplayBindings(
+        target,
+        expected: (await engine.readGameplayBindings(target)).token,
+        operationId: 'bind-$name',
+        edits: [TavernPackBindingCreate(clientKey: name, packRef: pack.ref)],
+      );
+      return bytes;
+    }
+
+    final global = await bind(TavernGameplayScope.global, 2);
+    await bind(TavernGameplayScope.character, 4, card.id);
+    final chat = await engine.createChat(card.id);
+    await bind(TavernGameplayScope.chat, 8, chat);
+    final edit = await engine.setStateValue(chat, '/n', 7);
+    if (!edit.applied) throw StateError('Expected a composed edit.');
+    final file = (await engine.exportChat(chat)).first;
+    final message = StChatDocument.decode(file.fileName, file.bytes).messages.last;
+    final saved = ((message['extra'] as Map)['dshgo'] as Map)['tavernState'] as Map;
+    return {'id': saved['dshgoPackDefinitionConfigId'], 'values': edit.snapshot.values, 'global': base64Encode(global)};
+  } finally {
+    await engine.close();
+  }
+}
+
 Future<void> main(List<String> args) async {
   final captures = {
     for (final kind in TavernGameplayScope.values)
       kind.name: await _capture(Directory('${args[0]}/${kind.name}'), kind),
     'reply': await _capture(Directory('${args[0]}/reply'), TavernGameplayScope.character, reply: true),
+    'mixed': await _mixed(Directory('${args[0]}/mixed')),
   };
   await File(args[1]).writeAsString(jsonEncode(captures));
 }

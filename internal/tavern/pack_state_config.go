@@ -14,19 +14,29 @@ type packStateConfig struct {
 	composition packStateComposition
 	active      packRuleSources
 	snapshot    packStateSnapshot
-	onlyVersion string
+	versions    []string
 	fallback    bool
 }
 
 // Preserve the original rule slots and their source order. The flattened
 // state alone cannot distinguish two bindings that use the same rule id.
 type packStateSnapshot struct {
-	Sources       [32]byte
-	Host          json.RawMessage `json:",omitempty"`
-	Bindings      []packStateDeclaration
-	Story         json.RawMessage `json:",omitempty"`
-	LegacyVersion string          `json:",omitempty"`
-	LegacyCheck   string          `json:",omitempty"`
+	Sources        [32]byte
+	Host           json.RawMessage `json:",omitempty"`
+	Bindings       []packStateDeclaration
+	Story          json.RawMessage `json:",omitempty"`
+	LegacyVersion  string          `json:",omitempty"`
+	LegacyCheck    string          `json:",omitempty"`
+	LegacyVersions []string        `json:",omitempty"`
+}
+
+// Keep the checksum of previously imported single-source histories stable.
+func (s *packStateSnapshot) bindLegacyVersions(versions []string) {
+	if len(versions) == 1 {
+		s.LegacyVersion = versions[0]
+	} else {
+		s.LegacyVersions = versions
+	}
 }
 
 type packStateDeclaration struct {
@@ -201,14 +211,14 @@ func (t tree) savedPackState(leaf int) (*packStateConfig, bool) {
 	legacy := snapshot.LegacyCheck != ""
 	if legacy {
 		if fmt.Sprintf("%x", snapshot.Sources) != id || snapshot.configID() != snapshot.LegacyCheck ||
-			t.protectedBranch(leaf) || saved[packRuntimeKey] != nil || saved["dshgoStateRuntime"] != nil {
+			t.protectedBranch(leaf) {
 			return nil, false
 		}
 	} else if snapshot.configID() != id {
 		return nil, false
 	}
 	cfg := snapshot.compile(id)
-	if cfg.id == "" || legacy && !cfg.permits(nil, saved, false) {
+	if cfg.id == "" || legacy && (!cfg.permits(nil, saved, false) || !cfg.validLegacyLedgers(saved)) {
 		return nil, false
 	}
 	return cfg, true

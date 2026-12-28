@@ -28,8 +28,9 @@ func TestDartTavernPackStateHistory(t *testing.T) {
 	}
 	var states map[string]struct {
 		ID         string
-		Values     map[string]int
+		Values     storyObject
 		Inspection json.RawMessage
+		Global     []byte
 	}
 	if err = json.Unmarshal(raw, &states); err != nil {
 		t.Fatal(err)
@@ -37,7 +38,7 @@ func TestDartTavernPackStateHistory(t *testing.T) {
 	for _, name := range []string{"global", "character", "chat", "reply"} {
 		t.Run(name, func(t *testing.T) {
 			want := states[name]
-			if want.ID == "" || want.Values["n"] != 7 {
+			if want.ID == "" || !stateEqual(want.Values["n"], 7) {
 				t.Fatal("Dart failed to adopt the saved edit")
 			}
 			l := &Library{dir: t.TempDir()}
@@ -56,7 +57,7 @@ func TestDartTavernPackStateHistory(t *testing.T) {
 			}
 			card, id := shelf[0].Card.ID, shelf[0].Chats[0].ID
 			v := stateRead(t, l, card, id)
-			if v.Legacy || !v.Initialized || !stateEqual(v.Values, storyObject{"n": want.Values["n"]}) || v.Writable != enabled || v.CanAutomate != enabled {
+			if v.Legacy || !v.Initialized || !stateEqual(v.Values, want.Values) || v.Writable != enabled || v.CanAutomate != enabled {
 				t.Fatal("lost or incorrectly admitted the Dart state")
 			}
 			marker := []byte("private-schema-note")
@@ -117,4 +118,76 @@ func TestDartTavernPackStateHistory(t *testing.T) {
 			}
 		})
 	}
+	t.Run("mixed", func(t *testing.T) {
+		want := states["mixed"]
+		if want.ID == "" || !stateEqual(want.Values, storyObject{"n": 7, "score": 15, "route": "sea"}) {
+			t.Fatal("Dart did not fire the four same-name rules")
+		}
+		l := &Library{dir: t.TempDir()}
+		t.Cleanup(l.Close)
+		global, err := l.ImportPack(t.Context(), want.Global)
+		if err != nil {
+			t.Fatal(err)
+		}
+		preview, err := l.Preview(t.Context(), filepath.Join(dir, "mixed"))
+		if err != nil || preview.EnabledBindings != 3 || preview.Bindings != 3 {
+			t.Fatal("unexpected composition", err)
+		}
+		if err = l.Confirm(t.Context(), preview.ID); err != nil {
+			t.Fatal(err)
+		}
+		shelf, err := l.Shelf()
+		if err != nil || len(shelf) != 1 || len(shelf[0].Chats) != 1 {
+			t.Fatal("lost the history", err)
+		}
+		card, id := shelf[0].Card.ID, shelf[0].Chats[0].ID
+		path, err := l.path(card, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := readTree(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, ok := doc.savedPackState(doc.leaf())
+		if !ok || cfg == nil || cfg.id != want.ID || len(cfg.composition.rules) != 4 ||
+			cfg.snapshot.Bindings[0].InstalledPackID != global.Version.Ref.InstalledPackID {
+			t.Fatal("lost source identities or remapped ledger")
+		}
+		portable, err := l.Export(card, id)
+		if err != nil || bytes.Contains(portable, []byte(cfg.snapshot.LegacyCheck)) {
+			t.Fatal("exported local authority", err)
+		}
+		copy, err := parseTree(portable)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, trusted := copy.savedPackState(copy.leaf()); trusted {
+			t.Fatal("portable reference trusted")
+		}
+		for _, target := range []PackTarget{{Kind: "global"}, {Kind: "character", CardID: card}, {Kind: "chat", CardID: card, ChatID: id}} {
+			v := stateRead(t, l, card, id)
+			if v.Writable || v.CanAutomate || !stateEqual(v.Values, want.Values) || len(v.Effects) > 0 || bytes.Contains(encoded(v), []byte("private-notice")) {
+				t.Fatal("partial activation admitted or exposed private effects", target.Kind)
+			}
+			if _, err = l.SetStateValue(card, id, v.Revision, "/n", "8"); err != errStateProtected {
+				t.Fatal("partial adoption", err)
+			}
+			scope, err := l.Bindings(target)
+			if err != nil || len(scope.Bindings) != 1 || scope.Bindings[0].Enabled {
+				t.Fatal("imported activation", err)
+			}
+			on := true
+			editBound(t, l, target, PackEdit{Kind: "setEnabled", BindingID: scope.Bindings[0].BindingID, Enabled: &on})
+		}
+		v := stateRead(t, l, card, id)
+		if !v.Writable || !v.CanAutomate || len(v.Effects) > 0 {
+			t.Fatal("matching sources not admitted")
+		}
+		edit, err := l.SetStateValue(card, id, v.Revision, "/n", "8")
+		if err != nil || !edit.Applied || len(edit.Snapshot.Effects) != 0 ||
+			!stateEqual(edit.Snapshot.Values, storyObject{"n": 8, "score": 15, "route": "sea"}) {
+			t.Fatal("once record lost on adoption", err)
+		}
+	})
 }
