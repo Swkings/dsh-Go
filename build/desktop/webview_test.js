@@ -74,6 +74,21 @@
   await wait(".replay-body [data-kind=candlestick] svg rect[fill-opacity]")
   ;(await wait(".replay-body [data-kind=candlestick] .dsh-ui-chart-data summary")).click()
   await wait(".replay-body [data-kind=candlestick] .dsh-ui-chart-data[open] td", "900")
+  const countdown = await wait(".replay-body .dsh-ui-timer-toggle")
+  countdown.scrollIntoView({ block: "center" })
+  countdown.click()
+  await wait(".replay-body .dsh-ui-timer-status", "时间到")
+  ;(await wait(".replay-body .dsh-ui-timer-reset")).click()
+  await wait(".replay-body .dsh-ui-timer .dsh-ui-clock", "00:01")
+  ;(await wait(".replay-body [data-kind=plot] .dsh-ui-plot-controls button")).click()
+  const graph = await wait("dialog.dsh-ui-plot-dialog[open]")
+  const curve = () => graph.querySelector(".dsh-ui-plot path[stroke]").getAttribute("d")
+  const home = curve()
+  graph.querySelector('button[aria-label="放大图像"]').click()
+  if (home === curve()) return
+  graph.querySelector('button[aria-label="恢复初始范围"]').click()
+  if (home !== curve()) return
+  graph.querySelector('button[aria-label="关闭"]').click()
   const seek = await wait(".replay-controls input")
   seek.value = "1"
   seek.dispatchEvent(new Event("input"))
