@@ -5,8 +5,11 @@ package tavern
 func packSchemaHints(value any) storyObject {
 	root, _ := value.(storyObject)
 	out := storyObject{}
-	for _, key := range []string{"x-dsh-show", "minimum", "maximum"} {
-		if v, ok := root[key]; ok {
+	if show := root["x-dsh-show"]; stateDisplayHint(show) {
+		out["x-dsh-show"] = show
+	}
+	for _, key := range []string{"minimum", "maximum"} {
+		if v := root[key]; storyNumber(v) {
 			out[key] = v
 		}
 	}

@@ -130,12 +130,8 @@ func (c *stateSchemaCompiler) child(value any, path string, depth int, parent *s
 			issue("unknown", "schema_pin", "x-dsh-pin", "Pin must be boolean; raw annotation is preserved.")
 		}
 	}
-	if show, present := raw["x-dsh-show"]; present {
-		switch show {
-		case "bar", "number", "tags", "inventory", "list", "line":
-		default:
-			issue("unknown", "schema_show", "x-dsh-show", "Unknown display hint is preserved for the UI.")
-		}
+	if show, present := raw["x-dsh-show"]; present && !stateDisplayHint(show) {
+		issue("unknown", "schema_show", "x-dsh-show", "Unknown display hint is preserved for the UI.")
 	}
 	if expr, present := raw["x-dsh-derive"]; present {
 		node.derived = true
@@ -168,6 +164,14 @@ func (c *stateSchemaCompiler) child(value any, path string, depth int, parent *s
 		node.items = c.child(items, path+"/items", depth+1, node)
 	}
 	return node
+}
+
+func stateDisplayHint(value any) bool {
+	switch value {
+	case "bar", "number", "tags", "inventory", "list", "line":
+		return true
+	}
+	return false
 }
 
 func stateNames(value any, allowed ...string) ([]string, bool) {

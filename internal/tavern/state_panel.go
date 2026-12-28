@@ -109,10 +109,15 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 	}
 	v.Revision = fmt.Sprintf("%x", sha256.Sum256(encoded([]any{cardID, id, card, t, packs.digest()})))
 	v.Writable = leaf != 0
+	accepted := v.config == nil || v.config.permits(v.saved, false)
 	var extra struct {
 		DSHGo struct{ StateChanges, StateEffects, StateIssues []any }
 	}
-	json.Unmarshal(t[leaf].Row["extra"], &extra)
+	// A new definition cannot classify old notices or diagnostics when
+	// neither a verified snapshot nor an adoptable state is available.
+	if previous != nil || accepted {
+		json.Unmarshal(t[leaf].Row["extra"], &extra)
+	}
 	v.Changes = stateRows(extra.DSHGo.StateChanges)
 	v.Effects = stateRows(extra.DSHGo.StateEffects)
 	v.Issues = stateRows(extra.DSHGo.StateIssues)
@@ -128,10 +133,9 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 			v.definition = v.config.definition()
 		} else {
 			v.refuse("gameplay_state_unavailable")
-			v.Changes, v.Effects = nil, nil
 			return v, nil
 		}
-		if !v.config.permits(v.saved, false) {
+		if !accepted {
 			v.refuse("gameplay_state_unavailable")
 		}
 	} else {
