@@ -126,6 +126,7 @@ test("the supported kinds filter one document and cancelling leaves the stage em
   f.picker.choose = () => []
   for (const [kind, suffix] of Object.entries({
     card: ".json,.png,.charx", chat: ".jsonl", book: ".json", preset: ".json", script: ".json", pack: ".dshpack", backup: ".zip",
+    preferences: ".json,.xml",
   })) {
     assert.deepEqual(await f.pick({kind, dir: f.dir}), empty)
     assert.deepEqual(f.picks.pop(), {selectMode: 1, maxSelectNumber: 1, fileSuffixFilters: [suffix]})

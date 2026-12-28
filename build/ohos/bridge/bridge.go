@@ -73,13 +73,14 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 		}
 	}
 	b.service = desktop.NewWithPlatform(func(name string, data any) { b.deliver(event{name, data}) }, driver, desktop.Platform{
-		Drafts:       nativeStore{ctx, b, "draft"},
-		Computers:    nativeStore{ctx, b, "pair"},
-		SSH:          nativeStore{ctx, b, "ssh"},
-		PhoneSSH:     true,
-		ExportFile:   b.exporter(ctx),
-		Recorder:     b.recorder(ctx),
-		TavernPicker: b.pickTavern,
+		Drafts:            nativeStore{ctx, b, "draft"},
+		Computers:         nativeStore{ctx, b, "pair"},
+		SSH:               nativeStore{ctx, b, "ssh"},
+		PhoneSSH:          true,
+		ExportFile:        b.exporter(ctx),
+		Recorder:          b.recorder(ctx),
+		TavernPicker:      b.pickTavern,
+		PreferencesPicker: b.pickPreferences,
 		StoragePath: func() string {
 			if base := b.tavernBase.Load(); base != nil && ctx.Err() == nil {
 				return *base
@@ -112,6 +113,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "SendDuringTurn", "References",
 		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts", "LoadSessionSeen", "SaveSessionSeen",
 		"LoadWorkspaceSelection", "SaveWorkspaceSelection", "LoadSessionFolders", "SaveSessionFolders", "SessionCreatedAt",
+		"PreviewLegacySessionFolders", "ApplyLegacySessionFolders",
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
 		"ReadRuntimeSettings", "EditRuntimeSetting",

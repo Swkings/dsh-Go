@@ -242,7 +242,7 @@ Android 和 iOS 保存对话、回放、会话日志、工作区文件、酒馆�
 
 支持直连 DSH、配对电脑和通过 SSH 访问已启动的远端 DSH。SSH 首次连接与指纹变更须先核对主机。配对端可以使用远端 Agent 和蜂巢。本机桌面主机管理、远程 CLI 启动和桌面 SSH 代理均不开放。
 
-草稿、记住的电脑和 SSH 配置在 SecretVault 中各有固定记录。原生回执独立于网页调用，网页无法指定保险库键名或文件路径。普通文件导入和附件使用 ArkWeb [默认文件选择器](https://raw.githubusercontent.com/openharmony/docs/master/en/application-dev/web/web-file-upload.md)。保存对话文本、离线回放、会话 ZIP、伙伴数据或工作区文件时，Go 先在应用缓存中准备文件，ArkTS 通过系统对话框获取用户所选位置。关闭文档会使未完成的选择失效。
+草稿、记住的电脑和 SSH 配置在 SecretVault 中各有固定记录。原生回执独立于网页调用，网页无法指定保险库键名或文件路径。旧版会话文件夹导入由系统选择 JSON 或 XML，Go 读取并清理私有副本后才返回预览。普通文件导入和附件使用 ArkWeb [默认文件选择器](https://raw.githubusercontent.com/openharmony/docs/master/en/application-dev/web/web-file-upload.md)。保存对话文本、离线回放、会话 ZIP、伙伴数据或工作区文件时，Go 先在应用缓存中准备文件，ArkTS 通过系统对话框获取用户所选位置。关闭文档会使未完成的选择失效。
 
 点击伙伴卡片会打开「伙伴小屋」。未连接时先显示连接入口，已有确认框时等它关闭。小屋从主机读回状态后，Go 只向卡片发送活动类型和剩余毫秒，卡片按设备时间计算到期状态。聊天、记忆和亲密度不写入卡片。更新卡片失败时，小屋保留主机结果并提示。引擎版和远程版均可使用，鸿蒙暂不加载 Live2D。
 

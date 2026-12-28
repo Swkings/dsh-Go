@@ -93,7 +93,12 @@ func legacyDrawer(data []byte, key string) (SessionFolders, error) {
 }
 
 func (s *Service) PreviewLegacySessionFolders(ctx context.Context, scope string) (*LegacySessionFolders, error) {
-	return s.previewLegacySessionFolders(ctx, scope, openPreferences)
+	return s.previewLegacySessionFolders(ctx, scope, func(invalid error) ([]byte, error) {
+		if s.readPrefs != nil {
+			return s.readPrefs(ctx)
+		}
+		return openPreferences(invalid)
+	})
 }
 
 func (s *Service) previewLegacySessionFolders(ctx context.Context, scope string, pick func(error) ([]byte, error)) (*LegacySessionFolders, error) {

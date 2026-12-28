@@ -29,6 +29,7 @@ function suffixes(kind: string): string {
     case 'preset': return '.json';
     case 'pack': return '.dshpack';
     case 'backup': return '.zip';
+    case 'preferences': return '.json,.xml';
     default: return '';
   }
 }

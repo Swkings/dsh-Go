@@ -43,6 +43,7 @@ type Service struct {
 	versions   *replySession
 	created    *sessionCreatedCache
 	folderPlan *pendingFolderImport
+	readPrefs  func(context.Context) ([]byte, error)
 	tunnel     io.Closer
 	identity   gateway.Identity
 	computers  vault.Store
@@ -84,6 +85,7 @@ type Platform struct {
 	Recorder               Recorder
 	StoragePath            func() string
 	TavernPicker           TavernPicker
+	PreferencesPicker      func(context.Context) ([]byte, error)
 }
 
 func New(emit func(string, any)) *Service {
@@ -104,6 +106,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		widget:     mobile.WidgetUpdater(),
 		tavern:     tavern.Library{StoragePath: platform.StoragePath},
 		imports:    tavernImports{pick: platform.TavernPicker},
+		readPrefs:  platform.PreferencesPicker,
 		porch:      newPorch(),
 		drafts:     drafts{store: platform.Drafts},
 		compaction: compactions{store: vault.Record("chat-compactions-v1")},

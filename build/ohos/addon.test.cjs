@@ -495,6 +495,8 @@ if (target?.ssh) {
       assert.rejects(call("Gateway", {action: "pair"}), /ohos\/unsupported/),
       assert.rejects(call("PreviewSSHProfiles"), /ohos\/unsupported/),
       assert.rejects(call("PreviewLegacyComputers"), /ohos\/unsupported/),
+      assert.rejects(call("PreviewLegacySessionFolders", ""), /dsh\/disconnected/),
+      assert.rejects(call("ApplyLegacySessionFolders", "", "", false), /dsh\/disconnected/),
       assert.rejects(call("ConnectManagedSSH", "", "", ""), /ohos\/unsupported/),
       assert.rejects(call("Agent", "list", {}), /ohos\/unsupported/),
       assert.rejects(call("Agent", "host-repair", {}), /ohos\/unsupported/),
@@ -651,20 +653,54 @@ if (target?.ssh) {
     assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from("草稿")), false)
     remote.channel.close()
 
+    const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "preferences-"))
+    let picked = ""
+    const prefs = {
+      cacheDir,
+      async select(raw, current) {
+        const {dir, kind} = JSON.parse(raw)
+        assert.ok(current())
+        assert.equal(kind, "preferences")
+        assert.match(dir, /^dsh-import-\d+$/)
+        if (!picked) return {name: "", error: ""}
+        fs.writeFileSync(path.join(cacheDir, dir, "input"), picked, {flag: "wx"})
+        return {name: "settings.json", error: ""}
+      },
+    }
     const local = document(raw => {
       const {id, action} = JSON.parse(raw)
       assert.equal(action, "credentials")
       const url = new URL(launch)
       const state = {phase: "ready", port: Number(url.port), token: url.searchParams.get("token")}
       assert.equal(local.channel.complete(JSON.stringify({id, state})), true)
-    })
+    }, prefs)
     assert.equal(await local.call("HasMobileEngine"), true)
     await local.call("ConnectMobile")
     const mobile = await local.call("LoadDrafts")
     assert.deepEqual(mobile.texts, [])
     assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
     assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: ""})
-    assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: [], sort: "activity"})
+    assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: [], sort: "activity", canImport: true})
+    const preview = () => local.call("PreviewLegacySessionFolders", mobile.scope)
+    assert.equal(await preview(), null)
+    picked = "{}"
+    await assert.rejects(preview(), /drawer\/invalid-file/)
+    const id = await local.call("CreateWithPreset", await local.call("PromptConnection"), process.env.HOME, "", "minimal")
+    picked = JSON.stringify({"flutter.drawer.view.local.local": JSON.stringify({
+      sort: "created", folders: [{id: "old", name: "private-list", sessions: [id, "unknown"]}],
+    }), other: "ignored-value"})
+    const stats = await preview()
+    assert.deepEqual(stats, {previewId: stats.previewId, folders: 1, sessions: 1, skipped: 1, masked: 0, sort: "created"})
+    assert.deepEqual(fs.readdirSync(cacheDir), [])
+    assert.deepEqual((await local.call("LoadSessionFolders")).folders, [])
+    await local.call("ApplyLegacySessionFolders", mobile.scope, stats.previewId, false)
+    const applied = await local.call("LoadSessionFolders")
+    assert.equal(applied.sort, "activity")
+    assert.equal(applied.folders[0].name, "private-list")
+    assert.notEqual(applied.folders[0].id, "old")
+    assert.deepEqual(applied.folders[0].sessionIds, [id])
+    await assert.rejects(preview(), /drawer\/not-empty/)
+    assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from("private-list")), false)
     await local.call("SaveDrafts", mobile.scope, [{id: "", text: "phone"}])
     local.channel.close()
 
