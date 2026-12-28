@@ -14,9 +14,13 @@ func TestTavernPackDocuments(t *testing.T) {
 	var raw bytes.Buffer
 	z := zip.NewWriter(&raw)
 	for path, text := range map[string]string{
-		"pack.json": `{"formatVersion":1,"packId":"harbor","packVersion":"1","dshgo":{"cast":[{"id":"captain","card":{"name":"First mate"}}]},"resources":[{"kind":"asset","localId":"map","path":"sub/map"},{"kind":"castCard","localId":"captain","path":"crew"}]}`,
-		"sub/map":   "asset",
-		"crew":      `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Captain"}}`,
+		"pack.json": `{"formatVersion":1,"packId":"harbor","packVersion":"1","dshgo":{"cast":[{"id":"captain","card":{"name":"First mate"}}]},"resources":[{"kind":"asset","localId":"map","path":"sub/map"},{"kind":"castCard","localId":"captain","path":"crew"},
+		{"kind":"lorebook","localId":"location","path":"location","entries":[{"pointer":"/entries/0","localId":"shore"}]},
+		{"kind":"regex","localId":"names","path":"names"}]}`,
+		"sub/map":  "asset",
+		"location": `{"entries":[{"enabled":true,"constant":true,"content":"shore"}]}`,
+		"names":    `{"findRegex":"sea","replaceString":"ocean","placement":[1]}`,
+		"crew":     `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Captain"}}`,
 	} {
 		w, err := z.Create(path)
 		if err != nil {
@@ -58,9 +62,38 @@ func TestTavernPackDocuments(t *testing.T) {
 	v.result("tavern/pack-missing")
 	v.start("TavernExportPackResource", ref, "map")
 	export("resource.bin", []byte("asset"))
+	target := map[string]string{"kind": "global"}
+	read := func() map[string]any {
+		t.Helper()
+		v.start("TavernBindings", target)
+		return v.result("").(map[string]any)
+	}
+	initial := read()
+	edits := []map[string]any{{"kind": "create", "clientKey": "choice", "packRef": ref}}
+	v.start("TavernPreviewBindings", target, initial["token"], edits)
+	preview := v.result("").(map[string]any)["bindings"].([]any)[0].(map[string]any)
+	if preview["books"] != float64(1) || preview["regexes"] != float64(1) || preview["sourceMap"] != nil || preview["manifest"] != nil || len(read()["bindings"].([]any)) != 0 {
+		t.Fatal("preview leaked private data or committed changes")
+	}
+	for range 2 {
+		v.start("TavernSetBindings", target, initial["token"], "bind", edits)
+		receipt := v.result("").(map[string]any)
+		if receipt["changed"] != true || receipt["operationId"] != "bind" || len(receipt) != 2 {
+			t.Fatal("unexpected receipt")
+		}
+	}
+	v.start("TavernSetBindings", target, initial["token"], "stale", edits)
+	v.result("tavern/pack-revision-conflict")
+	bindings := read()["bindings"].([]any)
+	if len(bindings) != 1 || bindings[0].(map[string]any)["bindingId"] == preview["bindingId"] {
+		t.Fatal("wrong committed binding")
+	}
 	v.start("TavernRemovePack", ref, version["availability"], "remove")
 	if v.result("").(map[string]any)["changed"] != true {
 		t.Fatal("remove failed")
+	}
+	if read()["bindings"].([]any)[0].(map[string]any)["unavailable"] != true {
+		t.Fatal("withdrawal not reflected")
 	}
 	v.start("TavernPacks", false)
 	if len(v.result("").([]any)) != 0 {
