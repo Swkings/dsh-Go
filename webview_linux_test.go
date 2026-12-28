@@ -4,6 +4,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -22,6 +23,7 @@ import (
 	"github.com/Swkings/dsh-Go/internal/desktop"
 	"github.com/Swkings/dsh-Go/internal/remote/wire/wiretest"
 	"github.com/Swkings/dsh-Go/internal/share"
+	"github.com/Swkings/dsh-Go/internal/tavern"
 	"github.com/Swkings/dsh-Go/internal/testengine"
 	"github.com/Swkings/dsh-Go/internal/vault"
 	agenthost "github.com/Swkings/dsh-Go/runtime/agent-host"
@@ -54,6 +56,7 @@ func TestMain(m *testing.M) {
 // the operator's profile or a model credential. Requires a graphical session.
 func TestWebView(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	checkPacks := webviewPacks(t)
 	base, secret := testengine.Start(t, "--patch", webviewPatch(t))
 	workspace := t.TempDir()
 	if err := os.WriteFile(filepath.Join(workspace, "webview.txt"), []byte("native file read"), 0600); err != nil {
@@ -197,11 +200,78 @@ data: [DONE]
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+	checkPacks()
 	if !planned.Load() || !eventPlanned.Load() {
 		t.Fatal("director tool request missing")
 	}
 	if account != nil && !account.Revoked.Load() {
 		t.Fatal("device revocation missing")
+	}
+}
+
+// Install through the real catalog before opening the WebView. A fresh library
+// reads the persisted result after the window exits, independently of the DOM.
+func webviewPacks(t *testing.T) func() {
+	t.Helper()
+	var library tavern.Library
+	for _, v := range []struct{ version, localID, name string }{
+		{"spring", "lookout", "Pier lookout"},
+		{"summer", "pilot", "Harbor pilot"},
+	} {
+		var buf bytes.Buffer
+		archive := zip.NewWriter(&buf)
+		for name, content := range map[string]string{
+			"pack.json": `{"formatVersion":1,"packId":"port.manual","name":"Port manual","packVersion":"` + v.version +
+				`","resources":[{"localId":"` + v.localID + `","kind":"castCard","path":"crew.json"}]}`,
+			"crew.json": "\ufeff" + `{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"` + v.name + `"},"unknown":false}` + "\r\n",
+		} {
+			entry, err := archive.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.WriteString(entry, content); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := archive.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := library.ImportPack(t.Context(), buf.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() {
+		t.Helper()
+		var reopened tavern.Library
+		versions, err := reopened.Packs(true)
+		if err != nil || len(versions) != 2 || versions[0].Removed || !versions[1].Removed ||
+			versions[1].Ref.PackVersion != "summer" || versions[1].Availability.Revision != 2 {
+			t.Fatal("unexpected saved gameplay pack versions", err)
+		}
+		raw, _, err := reopened.PackResource(versions[1].Ref, "pilot")
+		if err != nil {
+			t.Fatal(err)
+		}
+		shelf, err := reopened.Shelf()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pilots := 0
+		for _, c := range shelf {
+			switch c.Card.Name {
+			case "Pier lookout":
+				t.Fatal("created an unselected cast member")
+			case "Harbor pilot":
+				pilots++
+				card, _, err := reopened.ExportCard(c.Card.ID, true)
+				if err != nil || !bytes.Equal(card, raw) || len(c.Chats) != 0 {
+					t.Fatal("cast original or empty chat list missing", err)
+				}
+			}
+		}
+		if pilots != 1 {
+			t.Fatalf("created %d pilots, want one", pilots)
+		}
 	}
 }
 
@@ -350,7 +420,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
 			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
-			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery", "workshop theme and pet", "login and language switch", "optional speech bundle",
+			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
+			"Tavern pack versions", "Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "workshop theme and pet", "login and language switch", "optional speech bundle",
 			"guide draft", "profile preview", "profile readback", "restore runtime preference", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin, archive and restore in drawer",
 			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "session usage", "cancel encrypted sharing before upload", "search session content", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",

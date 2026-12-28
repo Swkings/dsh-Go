@@ -365,6 +365,49 @@
   if (!eventSummary("1,1,1,0")) return
   document.querySelector("dialog[open].tavern-director").close()
   await step()
+  const packs = "dialog[open].tavern-packs"
+  const packEntry = packs + " .tavern-pack-entry:enabled"
+  const packSelect = packs + " .tavern-pack-version"
+  const selectPack = async (label, localID) => {
+    const options = await wait(packSelect + ":enabled")
+    options.selectedIndex = [...options.options].findIndex((o) => o.text === label)
+    options.dispatchEvent(new Event("change"))
+    await wait(packSelect + " option:checked", label)
+    await wait(packs + " .tavern-pack-resource strong", localID)
+  }
+  ;(await wait(".tavern-packs-open:enabled")).click()
+  const manual = await wait(packEntry, "Port manual")
+  if (!manual.textContent.includes("summer") || !manual.textContent.includes("2 个版本")) return
+  manual.click()
+  await wait(packSelect + " option:checked", "summer")
+  await selectPack("spring", "lookout")
+  await selectPack("summer", "pilot")
+  await step()
+  const actors = '.tavern-library select[aria-label="选择角色"]'
+  ;(await wait(packs + " .tavern-pack-cast:enabled")).click()
+  await wait(packs, "不会复制包内其他资源")
+  if ((await wait(actors)).textContent.includes("Harbor pilot")) return
+  ;(await wait(packs + " .tavern-pack-cast-confirm:enabled")).click()
+  await wait(packs + " [role=status]", "已创建独立角色")
+  await wait(actors + " option", "Harbor pilot")
+  await step()
+  ;(await wait(packs + " button.danger:enabled", "移除此版本")).click()
+  await wait(packs + " strong", "summer")
+  ;(await wait(packs + " button.danger:enabled", "确认移除")).click()
+  await wait(packSelect + " option:checked", "summer（已移除）")
+  if (document.querySelector(packs + " button.danger")) return
+  document.querySelector(packs).close()
+  await step()
+  ;(await wait(".tavern-packs-open:enabled")).click()
+  const visible = await wait(packEntry, "spring")
+  if (visible.textContent.includes("summer") || visible.textContent.includes("2 个版本")) return
+  ;(await wait(packs + ' input[type="checkbox"]:enabled')).click()
+  ;(await wait(packEntry, "summer（已移除）")).click()
+  await wait(packSelect + " option:checked", "summer（已移除）")
+  await wait(packs + " .tavern-pack-resource strong", "pilot")
+  document.querySelector(packs).close()
+  await wait(actors + " option", "Harbor pilot")
+  await step()
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
   ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()
