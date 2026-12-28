@@ -3,6 +3,13 @@ import { errorText, notify } from "../ui"
 import { action } from "./common"
 
 const knownErrors = translatedLabels({
+  "tavern/pack-invalid": "玩法包格式无效，请检查 .dshpack 文件。",
+  "tavern/pack-limit": "玩法包或其中的资源超出限制。",
+  "tavern/pack-missing": "找不到这个版本或资源，请刷新。",
+  "tavern/pack-version-conflict": "同一玩法包的这个版本已有不同内容，请更换版本号。",
+  "tavern/pack-revision-conflict": "玩法包已变更，请重新核对后再操作。",
+  "tavern/pack-operation-conflict": "操作标识已用于另一项更改，请重新确认。",
+  "tavern/pack-storage": "无法读写玩法包，请检查可用空间和权限。",
   "tavern/state-header-conflict": "原文件的同名字段与自动更新设置冲突，无法导出当前分支。",
   "tavern/state-stale": "状态已变更，请刷新后重新核对。",
   "tavern/state-protected": "此对话含受保护的内容，无法查看或修改状态。",
@@ -38,12 +45,12 @@ const knownErrors = translatedLabels({
   "tavern/group-not-found": "找不到群聊，请重新打开对话。",
 })
 
-// ArkWeb can receive a native file error containing the private staging path.
+// Native file errors can contain a private staging path.
 // Only known codes and HTTP status numbers belong in a user-facing message.
-export function tavernError(error: unknown) {
+export function tavernError(error: unknown, format?: "codes-only") {
   const code = error instanceof Error ? error.message : String(error)
   if (knownErrors[code]) return knownErrors[code]
-  if (import.meta.env.MODE !== "ohos") {
+  if (import.meta.env.MODE !== "ohos" && format !== "codes-only") {
     if (code === "tavern/chat-busy") return tr("会话正在处理另一项操作，请稍后重试。") + " (" + code + ")"
     return errorText(error)
   }

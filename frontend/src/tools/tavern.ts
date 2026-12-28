@@ -25,6 +25,7 @@ import { showDirector } from "./tavernDirector"
 import { showState } from "./tavernState"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
+import { packLibrary } from "./tavernPacks"
 import { showTree } from "./tavernTree"
 import { confirmShelfDeletion } from "./tavernDelete"
 import { importTavernDeepSeek } from "./tavernDeepSeek"
@@ -342,6 +343,7 @@ export const tavern: Tool = {
         ),
         action(tr("迁移旧版酒馆"), () => migrateTavern(dialog(tr("迁移旧版酒馆")), () => loadShelf())),
         action(tr("全局脚本库"), () => scriptLibrary(dialog(tr("全局脚本库"))), "tavern-script-library-open"),
+        action(tr("玩法包"), () => packLibrary(dialog(tr("玩法包"))), "tavern-packs-open"),
       ),
       details,
       settings,

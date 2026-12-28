@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import type { ToolContext } from "../shell"
+import { tavern } from "./tavern"
+import { tavernError } from "./tavernError"
+
+const service = vi.hoisted(() => ({
+  TavernShelf: vi.fn(async () => []),
+  TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
+  TavernPacks: vi.fn(),
+  TavernImportPack: vi.fn(),
+  TavernExportPack: vi.fn(),
+  TavernExportPackResource: vi.fn(),
+  TavernRemovePack: vi.fn(),
+}))
+vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
+vi.mock("../api", () => ({ api: {} }))
+vi.mock("./live2d", () => ({ live2d: () => undefined }))
+vi.mock("@wailsio/runtime", () => ({ Events: { On: () => vi.fn() } }))
+
+const pack = {
+  ref: { installedPackId: "local", packVersion: "1" },
+  externalPackId: "id-one",
+  name: "<b>Bird</b>",
+  availability: { domainId: "domain", revision: 3 },
+  digest: "hash",
+  issues: ["invalid_event"],
+  resources: [
+    { localId: "bird", kind: "castCard", entries: 0, path: "cast/<img>.json", issues: null },
+    { localId: "index", kind: "lorebook", entries: 2, path: "books/a.json", issues: ["unsupported_regex"] },
+  ],
+  removed: false,
+}
+const previous = { ...pack, ref: { ...pack.ref, packVersion: "9" }, resources: null, issues: null }
+const removed = { ...pack, removed: true, availability: { domainId: "domain", revision: 4 } }
+const q = <T extends HTMLElement = HTMLButtonElement>(selector: string) => document.querySelector<T>(selector)!
+const dialog = () => q<HTMLDialogElement>("dialog")
+const picker = () => q<HTMLSelectElement>(".tavern-pack-version")
+const tick = () => vi.advanceTimersByTimeAsync(0)
+async function click(selector: string) {
+  q(selector).click()
+  await tick()
+}
+async function press(text: string) {
+  const button = [...dialog().querySelectorAll("button")].find(b => b.textContent === text)
+  expect(button, text).toBeDefined()
+  button!.click()
+  await tick()
+}
+async function openPack() {
+  await click(".tavern-packs-open")
+  await click(".tavern-pack-entry")
+}
+
+let dispose: ReturnType<typeof tavern.mount>
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+})
+beforeEach(async () => {
+  vi.useFakeTimers()
+  service.TavernPacks.mockResolvedValue([pack])
+  const root = document.createElement("section")
+  document.body.replaceChildren(root)
+  dispose = tavern.mount(root, {} as ToolContext)
+  await tick()
+})
+afterEach(() => {
+  dispose?.()
+  document.body.replaceChildren()
+  vi.useRealTimers()
+  vi.resetAllMocks()
+})
+
+it("groups by installation on an empty shelf and uses import order, not version numbers or names", async () => {
+  const other = { ...pack, externalPackId: "id-two", ref: { ...pack.ref, installedPackId: "other" } }
+  service.TavernPacks.mockResolvedValue([previous, pack, other])
+  expect(service.TavernPacks).not.toHaveBeenCalled()
+  await click(".tavern-packs-open")
+  expect(service.TavernPacks).toHaveBeenCalledExactlyOnceWith(false)
+  expect(dialog().querySelectorAll(".tavern-pack-entry")).toHaveLength(2)
+  expect(dialog().textContent).toContain("2 个版本")
+  expect(dialog().textContent).toContain("id-two")
+  await click(".tavern-pack-entry")
+  expect(service.TavernPacks).toHaveBeenLastCalledWith(true)
+  expect(picker().value).toBe("1")
+  expect(dialog().textContent).toContain("问题码 · invalid_event")
+  expect(dialog().textContent).toContain("世界书 · books/a.json · 条目映射 · 2")
+  expect(dialog().textContent).toContain("问题码 · unsupported_regex")
+  expect(dialog().querySelector("img,b")).toBeNull()
+  picker().selectedIndex = 1
+  picker().dispatchEvent(new Event("change"))
+  expect(picker().value).toBe("9")
+  expect(dialog().querySelector(".tavern-pack-resource")).toBeNull()
+  expect(dialog().textContent).not.toContain("invalid_event")
+  await press("返回列表")
+  expect(service.TavernPacks).toHaveBeenLastCalledWith(false)
+})
+
+it("distinguishes cancellation and reuse, opens the exact import and never repeats a write to refresh", async () => {
+  service.TavernPacks.mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(new Error("tavern/pack-storage"))
+    .mockResolvedValue([removed, previous])
+  service.TavernImportPack.mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ version: pack, reused: false })
+    .mockResolvedValueOnce({ version: removed, reused: true })
+  await click(".tavern-packs-open")
+  expect(dialog().textContent).toContain("不会自动启用或创建角色")
+  await press("导入玩法包")
+  expect(dialog().textContent).toContain("暂无玩法包")
+  expect(service.TavernPacks).toHaveBeenCalledOnce()
+  await press("导入玩法包")
+  expect(dialog().textContent).toContain("无法读写玩法包")
+  await press("刷新")
+  expect(service.TavernImportPack).toHaveBeenCalledTimes(2)
+  expect(picker().value).toBe("1（已移除）")
+  await press("返回列表")
+  await press("导入玩法包")
+  expect(dialog().textContent).toContain("此版本已导入，内容相同")
+  expect(picker().value).toBe("1（已移除）")
+  expect(service.TavernShelf).toHaveBeenCalledOnce()
+})
+
+it("reopens an imported version by its reference and leaves failed or cancelled exports unconfirmed", async () => {
+  service.TavernImportPack.mockResolvedValue({ version: { ...previous, name: "Stale" }, reused: false })
+  service.TavernExportPack.mockRejectedValueOnce(new Error("share/write"))
+  service.TavernPacks.mockResolvedValueOnce([]).mockResolvedValue([previous, pack])
+  await click(".tavern-packs-open")
+  await press("导入玩法包")
+  expect(dialog().textContent).toContain("玩法包已导入")
+  expect(dialog().textContent).not.toContain("Stale")
+  expect(picker().value).toBe("9")
+  await press("导出原文件")
+  await press("确认导出")
+  expect(dialog().textContent).toContain("无法保存文件")
+  expect(dialog().textContent).not.toContain("文件已保存")
+  await press("取消")
+  expect(service.TavernExportPack).toHaveBeenCalledExactlyOnceWith(previous.ref)
+  expect(picker().value).toBe("9")
+})
+
+it("warns before either raw export and preserves removed resources without rendering unmasked metadata", async () => {
+  const hidden = { ...removed, name: "password=sample-only" }
+  service.TavernPacks.mockImplementation(async include => (include ? [hidden] : []))
+  service.TavernExportPack.mockResolvedValue(false)
+  service.TavernExportPackResource.mockResolvedValue(true)
+  await click(".tavern-packs-open")
+  await click("dialog input[type=checkbox]")
+  expect(dialog().textContent).toContain("已移除")
+  expect(dialog().textContent).not.toContain("sample-only")
+  await click(".tavern-pack-entry")
+  expect(dialog().textContent).not.toContain("移除此版本")
+  await press("导出原文件")
+  expect(dialog().textContent).toContain("隐私信息")
+  expect(service.TavernExportPack).not.toHaveBeenCalled()
+  await press("确认导出")
+  expect(service.TavernExportPack).toHaveBeenCalledExactlyOnceWith(pack.ref)
+  expect(dialog().textContent).not.toContain("文件已保存")
+  await click("article:last-child .tavern-pack-export-resource")
+  expect(dialog().textContent).toContain("books/a.json")
+  expect(dialog().textContent).toContain("导出时不会遮挡")
+  expect(dialog().textContent).not.toContain("sample-only")
+  expect(service.TavernExportPackResource).not.toHaveBeenCalled()
+  await press("确认导出")
+  expect(service.TavernExportPackResource).toHaveBeenCalledExactlyOnceWith(pack.ref, "index")
+  expect(dialog().textContent).toContain("文件已保存")
+  await press("返回列表")
+  expect(q<HTMLInputElement>("dialog input").checked).toBe(true)
+})
+
+it("confirms removal against the displayed revision and re-reads even after a lost response", async () => {
+  service.TavernRemovePack.mockRejectedValueOnce(new Error("/private/staging/file"))
+    .mockRejectedValueOnce(new Error("tavern/pack-revision-conflict"))
+    .mockResolvedValueOnce({ changed: true })
+  await openPack()
+  await press("移除此版本")
+  expect(dialog().textContent).toContain("记录和原文件仍会保留")
+  await press("取消")
+  expect(service.TavernRemovePack).not.toHaveBeenCalled()
+  await press("移除此版本")
+  const confirm = q("dialog button.danger")
+  confirm.click()
+  confirm.click()
+  await tick()
+  expect(dialog().textContent).not.toContain("/private/")
+  expect(service.TavernRemovePack).toHaveBeenCalledExactlyOnceWith(pack.ref, pack.availability, expect.any(String))
+  const id = service.TavernRemovePack.mock.calls[0][2]
+  const revised = { ...pack, availability: { ...pack.availability, revision: 4 } }
+  service.TavernPacks.mockResolvedValue([revised])
+  await press("移除此版本")
+  await press("确认移除")
+  expect(service.TavernRemovePack).toHaveBeenLastCalledWith(pack.ref, pack.availability, id)
+  expect(dialog().textContent).toContain("玩法包已变更")
+  service.TavernPacks.mockRejectedValueOnce(new Error("tavern/pack-storage")).mockResolvedValue([removed])
+  await press("移除此版本")
+  await press("确认移除")
+  expect(service.TavernRemovePack).toHaveBeenLastCalledWith(
+    pack.ref,
+    revised.availability,
+    expect.not.stringMatching(id),
+  )
+  await press("刷新")
+  expect(service.TavernRemovePack).toHaveBeenCalledTimes(3)
+  expect(picker().value).toContain("已移除")
+  expect(dialog().textContent).not.toContain("移除此版本")
+})
+
+it("keeps late native results out of the next library and never falls back to another version", async () => {
+  let finish!: (result: unknown) => void
+  service.TavernImportPack.mockReturnValueOnce(new Promise(resolve => (finish = resolve)))
+  await click(".tavern-packs-open")
+  await press("导入玩法包")
+  expect(q<HTMLFieldSetElement>("dialog fieldset").disabled).toBe(true)
+  dialog().close()
+  await click(".tavern-packs-open")
+  finish({ version: previous, reused: false })
+  await tick()
+  expect(service.TavernPacks).toHaveBeenCalledTimes(2)
+  service.TavernPacks.mockResolvedValue([previous])
+  await click(".tavern-pack-entry")
+  expect(dialog().textContent).toContain("找不到这个版本或资源")
+  expect(picker()).toBeNull()
+  await press("返回列表")
+  expect(dialog().textContent).toContain("9")
+})
+
+it.each([
+  ["invalid", "玩法包格式无效"],
+  ["limit", "资源超出限制"],
+  ["missing", "找不到这个版本或资源"],
+  ["version-conflict", "已有不同内容"],
+  ["revision-conflict", "玩法包已变更"],
+  ["operation-conflict", "操作标识已用于"],
+  ["storage", "无法读写玩法包"],
+])("explains pack error %s", (code, message) => {
+  expect(tavernError(new Error("tavern/pack-" + code))).toContain(message)
+})

@@ -1,0 +1,28 @@
+.tavern-packs { width: min(580px, calc(100vw - 24px)); max-height: 90dvh }
+.tavern-packs[open], .tavern-pack-resource, .tavern-pack-entry span {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.tavern-packs :is(header, h3, p) { margin: 0 }
+.tavern-packs :is(h3, p) { font-size: 14px }
+.tavern-packs p:empty { display: none }
+.tavern-packs :is(button, .tool-row > *) { min-width: 0; max-width: 100%; overflow-wrap: anywhere }
+.tavern-packs :is(strong, small, p) { unicode-bidi: plaintext; user-select: text }
+.tavern-pack-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(44%) auto;
+  text-align: start;
+  padding: 12px;
+}
+.tavern-pack-entry span { gap: 4px }
+.tavern-pack-entry span + span { text-align: end }
+.tavern-pack-entry :is(small, svg) { color: var(--muted) }
+.tavern-pack-resource { padding: 12px; border-radius: 12px; background: var(--panel); gap: 6px }
+@media (max-width: 480px) {
+  .tavern-packs { padding: 14px }
+  .tavern-packs button { min-height: 38px }
+  .tavern-pack-entry { grid-template-columns: minmax(0, 1fr) auto }
+  .tavern-pack-entry span + span { text-align: start }
+  .tavern-pack-entry svg { grid-area: 1 / 2 / 3 / 3 }
+}
