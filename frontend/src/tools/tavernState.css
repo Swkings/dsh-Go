@@ -16,6 +16,11 @@
 .tavern-state-tags { display: flex; flex-wrap: wrap; gap: 5px }
 .tavern-state-tags > span { border-radius: 10px; background: var(--soft); padding: 3px 8px }
 .tavern-state-list > span { display: block }
+.tavern-runs-list { margin: 0; padding: 0; list-style: none; max-height: 54dvh; overflow: auto }
+.tavern-runs-list:empty { display: none }
+.tavern-runs-list > li { display: grid; gap: 5px; padding: 12px 0; overflow-wrap: anywhere }
+.tavern-runs-list > li + li { border-top: 1px solid var(--line) }
+.tavern-runs-list time { font-size: 13px; font-variant-numeric: tabular-nums }
 @media (max-width: 480px) {
   .tavern-state { padding: 14px }
   .tavern-state button { min-height: 38px }

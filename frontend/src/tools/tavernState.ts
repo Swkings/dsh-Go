@@ -1,3 +1,4 @@
+import { History } from "lucide"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { StateEdit, StateSnapshot } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import { tr } from "../i18n"
@@ -5,6 +6,7 @@ import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { row } from "./common"
 import { tavernError } from "./tavernError"
+import { showRuns } from "./tavernRuns"
 import { maskStateFields, stateFields, type StateField } from "./tavernStateFields"
 import { parseStateJSON, stateJSON } from "./tavernStateJSON"
 import "./tavernState.css"
@@ -105,6 +107,17 @@ export function showState(dialog: HTMLDialogElement, cardID: string, id: string,
       meta.append(toggle)
     } else if (!state.legacy && state.initialized)
       meta.append(el("small", "", state.automaticEnabled ? tr("自动更新已开启") : tr("自动更新已关闭")))
+    const runs = button(tr("后台记录"), History, "tavern-runs-open")
+    runs.onclick = () => {
+      if (!dialog.open || !body.contains(runs)) return
+      const log = el("section", "tavern-state-body")
+      screen(log)
+      showRuns(dialog, log, cardID, id, () => {
+        screen(panel)
+        runs.focus()
+      })
+    }
+    meta.append(runs)
     panel.append(meta)
     if (state.canAutomate)
       panel.append(
