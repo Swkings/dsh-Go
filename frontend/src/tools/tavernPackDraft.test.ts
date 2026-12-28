@@ -7,6 +7,7 @@ const service = vi.hoisted(() => ({
   TavernShelf: vi.fn(),
   TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
   TavernPackDraftSources: vi.fn(),
+  TavernPackAuthorDrafts: vi.fn(),
   TavernPreviewPackDraft: vi.fn(),
   TavernExportPackDraft: vi.fn(),
   TavernImportPack: vi.fn(),
@@ -49,6 +50,7 @@ beforeEach(async () => {
   vi.useFakeTimers()
   service.TavernShelf.mockResolvedValue([{ card, chats: [] }])
   service.TavernPackDraftSources.mockResolvedValue([book])
+  service.TavernPackAuthorDrafts.mockResolvedValue([])
   service.TavernPreviewPackDraft.mockResolvedValue(result)
   const root = document.createElement("section")
   document.body.replaceChildren(root)
@@ -106,6 +108,48 @@ it("exports only the reviewed request without requiring a chat or installing the
   expect(service.TavernExportPackDraft.mock.calls[1][0]).toBe(request)
   expect(dialog().textContent).toContain("可在「玩法包」中导入")
   expect(service.TavernImportPack).not.toHaveBeenCalled()
+})
+
+it("binds the export to the chosen revision without mixing in checked books from the current card", async () => {
+  service.TavernPackAuthorDrafts.mockResolvedValueOnce([
+    { id: "private-id", revision: 4, changes: 7, updatedAt: 2000 },
+    { id: "private-older", revision: 2, changes: 3, updatedAt: 1000 },
+  ])
+  await open()
+  expect(service.TavernPackAuthorDrafts).toHaveBeenCalledWith("host")
+  const source = q<HTMLSelectElement>(".tavern-pack-draft-source")
+  const select = (index: number) => {
+    source.selectedIndex = index
+    source.dispatchEvent(new Event("change"))
+  }
+  expect(source.options[1].textContent).toContain("修订 4 · 7 项变更")
+  expect(source.innerHTML).not.toContain("private-")
+  await click(".tavern-pack-draft-book")
+  await preview()
+  expect(save().disabled).toBe(false)
+  select(1)
+  expect(save().disabled).toBe(true)
+  expect(q(".tavern-pack-draft-book").closest("section")?.hidden).toBe(true)
+  expect(dialog().textContent).toContain("不含当前角色卡和世界书")
+  await preview()
+  const request = service.TavernPreviewPackDraft.mock.lastCall![0]
+  expect(request).toMatchObject({ cardId: "host", draftId: "private-id", draftRevision: 4, bookIds: [] })
+  await click(".tavern-pack-draft-save")
+  expect(service.TavernExportPackDraft).toHaveBeenCalledWith(request, result.previewId)
+  select(2)
+  expect(save().disabled).toBe(true)
+  await preview()
+  expect(service.TavernPreviewPackDraft.mock.lastCall![0]).toMatchObject({
+    draftId: "private-older",
+    draftRevision: 2,
+  })
+  select(0)
+  expect(save().disabled).toBe(true)
+  expect(q(".tavern-pack-draft-book").closest("section")?.hidden).toBe(false)
+  await preview()
+  expect(service.TavernPreviewPackDraft.mock.lastCall![0]).toEqual(
+    service.TavernPreviewPackDraft.mock.calls[0][0],
+  )
 })
 
 it("distinguishes omitted patches from the schema root and invalidates every option change", async () => {

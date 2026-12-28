@@ -99,8 +99,12 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
           counts.append(
             el("p", "", tr("所有酒馆对话中的宏都能读取全局变量。发送消息时，变量值可能随提示词发给模型。")),
           )
+        if (p.drafts)
+          counts.append(el("p", "", tr("新增 {0} 份单角色作者草稿，可从角色设定导出玩法包。当前角色卡保持不变。", p.drafts)))
+        if (p.skippedDrafts)
+          counts.append(el("p", "muted", tr("跳过 {0} 份重复、缺少玩法声明或暂不支持的草稿。", p.skippedDrafts)))
         const restore = bindingChoice(counts, p)
-        const additions = [p.cards, p.books, p.chats, p.presets, p.personas, p.globals, p.regexes, p.packs, p.bindings]
+        const additions = [p.cards, p.books, p.chats, p.presets, p.personas, p.globals, p.regexes, p.packs, p.bindings, p.drafts]
         if (!additions.some(Boolean)) {
           counts.append(el("p", "", tr("没有新内容可导入。")))
           return

@@ -493,6 +493,27 @@ test("a pack-only backup requires confirmation and keeps removed versions inacti
   close()
 })
 
+test("a saved draft can be imported on its own without replacing the existing card", async () => {
+  const close = await promptPage()
+  service.TavernConfirmMigration.mockClear().mockResolvedValueOnce(undefined)
+  service.TavernPreviewMigration.mockResolvedValueOnce({
+    ...catalogPreview,
+    id: "revision",
+    packs: 0,
+    drafts: 1,
+    skippedDrafts: 2,
+  })
+  click("迁移旧版酒馆")
+  click("选择备份 ZIP")
+  const dialog = document.querySelector("dialog")!
+  await vi.waitFor(() => expect(dialog.textContent).toContain("新增 1 份单角色作者草稿"))
+  expect(dialog.textContent).toContain("跳过 2 份")
+  expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
+  click("确认导入")
+  await vi.waitFor(() => expect(service.TavernConfirmMigration).toHaveBeenCalledExactlyOnceWith("revision"))
+  close()
+})
+
 const bindingPreview = {
   ...catalogPreview,
   id: "links",
