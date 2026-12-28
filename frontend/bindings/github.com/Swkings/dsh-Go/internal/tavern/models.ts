@@ -26,6 +26,23 @@ export interface BookInfo {
     "embedded": boolean;
 }
 
+/**
+ * Only display data travels over the bridge. Source identities, cast adoption
+ * records and the original documents belong to the library.
+ */
+export interface BoundPack {
+    "bindingId": string;
+    "packRef": PackRef;
+    "enabled": boolean;
+    "removed": boolean;
+    "onceEpoch": number;
+    "name": string;
+    "unavailable": boolean;
+    "books": number;
+    "regexes": number;
+    "issues": string[] | null;
+}
+
 export interface Branch {
     "narrator"?: boolean;
     "speakerId"?: string;
@@ -191,6 +208,21 @@ export interface PackCast {
     "historyPending": boolean;
 }
 
+export interface PackChange {
+    "operationId": string;
+    "changed": boolean;
+}
+
+export interface PackEdit {
+    "kind": string;
+    "clientKey"?: string;
+    "packRef"?: PackRef | null;
+    "bindingId"?: string;
+    "packVersion"?: string;
+    "enabled"?: boolean | null;
+    "bindingIds"?: string[] | null;
+}
+
 export interface PackImport {
     "version": PackVersion;
     "reused": boolean;
@@ -224,6 +256,17 @@ export interface PackResource {
 export interface PackRevision {
     "domainId": string;
     "revision": number;
+}
+
+export interface PackScopeView {
+    "token": PackRevision;
+    "bindings": BoundPack[] | null;
+}
+
+export interface PackTarget {
+    "kind": string;
+    "cardId"?: string;
+    "chatId"?: string;
 }
 
 export interface PackVersion {

@@ -580,6 +580,10 @@ export function TavernAgentRuns(cardID: string, id: string): $CancellablePromise
     return $Call.ByID(4044449038, cardID, id);
 }
 
+export function TavernBindings(target: tavern$0.PackTarget): $CancellablePromise<tavern$0.PackScopeView> {
+    return $Call.ByID(2441541345, target);
+}
+
 export function TavernBooks(cardID: string, id: string): $CancellablePromise<tavern$0.BookInfo[] | null> {
     return $Call.ByID(2068586163, cardID, id);
 }
@@ -744,6 +748,10 @@ export function TavernPersonas(): $CancellablePromise<tavern$0.PersonaLibrary> {
     return $Call.ByID(4113918790);
 }
 
+export function TavernPreviewBindings(target: tavern$0.PackTarget, expected: tavern$0.PackRevision, edits: tavern$0.PackEdit[] | null): $CancellablePromise<tavern$0.PackScopeView> {
+    return $Call.ByID(147979615, target, expected, edits);
+}
+
 export function TavernPreviewDeepSeek(): $CancellablePromise<$models.DeepSeekPreview | null> {
     return $Call.ByID(3302969455);
 }
@@ -794,6 +802,10 @@ export function TavernSend(cardID: string, id: string, text: string, requestID: 
 
 export function TavernSendOnly(cardID: string, id: string, text: string): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(581977227, cardID, id, text);
+}
+
+export function TavernSetBindings(target: tavern$0.PackTarget, expected: tavern$0.PackRevision, operationID: string, edits: tavern$0.PackEdit[] | null): $CancellablePromise<tavern$0.PackChange> {
+    return $Call.ByID(1000646171, target, expected, operationID, edits);
 }
 
 export function TavernSetDefaultPersona(id: string): $CancellablePromise<void> {
