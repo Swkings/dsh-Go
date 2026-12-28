@@ -820,9 +820,16 @@ if (target?.ssh) {
     await call("ApplyChatOption", generation, id, {permission: "workspace-write"})
     await assert.rejects(call("ApplyChatOption", generation, id, {permission: "not-a-preset"}), /dsh\/chat-permission-failed/)
     assert.ok((await call("Sessions")).some(session => session.sessionId === id))
+    const request = {sessionId: id}
+    const archived = await call("Tool", "workspace/archiveSession", {request})
+    assert.ok(archived.archivedSessionIds.includes(id))
+    await assert.rejects(call("UnarchiveSession", "stale", id), /dsh\/disconnected/)
+    await call("UnarchiveSession", generation, id)
     const baseline = event("tool:work")
     await call("Subscribe", "work", "workspace/follow", {})
-    assert.equal((await baseline).value.type, "baseline")
+    const frame = (await baseline).value
+    assert.equal(frame.type, "baseline")
+    assert.ok(!frame.value.archivedSessionIds.includes(id))
     await call("Unsubscribe", "work")
     const chat = event("chat", "snapshot")
     await call("Watch", id, -1)

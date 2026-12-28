@@ -130,6 +130,7 @@ export const api = {
   sessions: async (): Promise<Session[]> => (await service.Sessions()) ?? [],
   create: (cwd = "", workspaceID = "") => service.Create(cwd, workspaceID),
   createWithPreset: service.CreateWithPreset,
+  unarchiveSession: service.UnarchiveSession,
   applyChatOption: service.ApplyChatOption,
   rename: service.Rename,
   fork: service.Fork,

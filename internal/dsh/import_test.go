@@ -96,6 +96,7 @@ func checkImportedArchive(t *testing.T, base, token string, indexed bool) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal("import did not cancel")
 	}
+	verifyArchivedSessionSearch(t, ctx, client, rows[0], indexed)
 	verifyArchiveSearch(t, ctx, client, rows[0].SessionID, indexed)
 	if !indexed {
 		verifyForks(t, ctx, client, rows[0].SessionID)

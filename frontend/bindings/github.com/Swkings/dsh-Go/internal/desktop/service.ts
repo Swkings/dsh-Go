@@ -1007,6 +1007,10 @@ export function TranslationLimits(id: string, scope: string): $CancellablePromis
     return $Call.ByID(713124448, id, scope);
 }
 
+export function UnarchiveSession(connection: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(3999045104, connection, id);
+}
+
 export function UndoDeleteHosted(id: string, deleteAt: number): $CancellablePromise<void> {
     return $Call.ByID(2215925275, id, deleteAt);
 }

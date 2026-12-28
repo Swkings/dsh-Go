@@ -21,6 +21,25 @@ func TestSearchEngineArchiveIndexed(t *testing.T) {
 	checkImportedArchive(t, base, token, true)
 }
 
+func verifyArchivedSessionSearch(t *testing.T, ctx context.Context, c *Client, session Session, indexed bool) {
+	t.Helper()
+	id := session.SessionID
+	result, err := c.Call(ctx, "workspace/archiveSession", object{"request": object{"sessionId": id, "stopActivity": false}})
+	if ids := list(obj(result)["archivedSessionIds"]); err != nil || len(ids) != 1 || ids[0] != id {
+		t.Fatal("archive failed", err)
+	}
+	rows, err := c.Sessions(ctx)
+	if err != nil || len(rows) != 1 || rows[0].SessionID != id || rows[0].Title != "Imported conversation" ||
+		rows[0].Cwd == "" || rows[0].Cwd != session.Cwd || rows[0].Blank || rows[0].UpdatedAt == 0 {
+		t.Fatal("archived summary missing", err)
+	}
+	verifyArchiveSearch(t, ctx, c, id, indexed)
+	result, err = c.Call(ctx, "workspace/unarchiveSession", object{"request": object{"sessionId": id}})
+	if ids, ok := obj(result)["archivedSessionIds"].([]any); err != nil || !ok || len(ids) != 0 {
+		t.Fatal("restore failed", err)
+	}
+}
+
 func verifyArchiveSearch(t *testing.T, ctx context.Context, c *Client, id string, indexed bool) {
 	t.Helper()
 	if indexed {
