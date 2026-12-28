@@ -53,6 +53,7 @@ func (p *promptPreset) actions() actionPreset {
 }
 
 type promptSlot struct {
+	literal           *literalPrompt
 	ID, Role, Content string
 	Triggers          []string
 	Forbid            bool

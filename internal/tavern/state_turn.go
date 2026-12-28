@@ -3,7 +3,6 @@ package tavern
 import (
 	"crypto/rand"
 	"errors"
-	"strings"
 )
 
 func (l *Library) stateDefinition(path string) (storyObject, error) {
@@ -54,30 +53,14 @@ func (l *Library) initializeGreetings(path string, t tree) error {
 
 // Settle declarative rules on a private candidate before evaluating story
 // conditions. Only commit publishes the two state changes and the reply.
-func (run *modelTurn) settleState(child int) error {
-	t := run.t
-	if t[0].StateDisabled {
-		return nil
-	}
-	definition, err := run.lib.stateDefinition(strings.TrimSuffix(run.path, ".tree"))
-	if err != nil || definition == nil {
-		return err
-	}
-	saved := t.storyState(child)
-	if saved["dshgoPackDefinitionConfigId"] != nil || t.protectedBranch(child) {
-		return nil
-	}
-	vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
-	if vars == nil && saved["messageVariables"] != nil {
-		return nil
-	}
-	value, exists := vars["dshgo"]
-	runtime, hasRuntime := saved["dshgoStateRuntime"]
-	result := applyState(definition, value, exists, storyJSON(runtime), hasRuntime, nil, "model")
+func (p *stateTurn) settle(leaf node) error {
+	result := applyState(p.definition, p.value, p.exists, p.runtime, p.hasRuntime, nil, "model")
 	if !result.Applied {
 		return nil
 	}
+	result.Issues = append(result.Issues, p.issues...)
+	p.consume(result)
 	invocation := rand.Text()
-	saveStateResult(saved, result, invocation)
-	return t[child].writeState(saved, result, invocation)
+	saveStateResult(p.saved, result, invocation)
+	return leaf.writeState(p.saved, result, invocation)
 }

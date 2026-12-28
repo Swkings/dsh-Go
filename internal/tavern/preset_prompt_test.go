@@ -20,8 +20,8 @@ func TestPresetDepthAndBudget(t *testing.T) {
 		{Depth: 1, Role: "system", Content: "EXT", Order: 100},
 	}
 	want := []Message{{"user", "OLD"}, {"user", "low"}, {"assistant", "assistant"}, {"user", "user"}, {"system", "system\nEXT"}, {"system", "high"}, {"assistant", "NEW"}}
-	if got, beatAt := injectDepth(history, slots); !slices.Equal(got, want) || beatAt != 5 {
-		t.Fatal(got, beatAt)
+	if got, literal := injectDepth(history, slots); !slices.Equal(got, want) || len(literal) != 0 {
+		t.Fatal(got, literal)
 	}
 	m := newMacros(macroCard{}, "User")
 	p := promptPreset{
