@@ -196,6 +196,7 @@ export interface MigrationPreview {
     "regexes": number;
     "packs": number;
     "drafts"?: number;
+    "bookDrafts"?: number;
     "skippedDrafts"?: number;
     "bindings"?: number;
     "enabledBindings"?: number;

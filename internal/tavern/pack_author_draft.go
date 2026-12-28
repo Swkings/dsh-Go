@@ -3,6 +3,7 @@ package tavern
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,9 +20,9 @@ type PackAuthorDraft struct {
 	Books         []BookInfo `json:"books,omitempty"`
 }
 
-// Immutable export projection. Data contains only the candidate's unwrapped
-// data.extensions.dshgo. Preserve book bytes including any BOM. Omit the
-// field on single-card drafts so existing content-derived IDs stay valid.
+// Data holds only the candidate's unwrapped data.extensions.dshgo. Books
+// retain the local envelope for Save As, never for card pack exports.
+// Omit Books on single-card drafts so existing IDs stay valid.
 type authorDraftFile struct {
 	Revision  int
 	Changes   int
@@ -69,7 +70,7 @@ func readAuthorDraft(dir, cardID, id string) (authorDraftFile, error) {
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil || authorDraftID(cardID, raw) != id || json.Unmarshal(raw, &draft) != nil ||
-		draft.Revision < 1 || draft.Data == nil {
+		draft.Revision < 1 || draft.Data == nil || cardID == "" && (len(draft.Books) == 0 || string(draft.Data) != "{}") {
 		return authorDraftFile{}, errPackDraftStale
 	}
 	return draft, nil
@@ -82,7 +83,14 @@ func (l *Library) PackAuthorDrafts(cardID string) ([]PackAuthorDraft, error) {
 	if err != nil {
 		return nil, err
 	}
+	return listAuthorDrafts(dir, cardID)
+}
+
+func listAuthorDrafts(dir, cardID string) ([]PackAuthorDraft, error) {
 	items, err := os.ReadDir(dir)
+	if cardID == "" && errors.Is(err, os.ErrNotExist) {
+		return []PackAuthorDraft{}, nil
+	}
 	if err != nil {
 		return nil, errPackStorage
 	}
@@ -99,7 +107,12 @@ func (l *Library) PackAuthorDrafts(cardID string) ([]PackAuthorDraft, error) {
 		_, present := stateLookup(storyJSON(draft.Data), []string{"extensions", "dshgo"})
 		item := PackAuthorDraft{ID: id, Revision: draft.Revision, Changes: draft.Changes, UpdatedAt: draft.UpdatedAt, HasDefinition: present}
 		for i, raw := range draft.Books {
-			book, _, err := packWorldBook(raw)
+			var book worldBook
+			if cardID == "" {
+				book, err = parseAuthorBook(raw)
+			} else {
+				book, _, err = packWorldBook(raw)
+			}
 			if err != nil {
 				return nil, errPackDraftStale
 			}

@@ -21,8 +21,17 @@ func validAuthorBook(doc storyObject, format string) bool {
 	return false
 }
 
-func authorBookCandidate(source storyObject, candidate json.RawMessage) []byte {
+func authorBookCandidate(source storyObject, candidate json.RawMessage, saveAs bool) []byte {
 	doc, _ := storyJSON(candidate).(storyObject)
+	if saveAs {
+		if stateEqual(doc, source["base"]) {
+			candidate = []byte(source["rawText"].(string))
+		}
+		if _, err := parseAuthorBook(candidate); err != nil {
+			return nil
+		}
+		return candidate
+	}
 	format := source["sourceFormat"].(string)
 	if !validAuthorBook(doc, format) {
 		return nil

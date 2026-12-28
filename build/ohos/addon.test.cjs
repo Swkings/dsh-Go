@@ -251,6 +251,8 @@ if (target?.ssh) {
     assert.equal(director.output.suggestions[1].text, "moor")
     assert.equal((await call("TavernSearch", id, chat.id, "出发")).length, 1)
     assert.equal((await call("TavernBooks", id, chat.id))[0].active, true)
+    assert.deepEqual((await call("TavernBookAuthorDrafts")) ?? [], [])
+    await assert.rejects(call("TavernSaveAuthorBook", "no-draft", 1, "missing"), /tavern\/pack-draft-stale/)
     const settings = await call("TavernPrompts", id, chat.id)
     assert.equal(settings.presets[0].name, "Harbor")
     assert.deepEqual(settings.choice.overrides, overrides)

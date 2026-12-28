@@ -31,12 +31,21 @@ func (l *Library) ImportBook(raw []byte) (string, error) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	dir := filepath.Join(root, "lorebooks")
-	if err = os.MkdirAll(dir, 0700); err != nil {
+	return saveNewBook(filepath.Join(root, "lorebooks"), raw)
+}
+
+func saveNewBook(dir string, raw []byte) (string, error) {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
 	id := rand.Text()
-	return id, save(filepath.Join(dir, id+".json"), raw)
+	path := filepath.Join(dir, id+".json")
+	if _, err := os.Lstat(path); err == nil {
+		return "", errBook
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	return id, save(path, raw)
 }
 
 func (l *Library) bookData(cardID, id string) ([]byte, error) {

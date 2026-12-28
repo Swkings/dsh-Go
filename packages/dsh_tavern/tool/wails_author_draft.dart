@@ -92,6 +92,7 @@ Future<void> main(List<String> args) async {
     final archive = await engine.exportGameplayPackFromDraft(request, expectedPreviewId: preview.previewId);
     await File(args[1]).writeAsBytes(archive);
     await _exportBooks(engine, books, File('${args[1]}.books'));
+    await _saveNewBooks(root, engine, args[1]);
   } finally {
     await engine.close();
   }
@@ -126,7 +127,31 @@ Future<String> _saveBooks(Directory root, TavernEngine engine, TavernAuthoringTa
       '7': {'uid': 7, 'content': 'private-unselected'},
     },
   });
-  await engine.createAuthoringDraft([raw]);
+  await engine.createAuthoringDraft([raw, wrapped]);
+  final seed = await engine.createAuthoringSeed(
+    TavernAuthoringSeedInput(
+      kind: TavernAuthoringTargetKind.lorebook,
+      fileName: 'private-file.json',
+      bytes: utf8.encode(
+        '\uFEFF{"format":"dshgo-lorebook","version":1,"vendor":{"keep":null},"book":{"name":"Seed","entries":42}}',
+      ),
+    ),
+  );
+  await engine.editAuthoringDraft(
+    seed.id,
+    draftRevision: seed.draftRevision,
+    changes: [
+      TavernAuthoringChange(
+        id: 'repair',
+        physicalResourceId: seed.sources.single.physicalResourceId,
+        path: '/book/entries',
+        operation: TavernAuthoringChangeKind.set,
+        value: {
+          'item': {'content': 'private-seed', 'future': 9007199254740993},
+        },
+      ),
+    ],
+  );
   final captured = await engine.createAuthoringDraft([raw, extra, card, wrapped]);
   TavernAuthoringChange write(
     String id,
@@ -160,6 +185,30 @@ Future<String> _saveBooks(Directory root, TavernEngine engine, TavernAuthoringTa
   );
   await engine.putLorebook(raw.id, {'name': 'Current', 'entries': {}});
   return saved.id;
+}
+
+Future<void> _saveNewBooks(Directory root, TavernEngine engine, String path) async {
+  for (final item in await engine.listAuthoringDrafts()) {
+    if (item.targets.any((t) => t.kind != TavernAuthoringTargetKind.lorebook)) continue;
+    final draft = (await engine.readAuthoringDraft(item.id))!;
+    for (final (i, source) in draft.sources.indexed) {
+      final key = '${draft.sources.length}.$i';
+      final saved = await engine.saveAuthoringAsNew(
+        draft.id,
+        draftRevision: draft.draftRevision,
+        physicalResourceId: source.physicalResourceId,
+        changeIds: [
+          for (final c in draft.changes)
+            if (c.physicalResourceId == source.physicalResourceId) c.id,
+        ],
+        operationId: 'save-book-$key',
+        media: source.origin == TavernAuthoringSourceOrigin.seed
+            ? TavernAuthoringMediaSelection.seedCaptured
+            : TavernAuthoringMediaSelection.none,
+      );
+      await File('${root.path}/lorebooks/${saved.newTarget!.id}.json').copy('$path.book.$key');
+    }
+  }
 }
 
 Future<void> _exportBooks(TavernEngine engine, String id, File file) async {

@@ -106,7 +106,7 @@ func TestLegacyAuthorBooksRejected(t *testing.T) {
 	other := storyCopy(sources[0]).(storyObject)
 	other["target"].(storyObject)["id"] = "other"
 	doc["changes"] = []any{}
-	for _, rows := range [][]any{{sources[1]}, {sources[0], other, sources[1]}, {sources[0], sources[1], sources[1]}} {
+	for _, rows := range [][]any{{}, {sources[0], other, sources[1]}, {sources[0], sources[1], sources[1]}} {
 		doc["sources"] = rows
 		if _, draft := legacyAuthorCandidate(string(encoded(doc))); draft.Data != nil {
 			t.Error("accepted ambiguous or missing source")

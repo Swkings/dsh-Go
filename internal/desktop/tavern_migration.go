@@ -65,3 +65,11 @@ func (s *Service) TavernExportBook(cardID, id string) (bool, error) {
 	}
 	return s.saveTavernFile(data, "lorebook", "json")
 }
+
+func (s *Service) TavernBookAuthorDrafts() ([]tavern.PackAuthorDraft, error) {
+	return s.tavern.BookAuthorDrafts()
+}
+
+func (s *Service) TavernSaveAuthorBook(draftID string, revision int, bookID string) (tavern.BookInfo, error) {
+	return s.tavern.SaveAuthorBook(draftID, revision, bookID)
+}

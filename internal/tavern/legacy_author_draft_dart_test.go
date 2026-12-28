@@ -3,6 +3,7 @@ package tavern
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,8 +34,8 @@ func TestDartTavernAuthorDraft(t *testing.T) {
 	l := &Library{dir: t.TempDir()}
 	t.Cleanup(l.Close)
 	migration, err := l.Preview(t.Context(), source)
-	if err != nil || migration.Cards != 1 || migration.Drafts != 2 || migration.SkippedDrafts != 2 {
-		t.Fatal("expected two card drafts, skipping regex and book-only drafts", err)
+	if err != nil || migration.Cards != 1 || migration.Drafts != 4 || migration.BookDrafts != 2 || migration.SkippedDrafts != 1 {
+		t.Fatal("expected two card and two standalone book drafts, skipping regex", err)
 	}
 	if err = l.Confirm(t.Context(), migration.ID); err != nil {
 		t.Fatal(err)
@@ -82,6 +83,43 @@ func TestDartTavernAuthorDraft(t *testing.T) {
 		t.Fatal("Go export diverged from the saved Dart candidate", err)
 	}
 	checkDartAuthorBooks(t, l, card, multi, result+".books")
+	checkDartSaveAuthorBook(t, l.dir, result)
+}
+
+func checkDartSaveAuthorBook(t *testing.T, dir, result string) {
+	t.Helper()
+	l := &Library{dir: dir}
+	t.Cleanup(l.Close)
+	list, err := l.BookAuthorDrafts()
+	if err != nil || len(list) != 2 || bytes.Contains(encoded(list), []byte("private-")) {
+		t.Fatal("standalone drafts after reopen", err)
+	}
+	seen := map[string]bool{}
+	for _, draft := range list {
+		originals := draft.Revision == 1 && draft.Changes == 0 && len(draft.Books) == 2
+		repaired := draft.Revision == 2 && draft.Changes == 1 && len(draft.Books) == 1
+		if draft.HasDefinition || !(originals || repaired) {
+			t.Fatal("unexpected standalone revision")
+		}
+		for i, book := range draft.Books {
+			saved, err := l.SaveAuthorBook(draft.ID, draft.Revision, book.ID)
+			if err != nil || saved.Name != book.Name || saved.Active || saved.Embedded || saved.Entries != 1 {
+				t.Fatal("failed to save one draft book", err)
+			}
+			seen[book.Name] = true
+			want, err := os.ReadFile(fmt.Sprintf("%s.book.%d.%d", result, len(draft.Books), i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := l.ExportBook("", saved.ID)
+			if err != nil || !bytes.Equal(got, want) {
+				t.Fatal("Go Save As differs from Dart", book.Name, err)
+			}
+		}
+	}
+	if !seen["Raw"] || !seen["Original"] || !seen["Seed"] {
+		t.Fatal("missing raw, wrapped or corrected seed")
+	}
 }
 
 func checkDartAuthorBooks(t *testing.T, l *Library, card string, draft PackAuthorDraft, path string) {

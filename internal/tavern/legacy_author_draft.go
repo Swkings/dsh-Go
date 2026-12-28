@@ -41,16 +41,24 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 		}
 		old, draft := legacyAuthorCandidate(text)
 		card, found := m.cards[old]
-		if !found || draft.Data == nil {
+		if draft.Data == nil || old != "" && !found {
 			m.preview.SkippedDrafts++
 			continue
 		}
 		draft.Revision, draft.UpdatedAt = revision, updatedAt
 		draft.Source = sha256.Sum256(encoded([]string{id, text}))
 		raw := encoded(draft)
-		name := authorDraftID(legacyID("card", old), raw) + ".draft"
-		src, dst := filepath.Join(card.path, name), filepath.Join(card.destination, name)
-		if card.existing {
+		owner, stage, dir, separate := legacyID("card", old), card.path, card.destination, card.existing
+		if old == "" {
+			owner, stage, separate = "", m.snapshot, true
+			dir, err = authorBookDir(m.root)
+			if err != nil {
+				return err
+			}
+		}
+		name := authorDraftID(owner, raw) + ".draft"
+		src, dst := filepath.Join(stage, name), filepath.Join(dir, name)
+		if separate {
 			if _, err := os.Lstat(dst); err == nil {
 				m.preview.SkippedDrafts++
 				continue
@@ -63,6 +71,9 @@ func (m *migration) stageAuthorDrafts(ctx context.Context, db *sql.DB) error {
 			return errPackStorage
 		}
 		m.preview.Drafts++
+		if old == "" {
+			m.preview.BookDrafts++
+		}
 	}
 	if rows.Err() != nil {
 		return cmp.Or(ctx.Err(), errDatabase)
@@ -103,7 +114,7 @@ func legacyAuthorCandidate(text string) (string, authorDraftFile) {
 		id, _ := target["id"].(string)
 		kind, _ := target["kind"].(string)
 		key := kind + ":" + id
-		if id == "" || candidates[key] != nil || !validAuthorSource(s, kind, id) {
+		if id == "" || candidates[key] != nil || !validAuthorSource(s, kind, id, len(sources) == 1) {
 			return "", authorDraftFile{}
 		}
 		var source fields
@@ -118,23 +129,25 @@ func legacyAuthorCandidate(text string) (string, authorDraftFile) {
 			books = append(books, savedBook{key, s})
 		}
 	}
-	if card == "" || !applyAuthorChanges(candidates, changes) {
-		return "", authorDraftFile{}
-	}
-	candidate, _ := storyJSON(candidates["character:"+card]).(storyObject)
-	data, _ := candidate["data"].(storyObject)
-	ext, _ := data["extensions"].(storyObject)
-	if data == nil || data["extensions"] != nil && ext == nil {
+	if len(sources) == 0 || !applyAuthorChanges(candidates, changes, card == "") {
 		return "", authorDraftFile{}
 	}
 	draft := authorDraftFile{Changes: len(changes), Data: encoded(storyObject{})}
-	if own, present := ext["dshgo"]; present {
-		draft.Data = encoded(storyObject{"extensions": storyObject{"dshgo": own}})
-	} else if len(books) == 0 {
-		return "", authorDraftFile{}
+	if card != "" {
+		candidate, _ := storyJSON(candidates["character:"+card]).(storyObject)
+		data, _ := candidate["data"].(storyObject)
+		ext, _ := data["extensions"].(storyObject)
+		if data == nil || data["extensions"] != nil && ext == nil {
+			return "", authorDraftFile{}
+		}
+		if own, present := ext["dshgo"]; present {
+			draft.Data = encoded(storyObject{"extensions": storyObject{"dshgo": own}})
+		} else if len(books) == 0 {
+			return "", authorDraftFile{}
+		}
 	}
 	for _, saved := range books {
-		book := authorBookCandidate(saved.source, candidates[saved.key])
+		book := authorBookCandidate(saved.source, candidates[saved.key], card == "")
 		if book == nil {
 			return "", authorDraftFile{}
 		}
@@ -143,8 +156,13 @@ func legacyAuthorCandidate(text string) (string, authorDraftFile) {
 	return card, draft
 }
 
-func validAuthorSource(s storyObject, kind, id string) bool {
-	if s["present"] != true || s["origin"] != nil && s["origin"] != "existing" {
+func validAuthorSource(s storyObject, kind, id string, single bool) bool {
+	seed := s["origin"] == "seed"
+	if seed {
+		if !single || kind != "lorebook" || s["present"] != false || s["authorityRevision"] != nil {
+			return false
+		}
+	} else if s["present"] != true || s["origin"] != nil && s["origin"] != "existing" {
 		return false
 	}
 	if token := s["authorityRevision"]; token != nil {
@@ -163,6 +181,13 @@ func validAuthorSource(s storyObject, kind, id string) bool {
 	}
 	switch kind {
 	case "lorebook":
+		if seed {
+			// A seed may be incomplete until the draft edits are applied.
+			_, entries := base["entries"]
+			wrapped := !entries && base["format"] == "dshgo-lorebook"
+			return len(media) == 0 && authorBookName.MatchString(id) &&
+				(wrapped && format == "dshgo-lorebook" || !wrapped && format == "st-json")
+		}
 		return len(media) == 0 && authorBookName.MatchString(id) && validAuthorBook(base, format)
 	case "character":
 		identity, _ := s["identityText"].(string)
@@ -176,9 +201,9 @@ func validAuthorSource(s storyObject, kind, id string) bool {
 	return false
 }
 
-// Dependencies may cross resources. Only writes within the same resource
-// need a direct or indirect dependency when their paths overlap.
-func applyAuthorChanges(candidates fields, changes []fields) bool {
+// Pack exports can follow dependencies across resources. Save As selects
+// only one physical book, so all its dependencies must belong to it.
+func applyAuthorChanges(candidates fields, changes []fields, booksOnly bool) bool {
 	type change struct {
 		resource   string
 		path, deps []string
@@ -200,7 +225,7 @@ func applyAuthorChanges(candidates fields, changes []fields) bool {
 				continue
 			}
 			earlier, ok := prior[key]
-			if !ok {
+			if !ok || booksOnly && earlier.resource != resource {
 				return false
 			}
 			closure[key] = true

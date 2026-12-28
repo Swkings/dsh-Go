@@ -678,6 +678,10 @@ export function TavernBindings(target: tavern$0.PackTarget): $CancellablePromise
     return $Call.ByID(2441541345, target);
 }
 
+export function TavernBookAuthorDrafts(): $CancellablePromise<tavern$0.PackAuthorDraft[] | null> {
+    return $Call.ByID(3338010989);
+}
+
 export function TavernBooks(cardID: string, id: string): $CancellablePromise<tavern$0.BookInfo[] | null> {
     return $Call.ByID(2068586163, cardID, id);
 }
@@ -900,6 +904,10 @@ export function TavernRunDirector(cardID: string, id: string, channel: tavern$0.
 
 export function TavernRunScript(cardID: string, id: string, digest: string, button: string): $CancellablePromise<tavern$0.ScriptResult> {
     return $Call.ByID(480703907, cardID, id, digest, button);
+}
+
+export function TavernSaveAuthorBook(draftID: string, revision: number, bookID: string): $CancellablePromise<tavern$0.BookInfo> {
+    return $Call.ByID(1674878680, draftID, revision, bookID);
 }
 
 export function TavernSavePersona(p: tavern$0.Persona): $CancellablePromise<tavern$0.Persona> {
