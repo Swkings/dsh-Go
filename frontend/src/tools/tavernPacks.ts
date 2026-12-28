@@ -14,6 +14,7 @@ import { button, el, icon } from "../ui"
 import { row } from "./common"
 import { tavernError } from "./tavernError"
 import { packCast, type CastShelf } from "./tavernPackCast"
+import { showBindings } from "./tavernBindings"
 import "./tavernPacks.css"
 
 const kinds = translatedLabels({
@@ -37,7 +38,11 @@ function issues(codes: string[]) {
 type PendingRemoval = { id: string; expected: PackRevision }
 type PackAction = () => Promise<void | string>
 
-export function packLibrary(dialog: HTMLDialogElement, updateShelf: CastShelf) {
+export function packLibrary(
+  dialog: HTMLDialogElement,
+  updateShelf: CastShelf,
+  refreshChat: () => Promise<void> | void,
+) {
   let includeRemoved = false
   const body = el("fieldset", "tavern-library")
   const status = el("p", "muted")
@@ -75,6 +80,28 @@ export function packLibrary(dialog: HTMLDialogElement, updateShelf: CastShelf) {
   function back() {
     const b = button(tr("返回列表"))
     b.onclick = () => run(() => load())
+    return b
+  }
+
+  function globalBindings(adding?: PackRef) {
+    const b = button(
+      adding ? tr("添加到全局") : tr("全局玩法包"),
+      undefined,
+      adding ? "tavern-bindings-add-global" : "tavern-bindings-global",
+    )
+    b.onclick = () => {
+      body.remove()
+      status.remove()
+      problem.remove()
+      status.textContent = problem.textContent = ""
+      showBindings(dialog, { kind: "global" }, refreshChat, {
+        adding,
+        back: () => {
+          dialog.append(status, problem, body)
+          b.focus()
+        },
+      })
+    }
     return b
   }
 
@@ -118,7 +145,10 @@ export function packLibrary(dialog: HTMLDialogElement, updateShelf: CastShelf) {
       })
     const filter = el("label", "tool-row")
     filter.append(removed, tr("显示已移除的版本"))
-    show(row(pick, filter), el("p", "", tr("导入 .dshpack 只会保存玩法包，不会自动启用或创建角色。")))
+    show(
+      row(pick, globalBindings(), filter),
+      el("p", "", tr("导入 .dshpack 只会保存玩法包，不会自动启用或创建角色。")),
+    )
     if (!packs.length) body.append(el("p", "", tr("暂无玩法包。")))
     const groups = new Map<string, PackVersion[]>()
     for (const pack of packs) {
@@ -160,7 +190,7 @@ export function packLibrary(dialog: HTMLDialogElement, updateShelf: CastShelf) {
           tr("此版本将从默认列表隐藏。仍可查看、导出和选卡创建角色。再次导入相同文件不会恢复显示。"),
           withdraw,
         )
-      actions.append(remove)
+      actions.append(globalBindings(ref), remove)
     }
     show(row(back(), el("strong", "", title)), row(el("span", "", tr("版本")), picker))
     if (pack.name !== pack.externalPackId) body.append(el("p", "", maskSecrets(pack.externalPackId)))

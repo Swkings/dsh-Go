@@ -26,6 +26,7 @@ import { showState } from "./tavernState"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
 import { packLibrary } from "./tavernPacks"
+import { showBindings } from "./tavernBindings"
 import { showTree } from "./tavernTree"
 import { confirmShelfDeletion } from "./tavernDelete"
 import { importTavernDeepSeek } from "./tavernDeepSeek"
@@ -199,6 +200,15 @@ export const tavern: Tool = {
       if (!owner || !id) return
       return worldBooks(dialog(tr("世界书")), owner.card.id, id, () => refreshSavedChat(owner, id))
     })
+    function refreshBindingChat() {
+      if (character && chat) return refreshSavedChat(character, chat.id)
+    }
+    function bindings(kind: "character" | "chat") {
+      if (!character || library.disabled || cancel || disposed || (kind === "chat" && !chat)) return
+      const target = { kind, cardId: character.card.id, ...(kind === "chat" && { chatId: chat!.id }) }
+      const title = kind === "chat" ? tr("对话玩法包") : tr("角色玩法包")
+      showBindings(dialog(title), target, refreshBindingChat)
+    }
     const prompts = action(tr("预设与人设"), () => {
       const owner = character
       const id = chat?.id
@@ -271,7 +281,8 @@ export const tavern: Tool = {
       if (!owner || !id || library.disabled || cancel || disposed) return
       showState(dialog(tr("状态")), owner.card.id, id, () => refreshSavedChat(owner, id))
     }
-    const more = row(local, narrate, suggest, state, director, scripts, undo)
+    const chatPacks = action(tr("对话玩法包"), () => bindings("chat"), "tavern-bindings-chat")
+    const more = row(local, narrate, suggest, state, director, scripts, chatPacks, undo)
     controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts), more)
     const begin = action(
       tr("新建对话"),
@@ -293,6 +304,7 @@ export const tavern: Tool = {
       persona,
       manage,
       begin,
+      action(tr("角色玩法包"), () => bindings("character"), "tavern-bindings-character"),
       action(tr("新建群聊"), () => groupEditor(true)),
       importChat,
     )
@@ -348,11 +360,15 @@ export const tavern: Tool = {
           () => {
             const view = dialog(tr("玩法包"))
             const current = loadID
-            packLibrary(view, (shelf, id) => {
-              if (disposed || popup !== view || current !== loadID) return
-              // Opening a chat closes its dialog and clears the draft. Only refresh the picker here.
-              listCharacters(shelf, character?.card.id ?? id)
-            })
+            packLibrary(
+              view,
+              (shelf, id) => {
+                if (disposed || popup !== view || current !== loadID) return
+                // Opening a chat closes its dialog and clears the draft. Only refresh the picker here.
+                listCharacters(shelf, character?.card.id ?? id)
+              },
+              refreshBindingChat,
+            )
             view.addEventListener("close", () => {
               if (!disposed && current === loadID && !popup && !character && cards.value) void selectCharacter()
             })
