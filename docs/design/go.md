@@ -403,6 +403,10 @@ iOS 和鸿蒙的内置引擎沿用原生配方锁定的 Node 24.22.1。DSH 0.3.0
 
 #### 旧库绑定
 
+剧情面板中的「旧版存档」表示该分支引用的无状态剧情已经过旧库核验。迁移按原聊天、主卡、群聊类型、配置摘要与资源映射核对每个分支。即使新库没有启用该绑定，仍可查看当时的章节和轮数，普通聊天变量也可继续编辑。旧配置的完整来源和其他扩展不进入本机剧情快照。
+
+存档不授予自动执行权限。只有当前生效的剧情与旧进度指纹相同、用户已开启自动导演且主回复完整时，才会继续推进并写入新的本机配置引用。原分支的引用不变。缺失、受保护、存在诊断或内容不一致的定义保持未解析，不会借当前版本恢复。
+
 导入旧库时，新绑定默认全部停用。勾选「沿用旧版的绑定启用状态」才会按旧版选择启用。全局规则可能影响已有聊天。已有本机绑定的范围整组保留，缺少目标、绑定或来源标识冲突的范围整组跳过。迁入时按本机安装身份重映射聊天分支的计时记录。跳过的旧绑定无法借用本机同名绑定的历史。仅当别名两端均成功迁入时才保留关系，预览会显示跳过的别名数量。旧库的角色导入授权与操作收据不会迁入。
 
 如果迁移提示本机玩法包库有未完成的写入，先打开「玩法包」让 SQLite 恢复本机库，然后重新预览。请勿手动删除数据库日志。
@@ -415,7 +419,7 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 
 | 依赖 | 接入点与验收条件 |
 |---|---|
-| 历史配置 | 对照原版的来源向量和定义快照，恢复可验证的旧库历史，在缺失、损坏和跨库迁移时保持只读 |
+| 历史配置 | 补齐含状态、事件及其他复杂声明的旧配置识别，核对来源重映射与历史运行记录 |
 | 剧情和状态 | 补齐带状态和事件处理器的玩法包结算，核对分支、切版、停用、一次性事件与角色映射。未满足授权要求的秘密和动作保持关闭 |
 | 编辑与打包 | 迁移旧版作者草稿的修订、变更依赖和媒体选择。导出带玩法包的角色卡时，合并生效声明并重写用户选择的资源引用 |
 
@@ -469,7 +473,7 @@ export PUB_HOSTED_URL=https://pub.flutter-io.cn
 export DSH_DART_TAVERN="$PWD/packages/dsh_tavern"
 export DSH_DART_PACKAGES="$PWD/packages/dsh_client/.dart_tool/package_config.json"
 export DSH_DART_REMOTE_PACKAGES="$PWD/packages/dsh_remote/.dart_tool/package_config.json"
-go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernPackDraft|TavernBindings|TavernBindingReferences)$' ./internal/tavern
+go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernPackDraft|TavernPackHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
 go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
 ```
 
