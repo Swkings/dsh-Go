@@ -73,6 +73,13 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
       "辅助模型可收到记忆标题和标识，主回复模型可收到命中、常驻或预取的记忆正文。世界书宏可修改变量。生成的回复和变量仍可能随对话导出。",
     ),
   )
+  const stateEvents = permission(
+    "pack-state-events",
+    tr("确认允许事件修改状态"),
+    tr(
+      "回复正常完成后，酒馆先处理工具调用和普通规则，再由玩法包事件按主持卡权限修改状态。主模型可能收到更新后的公开状态摘要。状态和提示原文可能随对话导出到 JSONL，分享前请检查。",
+    ),
+  )
   const prompts = permission(
     "pack-prompts",
     tr("确认开启玩法包事件提示"),
@@ -83,7 +90,7 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
 
   function controls(saving: boolean, running: boolean) {
     review.disabled = saving || running
-    for (const { toggle } of [memory, prompts])
+    for (const { toggle } of [memory, stateEvents, prompts])
       toggle.disabled = saving || (!toggle.checked && (running || !!review.parentElement))
   }
 
@@ -95,6 +102,20 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
       tr("导演记忆 · {0} 条", next.memoryCount),
       tr("仅用于当前对话，与自动导演分开设置。切换后，旧计划和笔记失效。关闭会停止正在运行的导演任务。"),
       on => service.TavernSetDirectorMemory(cardID, id, on),
+    )
+    const stateRegistry = next.packStateEventsRegistry
+    const stateAvailable = next.packStateEventsAvailable && !!stateRegistry
+    const stateHint = stateAvailable
+      ? tr("本对话中的玩法包事件需要此授权。关闭自动导演或状态自动更新会暂停执行。含提示的规则还需单独授权。")
+      : tr("当前分支暂时无法使用此状态授权，仍可关闭授权。")
+    stateEvents.show(
+      stateAvailable,
+      next.packStateEventsEnabled,
+      tr("允许玩法包事件修改角色状态"),
+      stateHint +
+        " " +
+        tr("更换版本或调整绑定后需重新确认。切换此授权会使旧计划失效并撤销事件提示授权，重新授权不会补发旧提示。"),
+      on => service.TavernSetDirectorPackStateEvents(cardID, id, on, on ? stateRegistry : ""),
     )
     const registry = next.packPromptsRegistry
     const available = next.packPromptsAvailable && !!registry
@@ -110,5 +131,5 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
     )
   }
 
-  return { sections: [memory.root, prompts.root], controls, display }
+  return { sections: [memory.root, stateEvents.root, prompts.root], controls, display }
 }

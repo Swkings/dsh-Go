@@ -109,12 +109,14 @@ export function showDirector(
     if (!dialog.open) return
     window.clearTimeout(timer)
     const grantChanged =
-      state?.memoryEnabled !== next.memoryEnabled || state?.packPromptsEnabled !== next.packPromptsEnabled
+      state?.memoryEnabled !== next.memoryEnabled ||
+      state?.packStateEventsEnabled !== next.packStateEventsEnabled ||
+      state?.packPromptsEnabled !== next.packPromptsEnabled
     if (!state || state.updatedAt !== next.updatedAt || state.stale !== next.stale || grantChanged)
       showResult(result, next, insert)
     permissions.display(next)
     showStory(story, next.story)
-    showEvents(events, next.events, next.enabled)
+    showEvents(events, next.events, next.enabled, next.packStateEventsAvailable)
     state = next
     auto.checked = next.enabled
     every.value = String(next.every)
@@ -155,7 +157,8 @@ export function showDirector(
       problem.textContent = tavernError(e, format)
       const code = e instanceof Error ? e.message : String(e)
       const changed =
-        code === "tavern/director-pack-prompts-stale" || code === "tavern/director-pack-prompts-unavailable"
+        /^tavern\/director-pack-(prompts|state)-(stale|unavailable)$/.test(code) ||
+        (format === "codes-only" && code === "tavern/director-protected")
       if (changed && dialog.open) display(await service.TavernDirector(cardID, id).catch(() => previous))
       else if (state === previous) display(previous)
     } finally {
