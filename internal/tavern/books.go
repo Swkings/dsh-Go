@@ -97,25 +97,38 @@ func activeBooks(t tree) []string {
 	return *t[0].Books
 }
 
+func (l *Library) standaloneBookIDs() ([]string, error) {
+	root, err := l.root()
+	if err != nil {
+		return nil, err
+	}
+	files, err := os.ReadDir(filepath.Join(root, "lorebooks"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	var ids []string
+	for _, file := range files {
+		if id, ok := strings.CutSuffix(file.Name(), ".json"); ok && idPattern.MatchString(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func (l *Library) loadBooks(cardID string, t tree, all bool) ([]BookInfo, []worldBook, error) {
 	selected := activeBooks(t)
 	ids := selected
 	if all {
-		root, err := l.root()
+		books, err := l.standaloneBookIDs()
 		if err != nil {
 			return nil, nil, err
 		}
-		ids = []string{embeddedBook}
-		files, err := os.ReadDir(filepath.Join(root, "lorebooks"))
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, nil, err
-		}
-		for _, file := range files {
-			if id, ok := strings.CutSuffix(file.Name(), ".json"); ok && idPattern.MatchString(id) {
-				ids = append(ids, id)
-			}
-		}
+		ids = append([]string{embeddedBook}, books...)
 	}
+	return l.readBooks(cardID, ids, selected, t[0].WorldConfig)
+}
+
+func (l *Library) readBooks(cardID string, ids, selected []string, cfg *worldConfig) ([]BookInfo, []worldBook, error) {
 	var info []BookInfo
 	var enabled []worldBook
 	for _, id := range ids {
@@ -137,7 +150,7 @@ func (l *Library) loadBooks(cardID string, t tree, all bool) ([]BookInfo, []worl
 			if id == embeddedBook {
 				book.id, book.source = cardID+":card", "character"
 			}
-			if cfg := t[0].WorldConfig; cfg != nil {
+			if cfg != nil {
 				if origin, ok := cfg.Books[id]; ok {
 					book.source = origin.Source
 					book.stName = cmp.Or(origin.Name, book.stName, origin.ID)
