@@ -115,6 +115,11 @@ func (l *Library) directorSource(path string, t tree, leaf int) (directorInput, 
 	// archived one. Keep the definition and its identity off the wire.
 	in.packStory = cfg.forBranch(t, leaf)
 	in.Story = t.storyView(card, leaf, in.packStory)
+	if in.packStory != nil && !in.packStory.fallback {
+		// Explicit null also supersedes the host. Hash the projected input
+		// so a plan based on the retired story cannot supply prior notes.
+		delete(in.Card, "story")
+	}
 	in.Persona.Name = t[0].user()
 	if g := t[0].Group; g != nil {
 		roster, err := l.roster(g)
