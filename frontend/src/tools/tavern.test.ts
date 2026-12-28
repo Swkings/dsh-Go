@@ -447,6 +447,35 @@ test("migrating only missing globals needs a fresh confirmation and explains the
   close()
 })
 
+test("a pack-only backup requires confirmation and keeps removed versions inactive", async () => {
+  const close = await promptPage()
+  service.TavernConfirmMigration.mockClear().mockResolvedValueOnce(undefined)
+  service.TavernPreviewMigration.mockResolvedValueOnce({
+    id: "catalog",
+    version: 18,
+    cards: 0,
+    books: 0,
+    chats: 0,
+    presets: 0,
+    personas: 0,
+    globals: 0,
+    messages: 0,
+    alternatives: 0,
+    skipped: 0,
+    regexes: 0,
+    packs: 2,
+  })
+  click("迁移旧版酒馆")
+  click("选择备份 ZIP")
+  const dialog = document.querySelector("dialog")!
+  await vi.waitFor(() => expect(dialog.textContent).toContain("新增 2 个玩法包版本"))
+  expect(dialog.textContent).toContain("保留已移除状态，不自动启用或创建角色")
+  expect(service.TavernConfirmMigration).not.toHaveBeenCalled()
+  click("确认导入")
+  await vi.waitFor(() => expect(service.TavernConfirmMigration).toHaveBeenCalledExactlyOnceWith("catalog"))
+  close()
+})
+
 test("retiring the migration review prevents a stale import", async () => {
   const close = await promptPage()
   service.TavernConfirmMigration.mockClear()

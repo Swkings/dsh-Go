@@ -2004,6 +2004,7 @@
   "请核对双方名片。与这位邻居的串门和未投递消息将被清除，已保存的明信片会保留。": "Revisa las tarjetas. Se borrarán las visitas y el correo pendiente con este vecino. Se conservarán las postales guardadas.",
   "第 {0} 号鲸屿": "Isla de la Ballena n.º {0}",
   "导入角色、对话及分支、世界书、预设、人设和全局变量。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。": "Importa personajes, chats y ramas, libros de mundo, preajustes, perfiles y variables globales. Se omiten los ajustes y las claves de conexión al modelo y los elementos ya importados. Los archivos originales no se modifican.",
+  "新增 {0} 个玩法包版本。保留已移除状态，不自动启用或创建角色。": "Se añadirán {0} versiones de paquetes de juego. Las versiones retiradas seguirán retiradas. No se activarán paquetes ni se crearán personajes automáticamente.",
   "新增 {0} 个全局变量。同名变量保留本机值。": "Se añadirán {0} variables globales. Se conservarán los valores locales de las que ya existan.",
   "所有酒馆对话中的宏都能读取全局变量。发送消息时，变量值可能随提示词发给模型。": "Las macros de cualquier chat de la Taberna pueden leer las variables globales. Al enviar un mensaje, sus valores podrían incluirse en las instrucciones que recibe el modelo.",
   "时间线": "Línea de tiempo",

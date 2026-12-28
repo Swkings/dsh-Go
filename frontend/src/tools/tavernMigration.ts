@@ -62,6 +62,8 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
         preview.append(counts)
         counts.append(el("p", "muted", tr("新增 {0} 个预设、{1} 个人设。", p.presets, p.personas)))
         counts.append(el("p", "muted", tr("新增 {0} 个全局变量。同名变量保留本机值。", p.globals)))
+        if (p.packs > 0)
+          counts.append(el("p", "", tr("新增 {0} 个玩法包版本。保留已移除状态，不自动启用或创建角色。", p.packs)))
         if (p.regexes > 0)
           counts.append(
             el("p", "", tr("新增 {0} 条正则规则。规则可能修改消息显示或发送给模型的内容。", p.regexes)),
@@ -70,7 +72,7 @@ export function migrateTavern(dialog: HTMLDialogElement, reload: () => Promise<v
           counts.append(
             el("p", "", tr("所有酒馆对话中的宏都能读取全局变量。发送消息时，变量值可能随提示词发给模型。")),
           )
-        if (p.cards + p.books + p.chats + p.presets + p.personas + p.globals === 0 && !p.regexes) {
+        if (p.cards + p.books + p.chats + p.presets + p.personas + p.globals === 0 && !p.regexes && !p.packs) {
           counts.append(el("p", "", tr("没有新内容可导入。")))
           return
         }

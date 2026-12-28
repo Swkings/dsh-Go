@@ -2004,6 +2004,7 @@
   "请核对双方名片。与这位邻居的串门和未投递消息将被清除，已保存的明信片会保留。": "Review the cards. Visits and unsent mail with this neighbor will be removed. Saved postcards will remain.",
   "第 {0} 号鲸屿": "Whale Island #{0}",
   "导入角色、对话及分支、世界书、预设、人设和全局变量。跳过模型连接配置、连接密钥和已导入的项目。原文件保持不变。": "Import characters, chats and branches, world books, presets, personas and global variables. Model connection settings, their API keys and existing items are skipped. The original files stay unchanged.",
+  "新增 {0} 个玩法包版本。保留已移除状态，不自动启用或创建角色。": "{0} new gameplay pack versions. Removed versions stay removed. No packs are enabled or characters created automatically.",
   "新增 {0} 个全局变量。同名变量保留本机值。": "{0} new global variables. Existing values on this device are kept.",
   "所有酒馆对话中的宏都能读取全局变量。发送消息时，变量值可能随提示词发给模型。": "Macros in any Tavern chat can read global variables. When you send a message, their values may be sent to the model as part of the prompt.",
   "时间线": "Timeline",
