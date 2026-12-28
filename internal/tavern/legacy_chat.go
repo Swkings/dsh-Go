@@ -21,6 +21,7 @@ type oldChat struct {
 	root, leaf                               sql.NullString
 	persona, preset                          sql.NullString
 	at                                       int64
+	hasRuns                                  bool
 }
 
 var errDatabase = errors.New("tavern/invalid-legacy-database")
@@ -49,6 +50,10 @@ func (m *migration) readDatabase(ctx context.Context) error {
 		db.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_list WHERE schema='main' AND type='table' AND name IN ('chats','nodes')").Scan(&valid) != nil || valid != 2 {
 		return errDatabase
 	}
+	hasRuns, err := hasLegacyRuns(ctx, db)
+	if err != nil {
+		return err
+	}
 	rows, err := db.QueryContext(ctx, "SELECT id,character_id,title,selected_root_id,current_leaf_id,updated_at,metadata,settings,persona_id,preset_id FROM chats ORDER BY id")
 	if err != nil {
 		return errDatabase
@@ -56,7 +61,7 @@ func (m *migration) readDatabase(ctx context.Context) error {
 	defer rows.Close()
 	var chats []oldChat
 	for rows.Next() {
-		var c oldChat
+		c := oldChat{hasRuns: hasRuns}
 		if rows.Scan(&c.id, &c.character, &c.title, &c.root, &c.leaf, &c.at, &c.metadata, &c.settings, &c.persona, &c.preset) != nil || c.id == "" {
 			return errDatabase
 		}
@@ -189,6 +194,12 @@ func readNodes(ctx context.Context, db *sql.DB, version int, chat oldChat, heade
 	}
 	if err := readLegacyStates(ctx, db, chat.id, t, index); err != nil {
 		return nil, err
+	}
+	if chat.hasRuns {
+		t[0].Runs, err = readLegacyRuns(ctx, db, chat.id, index)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if t.bindHeaderVars(leaf) != nil {
 		return nil, errDatabase
