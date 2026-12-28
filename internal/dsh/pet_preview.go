@@ -3,6 +3,8 @@ package dsh
 import (
 	"regexp"
 	"strings"
+
+	"github.com/Swkings/dsh-Go/internal/privacy"
 )
 
 var (
@@ -18,8 +20,7 @@ var (
 	// The overlay is visible outside the app. Omit raw plugin data, markup,
 	// file paths and credential assignments that have no safe public label.
 	previewPrivate = regexp.MustCompile(`[{}\\]|</?[a-zA-Z!]|\[\s*"|\]\s*\(|://|(?:^|[^\pL\pN_.])/\S|(?:~|\.\.?)/|(?:^|[^\w.])/[\w.-]+/` +
-		`|[\w.-]+/[\w.-]+(?:\.[a-zA-Z0-9]+|/[a-zA-Z_.-])` +
-		`|(?i:(?:密码|口令|密钥|令牌|私钥|验证码|passphrase|api key|access key|private key)\s*[:：=])`)
+		`|[\w.-]+/[\w.-]+(?:\.[a-zA-Z0-9]+|/[a-zA-Z_.-])`)
 )
 
 // PetPreview returns only assistant prose. Inspect the whole visible text
@@ -32,11 +33,11 @@ func PetPreview(text string) string {
 	text = strings.Join(strings.Fields(text), " ")
 	// A key can contain "__", while "**token**:" is an assignment only
 	// after emphasis is removed. Check both representations.
-	if petSensitive.MatchString(text) {
+	if privacy.UnsafeLabel(text) {
 		return ""
 	}
 	text = previewItalic.ReplaceAllString(previewBold.Replace(text), "$1$2$3$4")
-	if petSensitive.MatchString(strings.ReplaceAll(text, "：", ":")) || previewPrivate.MatchString(text) {
+	if privacy.UnsafeLabel(strings.ReplaceAll(text, "：", ":")) || previewPrivate.MatchString(text) {
 		return ""
 	}
 	if runes := []rune(text); len(runes) > 120 {

@@ -3,10 +3,12 @@ package dsh
 import (
 	"context"
 	"strings"
+
+	"github.com/Swkings/dsh-Go/internal/privacy"
 )
 
 func mcpPublicName(name string) bool {
-	return name != "" && !strings.Contains(name, "://") && !petSensitive.MatchString(name)
+	return name != "" && !strings.Contains(name, "://") && !privacy.UnsafeLabel(name)
 }
 
 type MCPProbe struct {

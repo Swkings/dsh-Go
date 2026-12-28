@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/Swkings/dsh-Go/internal/privacy"
 )
 
 var (
@@ -16,7 +18,7 @@ var (
 )
 
 func providerLabel(s string) bool {
-	return !petSensitive.MatchString(s) && !providerRefText.MatchString(s)
+	return !privacy.UnsafeLabel(s) && !providerRefText.MatchString(s)
 }
 
 func providerKey(raw string) (string, error) {

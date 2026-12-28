@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Swkings/dsh-Go/internal/privacy"
 )
 
 // This projection is private to the authenticated follow and never attached
@@ -169,7 +171,7 @@ func petJSONSafe(dec *json.Decoder) bool {
 	token, _ := dec.Token()
 	switch v := token.(type) {
 	case string:
-		return !petSensitive.MatchString(v)
+		return !privacy.UnsafeLabel(v)
 	case json.Delim:
 		var seen map[string]bool
 		if v == '{' {
@@ -179,7 +181,7 @@ func petJSONSafe(dec *json.Decoder) bool {
 			if seen != nil {
 				key, _ := dec.Token()
 				name := key.(string)
-				if seen[name] || petSensitive.MatchString(name+":") {
+				if seen[name] || privacy.UnsafeLabel(name+":") {
 					return false
 				}
 				seen[name] = true
