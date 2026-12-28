@@ -51,11 +51,12 @@ type drafts struct {
 	store vault.Store
 }
 
-// Both lists share the same platform-encrypted record and write lock. The
-// 30-entry text eviction policy must never discard a version relationship.
+// Text eviction must not discard version relationships or read markers.
+// All three share the same platform-encrypted record and write lock.
 type draftArchive struct {
-	Texts   []savedDraft          `json:"texts"`
-	Replies map[string]ReplyIndex `json:"replyVersions"`
+	Texts   []savedDraft                `json:"texts"`
+	Replies map[string]ReplyIndex       `json:"replyVersions"`
+	Seen    map[string]savedSessionSeen `json:"sessionSeen,omitempty"`
 }
 
 func (d *drafts) read() (draftArchive, error) {
@@ -76,7 +77,11 @@ func (d *drafts) read() (draftArchive, error) {
 
 func (d *drafts) write(record draftArchive) error {
 	var payload any = record.Texts
-	if len(record.Replies) != 0 {
+	if len(record.Replies) != 0 || len(record.Seen) != 0 {
+		// Older clients require a replyVersions object in this format.
+		if record.Replies == nil {
+			record.Replies = make(map[string]ReplyIndex)
+		}
 		payload = record
 	}
 	data, err := json.Marshal(payload)

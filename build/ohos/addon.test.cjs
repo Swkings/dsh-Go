@@ -617,6 +617,10 @@ if (target?.ssh) {
     await remote.call("Connect", launch)
     const before = await remote.call("LoadDrafts")
     assert.equal(before.texts.length, 0)
+    const empty = await remote.call("LoadSessionSeen")
+    assert.deepEqual(empty, {scope: before.scope, baseline: null, seen: {}})
+    const bookmark = {...empty, baseline: 12, seen: {first: 22}}
+    await remote.call("SaveSessionSeen", bookmark)
     const generation = await remote.call("PromptConnection")
     assert.deepEqual(await remote.call("ReplyVersions", generation), {forks: [], recent: []})
     await assert.rejects(remote.call("ReplyVersions", generation + "-stale"), /dsh\/disconnected/)
@@ -636,6 +640,7 @@ if (target?.ssh) {
     await local.call("ConnectMobile")
     const mobile = await local.call("LoadDrafts")
     assert.deepEqual(mobile.texts, [])
+    assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
     await local.call("SaveDrafts", mobile.scope, [{id: "", text: "phone"}])
     local.channel.close()
 
@@ -644,6 +649,8 @@ if (target?.ssh) {
     const after = await restored.call("LoadDrafts")
     assert.notEqual(before.scope, after.scope)
     assert.deepEqual(after.texts, changes)
+    assert.deepEqual(await restored.call("LoadSessionSeen"), {...bookmark, scope: after.scope})
+    await assert.rejects(restored.call("SaveSessionSeen", bookmark), /dsh\/disconnected/)
     await assert.rejects(restored.call("SaveDrafts", before.scope, changes), /dsh\/disconnected/)
     const bytes = fs.readFileSync(fixture.vaultPath)
     bytes[bytes.length - 1] ^= 1

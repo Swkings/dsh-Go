@@ -36,6 +36,7 @@ export type {
     ReplyIndex,
     RuntimeSettings,
     SSHProfile,
+    SessionSeen,
     SpeechTarget,
     SpeechVoiceTarget,
     UploadTarget

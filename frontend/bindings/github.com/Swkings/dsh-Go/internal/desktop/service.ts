@@ -366,6 +366,10 @@ export function LoadDrafts(): $CancellablePromise<$models.DraftPage> {
     return $Call.ByID(3798521109);
 }
 
+export function LoadSessionSeen(): $CancellablePromise<$models.SessionSeen> {
+    return $Call.ByID(314342532);
+}
+
 export function Logins(): $CancellablePromise<$models.LoginDirectory | null> {
     return $Call.ByID(3094889231);
 }
@@ -535,6 +539,13 @@ export function SaveReplay(reviewed: share$0.Draft): $CancellablePromise<boolean
 
 export function SaveSSHProfile(name: string, address: string, user: string, accepted: string): $CancellablePromise<void> {
     return $Call.ByID(4218390547, name, address, user, accepted);
+}
+
+/**
+ * The caller serializes complete snapshots. Omitted session IDs are forgotten.
+ */
+export function SaveSessionSeen(update: $models.SessionSeen): $CancellablePromise<void> {
+    return $Call.ByID(1275134439, update);
 }
 
 export function SavedComputers(): $CancellablePromise<gateway$0.Computer[] | null> {

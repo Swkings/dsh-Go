@@ -248,6 +248,12 @@ export interface SSHProfile {
     "fingerprint": string;
 }
 
+export interface SessionSeen {
+    "scope": string;
+    "baseline": number | null;
+    "seen": { [_ in string]?: number } | null;
+}
+
 export interface SpeechTarget {
     "generation": string;
     "host": string;
