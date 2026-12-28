@@ -326,6 +326,14 @@
   ;(await wait(".tool-page button.primary:enabled", "发送")).click()
   await wait(".tavern-bubble .markdown", "Land ahead")
   if ((await readCargo()) !== "7") return
+  ;(await wait("dialog[open].tavern-state button", "返回列表")).click()
+  ;(await wait(".tavern-runs-open")).click()
+  for (const label of ["你改的", "模型改的", "卡的规则", "剧情", "导演"]) {
+    await wait(".tavern-runs-list li strong", label)
+  }
+  await wait(".tavern-runs-list li p", "当前分支")
+  ;(await wait(".tavern-runs-back")).click()
+  await wait(".tavern-state-value", "cargo")
   document.querySelector("dialog[open].tavern-state").close()
   ;(await wait(".tavern-director-open:enabled")).click()
   await wait(director + ".tavern-story b", "Arrival")
