@@ -40,7 +40,7 @@ func TestProviderConnection(t *testing.T) {
 	_, err = s.RemoveProvider(ctx, expired, 0, "")
 	check(err)
 
-	result, err := providerCall(ctx, s, connection, func(*dsh.Client) (*dsh.ProviderSettings, error) {
+	result, err := connectedCall(ctx, s, connection, func(*dsh.Client) (*dsh.ProviderSettings, error) {
 		s.Disconnect()
 		return &dsh.ProviderSettings{Revision: 7}, nil
 	})

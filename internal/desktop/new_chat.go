@@ -19,16 +19,6 @@ func validChatChoice(value string) bool {
 	return value != "" && value == strings.TrimSpace(value) && !strings.ContainsAny(value, "\x00\r\n\v\f\u0085\u2028\u2029")
 }
 
-// A draft or settings form can outlive a connection. Pin its generation
-// even when the replacement Host happens to use the same IDs.
-func (s *Service) clientForConnection(connection string) *dsh.Client {
-	c, generation, err := s.clientConnection()
-	if err != nil || generation != connection {
-		return nil
-	}
-	return c
-}
-
 func (s *Service) CreateWithPreset(ctx context.Context, connection, cwd, preset string) (string, error) {
 	client := s.clientForConnection(connection)
 	if client == nil {
