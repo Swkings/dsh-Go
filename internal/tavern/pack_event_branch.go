@@ -23,9 +23,19 @@ func (c *packEventComposition) checkBranch(doc tree, leaf int, protected bool) {
 		return
 	}
 	saved := doc.storyState(leaf)
+	if saved[packConfigKey] != nil {
+		if _, ok := doc.savedPackEvents(leaf); !ok {
+			c.reject("gameplay_state_unavailable")
+			return
+		}
+	}
+	c.checkEventState(saved)
+}
+
+func (c *packEventComposition) checkEventState(saved fields) {
 	vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
 	_, value := vars["dshgo"]
-	if saved[packConfigKey] != nil || saved[storyKey] != nil || saved[eventKey] != nil ||
+	if saved[storyKey] != nil || saved[eventKey] != nil ||
 		saved["dshgoStateRuntime"] != nil || saved["messageVariables"] != nil && vars == nil || value {
 		c.reject("gameplay_state_unavailable")
 		return

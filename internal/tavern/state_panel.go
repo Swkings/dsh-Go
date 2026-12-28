@@ -103,7 +103,7 @@ func (l *Library) readState(cardID, id string) (stateView, error) {
 	}
 	previous, known := t.savedPackState(leaf)
 	v.config = t.currentPackState(card, packs, sources).onBranch(t, v.saved)
-	if !known && (v.config != nil || !t.acceptsPackStory(leaf) || card["stateDefinition"] != nil) {
+	if !known && (v.config != nil || card["stateDefinition"] != nil || !t.acceptsPackStory(leaf) && !t.onlyPackEvents(leaf)) {
 		v.refuse("gameplay_state_unavailable")
 		return v, nil
 	}
