@@ -27,15 +27,8 @@ func (p *stateTurn) prepareEvents(card fields, plan *directorPlan) {
 	if exists && eventRuntimeIssue(ledger) != nil {
 		return
 	}
-	ev := &eventTurn{definition: d, pending: map[string]*literalPrompt{}}
-	ev.ledger, _ = ledger.(storyObject)
+	ev := p.cardPromptTurn(d, ledger)
 	p.events = ev
-	prompts, _ := ev.ledger["pendingPrompts"].([]any)
-	for _, row := range stateRows(prompts) {
-		if mark := p.offerEventPrompt(row["text"].(string)); mark != nil {
-			ev.pending[row["id"].(string)] = mark
-		}
-	}
 	proposals, issue := d.authorize(plan)
 	if issue != nil {
 		ev.issues = append(ev.issues, issue)
@@ -51,6 +44,26 @@ func (p *stateTurn) prepareEvents(card fields, plan *directorPlan) {
 		}
 	}
 	ev.proposals = proposals
+}
+
+// A portable pack row moved into the card ledger has no local proof.
+func cardPendingPrompts(ledger storyObject) []storyObject {
+	return slices.DeleteFunc(packRows(ledger["pendingPrompts"]), func(prompt storyObject) bool {
+		raw, marked := prompt["executionSource"]
+		source, _ := raw.(storyObject)
+		return marked && source["kind"] != "legacy"
+	})
+}
+
+func (p *stateTurn) cardPromptTurn(d eventDefinition, ledger any) *eventTurn {
+	ev := &eventTurn{definition: d, pending: map[string]*literalPrompt{}}
+	ev.ledger, _ = ledger.(storyObject)
+	for _, row := range cardPendingPrompts(ev.ledger) {
+		if mark := p.offerEventPrompt(row["text"].(string)); mark != nil {
+			ev.pending[row["id"].(string)] = mark
+		}
+	}
+	return ev
 }
 
 func (p *stateTurn) offerEventPrompt(text string) *literalPrompt {
@@ -88,25 +101,7 @@ func (ev *eventTurn) publish(t tree, child int, invocation string, accepted bool
 			runtime = ev.result.runtime.(storyObject)
 		}
 	}
-	var consumed []string
-	pending, _ := runtime["pendingPrompts"].([]any)
-	pending = slices.DeleteFunc(pending, func(item any) bool {
-		id := item.(storyObject)["id"].(string)
-		if mark := ev.pending[id]; mark != nil && mark.sent {
-			consumed = append(consumed, id)
-			return true
-		}
-		return false
-	})
-	for i, raw := range effects {
-		if prompt := stampEventEffect(raw.(storyObject), invocation, i); prompt != nil {
-			pending = append(pending, prompt)
-			runtime["pendingPrompts"] = pending
-		}
-	}
-	if len(consumed) > 0 {
-		runtime["pendingPrompts"] = pending
-	}
+	consumed := ev.finishPrompts(runtime, effects, invocation)
 	changed := len(consumed) > 0 || len(effects) > 0 || !stateEqual(ev.ledger, runtime)
 	if len(ev.proposals) > 0 || changed || len(ev.issues) > 0 {
 		t.recordRun("director.event_apply", child, storyObject{"committed": changed, "effects": effects, "issues": ev.issues})
@@ -120,6 +115,33 @@ func (ev *eventTurn) publish(t tree, child int, invocation string, accepted bool
 		return err
 	}
 	return t[child].publishEventEffects(invocation, effects, consumed, nil, ev.issues)
+}
+
+func (ev *eventTurn) finishPrompts(runtime storyObject, effects []any, invocation string) []string {
+	var consumed []string
+	pending, _ := runtime["pendingPrompts"].([]any)
+	pending = slices.DeleteFunc(pending, func(item any) bool {
+		id := item.(storyObject)["id"].(string)
+		if mark := ev.pending[id]; mark != nil && mark.sent {
+			consumed = append(consumed, id)
+			return true
+		}
+		return false
+	})
+	for i, raw := range effects {
+		effect := raw.(storyObject)
+		if effect["executionSource"] != nil {
+			continue
+		}
+		if prompt := stampEventEffect(effect, invocation, i); prompt != nil {
+			pending = append(pending, prompt)
+			runtime["pendingPrompts"] = pending
+		}
+	}
+	if len(consumed) > 0 {
+		runtime["pendingPrompts"] = pending
+	}
+	return consumed
 }
 
 func stampEventEffect(effect storyObject, invocation string, index int) storyObject {
@@ -148,6 +170,9 @@ func (n *node) publishEventEffects(invocation string, effects []any, consumed []
 	own["directorEventPendingConsumed"] = encoded(append([]string{}, consumed...))
 	if packConsumed != nil {
 		own["directorEventPackPendingConsumed"] = encoded(packConsumed)
+	} else {
+		// A continuation can replace a mixed audit after a binding is removed.
+		delete(own, "directorEventPackPendingConsumed")
 	}
 	issues := []storyObject{}
 	for _, issue := range stateRows(diagnostics) {

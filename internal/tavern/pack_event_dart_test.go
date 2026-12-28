@@ -16,16 +16,24 @@ func TestDartTavernPackEvents(t *testing.T) {
 	if root == "" {
 		t.Skip("DSH_DART_TAVERN unset, Dart tavern not run")
 	}
-	t.Run("local", func(t *testing.T) { compareDartPackEvents(t, root, false) })
-	t.Run("ordinary state", func(t *testing.T) { compareDartPackEvents(t, root, true) })
+	t.Run("local", func(t *testing.T) { compareDartPackEvents(t, root, false, false) })
+	t.Run("ordinary state", func(t *testing.T) { compareDartPackEvents(t, root, true, false) })
+	t.Run("combined", func(t *testing.T) { compareDartPackEvents(t, root, true, true) })
 }
 
-func compareDartPackEvents(t *testing.T, root string, ordinary bool) {
+func compareDartPackEvents(t *testing.T, root string, ordinary, combined bool) {
 	ext := storyFixture(t, localPackEvents)
+	card := storyFixture(t, ordinaryEventHost)
 	var host storyObject
 	if ordinary {
 		ext = storyFixture(t, ordinaryEventRules)
-		host = storyFixture(t, ordinaryEventHost)["extensions"].(storyObject)["dshgo"].(storyObject)
+		host = card["extensions"].(storyObject)["dshgo"].(storyObject)
+	}
+	if combined {
+		host["director"] = storyFixture(t, `{"eventRules":{"v":1,"rules":[
+		  {"id":"private-mixed","name":"航标 🌊 <&>","once":true,"when":{"==":[{"var":"cargo"},2]},
+		  "do":[{"type":"state","ops":[{"op":"add","path":"/cargo","value":5,"why":"load"}]},
+		  {"type":"notice","text":"host arrival"},{"type":"prompt","text":"next {{user}}"}]}]}}`)
 	}
 	registry := ext["director"].(storyObject)["eventRules"].(storyObject)
 	first := packRows(registry["rules"])[0]
@@ -49,7 +57,7 @@ func compareDartPackEvents(t *testing.T, root string, ordinary bool) {
 	cmd := exec.CommandContext(t.Context(), "dart", "run", "tool/wails_pack_events.dart", filepath.Join(dir, "dart"), pack, result)
 	if ordinary {
 		path := filepath.Join(dir, "card.json")
-		if err := os.WriteFile(path, []byte(`{"spec":"chara_card_v3","spec_version":"3.0","data":`+ordinaryEventHost+`}`), 0600); err != nil {
+		if err := os.WriteFile(path, encoded(storyObject{"spec": "chara_card_v3", "spec_version": "3.0", "data": card}), 0600); err != nil {
 			t.Fatal(err)
 		}
 		cmd.Args = append(cmd.Args, path)
@@ -71,6 +79,8 @@ func compareDartPackEvents(t *testing.T, root string, ordinary bool) {
 			Delivered                  int
 			Events                     []DirectorEvent
 			Ledger                     storyObject
+			HostLedger                 storyObject
+			HostConsumed               []any
 			Value, Runtime             storyObject
 			StateEffects               []any
 		}
@@ -93,6 +103,13 @@ func compareDartPackEvents(t *testing.T, root string, ordinary bool) {
 		t.Fatal("wrong composed handler count", len(c.handlers))
 	}
 	var targets []any
+	wantCargo := []int{11, 14}
+	if combined {
+		wantEffects = []int{6, 0}
+		wantCargo = []int{16, 19}
+		name := c.legacy.handlers[0].name
+		targets = append(targets, storyObject{"name": name, "wireName": name, "source": storyObject{"kind": "legacy"}})
+	}
 	for _, h := range []packEventHandler{c.handlers[0], c.handlers[perSource]} {
 		targets = append(targets, storyObject{"name": h.name, "wireName": h.wireName, "source": h.source.identity()})
 	}
@@ -108,8 +125,8 @@ func compareDartPackEvents(t *testing.T, root string, ordinary bool) {
 	}
 	doc[0].PackPromptGrant = &packEventGrant{Registry: cfg.promptRegistry(doc, 0), ID: "local"}
 	for i, turn := range dart.Turns {
-		if !stateEqual(targets, turn.Targets) || len(turn.Events) != 4 || len(turn.Effects) != wantEffects[i] || turn.Delivered != 2*i {
-			t.Fatal("Dart target or once count", i)
+		if !stateEqual(targets, turn.Targets) || len(turn.Events) != 4 || len(turn.Effects) != wantEffects[i] || turn.Delivered != len(targets)*i {
+			t.Fatal("Dart target or once count", i, len(turn.Targets), len(turn.Events), len(turn.Effects), turn.Delivered)
 		}
 		proposals := make([]eventProposal, len(turn.Events))
 		for j, e := range turn.Events {
@@ -137,15 +154,18 @@ func compareDartPackEvents(t *testing.T, root string, ordinary bool) {
 		if err := p.settleInvocation(doc, child, true, turn.Invocation); err != nil {
 			t.Fatal(err)
 		}
-		raw := doc[child].macroState()[packRuntimeKey]
+		saved = doc.storyState(child)
+		raw := saved[packRuntimeKey]
 		if !stateEqual(storyJSON(raw), turn.Ledger) {
 			t.Fatal("pack ledger mismatch", i)
 		}
 		own := storyJSON(doc[child].Row["extra"]).(storyObject)["dshgo"].(storyObject)
+		if combined && (!stateEqual(storyJSON(saved[eventKey]), turn.HostLedger) || !stateEqual(own["directorEventPendingConsumed"], turn.HostConsumed)) {
+			t.Fatal("card ledger or pending consumption differs", i)
+		}
 		if ordinary {
-			saved := doc[child].macroState()
 			vars := storyJSON(saved["messageVariables"]).(storyObject)
-			if !stateEqual(turn.Value, storyObject{"cargo": []int{11, 14}[i], "locked": 7}) || !stateEqual(vars["dshgo"], turn.Value) ||
+			if !stateEqual(turn.Value, storyObject{"cargo": wantCargo[i], "locked": 7}) || !stateEqual(vars["dshgo"], turn.Value) ||
 				!stateEqual(storyJSON(saved["dshgoStateRuntime"]), turn.Runtime) || !stateEqual(own["stateEffects"], turn.StateEffects) {
 				t.Fatal("shared state, rule effects or permissions differ", i, turn.Value)
 			}
@@ -153,8 +173,8 @@ func compareDartPackEvents(t *testing.T, root string, ordinary bool) {
 		if !stateEqual(own["directorEventEffects"], turn.Effects) || !stateEqual(own["directorEventPackPendingConsumed"], turn.Consumed) {
 			t.Fatal("literal actions or execution sources differ", i)
 		}
-		again := active.settleWithState(raw, proposals, "replay", p.session)
-		if !again.valid || len(again.effects) > 0 || !stateEqual(again.runtime, turn.Ledger) {
+		again := active.settleWithState(raw, proposals, "replay", p.session, saved[eventKey])
+		if !again.valid || len(again.effects) > 0 || !stateEqual(again.runtime, turn.Ledger) || combined && !stateEqual(again.hostRuntime, turn.HostLedger) {
 			t.Fatal("replayed consumed proposal", i)
 		}
 	}

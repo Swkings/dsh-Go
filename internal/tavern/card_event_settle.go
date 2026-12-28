@@ -7,6 +7,7 @@ type eventProposal struct {
 }
 
 type eventResult struct {
+	hostRuntime               storyObject
 	changed                   bool
 	valid, exists             bool
 	runtime                   any

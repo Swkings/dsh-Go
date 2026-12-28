@@ -55,6 +55,9 @@ func (cfg *packEventConfig) pendingPrompts(c packEventComposition, t tree, leaf 
 }
 
 func (ev *packEventTurn) offerPrompts(t tree, leaf int, p *stateTurn) {
+	if d := ev.composition.legacy; d.defined {
+		ev.card = p.cardPromptTurn(d, storyJSON(p.saved[eventKey]))
+	}
 	ev.pending = ev.config.pendingPrompts(ev.composition, t, leaf, p.saved)
 	for i := range ev.pending {
 		ev.pending[i].mark = p.offerEventPrompt(ev.pending[i].text)
@@ -86,6 +89,9 @@ func (ev *packEventTurn) finishPrompts(n *node, result eventResult, invocation s
 	}
 	for i, raw := range result.effects {
 		effect := raw.(storyObject)
+		if effect["executionSource"] == nil {
+			continue
+		}
 		prompt := stampEventEffect(effect, invocation, i)
 		if prompt == nil {
 			continue

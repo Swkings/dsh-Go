@@ -12,6 +12,8 @@ type packEventHandler struct {
 }
 
 type packEventComposition struct {
+	hostEvents  storyObject
+	legacy      eventDefinition
 	hostState   storyObject
 	root        *stateSchema
 	stateGrant  string
@@ -68,14 +70,30 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 			c.issue("not_composed")
 		}
 	}
-	director, _ := card["director"].(storyObject)
-	if _, legacy := director["eventRules"]; legacy {
-		c.issue("not_composed")
-	}
 	if len(c.issues) != 0 {
 		return c
 	}
 	count := 0
+	reserved := map[string]bool{"group.speaker": true}
+	director, _ := card["director"].(storyObject)
+	if raw, declared := director["eventRules"]; declared {
+		c.legacy = parseEventDefinition(raw, storyDefault(card, "v", 1))
+		if !c.legacy.executable {
+			c.issue("not_composed")
+			return c
+		}
+		c.hostEvents = raw.(storyObject)
+		rules := c.hostEvents["rules"].([]any)
+		count = len(rules)
+		// Even an invalid card slot reserves its literal name. A proposal
+		// for it must never become an alias for an unrelated pack action.
+		for _, item := range rules {
+			rule, _ := item.(storyObject)
+			if name, ok := rule["name"].(string); ok {
+				reserved[name] = true
+			}
+		}
+	}
 	for _, source := range sources {
 		identity, ok := active[source.bindingID]
 		if !ok {
@@ -118,12 +136,21 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 			c.handlers = nil
 			return c
 		}
+		wires := map[string]string{}
 		for _, h := range d.handlers {
 			if code := packEventHandlerIssue(h, c.hostState != nil); code != "" {
 				c.issue(code)
 				continue
 			}
-			wire := fmt.Sprintf("dshgo.pack.event:%x", legacyConfigDigest(storyObject{"source": identity.identity(), "name": h.name}))
+			wire := wires[h.name]
+			if wire == "" {
+				stem := fmt.Sprintf("dshgo.pack.event:%x", legacyConfigDigest(storyObject{"source": identity.identity(), "name": h.name}))
+				wire = stem
+				for suffix := 1; reserved[wire]; suffix++ {
+					wire = fmt.Sprintf("%s:%d", stem, suffix)
+				}
+				reserved[wire], wires[h.name] = true, wire
+			}
 			c.handlers = append(c.handlers, packEventHandler{h, identity, wire})
 		}
 	}

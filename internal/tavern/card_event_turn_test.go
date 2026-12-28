@@ -14,7 +14,7 @@ func eventStep(t *testing.T, l *Library, card, id, finish string, want bool) Dir
 		if slices.Contains(messages, Message{"system", "next {{user}}"}) != want {
 			t.Error("wrong delivery", messages)
 		}
-		for _, token := range []string{"next 小王", "pending-event", "local notice", "island found", "private-rules", "eventRules", "dshgoDirectorEventRuntime"} {
+		for _, token := range []string{"next 小王", "pending-event", "local notice", "island found", "private-rules", "private-pack-prompt", "eventRules", "dshgoDirectorEventRuntime"} {
 			if strings.Contains(string(encoded(messages)), token) {
 				t.Error("event data leaked", token)
 			}

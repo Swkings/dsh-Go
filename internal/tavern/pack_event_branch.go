@@ -24,7 +24,7 @@ func (c *packEventComposition) checkBranch(doc tree, leaf int, protected bool) {
 	}
 	saved := doc.storyState(leaf)
 	if saved[packConfigKey] != nil {
-		if prev, ok := doc.savedPackEvents(leaf); !ok || !stateEqual(prev.hostState, c.hostState) {
+		if prev, ok := doc.savedPackEvents(leaf); !ok || !stateEqual(prev.hostState, c.hostState) || prev.legacy.fingerprint != c.legacy.fingerprint {
 			c.reject("gameplay_state_unavailable")
 			return
 		}
@@ -39,7 +39,7 @@ func (c *packEventComposition) checkEventState(saved fields, historical bool) {
 	}
 	raw := saved[packRuntimeKey]
 	if raw == nil {
-		if c.hostState != nil && saved[packConfigKey] != nil {
+		if (c.hostState != nil || c.legacy.defined) && saved[packConfigKey] != nil {
 			c.reject("pack_runtime_shape")
 		}
 		return

@@ -6,7 +6,7 @@ import 'package:dsh_tavern/dsh_tavern.dart';
 typedef _Json = Map<String, Object?>;
 
 // Only the provider is local. Use wire names from the admitted capability,
-// keeping an unmatched raw name before both bindings in the same batch.
+// keeping a literal card proposal before both bindings in the same batch.
 class _Provider extends TavernModelClient {
   late List<_Json> targets;
   int delivered = 0;
@@ -24,7 +24,8 @@ class _Provider extends TavernModelClient {
       final input = jsonDecode(messages.last['content']! as String) as _Json;
       final capability = input['eventCapability']! as _Json;
       targets = (capability['eventMap']! as List<Object?>).cast<_Json>();
-      if (targets.length != 2) throw StateError('Expected two admitted event targets.');
+      final packs = targets.where((target) => (target['source']! as _Json)['kind'] == 'pack').toList();
+      if (packs.length != 2) throw StateError('Expected two admitted pack targets.');
       yield ModelToolFragment(
         index: 0,
         id: 'plan',
@@ -38,9 +39,9 @@ class _Provider extends TavernModelClient {
             for (var i = 0; i < 3; i++) {'text': 'option $i', 'risk': ''},
           ],
           'events': [
-            {'name': targets.first['name'], 'data': 'raw'},
-            for (final target in targets.reversed) {'name': target['wireName'], 'data': 'bound'},
-            {'name': targets.first['wireName'], 'data': 'again'},
+            {'name': packs.first['name'], 'data': 'raw'},
+            for (final target in packs.reversed) {'name': target['wireName'], 'data': 'bound'},
+            {'name': packs.first['wireName'], 'data': 'again'},
           ],
         }),
       );
@@ -70,6 +71,8 @@ Future<_Json> _turn(TavernEngine engine, _Provider provider, String chat) async 
     'effects': audit['directorEventEffects'],
     'delivered': provider.delivered,
     'consumed': audit['directorEventPackPendingConsumed'],
+    'hostConsumed': audit['directorEventPendingConsumed'],
+    'hostLedger': saved['dshgoDirectorEventRuntime'],
     'ledger': saved['dshgoPackRuntime'],
     'value': (saved['messageVariables'] as _Json?)?['dshgo'],
     'runtime': saved['dshgoStateRuntime'],

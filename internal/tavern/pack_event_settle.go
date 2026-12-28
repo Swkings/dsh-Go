@@ -8,10 +8,10 @@ import (
 // Only the caller can authenticate the plan and branch. Resolve exact wire
 // targets before applying the native proposal byte limits to their local names.
 func (c packEventComposition) settle(raw json.RawMessage, proposals []eventProposal, invocation string) eventResult {
-	return c.settleWithState(raw, proposals, invocation, nil)
+	return c.settleWithState(raw, proposals, invocation, nil, nil)
 }
 
-func (c packEventComposition) settleWithState(raw json.RawMessage, proposals []eventProposal, invocation string, session *stateSession) eventResult {
+func (c packEventComposition) settleWithState(raw json.RawMessage, proposals []eventProposal, invocation string, session *stateSession, host json.RawMessage) eventResult {
 	value := storyJSON(raw)
 	root, _ := value.(storyObject)
 	bindings, _ := root["bindings"].(storyObject)
@@ -63,6 +63,14 @@ func (c packEventComposition) settleWithState(raw json.RawMessage, proposals []e
 	}
 	s.valid = len(s.issues) == 0
 	remaining := 256
+	// One ordered pass shares all action budgets and the staged state.
+	// Only a literal card proposal can reach the original consumption domain.
+	cardRules := map[string][]eventHandler{}
+	for _, h := range c.legacy.handlers {
+		cardRules[h.name] = append(cardRules[h.name], h)
+	}
+	s.hostRuntime, _ = storyJSON(host).(storyObject)
+	cardDomain := readEventDomain(s.hostRuntime, "firedHandlers")
 	domains := map[packExecutionSource]packEventDomain{}
 	rules := map[string][]eventHandler{}
 	for i, p := range local {
@@ -81,6 +89,13 @@ func (c packEventComposition) settleWithState(raw json.RawMessage, proposals []e
 			continue
 		}
 		if len(handlers) == 0 {
+			if legacy := cardRules[wire]; len(legacy) > 0 {
+				s.exists, s.runtime = s.hostRuntime != nil, s.hostRuntime
+				s.consumed, s.fired = cardDomain.consumed, cardDomain.fired
+				s.judgeProposal(receipt, p, legacy, remaining)
+				s.hostRuntime, _ = s.runtime.(storyObject)
+				remaining -= min(remaining, len(legacy))
+			}
 			continue
 		}
 		source := handlers[0].source
@@ -150,16 +165,20 @@ func readPackEventDomain(bindings storyObject, source packExecutionSource) packE
 	if issue := packEventLedgerIssue(bindings, source); issue != "" {
 		return packEventDomain{issue: issue}
 	}
-	d := packEventDomain{consumed: map[[2]string]bool{}, fired: map[string]bool{}}
 	row, _ := bindings[source.bindingID].(storyObject)
 	if epoch, ok := stateNativeInt(row["onceEpoch"]); !ok || epoch < int64(source.onceEpoch) {
-		return d
+		return readEventDomain(nil, "once")
 	}
 	events, _ := row["events"].(storyObject)
+	return readEventDomain(events, "once")
+}
+
+func readEventDomain(events storyObject, onceKey string) packEventDomain {
+	d := packEventDomain{consumed: map[[2]string]bool{}, fired: map[string]bool{}}
 	for _, pair := range packRows(events["consumed"]) {
 		d.consumed[[2]string{pair["eventId"].(string), pair["handlerId"].(string)}] = true
 	}
-	ids, _ := events["once"].([]any)
+	ids, _ := events[onceKey].([]any)
 	for _, id := range ids {
 		d.fired[id.(string)] = true
 	}

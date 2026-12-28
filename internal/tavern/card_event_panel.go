@@ -17,7 +17,7 @@ func (t tree) eventPanel(host hostGameplay) storyObject {
 	if !d.defined && !exists {
 		return t.packEventPanel(host, leaf, saved)
 	}
-	if saved["dshgoPackDefinitionConfigId"] != nil {
+	if saved[packConfigKey] != nil && !t.eventHostState(leaf, card, saved) {
 		return storyObject{"valid": false, "executable": false, "issues": []string{"gameplay_state_unavailable"}}
 	}
 	if card == nil || host.story != nil && host.story.protected || t.protectedBranch(leaf) {
@@ -36,9 +36,19 @@ func (t tree) eventPanel(host hostGameplay) storyObject {
 	count := func(key string) int { rows, _ := ledger[key].([]any); return len(rows) }
 	result := storyObject{
 		"valid": valid, "executable": d.executable, "handlers": len(d.handlers),
-		"consumed": count("consumed"), "fired": count("firedHandlers"), "pending": count("pendingPrompts"),
+		"consumed": count("consumed"), "fired": count("firedHandlers"), "pending": len(cardPendingPrompts(ledger)),
 	}
-	t[leaf].eventSummary(result, valid, issues, nil)
+	var codes []string
+	if valid && d.executable && (saved[packConfigKey] != nil || host.events != nil && host.events.composition.legacy.defined) {
+		if pack := t.packEventPanel(host, leaf, saved); pack["handlers"] != nil {
+			result["pack"], result["card"] = true, true
+			for _, key := range []string{"handlers", "consumed", "fired", "pending"} {
+				result[key] = result[key].(int) + pack[key].(int)
+			}
+			codes, _ = pack["issues"].([]string)
+		}
+	}
+	t[leaf].eventSummary(result, valid, issues, codes)
 	return result
 }
 

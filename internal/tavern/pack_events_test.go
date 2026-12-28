@@ -120,7 +120,7 @@ func TestPackEventCompositionRefusesUnsafeSources(t *testing.T) {
 	if c := composePackEvents(nil, packs, []packDefinitionSource{first}); len(c.handlers) > 0 || !slices.Contains(c.issues, "gameplay_state_unavailable") {
 		t.Fatal("missing enabled source")
 	}
-	if c := composePackEvents(storyFixture(t, localPackEvents), stateConfigPacks("a"), []packDefinitionSource{first}); len(c.handlers) > 0 || !slices.Contains(c.issues, "not_composed") {
+	if c := composePackEvents(storyFixture(t, `{"director":{"eventRules":{"v":2,"rules":[]}}}`), stateConfigPacks("a"), []packDefinitionSource{first}); len(c.handlers) > 0 || !slices.Contains(c.issues, "not_composed") {
 		t.Fatal("borrowed legacy authorization")
 	}
 	second := eventPackSource(t, "b")

@@ -3,11 +3,17 @@ package tavern
 import (
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func planPackEvent(t *testing.T, l *Library, card, chat string, targets int, pick func([]eventTarget) []DirectorEvent) *directorPlan {
+	t.Helper()
+	return planSourceEvents(t, l, card, chat, nil, targets, pick)
+}
+
+func planSourceEvents(t *testing.T, l *Library, card, chat string, names []string, targets int, pick func([]eventTarget) []DirectorEvent) *directorPlan {
 	t.Helper()
 	helper := directorHelper(t, func(w http.ResponseWriter, _ *http.Request, in directorInput) {
 		body := string(encoded(in))
@@ -16,7 +22,7 @@ func planPackEvent(t *testing.T, l *Library, card, chat string, targets int, pic
 				t.Error("private event information in planner request", private)
 			}
 		}
-		if len(in.EventNames) > 0 || len(in.EventMap) != targets {
+		if !slices.Equal(in.EventNames, names) || len(in.EventMap) != targets {
 			t.Error("unexpected pack registry", len(in.EventNames), len(in.EventMap))
 			w.WriteHeader(http.StatusBadRequest)
 			return
