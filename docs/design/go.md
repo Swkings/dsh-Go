@@ -359,6 +359,14 @@ iOS 和鸿蒙的内置引擎沿用原生配方锁定的 Node 24.22.1。DSH 0.3.0
 | 导出 | 原档包含所有文件和私有字段。单项导出只允许按清单资源 ID 选择。分享前检查角色设定、脚本和隐藏值 |
 | 迁移旧库 | 从 `tavern.sqlite3` 逐版校验原档、摘要与资源，保留诊断和移除状态。沿用本机已有安装身份，旧库操作记录不转为本机授权。预览后本机目录有更新时重新核对 |
 
+#### 从角色导出玩法包
+
+在角色设定中选择「导出为玩法包」，填写包标识和版本，按需勾选独立世界书。无需先创建聊天。导出使用当前保存的角色和世界书，不读取旧版作者草稿。没有玩法声明时至少选择一本书。
+
+导出包含完整的 `extensions.dshgo` 声明和选中的世界书。状态路径只决定 `schemaPatches` 的内容。可以选整个状态根，也可以每行输入一条 JSON 指针，例如 `/cargo`。路径须沿对象属性指向现有节点，不能相互包含。没有选择路径时仍保留原声明。重复 ID 的世界书条目保留原文，映射指向最后生效的条目。
+
+预览核对资源数量、有效条目和问题码。源卡、已选书或选项变动后需重新预览。导出不会自动安装。文件不附带角色正文、媒体或聊天记录，但声明和书内可能含有私有设定、隐藏值和脚本，分享前请检查原文。
+
 #### 选择生效范围
 
 在「玩法包」中选择全局绑定，或进入某个角色的「角色玩法包」、某段聊天的「对话玩法包」。可添加多个版本、调整已有绑定的顺序、停用和恢复。选择「预览更改」可核对当前范围内的可用世界书、正则和诊断，未修改的绑定也可预览。保存后界面重新读取该范围和当前聊天。修改发生冲突时重新核对后再保存。
@@ -409,7 +417,7 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 |---|---|
 | 历史配置 | 对照原版的来源向量和定义快照，恢复可验证的旧库历史，在缺失、损坏和跨库迁移时保持只读 |
 | 剧情和状态 | 补齐带状态和事件处理器的玩法包结算，核对分支、切版、停用、一次性事件与角色映射。未满足授权要求的秘密和动作保持关闭 |
-| 编辑与打包 | 从角色与草稿显式选择可导出的资源，复核预览对应的源版本。用 Go 和 Dart 双向导入产物，检查资源引用、状态和隐私字段 |
+| 编辑与打包 | 迁移旧版作者草稿的修订、变更依赖和媒体选择。导出带玩法包的角色卡时，合并生效声明并重写用户选择的资源引用 |
 
 ### 酒馆助手脚本
 
@@ -461,7 +469,7 @@ export PUB_HOSTED_URL=https://pub.flutter-io.cn
 export DSH_DART_TAVERN="$PWD/packages/dsh_tavern"
 export DSH_DART_PACKAGES="$PWD/packages/dsh_client/.dart_tool/package_config.json"
 export DSH_DART_REMOTE_PACKAGES="$PWD/packages/dsh_remote/.dart_tool/package_config.json"
-go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernBindings|TavernBindingReferences)$' ./internal/tavern
+go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPacks|TavernPackDraft|TavernBindings|TavernBindingReferences)$' ./internal/tavern
 go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
 ```
 
