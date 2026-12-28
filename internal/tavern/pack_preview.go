@@ -9,8 +9,16 @@ import (
 // The panel reports resolution, never the definitions, their paths or values.
 type PackCompositionView struct {
 	Rows                    []PackCompositionRow `json:"rows"`
+	State                   *PackStateReview     `json:"state,omitempty"`
+	BookConflict            bool                 `json:"bookConflict,omitempty"`
 	StateReferencesEligible bool                 `json:"stateReferencesEligible"`
 	EventReferencesEligible bool                 `json:"eventReferencesEligible"`
+}
+
+type PackStateReview struct {
+	Rules        int      `json:"rules"`
+	Replacements int      `json:"replacements"`
+	Issues       []string `json:"issues"`
 }
 
 type PackCompositionRow struct {
@@ -31,6 +39,9 @@ func (c packComposition) view() *PackCompositionView {
 		Rows: []PackCompositionRow{}, StateReferencesEligible: c.stateReferencesEligible,
 		EventReferencesEligible: c.eventReferencesEligible,
 	}
+	if c.state.present {
+		view.State = c.reviewState()
+	}
 	for _, r := range c.rows {
 		item := PackCompositionRow{
 			BindingID: r.bindingID, Name: r.name, Scope: r.scope.Kind,
@@ -45,6 +56,35 @@ func (c packComposition) view() *PackCompositionView {
 		view.Rows = append(view.Rows, item)
 	}
 	return view
+}
+
+func (c *packComposition) reviewState() *PackStateReview {
+	review := &PackStateReview{}
+	for _, field := range c.state.fields {
+		if len(field.shadowed) > 0 {
+			review.Replacements++
+		}
+	}
+	for _, rule := range c.state.rules {
+		if rule.eligible {
+			review.Rules++
+		}
+	}
+	byID := map[string]*composedPack{}
+	for i := range c.rows {
+		byID[c.rows[i].bindingID] = &c.rows[i]
+	}
+	for _, issues := range [][]packStateIssue{c.state.conflicts, c.state.issues} {
+		for _, issue := range issues {
+			if row := byID[issue.bindingID]; row != nil {
+				row.issue(issue.code)
+			}
+			if !slices.Contains(review.Issues, issue.code) {
+				review.Issues = append(review.Issues, issue.code)
+			}
+		}
+	}
+	return review
 }
 
 func (l *Library) previewPackScope(store packStore, target PackTarget, scope PackScope, expected PackRevision, edits []PackEdit) (PackSnapshot, *PackCompositionView, error) {
@@ -79,16 +119,17 @@ func (l *Library) previewComposition(tx *sql.Tx, target PackTarget, draft PackSn
 		card[key] = storyJSON(raw)
 	}
 	var group *groupRoster
+	doc := tree{{}}
 	if target.ChatID != "" {
 		path, err := l.path(target.CardID, target.ChatID)
 		if err != nil {
 			return nil, err
 		}
-		tree, err := readTree(path)
+		doc, err = readTree(path)
 		if err != nil {
 			return nil, err
 		}
-		group, err = l.roster(tree[0].Group)
+		group, err = l.roster(doc[0].Group)
 		if err != nil {
 			return nil, err
 		}
@@ -122,5 +163,7 @@ func (l *Library) previewComposition(tx *sql.Tx, target PackTarget, draft PackSn
 	if err != nil {
 		return nil, err
 	}
-	return c.view(), nil
+	view := c.view()
+	view.BookConflict, err = l.previewPackBooks(tx, target.CardID, doc, group, snapshots)
+	return view, err
 }

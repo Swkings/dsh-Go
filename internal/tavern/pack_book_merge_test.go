@@ -40,6 +40,19 @@ func TestPackBookIdentity(t *testing.T) {
 	if err := l.UseBook(card, chat, legacy, true); err != nil {
 		t.Fatal(err)
 	}
+	room := PackTarget{Kind: "chat", CardID: card, ChatID: chat}
+	selected, err := l.Bindings(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want bool) {
+		t.Helper()
+		view, err := l.PreviewBindings(room, selected.Token, nil)
+		if err != nil || view.Composition == nil || view.Composition.BookConflict != want {
+			t.Fatal("preview differs from generation", err)
+		}
+	}
+	check(true)
 	model, requests := promptModel(t)
 	send := func() error {
 		_, err := l.Generate(t.Context(), card, chat, "ask", model, Channel{}, func(string) {})
@@ -55,6 +68,7 @@ func TestPackBookIdentity(t *testing.T) {
 	if err := l.UseBook(card, chat, legacy, false); err != nil {
 		t.Fatal(err)
 	}
+	check(false)
 	if err := send(); err != nil || !strings.Contains(string(encoded(<-requests)), "PACK_LORE") {
 		t.Fatal("inactive legacy book interfered with the pack", err)
 	}

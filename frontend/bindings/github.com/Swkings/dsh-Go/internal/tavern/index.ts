@@ -38,6 +38,7 @@ export type {
     PackRevision,
     PackScope,
     PackScopeView,
+    PackStateReview,
     PackTarget,
     PackVersion,
     PathUsage,

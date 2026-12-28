@@ -248,6 +248,8 @@ export interface PackCompositionRow {
  */
 export interface PackCompositionView {
     "rows": PackCompositionRow[] | null;
+    "state"?: PackStateReview | null;
+    "bookConflict"?: boolean;
     "stateReferencesEligible": boolean;
     "eventReferencesEligible": boolean;
 }
@@ -310,6 +312,12 @@ export interface PackScopeView {
     "bindings": BoundPack[] | null;
     "targets"?: PackAliasTarget[] | null;
     "composition"?: PackCompositionView | null;
+}
+
+export interface PackStateReview {
+    "rules": number;
+    "replacements": number;
+    "issues": string[] | null;
 }
 
 export interface PackTarget {

@@ -82,3 +82,39 @@ func TestPackPreviewComposition(t *testing.T) {
 		t.Fatal("no-edit preview retained a removed source", err)
 	}
 }
+
+func TestPackPreviewSchemaReview(t *testing.T) {
+	l, host, chat := directorLibrary(t, `{"spec":"chara_card_v3","data":{"name":"Pilot","extensions":{"dshgo":{"state":{
+		"schema":{"type":"object","properties":{"private-key":{"type":"string"}}}
+	}}}}}`, "")
+	p, err := l.ImportPack(t.Context(), packCodecZIP(t, packCodecFile{packRoot, `{
+		"formatVersion":1,"packId":"patch","packVersion":"1","resources":[],
+		"schemaPatches":[{"path":"/private-key","node":{"type":"integer"}},{"path":"/absent/x","node":{"type":"boolean"}}],
+		"dshgo":{"state":{"rules":[{"id":"hidden-rule","when":true,"do":[{"type":"notice","text":"private-notice"}]}]}}
+	}`}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := PackTarget{Kind: "chat", CardID: host, ChatID: chat}
+	before, err := l.Bindings(room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := l.PreviewBindings(room, before.Token, []PackEdit{{Kind: "create", PackRef: &p.Version.Ref, ClientKey: "patch"}})
+	if err != nil || after.Composition == nil {
+		t.Fatal("preview", err)
+	}
+	view := after.Composition
+	if !reflect.DeepEqual(view.State, &PackStateReview{Rules: 1, Replacements: 1, Issues: []string{"schema_parent"}}) ||
+		len(view.Rows) != 1 || !reflect.DeepEqual(view.Rows[0].Issues, view.State.Issues) {
+		t.Fatal("schema conflict was not attributed to the binding", view.State)
+	}
+	for _, s := range []string{"private-", "hidden-rule", "/absent/x", "sourcePath"} {
+		if bytes.Contains(encoded(after), []byte(s)) {
+			t.Fatal("state internals exposed")
+		}
+	}
+	if current, err := l.Bindings(room); err != nil || !reflect.DeepEqual(current, before) {
+		t.Fatal("preview wrote the patch", err)
+	}
+}

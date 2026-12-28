@@ -11,6 +11,7 @@ import (
 // The host card and the durable cast receipts stay on the library side.
 type packComposition struct {
 	rows                                             []composedPack
+	state                                            packStateComposition
 	stateReferencesEligible, eventReferencesEligible bool
 }
 
@@ -38,6 +39,7 @@ func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []Pac
 		return packComposition{}, err
 	}
 	byID := map[string]packDeclaration{}
+	var definitions []packDefinitionSource
 	versions := map[PackRef]PackVersion{}
 	for _, snapshot := range ordered {
 		scope, fact := snapshot.Scope, snapshot.fact()
@@ -73,6 +75,9 @@ func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []Pac
 			r.eligible = source.problem == ""
 			if r.definition {
 				r.issue(source.problem)
+				if r.eligible {
+					definitions = append(definitions, packDefinitionSource{b.BindingID, v.Manifest})
+				}
 				if _, ok := source.raw["tools"]; ok && r.eligible {
 					r.issue("not_composed")
 				}
@@ -92,6 +97,7 @@ func composePacks(tx *sql.Tx, host, actor string, card storyObject, scopes []Pac
 		}
 	}
 	legacy := newPackDeclaration(storyObject{"dshgo": card}, true)
+	c.state = composePackState(card, definitions)
 	for i := range c.rows {
 		r := &c.rows[i]
 		if r.definition && r.eligible {
