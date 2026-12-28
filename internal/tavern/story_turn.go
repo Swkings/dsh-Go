@@ -122,6 +122,12 @@ func (t tree) storyPanel(card fields, enabled bool) storyObject {
 	}
 	view["automaticEnabled"] = enabled
 	view["nodeId"] = leaf
+	if cfg != nil && cfg.historical {
+		// Dart extras can include arbitrary author annotations and event
+		// payloads. Only the typed progress projection belongs in this view.
+		view["historical"] = true
+		return view
+	}
 	var extra struct {
 		DSHGo struct{ StoryChanges, StoryEffects, StoryIssues []any }
 	}

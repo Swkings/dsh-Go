@@ -17,10 +17,10 @@ type packStorySnapshot struct {
 }
 
 type packStoryConfig struct {
-	id                  string
-	story               *storyDefinition
-	protected, fallback bool
-	snapshot            packStorySnapshot
+	id                              string
+	story                           *storyDefinition
+	protected, fallback, historical bool
+	snapshot                        packStorySnapshot
 }
 
 func (s packStorySnapshot) configID() string {
@@ -65,7 +65,7 @@ func (l *Library) currentPackStory(path string, t tree, card fields) (*packStory
 			cfg.fallback = false
 		}
 	}
-	if cfg.fallback && len(t[0].PackStories) == 0 {
+	if cfg.fallback && len(t[0].PackStories) == 0 && len(t[0].LegacyStories) == 0 {
 		return nil, nil
 	}
 	// A stateless snapshot cannot stand in for a state or event ledger.
@@ -90,24 +90,36 @@ func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {
 		return nil, false
 	}
 	s, found := t[0].PackStories[id]
-	if !found || s.configID() != id {
+	legacy, historical := t[0].LegacyStories[id]
+	if historical {
+		if !legacy.matches(id) {
+			return nil, false
+		}
+		s = legacy.Snapshot
+	} else if !found || s.configID() != id {
 		return nil, false
 	}
 	d := parsePackStory(s.Story)
 	if d == nil || storyInvalid(d.issues) {
 		return nil, false
 	}
-	return &packStoryConfig{id: id, story: d, snapshot: s}, true
+	return &packStoryConfig{id: id, story: d, snapshot: s, historical: historical}, true
 }
 
 func (t tree) acceptsPackStory(leaf int) bool {
 	if t.protectedBranch(leaf) {
 		return false
 	}
-	if _, valid := t.savedPackStory(leaf); !valid {
+	cfg, valid := t.savedPackStory(leaf)
+	if !valid {
 		return false
 	}
 	saved := t.storyState(leaf)
+	// A matching current binding is not evidence that the old branch was
+	// valid. Check its progress against the archived story first.
+	if cfg != nil && cfg.historical && storyInvalid(cfg.story.checkRuntime(storyJSON(saved[storyKey]), nil)) {
+		return false
+	}
 	if saved["dshgoStateRuntime"] != nil || saved[eventKey] != nil {
 		return false
 	}
