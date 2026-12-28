@@ -2,7 +2,7 @@ import { tr } from "./i18n"
 import { ArchiveRestore, Ellipsis, GitFork, History, MessageSquare, RefreshCw, Search, Trash2 } from "lucide"
 import { api, subscribe, type Session } from "./api"
 import { reportFork } from "./fork"
-import type { Workspace } from "./workspaceFeed"
+import { WorkspacePicker } from "./workspacePicker"
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
 import { pendingGroups, type SessionAttention } from "./sessionAttention"
@@ -36,9 +36,7 @@ export class SessionList {
   private filter?: Filter
   private filters = el("div", "session-filters")
   private controls = { pending: button(""), running: button(""), unread: button(""), archived: button("") }
-  private workspace = el("select", "session-workspace")
-  private spaces: ReadonlyMap<string, Workspace> = new Map()
-  private members?: Set<string>
+  readonly workspace: WorkspacePicker
   private search = el("input")
   private matches = new SessionSearch(() => this.render())
   private results = new Map<string, HTMLButtonElement>()
@@ -64,7 +62,7 @@ export class SessionList {
     private open: (id: string) => void,
     private removed: (id: string) => void,
     private changed: () => void,
-    private choose?: (id: string, label: string) => void,
+    choose?: (id: string, label: string, pending: boolean) => void,
   ) {
     const header = el("div", "sessions-head")
     header.append(el("h2"), this.refreshButton)
@@ -96,18 +94,15 @@ export class SessionList {
       }
       this.filters.append(control)
     }
-    this.workspace.onchange = () => {
-      this.list.scrollTop = 0
-      this.applyWorkspace()
-    }
-    this.root.append(header, this.workspace, input, this.filters, this.list)
+    this.workspace = new WorkspacePicker((id, label, pending) => choose?.(id, label, pending), () => this.render())
+    this.workspace.root.addEventListener("change", () => (this.list.scrollTop = 0))
+    this.root.append(header, this.workspace.root, input, this.filters, this.list)
     this.relabel()
   }
   relabel() {
     this.root.querySelector("h2")!.textContent = tr("最近对话")
     setIconTitle(this.refreshButton, tr("刷新会话"))
-    this.workspace.setAttribute("aria-label", tr("工作区"))
-    this.setWorkspaces(this.spaces)
+    this.workspace.relabel()
     this.search.placeholder = tr("在主机上搜索对话")
     this.search.title = tr("搜索标题、正文、目录或会话 ID")
     this.search.setAttribute("aria-label", this.search.title)
@@ -191,28 +186,6 @@ export class SessionList {
     return new Set(this.rows.map(row => row.sessionId))
   }
 
-  setWorkspaces(spaces: ReadonlyMap<string, Workspace>) {
-    const previous = this.workspace.value
-    this.spaces = spaces
-    this.workspace.hidden = !spaces.size
-    this.workspace.replaceChildren(new Option(tr("全部对话"), ""))
-    for (const { workspaceId, title, path } of spaces.values()) {
-      const label = maskSecrets(title && title !== path ? title + " · " + path : path)
-      this.workspace.append(new Option(label, workspaceId))
-    }
-    if (previous && spaces.has(previous)) this.workspace.value = previous
-    else if (previous) notify(tr("目标工作区已移除，请重新选择。"))
-    if (previous) this.applyWorkspace()
-  }
-
-  private applyWorkspace() {
-    const selected = this.spaces.get(this.workspace.value)
-    this.members = selected ? new Set(selected.sessionIds) : undefined
-    const label = selected ? this.workspace.selectedOptions[0].text : ""
-    this.choose?.(this.workspace.value, label)
-    this.render()
-  }
-
   organize(pinned: string[], archived: string[]) {
     this.pinned = pinned
     this.archived = new Set(archived)
@@ -239,9 +212,7 @@ export class SessionList {
     this.rows = []
     this.pinned = []
     this.archived.clear()
-    if (this.workspace.value) this.choose?.("", "")
-    this.workspace.value = ""
-    this.setWorkspaces(new Map())
+    this.workspace.reset(connected)
     this.archive = archive
     this.replies = undefined
     this.active = ""
@@ -348,7 +319,7 @@ export class SessionList {
     const terms = this.matches.terms
     // Search and management always address a real session, including a
     // matching version that isn't the group's most recent representative.
-    const members = this.members
+    const members = this.workspace.members
     const scoped = members ? this.rows.filter(row => members.has(row.sessionId)) : this.rows
     const active = scoped.filter(row => !this.archived.has(row.sessionId))
     const archived = scoped.filter(
@@ -376,7 +347,7 @@ export class SessionList {
     const pinned = new Map<string, number>()
     if (!terms.length && this.pinned.length) {
       for (const id of this.pinned) {
-        if (this.members && !this.members.has(id)) continue
+        if (members && !members.has(id)) continue
         const key = groupId(id)
         if (!pinned.has(key)) pinned.set(key, pinned.size)
       }
@@ -390,6 +361,11 @@ export class SessionList {
     const fragment = document.createDocumentFragment()
     const problem = this.problem || this.syncProblem
     if (problem) fragment.append(el("p", "problem", problem))
+    if (this.workspace.pending) {
+      fragment.append(el("p", "muted", tr("正在同步工作区…")))
+      this.list.replaceChildren(fragment)
+      return
+    }
     if (terms.length) fragment.append(this.matches.status())
     if (!rows.length && !problem && !this.matches.pending) {
       const hint = el("div", "empty-sessions")

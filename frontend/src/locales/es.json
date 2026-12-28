@@ -1169,6 +1169,7 @@
   "前往": "Ir",
   "工作区": "Espacio de trabajo",
   "会话管理": "Gestión de sesiones",
+  "未能保存工作区选择，本次连接仍可使用。": "No se pudo guardar el espacio de trabajo elegido. Se mantendrá durante esta conexión.",
   "正在同步工作区…": "Sincronizando espacios de trabajo…",
   "添加文件夹": "Añadir carpeta",
   "取消归档": "Desarchivar",

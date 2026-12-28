@@ -50,11 +50,11 @@ const history = new SessionList(
     chat.setReplyIndex(replies.index, history.sessionIDs)
     updateTitle()
   },
-  (id, label) => chat.setWorkspace(id, label),
+  (id, label, pending) => chat.setWorkspace(id, label, pending),
 )
 const workspaces = new WorkspaceFeed(
   (pinned, archived) => history.organize(pinned, archived),
-  spaces => history.setWorkspaces(spaces),
+  spaces => history.workspace.setWorkspaces(spaces),
 )
 const replies = new ReplyStore(index => {
   history.setReplyIndex(index)
@@ -229,7 +229,7 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
     chat.leaveForeground()
     history.suspendSearch()
     app.inert = true
-    await chat.flushDrafts()
+    await Promise.all([chat.flushDrafts(), history.workspace.flush()])
     const next = connect ? await connect() : await api.disconnect().then(() => "")
     app.inert = false
     localHost = connect === api.connectLocal ? "本机 DSH" : connect === api.connectMobile ? "手机 DSH" : undefined

@@ -346,12 +346,12 @@ it("按工作区成员过滤活动和归档会话，主机更新与删除及时�
   const a = { workspaceId: "a", title: "A", path: "/one", sessionIds: ["shared", "old"] }
   const b = { workspaceId: "b", title: "B", path: "/two", sessionIds: ["elsewhere"] }
   const spaces = new Map([["a", a], ["b", b]])
-  list.setWorkspaces(spaces)
+  list.workspace.setWorkspaces(spaces)
   const picker = list.root.querySelector<HTMLSelectElement>(".session-workspace")!
   const rows = () => list.root.querySelector(".session-list")!.textContent
   picker.value = "a"
   picker.dispatchEvent(new Event("change"))
-  expect(choose).toHaveBeenLastCalledWith("a", "A · /one")
+  expect(choose).toHaveBeenLastCalledWith("a", "A · /one", false)
   expect(rows()).toContain("First")
   expect(rows()).not.toContain("Outside")
   expect(list.root.querySelector<HTMLButtonElement>(".session-running-filter")!.hidden).toBe(true)
@@ -361,20 +361,20 @@ it("按工作区成员过滤活动和归档会话，主机更新与删除及时�
   expect(rows()).not.toContain("First")
   archived.click()
   spaces.set("a", { ...a, title: "Renamed", sessionIds: ["elsewhere"] })
-  list.setWorkspaces(spaces)
-  expect(choose).toHaveBeenLastCalledWith("a", "Renamed · /one")
+  list.workspace.setWorkspaces(spaces)
+  expect(choose).toHaveBeenLastCalledWith("a", "Renamed · /one", false)
   expect(rows()).toContain("Outside")
   expect(rows()).not.toContain("First")
   expect(archived.hidden).toBe(true)
   document.body.innerHTML = '<div id="notice"></div>'
   spaces.delete("a")
-  list.setWorkspaces(spaces)
+  list.workspace.setWorkspaces(spaces)
   expect(picker.value).toBe("")
-  expect(choose).toHaveBeenLastCalledWith("", "")
+  expect(choose).toHaveBeenLastCalledWith("", "", false)
   expect(rows()).toContain("First")
   picker.value = "b"
   picker.dispatchEvent(new Event("change"))
   list.reset(false)
   expect(picker.hidden).toBe(true)
-  expect(choose).toHaveBeenLastCalledWith("", "")
+  expect(choose).toHaveBeenLastCalledWith("", "", false)
 })

@@ -79,6 +79,7 @@ export class Chat {
   private working = false
   private workspaceID = ""
   private workspaceLabel = ""
+  private workspacePending = false
   private watching = Promise.resolve()
   private followBottom = true
   private snapshot = Promise.resolve("")
@@ -321,7 +322,8 @@ export class Chat {
     this.timeline.reset()
     this.todos.update()
     this.inbox.reset()
-    this.composer.syncing(false)
+    this.callButton.disabled = !id && this.workspacePending
+    this.composer.syncing(!id && this.workspacePending)
     this.draft.replaceChildren()
     this.status.textContent = ""
     this.clearRequests()
@@ -353,12 +355,17 @@ export class Chat {
     return this.watching
   }
 
-  setWorkspace(id: string, label: string) {
+  setWorkspace(id: string, label: string, pending = false) {
     if (!this.active && id !== this.workspaceID)
       this.call?.stop(tr("通话已结束。对话状态发生变化，请核对消息后再试。"))
     this.workspaceID = id
     this.workspaceLabel = label
+    this.workspacePending = pending
     this.composer.setWorkspace(label)
+    if (!this.active) {
+      this.callButton.disabled = pending
+      this.composer.syncing(pending)
+    }
   }
 
   private async createFor(input: Draft, connection: string) {

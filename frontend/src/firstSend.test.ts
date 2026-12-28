@@ -235,3 +235,26 @@ it("工作区首条主机指令等待所建会话的快照", async () => {
   await vi.waitFor(() => expect(input.value).toBe(""))
   expect(api.executeCommand).toHaveBeenCalledExactlyOnceWith("new", "current", "/plan off")
 })
+
+it("偏好未就绪时禁止首发，恢复后只用已选工作区，切回全部对话仍保留手填目录", async () => {
+  await start({ id: "", text: "" })
+  const directory = chat.root.querySelector<HTMLInputElement>(".directory input")!
+  directory.value = "/notes"
+  directory.dispatchEvent(new Event("input"))
+  chat.setWorkspace("", "正在同步工作区…", true)
+  input.value = text
+  input.dispatchEvent(new Event("input"))
+  const submit = input.form!.querySelector<HTMLButtonElement>("button[type=submit]")!
+  expect(submit.disabled).toBe(true)
+  input.form!.requestSubmit()
+  expect(api.create).not.toHaveBeenCalled()
+  noDelivery()
+  chat.setWorkspace("project", "Selected project")
+  expect(submit.disabled).toBe(false)
+  chat.setWorkspace("", "")
+  expect(directory.value).toBe("/notes")
+  chat.setWorkspace("project", "Selected project")
+  input.form!.requestSubmit()
+  await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
+  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
+})

@@ -105,6 +105,7 @@ export class WorkspaceFeed {
       message => {
         if (this.stop !== stop) return
         this.error = message
+        if (!this.loaded) this.changed?.(this.spaces)
         this.page?.()
       },
     )

@@ -1169,6 +1169,7 @@
   "前往": "Go",
   "工作区": "Workspace",
   "会话管理": "Session management",
+  "未能保存工作区选择，本次连接仍可使用。": "Could not save your workspace choice. It still applies to this connection.",
   "正在同步工作区…": "Syncing workspaces…",
   "添加文件夹": "Add folder",
   "取消归档": "Unarchive",

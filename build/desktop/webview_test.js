@@ -711,7 +711,8 @@
   const project = await wait(".session-workspace:not([hidden])")
   project.selectedIndex = 1
   project.dispatchEvent(new Event("change"))
-  if (!project.value || !project.selectedOptions[0].text.includes(path.value)) return
+  const chosenWorkspace = project.value
+  if (!chosenWorkspace || !project.selectedOptions[0].text.includes(path.value)) return
   ;(await wait(".tool-card button", "新对话")).click()
   await step()
   ;(await wait(".session-row button[aria-current=true] + button")).click()
@@ -850,6 +851,7 @@
   link.value = await (await fetch("/test-login")).text()
   link.form.requestSubmit()
   await wait(".session-row button", "WebView session")
+  if (project.hidden || project.value !== chosenWorkspace) return
   // Inspect storage before opening the restored chat could mark it seen again.
   if (!(await seen())) return
   ;(await wait(".session-row button", "WebView session")).click()
