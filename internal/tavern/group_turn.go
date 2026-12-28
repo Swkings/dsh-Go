@@ -100,9 +100,11 @@ func (run *modelTurn) loadTurnBooks() error {
 		header.Books = &ids
 	}
 	_, books, err := run.lib.loadBooks(run.host, tree{header}, false)
+	if err != nil {
+		return err
+	}
 	// worldExecutionEntries groups by source. Within each group linked and embedded
 	// books retain priority over the newly bound resources.
-	run.books = append(run.books, books...)
-	run.books = append(run.books, run.packs.books...)
+	run.books, err = mergePackBooks(append(run.books, books...), run.packs.books)
 	return err
 }

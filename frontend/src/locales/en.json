@@ -2625,6 +2625,7 @@
   "移除此版本": "Remove this version",
   "此版本将从默认列表隐藏，所有绑定到此版本的世界书和正则规则将停止生效。仍可查看、导出和选卡创建角色。再次导入相同文件不会恢复显示。": "All world books and regex rules bound to this version will stop applying. This version will be hidden from the default list. You can still view it, export it, or create characters from it. Importing the same file again will leave it hidden.",
   "确认移除": "Confirm removal",
+  "玩法包和已有世界书的标识冲突。请停用其中一个来源后重试。": "A gameplay pack and another world book share an ID. Disable one source and try again.",
   "玩法包格式无效，请检查 .dshpack 文件。": "Invalid pack format. Check the .dshpack file.",
   "玩法包或其中的资源超出限制。": "The pack or one of its resources exceeds the allowed limits.",
   "找不到这个版本或资源，请刷新。": "Version or resource not found. Refresh the list.",

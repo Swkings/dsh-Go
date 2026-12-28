@@ -4,6 +4,7 @@ import { action } from "./common"
 
 const knownErrors = translatedLabels({
   "tavern/pack-invalid": "玩法包格式无效，请检查 .dshpack 文件。",
+  "tavern/pack-book-identity": "玩法包和已有世界书的标识冲突。请停用其中一个来源后重试。",
   "tavern/pack-limit": "玩法包或其中的资源超出限制。",
   "tavern/pack-missing": "找不到这个版本或资源，请刷新。",
   "tavern/pack-version-conflict": "同一玩法包的这个版本已有不同内容，请更换版本号。",

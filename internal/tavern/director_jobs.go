@@ -96,7 +96,11 @@ func (l *Library) prepareDirector(path string, job *directorJob) error {
 	if err != nil {
 		return err
 	}
-	job.input.Catalog = directorCatalog(append(books, bound...), strategy)
+	books, err = mergePackBooks(books, bound)
+	if err != nil {
+		return err
+	}
+	job.input.Catalog = directorCatalog(books, strategy)
 	record, err := readDirector(path)
 	if err != nil {
 		return err

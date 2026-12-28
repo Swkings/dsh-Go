@@ -496,6 +496,7 @@ it("rejects a resource receipt returned by a manifest history lookup", async () 
 
 it.each([
   ["invalid", "玩法包格式无效"],
+  ["book-identity", "世界书的标识冲突"],
   ["limit", "资源超出限制"],
   ["missing", "找不到这个版本或资源"],
   ["version-conflict", "已有不同内容"],
