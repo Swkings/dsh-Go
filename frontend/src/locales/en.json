@@ -2534,6 +2534,8 @@
   "导演模型 · {0}": "Director model · {0}",
   "手动生成前，请在「模型连接」中填写模型名称和地址。": "Before running manually, enter the model name and URL under Model connection.",
   "剧情进度": "Story progress",
+  "旧版存档": "Legacy save",
+  "只有当前剧情与存档一致，且已开启自动导演，才能在完整回复后继续。": "Progress can resume after a complete reply only if the current story matches the save and Auto director is on.",
   "角色卡事件 · 当前分支": "Card events · Current branch",
   "可执行": "Ready to run",
   "无效或受保护": "Invalid or protected",

@@ -60,13 +60,13 @@ export function showStory(panel: HTMLElement, story: unknown) {
   const heading = el("strong", "", tr("剧情进度"))
   panel.append(heading)
   if (story.valid === true && story.executable !== false && story.unresolved !== true) {
-    const state =
-      story.completed === true
-        ? tr("已完成")
-        : story.automaticEnabled === true
-          ? tr("自动推进")
-          : tr("自动推进已关闭")
-    heading.append(el("small", "muted", state))
+    const historical = story.historical === true
+    const status = historical ? [tr("旧版存档")] : []
+    if (story.completed === true) status.push(tr("已完成"))
+    else if (!historical) status.push(story.automaticEnabled === true ? tr("自动推进") : tr("自动推进已关闭"))
+    heading.append(el("small", "muted", status.join(" · ")))
+    if (historical)
+      panel.append(el("p", "muted", tr("只有当前剧情与存档一致，且已开启自动导演，才能在完整回复后继续。")))
     const act = record(story.currentAct) ? story.currentAct : {}
     const title = label(act.title) || label(story.currentActId) || label(act.id)
     if (title) {

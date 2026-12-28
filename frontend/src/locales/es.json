@@ -2534,6 +2534,8 @@
   "导演模型 · {0}": "Modelo de dirección · {0}",
   "手动生成前，请在「模型连接」中填写模型名称和地址。": "Antes de generar sugerencias manualmente, introduce el nombre y la URL del modelo en la configuración de conexión.",
   "剧情进度": "Progreso de la historia",
+  "旧版存档": "Partida de una versión anterior",
+  "只有当前剧情与存档一致，且已开启自动导演，才能在完整回复后继续。": "Solo podrás continuar tras una respuesta completa si la historia actual coincide con la guardada y la dirección automática está activada.",
   "角色卡事件 · 当前分支": "Eventos de la tarjeta · Rama actual",
   "可执行": "Listos para ejecutarse",
   "无效或受保护": "No válidos o protegidos",

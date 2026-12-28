@@ -271,6 +271,7 @@ it("shows story progress before a director run and reads it back even if the las
   expect(progress.textContent).toContain("目标 · Ask {{user}} about the tide")
   expect(progress.textContent).toContain("本章轮数 · 1 → 2 · 至少 1 轮 · 最多 8 轮")
   expect(progress.textContent).toContain("自动推进已关闭")
+  expect(progress.textContent).not.toContain("旧版存档")
   expect([...progress.querySelectorAll("li")].map(li => li.textContent)).toEqual(["calm", "Sunrise"])
   expect(progress.querySelector("img")).toBeNull()
   expect(panel().textContent).toContain("章节目标和已解锁结局的标识")
@@ -279,6 +280,32 @@ it("shows story progress before a director run and reads it back even if the las
   expect(progress.querySelector("strong small")!.textContent).toBe("自动推进")
   expect(service.TavernRunDirector).not.toHaveBeenCalled()
   expect(draft().value).toBe(" Draft  ")
+})
+
+it.each([true, false])("marks legacy progress separately from automatic advancement (completed %s)", async completed => {
+  const story = {
+    historical: true,
+    valid: true,
+    automaticEnabled: !completed,
+    currentActIndex: 1,
+    currentAct: { title: "Tide" },
+    actTurns: 4,
+    completed,
+    unlockedEndings: ["sunrise"],
+  }
+  service.TavernDirector.mockResolvedValue({ ...idle, enabled: story.automaticEnabled, story })
+  await open()
+  const heading = q(".tavern-story strong").textContent
+  expect(heading).toContain("旧版存档")
+  expect(heading).not.toContain("自动推进")
+  expect(heading.includes("已完成")).toBe(completed)
+  const progress = q(".tavern-story").textContent
+  expect(progress).toContain("第 2 章 · Tide")
+  expect(progress).toContain("本章轮数 · 4")
+  expect(progress).toContain("sunrise")
+  expect(progress).toContain("当前剧情与存档一致，且已开启自动导演，才能在完整回复后继续")
+  expect(service.TavernSetDirector).not.toHaveBeenCalled()
+  expect(service.TavernRunDirector).not.toHaveBeenCalled()
 })
 
 it("keeps zero turns and chapter identifiers, masks secrets and ignores unknown effects and changes", async () => {
@@ -308,6 +335,7 @@ it("keeps zero turns and chapter identifiers, masks secrets and ignores unknown 
 
 it("explains broken chapter and ending conditions without printing expressions or raw state", async () => {
   const story = {
+    historical: true,
     valid: false,
     runtime: { state: "internal" },
     currentAct: { title: "internal" },
@@ -323,6 +351,7 @@ it("explains broken chapter and ending conditions without printing expressions o
   await open()
   const progress = q(".tavern-story")
   expect(progress.textContent).toContain("剧情进度不可用。")
+  expect(progress.textContent).not.toContain("旧版存档")
   expect(progress.textContent).toContain("第 1 章的推进条件无效。")
   expect(progress.textContent).toContain("第 3 个结局的解锁条件无效。")
   expect(progress.innerHTML).not.toMatch(/internal|script/)
