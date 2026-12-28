@@ -8,8 +8,11 @@
 .tavern-beat { white-space: pre-wrap; user-select: text }
 .tavern-suggestion { display: block; white-space: pre-wrap; text-align: start; padding: 12px }
 .tavern-suggestion small { display: block; margin-top: 4px; font-weight: 400 }
-.tavern-story:empty { display: none }
-.tavern-story { display: grid; gap: 8px; padding: 14px; border-radius: 12px; background: var(--panel); user-select: text }
-.tavern-story strong { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; color: var(--accent) }
-.tavern-story p { white-space: pre-wrap }
-.tavern-story ul { padding-inline-start: 20px; margin: 0 }
+:is(.tavern-story, .tavern-events):empty { display: none }
+:is(.tavern-story, .tavern-events) { display: grid; gap: 8px; padding: 14px; border-radius: 12px; background: var(--panel); user-select: text }
+:is(.tavern-story, .tavern-events) strong { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; color: var(--accent) }
+.tavern-story p, .tavern-events :is(p, li) { white-space: pre-wrap }
+:is(.tavern-story, .tavern-events) ul { padding-inline-start: 20px; margin: 0 }
+.tavern-events dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px 16px; margin: 0 }
+.tavern-events dl > div { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--line); padding-block: 5px }
+.tavern-events dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums }

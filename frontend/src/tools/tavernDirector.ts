@@ -5,6 +5,7 @@ import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { field, row } from "./common"
 import { tavernError } from "./tavernError"
+import { showEvents } from "./tavernEvents"
 import { showStory } from "./tavernStory"
 import "./tavernDirector.css"
 
@@ -65,6 +66,7 @@ export function showDirector(
   problem.setAttribute("role", "alert")
   const failure = el("p", "problem")
   const story = el("section", "tavern-story")
+  const events = el("section", "tavern-events")
   const result = el("section", "tavern-director-result")
   let state: DirectorState | undefined
   let timer: number | undefined
@@ -100,6 +102,7 @@ export function showDirector(
     if (!state || state.updatedAt !== next.updatedAt || state.stale !== next.stale)
       showResult(result, next, insert)
     showStory(story, next.story)
+    showEvents(events, next.events, next.enabled)
     state = next
     auto.checked = next.enabled
     every.value = String(next.every)
@@ -207,6 +210,7 @@ export function showDirector(
     problem,
     failure,
     story,
+    events,
     result,
   )
   controls()

@@ -7,6 +7,7 @@ const service = vi.hoisted(() => ({
   TavernShelf: vi.fn(),
   TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
   TavernChat: vi.fn(),
+  TavernChange: vi.fn(),
   TavernSend: vi.fn(),
   TavernRegenerate: vi.fn(),
   TavernDirector: vi.fn(),
@@ -328,4 +329,102 @@ it("explains broken chapter and ending conditions without printing expressions o
   button("生成建议").click()
   await tick()
   expect(progress.childNodes).toHaveLength(0)
+})
+
+const events = {
+  valid: true,
+  executable: true,
+  handlers: 4,
+  consumed: 7,
+  fired: 2,
+  pending: 0,
+  notices: ["At the harbor"],
+  unlocks: ["Sunrise"],
+  issues: [],
+}
+
+it("reads event counters and local effects for the selected branch independently of the last director run", async () => {
+  const choices = [
+    { node: 1, label: "Bay" },
+    { node: 2, label: "Forest" },
+  ]
+  const snapshot = { ...idle, events, enabled: true }
+  service.TavernDirector.mockResolvedValueOnce({ ...idle, events }).mockResolvedValueOnce({
+    ...snapshot,
+    events: { ...events, consumed: 1, fired: 0, pending: 3, notices: [], unlocks: ["Trail"] },
+  })
+  service.TavernSetDirector.mockResolvedValueOnce(snapshot)
+  service.TavernChat.mockResolvedValueOnce({ ...room, directorEnabled: true, branches: [{ node: 1, choices }] })
+  service.TavernChange.mockResolvedValueOnce({ ...room, directorEnabled: true, branches: [{ node: 2, choices }] })
+  await open()
+  const summary = q(".tavern-events")
+  expect(summary.textContent).toContain("角色卡事件 · 当前分支")
+  expect(summary.textContent).toContain("自动导演已关闭")
+  expect(summary.textContent).toContain("提示可能发送给主模型")
+  expect(summary.textContent).toContain("关闭期间不执行事件规则")
+  expect([...summary.querySelectorAll("dd")].map(field => field.textContent)).toEqual(["4", "7", "2", "0"])
+  expect([...summary.querySelectorAll("li")].map(item => item.textContent)).toEqual(["At the harbor", "Sunrise"])
+  expect(summary.querySelector("button, input, textarea, a")).toBeNull()
+  auto().click()
+  await tick()
+  expect(summary.querySelector("strong small")!.textContent).toBe("可执行")
+  panel().close()
+  const select = q<HTMLSelectElement>("[aria-label=切换分支]")
+  select.value = "2"
+  select.dispatchEvent(new Event("change"))
+  await tick()
+  expect(service.TavernChange).toHaveBeenCalledExactlyOnceWith("a", "room", 2, "select", "")
+  await open()
+  const next = q(".tavern-events")
+  expect([...next.querySelectorAll("dd")].map(field => field.textContent)).toEqual(["4", "1", "0", "3"])
+  expect(next.textContent).toContain("Trail")
+  expect(next.textContent).not.toMatch(/harbor|Sunrise|当前消息的本地通知/)
+  expect(service.TavernRunDirector).not.toHaveBeenCalled()
+  expect(service.TavernSend).not.toHaveBeenCalled()
+  expect(draft().value).toBe(" Draft  ")
+})
+
+it("shows safe issue codes alongside usable handlers without exposing prompts, proposals or state", async () => {
+  service.TavernDirector.mockResolvedValue({
+    ...success,
+    enabled: true,
+    output: { ...success.output, events: [{ name: "raw-marker", data: "raw-marker" }] },
+    events: {
+      ...events,
+      notices: ["<img> {{user}} token=private-marker", { text: "raw-marker" }],
+      unlocks: ["<a>Gate</a>", "password=private-marker"],
+      issues: ["card_event_duplicate_id", "card_event_duplicate_id", "/raw-marker", { message: "raw-marker" }],
+      pendingPrompts: [{ text: "raw-marker" }],
+      runtime: { state: "raw-marker" },
+      effects: [{ type: "prompt", text: "raw-marker" }],
+    },
+  })
+  await open()
+  const summary = q(".tavern-events")
+  expect(summary.textContent).toContain("可执行")
+  expect(summary.textContent).toContain("<img> {{user}} token=••••••")
+  expect(summary.textContent).toContain("<a>Gate</a>")
+  expect(summary.querySelector(".problem")!.textContent).toBe("问题码 · card_event_duplicate_id")
+  expect(panel().innerHTML).not.toMatch(/raw-marker|private-marker|object Object/)
+  expect(summary.querySelector("img, a")).toBeNull()
+})
+
+it("distinguishes protected data from historical counters and clears the panel without a summary", async () => {
+  const running = { ...idle, enabled: true, running: true }
+  service.TavernDirector.mockResolvedValueOnce({
+    ...running,
+    events: { ...events, valid: false, pending: ["raw-marker"], issues: ["director_protected"] },
+  })
+    .mockResolvedValueOnce({ ...running, events: { ...events, executable: false } })
+    .mockResolvedValueOnce({ ...idle, events: null })
+  await open()
+  const summary = q(".tavern-events")
+  expect(summary.textContent).toContain("无效或受保护")
+  expect(summary.textContent).toContain("director_protected")
+  expect(summary.textContent).not.toMatch(/raw-marker|harbor|Sunrise/)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(summary.textContent).toContain("未配置事件规则")
+  expect(summary.textContent).not.toContain("director_protected")
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(summary.childNodes).toHaveLength(0)
 })
