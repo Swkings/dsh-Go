@@ -13,6 +13,8 @@ import { authorCopies } from "./tavernAuthorCopies"
 import { authorHistory } from "./tavernAuthorHistory"
 import { tavernError } from "./tavernError"
 import type { CastShelf } from "./tavernPackCast"
+import { packDraftMedia } from "./tavernPackDraftMedia"
+import { draftReview } from "./tavernPackDraftReview"
 import "./tavernPacks.css"
 
 function choice(input: HTMLInputElement, text: string) {
@@ -68,6 +70,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card, update: CastShe
   const save = button(tr("确认导出"), undefined, "primary tavern-pack-draft-save")
   const fields = el("fieldset", "tavern-library")
   const copies = authorCopies(dialog, fields, card, update, book => currentCard.books.push(book))
+  const media = packDraftMedia(dialog, card.id, changed)
   const exportFields = el("div", "tool-list")
   exportFields.append(warning, packLabel, versionLabel, rootLabel, pathLabel, pathHint, bookTitle, books)
   const actions = row(preview, save)
@@ -90,7 +93,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card, update: CastShe
     } else history.replaceChildren()
     history.hidden = !next.history
     const explicit = next.history?.explicit
-    exportFields.hidden = actions.hidden = !explicit && next.draft?.hasDefinition === false && !next.books.length
+    media.select(next.draft)
     warning.textContent = explicit
       ? tr(
           "基线和部分变更可能重新包含已删除或修改前的私密信息，分享前请检查文件。变更选择仅用于导出，另存角色或世界书请切回整稿。",
@@ -129,16 +132,20 @@ export function packDraft(dialog: HTMLDialogElement, card: Card, update: CastShe
     findings.replaceChildren()
     problem.textContent = selection.history?.problem() ?? ""
     // hasDefinition and book names describe the full draft only.
-    const booksOnly = !selection.history?.explicit && selection.draft?.hasDefinition === false
-    rootLabel.hidden = pathLabel.hidden = pathHint.hidden = booksOnly
-    paths.disabled = root.checked || booksOnly
-    const empty = booksOnly && !selection.selected.size
+    const noDefinition = !selection.history?.explicit && selection.draft?.hasDefinition === false
+    rootLabel.hidden = pathLabel.hidden = pathHint.hidden = noDefinition
+    paths.disabled = root.checked || noDefinition
+    exportFields.hidden = actions.hidden = noDefinition && !selection.books.length && !media.available
+    const empty = noDefinition && !selection.selected.size && !media.selected.length
     status.textContent = exportFields.hidden
       ? tr("这份旧稿没有可导出的玩法声明或世界书。")
       : empty
-        ? tr("这份旧稿没有玩法声明，请至少选择一本世界书。")
+        ? media.available
+          ? tr("没有玩法声明时，请至少选择一本世界书或一张图片。")
+          : tr("这份旧稿没有玩法声明，请至少选择一本世界书。")
         : ""
-    preview.disabled = !!problem.textContent || empty || !pack.value.trim() || !version.value.trim()
+    preview.disabled =
+      media.pending || !!problem.textContent || empty || !pack.value.trim() || !version.value.trim()
   }
   pack.oninput = version.oninput = paths.oninput = root.onchange = changed
 
@@ -150,12 +157,14 @@ export function packDraft(dialog: HTMLDialogElement, card: Card, update: CastShe
     const { draft, books, selected, history } = selection
     const numbers = history?.explicit ? history.numbers() : undefined
     const roots = root.checked ? [""] : paths.value.split("\n").filter(Boolean)
+    const images = media.selected
     const request: PackDraftRequest = {
       cardId: card.id,
       packId: pack.value.trim(),
       packVersion: version.value.trim(),
       schemaRoots: numbers === undefined && draft?.hasDefinition === false ? [] : roots,
       bookIds: books.filter(book => selected.has(book.id)).map(book => book.id),
+      ...(images.length > 0 && { mediaIds: images.map(asset => asset.id) }),
       ...(draft && { draftId: draft.id, draftRevision: draft.revision }),
       ...(numbers && { selectChanges: true, changeNumbers: numbers }),
     }
@@ -164,33 +173,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card, update: CastShe
     try {
       const result = await service.TavernPreviewPackDraft(request)
       if (!dialog.open || current !== revision) return
-      if (numbers && (result.appliedChanges !== numbers.length || !result.previewId))
-        throw new Error("tavern/pack-draft-selection")
-      if (!result.hasDefinition && !result.resources) throw new Error("tavern/pack-draft-empty")
-      if (numbers)
-        findings.append(
-          el(
-            "p",
-            "",
-            numbers.length ? tr("已核对 {0} 项变更", result.appliedChanges) : tr("原始基线（不含变更）"),
-          ),
-        )
-      findings.append(
-        el("strong", "", result.hasDefinition ? tr("包含角色的玩法声明") : tr("仅包含世界书")),
-        el("p", "", tr("世界书 {0} 本 · 条目 {1} 条", result.resources, result.entries)),
-      )
-      if (result.issues?.includes("schema_roots_required"))
-        findings.append(el("p", "", tr("已保留状态定义。未选状态路径，不会生成状态补丁。")))
-      if (result.issues?.length)
-        findings.append(
-          el(
-            "p",
-            "",
-            history
-              ? tr("预览发现 {0} 个问题。", result.issues.length)
-              : tr("问题码 · {0}", maskSecrets(result.issues.join(" · "))),
-          ),
-        )
+      draftReview(findings, result, request, images, !!history)
       reviewed = { request, previewId: result.previewId }
       save.disabled = findings.hidden = false
     } catch (error) {
@@ -262,6 +245,7 @@ export function packDraft(dialog: HTMLDialogElement, card: Card, update: CastShe
         copies.cardActions,
         copies.result,
         exportFields,
+        media.panel,
         findings,
         status,
         problem,

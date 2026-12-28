@@ -4,10 +4,11 @@ import { action } from "./common"
 
 const knownErrors = translatedLabels({
   "tavern/invalid-lorebook": "无法解析世界书，请检查 JSON 文件。",
-  "tavern/pack-draft-empty": "角色没有玩法声明，请至少选择一本世界书。",
+  "tavern/pack-draft-empty": "没有玩法声明时，请至少选择一本世界书或一张图片。",
   "tavern/pack-draft-stale": "导出的来源或选项已更改，请重新预览。",
   "tavern/pack-draft-selection": "无法核对所选变更。请重新打开草稿并检查修订。",
   "tavern/pack-draft-dependency": "请勾选所需的前置变更，或取消依赖它的变更。",
+  "tavern/pack-draft-media": "无法核对所选图片，请重新检查可用媒体并预览。",
   "tavern/pack-draft-schema": "请检查状态路径。路径必须存在，不能重复或相互包含。",
   "tavern/pack-invalid": "玩法包格式无效，请检查 .dshpack 文件。",
   "tavern/pack-book-identity": "玩法包和已有世界书的标识冲突。请停用其中一个来源后重试。",

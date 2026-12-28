@@ -411,7 +411,9 @@ iOS 和鸿蒙的内置引擎沿用原生配方锁定的 Node 24.22.1。DSH 0.3.0
 
 导出包含所选范围内完整的 `extensions.dshgo` 声明和选中的世界书。状态路径只决定 `schemaPatches` 的内容。可以选整个状态根，也可以每行输入一条 JSON 指针，例如 `/cargo`。路径须沿对象属性指向现有节点，不能相互包含。没有选择路径时仍保留原声明。重复 ID 的世界书条目保留原文，映射指向最后生效的条目。
 
-预览核对资源数量、有效条目和问题码。源卡、已选书或选项变动后需重新预览。导出不会自动安装。文件不附带角色正文、媒体或聊天记录，但声明和书内可能含有私有设定、隐藏值和脚本，分享前请检查原文。
+「检查可用媒体」只列出当前主卡 CHARX 中可核实的内嵌 PNG 和 JPEG。原档与当前卡都必须声明同一文件。旧稿还需在迁移时核对原卡修订和媒体来源，之前迁入的旧稿不会自动补录。含角色正文、拍摄信息或其他不支持的附加数据的图片不列入候选。按序号、类型、格式和大小选择，默认不复制图片。选中的原图按包内新路径写入，为声明中匹配的背景与角色资源添加引用，自由文本保持不变。
+
+预览核对资源数量、有效条目和问题码。源卡、媒体、已选书或选项变动后需重新预览。导出不会自动安装。文件不附带角色正文或聊天记录。图片本身可能包含个人信息，声明和书内也可能含有私有设定、隐藏值和脚本，分享前请核查。
 
 #### 选择生效范围
 
@@ -497,7 +499,7 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 |---|---|
 | 历史配置 | 补齐多来源状态、执行记录、事件及其他复杂声明的旧配置识别，核对来源重映射与历史运行记录 |
 | 剧情和状态 | 补齐包内状态声明和跨来源事件，以及同包剧情、多包剧情覆盖和角色映射共同参与时的结算。未满足授权要求的秘密和动作保持关闭 |
-| 编辑与打包 | 补齐原生草稿编辑和媒体选择。导出带玩法包的角色卡时，合并生效声明并重写用户选择的资源引用 |
+| 编辑与打包 | 补齐原生草稿编辑和更多媒体格式。导出带玩法包的角色卡时，合并生效声明并重写用户选择的资源引用 |
 
 ### 酒馆助手脚本
 
@@ -551,7 +553,7 @@ export PUB_HOSTED_URL=https://pub.flutter-io.cn
 export DSH_DART_TAVERN="$PWD/packages/dsh_tavern"
 export DSH_DART_PACKAGES="$PWD/packages/dsh_client/.dart_tool/package_config.json"
 export DSH_DART_REMOTE_PACKAGES="$PWD/packages/dsh_remote/.dart_tool/package_config.json"
-go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPackEvents|TavernPacks|TavernPackDraft|TavernAuthorDraft|TavernDirectorMemory|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
+go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPackEvents|TavernPacks|TavernPackDraft|TavernAuthorDraft|TavernAuthorDraftMedia|TavernDirectorMemory|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
 go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
 ```
 
