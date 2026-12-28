@@ -1,9 +1,11 @@
 import { tr } from "../i18n"
-import { Blocks, BookOpen, Cable } from "lucide"
-import { rpc, subscribe } from "../api"
+import { Blocks, BookOpen } from "lucide"
+import { rpc } from "../api"
 import type { Tool } from "../shell"
 import { el, errorText, modal, notify } from "../ui"
 import { action, card, confirmAction, field, row, sessionSelect } from "./common"
+
+export { mcp } from "./mcp"
 
 interface Plugin {
   entryId: string
@@ -100,78 +102,6 @@ export const plugins: Tool = {
     type.onchange = load
     search.oninput = render
     void load()
-  },
-}
-
-interface Server {
-  name: string
-  configured: boolean
-  status: { state: string; toolCount?: number; reason?: string }
-}
-interface Probe {
-  ok: boolean
-  stage?: string
-  durationMs: number
-  toolNames: string[]
-  closeConfirmed: boolean
-}
-
-export const mcp: Tool = {
-  id: "mcp",
-  get label() {
-    return tr("MCP 服务")
-  },
-  get group() {
-    return tr("配置")
-  },
-  icon: Cable,
-  requiresConnection: true,
-  mount(root) {
-    const list = el("div", "tool-list")
-    let stop: (() => void) | undefined
-    function watch() {
-      stop?.()
-      list.replaceChildren(el("p", "muted", tr("正在同步…")))
-      stop = subscribe<Server[]>(
-        "mcpManager/watch",
-        {},
-        servers => {
-          list.replaceChildren()
-          for (const { name, status, configured } of servers) {
-            const item = card(
-              name,
-              [status.state, status.reason, status.toolCount == null ? "" : tr("{0} 个工具", status.toolCount)]
-                .filter(Boolean)
-                .join(" · "),
-            )
-            if (configured) {
-              const probe = action(tr("测试连接"), async () => {
-                const result = await rpc<Probe>("mcpManager/probe", { name })
-                const d = modal(result.ok ? tr("连接成功") : tr("连接失败"))
-                d.append(el("p", "", tr("耗时 {0} ms · {1}", Math.round(result.durationMs), result.stage || name)))
-                if (result.toolNames?.length) d.append(el("pre", "", result.toolNames.join("\n")))
-                if (!result.closeConfirmed) d.append(el("p", "problem", tr("主机未确认测试连接已释放")))
-                d.showModal()
-              })
-              item.append(
-                row(
-                  probe,
-                  action(tr("重启"), () =>
-                    confirmAction(tr("重启 MCP 服务？"), name, () => rpc("mcpManager/restart", { name })),
-                  ),
-                ),
-              )
-            }
-            list.append(item)
-          }
-          if (!servers.length) list.append(el("p", "muted", tr("当前主机没有 MCP 服务")))
-        },
-        message => list.replaceChildren(el("p", "problem", message)),
-      )
-    }
-    root.append(row(el("h2", "", tr("MCP 服务")), action(tr("刷新"), watch)), list)
-    watch()
-    return () => stop?.()
   },
 }
 
