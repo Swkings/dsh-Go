@@ -329,3 +329,24 @@ it.each([
 ])("localizes binding error %s", (code, message) => {
   expect(tavernError("tavern/pack-" + code)).toContain(message)
 })
+
+it("can disable a chat binding that prevents the transcript from opening", async () => {
+  service.TavernChat.mockRejectedValueOnce(new Error("tavern/pack-invalid"))
+  service.TavernBindings.mockResolvedValueOnce({
+    token,
+    bindings: [{ ...bound, regexes: 0, issues: ["invalid-regex-resource"] }],
+  })
+  await mount()
+  await click(".tavern-bindings-recover")
+  expect(service.TavernBindings).toHaveBeenCalledExactlyOnceWith(chatTarget)
+  expect(dialog().textContent).toContain("invalid-regex-resource")
+  await press("停用")
+  await click(".tavern-bindings-save")
+  expect(service.TavernSetBindings).toHaveBeenCalledExactlyOnceWith(chatTarget, token, expect.any(String), [
+    { kind: "setEnabled", bindingId: bound.bindingId, enabled: false },
+  ])
+  expect(service.TavernChat).toHaveBeenCalledTimes(2)
+  expect(service.TavernChat).toHaveBeenLastCalledWith("host", "chat")
+  expect(q(".tavern-bindings-recover")).toBeNull()
+  expect(q(".tavern-bindings-chat").closest("[hidden]")).toBeNull()
+})

@@ -202,6 +202,7 @@ export const tavern: Tool = {
     })
     function refreshBindingChat() {
       if (character && chat) return refreshSavedChat(character, chat.id)
+      if (character && sessions.value) return open(sessions.value)
     }
     function bindings(kind: "character" | "chat") {
       if (!character || library.disabled || cancel || disposed || (kind === "chat" && !chat)) return
@@ -532,7 +533,18 @@ export const tavern: Tool = {
         undoToken = loaded.undoToken ?? ""
         draw()
       } catch (e) {
-        if (current === loadID) error.textContent = tavernError(e)
+        if (current !== loadID || disposed) return
+        error.textContent = tavernError(e)
+        const code = e instanceof Error ? e.message : String(e)
+        if (code === "tavern/pack-invalid") {
+          // A broken display rule can prevent opening the transcript and its controls.
+          const target = { kind: "chat", cardId: character.card.id, chatId: id }
+          const recover = button(tr("对话玩法包"), undefined, "tavern-bindings-recover")
+          recover.onclick = () => {
+            if (current === loadID && !disposed) showBindings(dialog(tr("对话玩法包")), target, refreshBindingChat)
+          }
+          error.append(" ", recover)
+        }
       }
     }
 
