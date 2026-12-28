@@ -77,6 +77,8 @@ Future<_Json> _turn(TavernEngine engine, _Provider provider, String chat) async 
     'value': (saved['messageVariables'] as _Json?)?['dshgo'],
     'runtime': saved['dshgoStateRuntime'],
     'stateEffects': audit['stateEffects'],
+    'story': saved['dshgoStoryRuntime'],
+    'storyEffects': audit['storyEffects'],
   };
 }
 
@@ -92,11 +94,14 @@ Future<void> main(List<String> args) async {
       'director': {'enabled': true, 'every': 1000},
     });
     final card = await engine.importCard(
-      args.length == 4
+      args.length == 4 && args[3].endsWith('.json')
           ? await File(args[3]).readAsBytes()
           : utf8.encode('{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Guide","first_mes":"Welcome"}}'),
     );
     final pack = await engine.importGameplayPack(await File(args[1]).readAsBytes());
+    final story = args.length == 4 && args[3].endsWith('.dshpack')
+        ? await engine.importGameplayPack(await File(args[3]).readAsBytes())
+        : null;
     const scope = TavernPackScopeTarget(kind: TavernGameplayScope.global);
     final receipt = await engine.updateGameplayBindings(
       scope,
@@ -104,6 +109,7 @@ Future<void> main(List<String> args) async {
       operationId: 'bind',
       edits: [
         for (final key in ['a', 'b']) TavernPackBindingCreate(clientKey: key, packRef: pack.ref),
+        if (story != null) TavernPackBindingCreate(clientKey: 'story', packRef: story.ref),
       ],
     );
     final chat = await engine.createChat(card.id);

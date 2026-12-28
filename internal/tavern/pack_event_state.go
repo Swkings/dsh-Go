@@ -16,7 +16,10 @@ func ordinaryEventState(s *stateSchema) bool {
 
 func (c packEventComposition) validHostValue(saved fields) bool {
 	vars, _ := storyJSON(saved["messageVariables"]).(storyObject)
-	if saved[storyKey] != nil || saved["messageVariables"] != nil && vars == nil {
+	if raw := saved[storyKey]; raw != nil && (c.story == nil || storyInvalid(c.story.checkRuntime(storyJSON(raw), nil))) {
+		return false
+	}
+	if saved["messageVariables"] != nil && vars == nil {
 		return false
 	}
 	if raw := saved[eventKey]; raw != nil && (!c.legacy.defined || eventRuntimeIssue(storyJSON(raw)) != nil) {
@@ -36,11 +39,12 @@ func (c packEventComposition) validHostValue(saved fields) bool {
 // Disabling an event binding must leave the card's own state editable.
 // Only a private snapshot of this exact host can bridge its configuration ID.
 func (t tree) eventHostState(leaf int, card, saved fields) bool {
-	if saved[packConfigKey] == nil || card == nil || storyJSON(card["story"]) != nil {
+	if saved[packConfigKey] == nil || card == nil {
 		return false
 	}
 	c, ok := t.savedPackEvents(leaf)
-	if !ok || c == nil || c.hostState == nil && !c.legacy.defined || !stateEqual(c.hostState, cardStateDefinition(card)) || !c.validHostValue(saved) {
+	if !ok || c == nil || c.storyFromPack || c.hostState == nil && !c.legacy.defined && c.story == nil ||
+		!sameEventStory(c.story, storyFor(card)) || !stateEqual(c.hostState, cardStateDefinition(card)) || !c.validHostValue(saved) {
 		return false
 	}
 	d := cardEvents(card)

@@ -108,7 +108,7 @@ func TestPackEventStateAuthority(t *testing.T) {
 		{"missing value", ordinaryEventHost, "{}\n" + `{"mes":"old"}`},
 		{"hidden", strings.Replace(ordinaryEventHost, `"default":7`, `"default":7,"x-dsh-hidden":true`, 1), ""},
 		{"secret", strings.Replace(ordinaryEventHost, `"v":1`, `"v":1,"director":{"secretSlots":{}}`, 1), ""},
-		{"story", stateTurnCard, ""},
+		{"invalid story", strings.Replace(stateTurnCard, `"id":"sea"`, `"id":"port"`, 1), ""},
 		{"invalid history", ordinaryEventHost, "{}\n" + `{"mes":"old","extra":{"dshgo":{"tavernState":{"dshgoPackDefinitionConfigId":"unknown","messageVariables":{"dshgo":{"cargo":3,"locked":7}}}}}}`},
 		{"private value", ordinaryEventHost, "{}\n" + `{"mes":"old","extra":{"dshgo":{"tavernState":{"messageVariables":{"dshgo":{"cargo":3,"locked":7,"other":"unshared"}}}}}}`},
 	} {

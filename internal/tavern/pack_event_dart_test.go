@@ -16,12 +16,14 @@ func TestDartTavernPackEvents(t *testing.T) {
 	if root == "" {
 		t.Skip("DSH_DART_TAVERN unset, Dart tavern not run")
 	}
-	t.Run("local", func(t *testing.T) { compareDartPackEvents(t, root, false, false) })
-	t.Run("ordinary state", func(t *testing.T) { compareDartPackEvents(t, root, true, false) })
-	t.Run("combined", func(t *testing.T) { compareDartPackEvents(t, root, true, true) })
+	for _, mode := range []string{"local", "ordinary state", "combined", "story host", "story pack"} {
+		t.Run(mode, func(t *testing.T) { compareDartPackEvents(t, root, mode) })
+	}
 }
 
-func compareDartPackEvents(t *testing.T, root string, ordinary, combined bool) {
+func compareDartPackEvents(t *testing.T, root, mode string) {
+	combined := mode == "combined" || mode == "story host"
+	ordinary := mode == "ordinary state" || combined
 	ext := storyFixture(t, localPackEvents)
 	card := storyFixture(t, ordinaryEventHost)
 	var host storyObject
@@ -34,6 +36,11 @@ func compareDartPackEvents(t *testing.T, root string, ordinary, combined bool) {
 		  {"id":"private-mixed","name":"航标 🌊 <&>","once":true,"when":{"==":[{"var":"cargo"},2]},
 		  "do":[{"type":"state","ops":[{"op":"add","path":"/cargo","value":5,"why":"load"}]},
 		  {"type":"notice","text":"host arrival"},{"type":"prompt","text":"next {{user}}"}]}]}}`)
+	}
+	if mode == "story host" {
+		// The first chapter requires the card and both bound proposals,
+		// including the repeated handler's final state operation.
+		host["story"] = storyFixture(t, `{"acts":[{"id":"dock","when":{"==":[{"var":"cargo"},16]}},{"id":"sea"}]}`)
 	}
 	registry := ext["director"].(storyObject)["eventRules"].(storyObject)
 	first := packRows(registry["rules"])[0]
@@ -55,6 +62,21 @@ func compareDartPackEvents(t *testing.T, root string, ordinary, combined bool) {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), "dart", "run", "tool/wails_pack_events.dart", filepath.Join(dir, "dart"), pack, result)
+	var storyManifest storyObject
+	bindings := 2
+	if mode == "story pack" {
+		storyManifest = storyObject{"formatVersion": 1, "packId": "voyage", "packVersion": "story", "dshgo": storyFixture(t, `{"story":{"acts":[{"id":"dock","maxTurns":1},{"id":"sea"}]}}`)}
+		raw, err := encodePack(storyManifest, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "story.dshpack")
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd.Args = append(cmd.Args, path)
+		bindings++
+	}
 	if ordinary {
 		path := filepath.Join(dir, "card.json")
 		if err := os.WriteFile(path, encoded(storyObject{"spec": "chara_card_v3", "spec_version": "3.0", "data": card}), 0600); err != nil {
@@ -83,14 +105,20 @@ func compareDartPackEvents(t *testing.T, root string, ordinary, combined bool) {
 			HostConsumed               []any
 			Value, Runtime             storyObject
 			StateEffects               []any
+			Story                      storyObject
+			StoryEffects               []any
 		}
 	}
-	if err := json.Unmarshal(raw, &dart); err != nil || len(dart.Snapshot.Bindings) != 2 || len(dart.Turns) != 2 {
+	if err := json.Unmarshal(raw, &dart); err != nil || len(dart.Snapshot.Bindings) != bindings || len(dart.Turns) != 2 {
 		t.Fatal("missing Dart event turns", err)
 	}
 	var sources []packDefinitionSource
 	for _, b := range dart.Snapshot.Bindings {
-		sources = append(sources, packDefinitionSource{b.BindingID, manifest})
+		source := manifest
+		if b.PackRef.PackVersion == "story" {
+			source = storyManifest
+		}
+		sources = append(sources, packDefinitionSource{b.BindingID, source})
 	}
 	c := composePackEvents(host, directorPacks{dart.Snapshot}, sources)
 	perSource := 2
@@ -153,6 +181,29 @@ func compareDartPackEvents(t *testing.T, root string, ordinary, combined bool) {
 		}
 		if err := p.settleInvocation(doc, child, true, turn.Invocation); err != nil {
 			t.Fatal(err)
+		}
+		if mode == "story host" || mode == "story pack" {
+			run := modelTurn{t: doc, packs: &packTurn{story: cfg.storyConfig()}}
+			if err := run.settleStory(child); err != nil {
+				t.Fatal(err)
+			}
+			own := storyJSON(doc[child].Row["extra"]).(storyObject)["dshgo"].(storyObject)
+			progress, _ := storyJSON(doc.storyState(child)[storyKey]).(storyObject)
+			if progress["actId"] != "sea" || turn.Story["actId"] != "sea" {
+				t.Fatal("story missed event effects", i, progress, turn.Story)
+			}
+			// Invocation IDs are independently minted by the two engines.
+			for j, effect := range packRows(own["storyEffects"]) {
+				if effect["invocationId"] != progress["lastInvocationId"] || effect["effectId"] != fmt.Sprintf("%s:story:%d", progress["lastInvocationId"], j) {
+					t.Fatal("wrong chapter invocation")
+				}
+				effect["invocationId"] = turn.Story["lastInvocationId"]
+				effect["effectId"] = fmt.Sprintf("%s:story:%d", turn.Story["lastInvocationId"], j)
+			}
+			progress["lastInvocationId"] = turn.Story["lastInvocationId"]
+			if !stateEqual(progress, turn.Story) || !stateEqual(own["storyEffects"], turn.StoryEffects) {
+				t.Fatal("story progress or chapter effects differ", i)
+			}
 		}
 		saved = doc.storyState(child)
 		raw := saved[packRuntimeKey]

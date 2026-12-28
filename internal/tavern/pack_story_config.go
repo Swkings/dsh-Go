@@ -20,6 +20,8 @@ type packStoryConfig struct {
 	id                              string
 	story                           *storyDefinition
 	state                           *packStateConfig
+	events                          *packEventConfig
+	eventHost                       fields
 	protected, fallback, historical bool
 	snapshot                        packStorySnapshot
 }
@@ -70,7 +72,10 @@ func (t tree) composePackStory(card fields, packs directorPacks, sources []packD
 	if mixed != nil && mixed.id != "" && mixed.story != nil {
 		return mixed.storyConfig()
 	}
-	if cfg.fallback && len(t[0].PackStories) == 0 && len(t[0].LegacyStories) == 0 {
+	if cfg.fallback && raw != nil && len(t[0].PackEvents) != 0 {
+		cfg.eventHost = card
+	}
+	if cfg.fallback && cfg.eventHost == nil && len(t[0].PackStories) == 0 && len(t[0].LegacyStories) == 0 {
 		return nil
 	}
 	// A stateless snapshot cannot stand in for a state or event ledger.
@@ -105,6 +110,13 @@ func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {
 		}
 		return cfg.storyConfig(), true
 	}
+	if snapshot, mixed := t[0].PackEvents[id]; mixed {
+		c, valid := t.savedPackEvents(leaf)
+		if !valid || c.story == nil {
+			return nil, false
+		}
+		return (&packEventConfig{*c, snapshot}).storyConfig(), true
+	}
 	s, found := t[0].PackStories[id]
 	legacy, historical := t[0].LegacyStories[id]
 	if historical {
@@ -123,6 +135,10 @@ func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {
 }
 
 func (cfg *packStoryConfig) accepts(t tree, leaf int, saved fields) bool {
+	if cfg.events != nil {
+		c := cfg.events.composition
+		return !t.protectedBranch(leaf) && c.acceptsEventHistory(t, leaf, saved) && c.validHostValue(saved)
+	}
 	if cfg.state == nil {
 		return t.acceptsPackStory(leaf)
 	}
@@ -138,13 +154,13 @@ func (t tree) acceptsPackStory(leaf int) bool {
 		return false
 	}
 	cfg, valid := t.savedPackStory(leaf)
-	if !valid || cfg != nil && cfg.state != nil {
+	if !valid || cfg != nil && (cfg.state != nil || cfg.events != nil && !cfg.events.composition.storyFromPack) {
 		return false
 	}
 	saved := t.storyState(leaf)
 	// A matching current binding is not evidence that the old branch was
 	// valid. Check its progress against the archived story first.
-	if cfg != nil && cfg.historical && storyInvalid(cfg.story.checkRuntime(storyJSON(saved[storyKey]), nil)) {
+	if cfg != nil && (cfg.historical || cfg.events != nil) && storyInvalid(cfg.story.checkRuntime(storyJSON(saved[storyKey]), nil)) {
 		return false
 	}
 	if saved["dshgoStateRuntime"] != nil || saved[eventKey] != nil {
@@ -163,6 +179,14 @@ func (t tree) acceptsPackStory(leaf int) bool {
 }
 
 func (cfg *packStoryConfig) adopt(t tree, saved fields) {
+	if cfg.events != nil {
+		// A card chapter alone cannot create an event ledger. Its ordinary
+		// history stays portable until a pack handler really commits.
+		if cfg.events.composition.storyFromPack {
+			cfg.events.snapshot.adopt(t, saved)
+		}
+		return
+	}
 	if cfg.state != nil {
 		cfg.state.adopt(t, saved)
 		return

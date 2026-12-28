@@ -40,6 +40,9 @@ func (l *Library) hostGameplay(path string, t tree) (hostGameplay, error) {
 		c.checkHost(data, own)
 		if c.present {
 			host.events = &packEventConfig{c, c.snapshot(packs, sources)}
+			if c.story != nil && len(c.handlers) > 0 && (host.story == nil || !host.story.protected) {
+				host.story = host.events.storyConfig()
+			}
 		}
 	}
 	return host, nil

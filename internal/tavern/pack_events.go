@@ -12,15 +12,18 @@ type packEventHandler struct {
 }
 
 type packEventComposition struct {
-	hostEvents  storyObject
-	legacy      eventDefinition
-	hostState   storyObject
-	root        *stateSchema
-	stateGrant  string
-	promptGrant string
-	present     bool
-	handlers    []packEventHandler
-	issues      []string
+	hostStory     storyObject
+	story         *storyDefinition
+	storyFromPack bool
+	hostEvents    storyObject
+	legacy        eventDefinition
+	hostState     storyObject
+	root          *stateSchema
+	stateGrant    string
+	promptGrant   string
+	present       bool
+	handlers      []packEventHandler
+	issues        []string
 }
 
 func (c *packEventComposition) issue(code string) {
@@ -61,6 +64,13 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 	// Legacy handlers retain their own authorization and consumption domain.
 	if code := packEventCarrierIssue(card, true); code != "" {
 		c.issue(code)
+	}
+	if raw := card["story"]; raw != nil {
+		c.story = parsePackStory(encoded(raw))
+		if storyInvalid(c.story.issues) {
+			c.issue("not_composed")
+		}
+		c.hostStory, _ = raw.(storyObject)
 	}
 	if raw, declared := card["state"]; declared {
 		c.hostState, _ = raw.(storyObject)
@@ -117,6 +127,20 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 		}
 		director, _ := own["director"].(storyObject)
 		raw, declared := director["eventRules"]
+		if story, present := own["story"]; present {
+			// Only an independent stateless story. Do not resolve overrides
+			// or merge a story source with its own event registry.
+			if story == nil || declared || c.story != nil || c.legacy.defined || c.hostState != nil {
+				c.reject("not_composed")
+				return c
+			}
+			c.story = parsePackStory(encoded(story))
+			if storyInvalid(c.story.issues) || len(c.story.acts) == 0 {
+				c.reject("not_composed")
+				return c
+			}
+			c.storyFromPack = true
+		}
 		if !declared {
 			continue
 		}
@@ -168,7 +192,7 @@ func packEventCarrierIssue(own storyObject, host bool) string {
 	if director["secretSlots"] != nil {
 		return "state-protected"
 	}
-	if _, state := own["state"]; state && !host || own["story"] != nil {
+	if _, state := own["state"]; state && !host {
 		return "not_composed"
 	}
 	return ""

@@ -78,8 +78,15 @@ func storyFor(card fields) *storyDefinition {
 // The branch can change after admission, notably when regenerating a reply.
 // A snapshot on a sibling must not turn a plain card into a pack-bound one.
 func (cfg *packStoryConfig) forBranch(t tree, leaf int) *packStoryConfig {
-	if cfg != nil && cfg.fallback && t.storyState(leaf)[packConfigKey] == nil {
-		return nil
+	if cfg != nil && cfg.fallback {
+		saved := t.storyState(leaf)
+		if saved[packConfigKey] == nil {
+			return nil
+		}
+		if cfg.eventHost != nil && t.eventHostState(leaf, cfg.eventHost, saved) {
+			history, _ := t.savedPackStory(leaf)
+			return history
+		}
 	}
 	return cfg
 }
@@ -214,7 +221,7 @@ func (run *modelTurn) settleStory(child int) error {
 	}
 	var value any
 	var issues []any
-	if cfg != nil && cfg.state != nil {
+	if cfg != nil && (cfg.state != nil || cfg.events != nil && cfg.events.composition.hostState != nil) {
 		// accepts already validated the post-rule value against the
 		// compiled schema shared by this turn's state and story.
 		value = storyJSON(saved["messageVariables"]).(storyObject)["dshgo"]

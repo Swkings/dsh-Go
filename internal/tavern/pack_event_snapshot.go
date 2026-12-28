@@ -11,12 +11,14 @@ type packEventSnapshot struct {
 	Bindings   []packEventDeclaration
 	HostState  json.RawMessage `json:",omitempty"`
 	HostEvents json.RawMessage `json:",omitempty"`
+	HostStory  json.RawMessage `json:",omitempty"`
 }
 
 type packEventDeclaration struct {
 	InstalledPackID, BindingID string
 	OnceEpoch                  int
-	EventRules                 json.RawMessage
+	EventRules                 json.RawMessage `json:",omitempty"`
+	Story                      json.RawMessage `json:",omitempty"`
 }
 
 // Capture the registry before branch filtering. A bad ledger can exclude
@@ -32,6 +34,9 @@ func (c packEventComposition) snapshot(packs directorPacks, sources []packDefini
 	if c.hostEvents != nil {
 		s.HostEvents = encoded(c.hostEvents)
 	}
+	if c.hostStory != nil {
+		s.HostStory = encoded(c.hostStory)
+	}
 	active := activePackRules(packs, sources)
 	for _, src := range sources {
 		p, ok := active[src.bindingID]
@@ -40,9 +45,15 @@ func (c packEventComposition) snapshot(packs directorPacks, sources []packDefini
 		}
 		own, _ := src.manifest["dshgo"].(storyObject)
 		director, _ := own["director"].(storyObject)
+		row := packEventDeclaration{InstalledPackID: p.installedPackID, BindingID: p.bindingID, OnceEpoch: p.onceEpoch}
 		if raw, declared := director["eventRules"]; declared {
-			s.Bindings = append(s.Bindings, packEventDeclaration{p.installedPackID, p.bindingID, p.onceEpoch, encoded(raw)})
+			row.EventRules = encoded(raw)
+		} else if c.storyFromPack && own["story"] != nil {
+			row.Story = encoded(own["story"])
+		} else {
+			continue
 		}
+		s.Bindings = append(s.Bindings, row)
 	}
 	return s
 }
@@ -93,6 +104,12 @@ func (t tree) savedPackEvents(leaf int) (*packEventComposition, bool) {
 			BindingID: row.BindingID, PackRef: PackRef{InstalledPackID: row.InstalledPackID}, OnceEpoch: row.OnceEpoch, Enabled: true,
 		})
 		own := storyObject{"director": storyObject{"eventRules": storyJSON(row.EventRules)}}
+		if row.Story != nil {
+			if row.EventRules != nil {
+				return nil, false
+			}
+			own = storyObject{"story": storyJSON(row.Story)}
+		}
 		sources = append(sources, packDefinitionSource{row.BindingID, storyObject{"dshgo": own}})
 	}
 	host := storyObject{}
@@ -101,6 +118,9 @@ func (t tree) savedPackEvents(leaf int) (*packEventComposition, bool) {
 	}
 	if s.HostEvents != nil {
 		host["director"] = storyObject{"eventRules": storyJSON(s.HostEvents)}
+	}
+	if s.HostStory != nil {
+		host["story"] = storyJSON(s.HostStory)
 	}
 	c := composePackEvents(host, directorPacks{scope}, sources)
 	if len(c.handlers) == 0 {
@@ -111,7 +131,7 @@ func (t tree) savedPackEvents(leaf int) (*packEventComposition, bool) {
 
 func (t tree) onlyPackEvents(leaf int) bool {
 	c, ok := t.savedPackEvents(leaf)
-	if !ok || c == nil || c.hostState != nil || c.legacy.defined || t.protectedBranch(leaf) {
+	if !ok || c == nil || c.hostState != nil || c.legacy.defined || c.story != nil || t.protectedBranch(leaf) {
 		return false
 	}
 	c.checkEventState(t.storyState(leaf), true)

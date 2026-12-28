@@ -23,11 +23,9 @@ func (c *packEventComposition) checkBranch(doc tree, leaf int, protected bool) {
 		return
 	}
 	saved := doc.storyState(leaf)
-	if saved[packConfigKey] != nil {
-		if prev, ok := doc.savedPackEvents(leaf); !ok || !stateEqual(prev.hostState, c.hostState) || prev.legacy.fingerprint != c.legacy.fingerprint {
-			c.reject("gameplay_state_unavailable")
-			return
-		}
+	if !c.acceptsEventHistory(doc, leaf, saved) {
+		c.reject("gameplay_state_unavailable")
+		return
 	}
 	c.checkEventState(saved, false)
 }
