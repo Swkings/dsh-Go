@@ -3,7 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ToolContext } from "../shell"
 import { profile } from "./profile"
 
-const bridge = vi.hoisted(() => ({ PreviewProfile: vi.fn(), ApplyProfile: vi.fn() }))
+const bridge = vi.hoisted(() => ({
+  PreviewProfile: vi.fn(),
+  ApplyProfile: vi.fn(),
+  ReadProfileExport: vi.fn(),
+  SaveProfile: vi.fn(),
+  ProfileCode: vi.fn(),
+}))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => bridge)
 vi.mock("../api", () => ({ api: {} }))
 
@@ -100,4 +106,60 @@ it("reads the file locally and ignores a late response after leaving the tool", 
   finish(plan)
   await response
   expect(apply()).toBeNull()
+})
+
+const preferences = {
+  connection: "7",
+  fields: [
+    { namespace: "ui-theme", field: "fontSize", value: 16 },
+    { namespace: "ui-sidebar-documentpreview", field: "newFilePreview", value: false },
+  ],
+}
+const loadPreferences = () => root.querySelectorAll<HTMLButtonElement>(".tool-card > .tool-row button")[1]
+async function exportControls() {
+  bridge.ReadProfileExport.mockResolvedValue(preferences)
+  loadPreferences().click()
+  await vi.waitFor(() => expect(find(".profile-export input")).toBeTruthy())
+  const [save, generate] = root.querySelectorAll<HTMLButtonElement>(".profile-export button")
+  const [first, second] = root.querySelectorAll<HTMLInputElement>(".profile-export input")
+  return { save, generate, first, second }
+}
+
+it("exports only checked overrides and invalidates the old code when selection changes", async () => {
+  expect(bridge.ReadProfileExport).not.toHaveBeenCalled()
+  const { save, generate, first, second } = await exportControls()
+  expect(save.disabled).toBe(true)
+  expect(generate.disabled).toBe(true)
+  bridge.ProfileCode.mockResolvedValue("sample-code")
+  second.click()
+  generate.click()
+  expect(first.disabled).toBe(true)
+  expect(loadPreferences().disabled).toBe(true)
+  await vi.waitFor(() =>
+    expect(find<HTMLTextAreaElement>(".profile-output textarea").value).toBe("sample-code"),
+  )
+  expect(bridge.ProfileCode.mock.calls).toEqual([[{ connection: "7", fields: [preferences.fields[1]] }]])
+  second.click()
+  expect(find(".profile-output textarea")).toBeNull()
+  expect(generate.disabled).toBe(true)
+  first.click()
+  bridge.SaveProfile.mockResolvedValue(false)
+  save.click()
+  await vi.waitFor(() => expect(find(".profile-output").textContent).toBe("已取消"))
+  expect(bridge.SaveProfile.mock.calls).toEqual([[{ connection: "7", fields: [preferences.fields[0]] }]])
+  expect(bridge.ApplyProfile).not.toHaveBeenCalled()
+})
+
+it("clears stale selections without leaking an RPC failure or re-exporting on reload", async () => {
+  const { save, first } = await exportControls()
+  first.click()
+  bridge.SaveProfile.mockRejectedValue(new Error("private error"))
+  save.click()
+  await vi.waitFor(() => expect(root.textContent).toContain("无法导出设置"))
+  expect(root.textContent).not.toContain("private error")
+  expect(find(".profile-export input")).toBeNull()
+  bridge.ReadProfileExport.mockResolvedValue({ connection: "9", fields: [] })
+  loadPreferences().click()
+  await vi.waitFor(() => expect(root.textContent).toContain("没有可导出"))
+  expect(bridge.SaveProfile).toHaveBeenCalledTimes(1)
 })

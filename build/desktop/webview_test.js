@@ -565,7 +565,7 @@
   composer.value = ""
   composer.dispatchEvent(new Event("input"))
   await step()
-  await tool("导入主机设置")
+  await tool("主机设置导入与导出")
   const settings = await wait(".tool-page textarea")
   settings.value = await (await fetch("/test-profile")).text()
   settings.dispatchEvent(new Event("input"))
@@ -581,6 +581,16 @@
   await wait(".profile-results label")
   if (document.querySelectorAll(".profile-results label").length !== count - 1) return
   if (document.querySelector(".profile-results").textContent.includes("ui-workspace.recentViewLimit")) return
+  await step()
+  ;(await wait(".tool-page button:enabled", "读取可导出的设置")).click()
+  const portable = await wait(".profile-export label", "ui-workspace.recentViewLimit · 16")
+  if (document.querySelector(".profile-export input:checked")) return
+  portable.querySelector("input").click()
+  ;(await wait(".profile-export button:enabled", "生成配置码")).click()
+  settings.value = (await wait(".profile-output textarea[readonly]")).value
+  settings.dispatchEvent(new Event("input"))
+  ;(await wait(".tool-page button:enabled", "预览设置")).click()
+  await wait(".profile-results", "没有可导入的差异")
   await step()
   await tool("模型与权限")
   ;(await wait(".provider-add:enabled")).click()

@@ -3,6 +3,7 @@ import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desk
 import { tr, translatedLabels } from "../i18n"
 import type { Tool } from "../shell"
 import { button, el } from "../ui"
+import { profileExport } from "./profileExport"
 import { card, row } from "./common"
 
 const status = translatedLabels({
@@ -30,17 +31,20 @@ export const profile: Tool = {
   icon: FileSliders,
   requiresConnection: true,
   get label() {
-    return tr("导入主机设置")
+    return tr("主机设置导入与导出")
   },
   get group() {
     return tr("配置")
   },
   mount(root, ctx) {
-    const input = card(this.label, tr("仅将勾选的用户设置写入当前 DSH 主机。不会导入账号、密钥、脚本或插件。"))
+    const input = card(
+      tr("导入主机设置"),
+      tr("仅将勾选的用户设置写入当前 DSH 主机。不会导入账号、密钥、脚本或插件。"),
+    )
     const file = el("input")
     file.type = "file"
     file.accept = ".dshgo"
-    file.setAttribute("aria-label", this.label)
+    file.setAttribute("aria-label", tr("导入主机设置"))
     const code = el("textarea")
     code.autocomplete = "off"
     code.spellcheck = false
@@ -51,8 +55,12 @@ export const profile: Tool = {
     const results = el("div", "tool-list profile-results")
     results.setAttribute("aria-live", "polite")
     input.append(el("strong", "", ctx.host), code, row(file, preview))
-    root.append(input, results)
     let closed = false
+    root.append(
+      input,
+      results,
+      profileExport(ctx.host, () => closed),
+    )
     function busy(active: boolean) {
       code.disabled = file.disabled = active
       preview.disabled = active || (!code.value.trim() && !file.files?.length)
