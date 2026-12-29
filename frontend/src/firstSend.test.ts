@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ChatEvent, ChatSetup } from "./api"
 import { Chat } from "./chat"
 
@@ -30,7 +30,11 @@ let chat: Chat
 let input: HTMLTextAreaElement
 let emit: (event: ChatEvent) => void
 
+afterEach(() => localStorage.removeItem("dsh-go.chat-suggestions"))
+
 beforeEach(() => {
+  // Keep first-send connection checks independent from the welcome screen subscription.
+  localStorage.setItem("dsh-go.chat-suggestions", "false")
   vi.resetAllMocks()
   vi.stubGlobal(
     "ResizeObserver",

@@ -22,7 +22,7 @@ const api = vi.hoisted(() => ({
   sendWithFiles: vi.fn(),
   executeCommand: vi.fn(),
 }))
-vi.mock("./api", () => ({ api }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
 beforeEach(() => {

@@ -18,7 +18,8 @@ const api = vi.hoisted(() => ({
   create: vi.fn(),
   send: vi.fn(),
 }))
-vi.mock("./api", () => ({ api }))
+const subscribe = vi.hoisted(() => vi.fn())
+vi.mock("./api", () => ({ api, subscribe }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
 const preference = "dsh-go.chat-suggestions"
@@ -61,6 +62,7 @@ function settings() {
 }
 
 beforeEach(() => {
+  subscribe.mockImplementation(() => vi.fn())
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
   }
@@ -201,4 +203,38 @@ it("离线开关同步现有入口与新会话，拒写或回读不符时保留�
     expect(source.querySelector<HTMLFieldSetElement>(".chat-suggestions")!.hidden).toBe(false)
   next.close()
   peer.dispose()
+})
+
+it("新对话按主机推荐插入到选区后，保留草稿设置，切换会话后回收", async () => {
+  const chat = main()
+  const setup = { preset: "writer" }
+  api.promptConnection.mockResolvedValue("current")
+  api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [{ id: "", text: "先检查", setup }] })
+  chat.bindDrafts(true)
+  await chat.resumeDrafts()
+  const [method, args, push] = subscribe.mock.calls[0]
+  expect([method, args]).toEqual(["chatStarters", { connection: "current" }])
+  const input = editor(chat.root)
+  input.setSelectionRange(0, 1)
+  push([{ title: "写测试", subtitle: "保留原有数据", text: "打个样" }])
+  const [pick] = cards(chat.root)
+  expect(pick.textContent).toBe("写测试保留原有数据")
+  expect(input.value).toBe("先检查")
+  pick.click()
+  expect(input.value).toBe("先 打个样 检查")
+  expect(input.selectionStart).toBe(6)
+  expect(document.activeElement).toBe(input)
+  await chat.flushDrafts()
+  expect(api.saveDrafts).toHaveBeenCalledWith("owner", [{ id: "", text: input.value, setup }])
+  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.sendWithFiles).not.toHaveBeenCalled()
+  expect(api.send).not.toHaveBeenCalled()
+  chat.open("other")
+  expect(subscribe.mock.results[0].value).toHaveBeenCalledOnce()
+  push([{ title: "迟到", text: "旧主机" }])
+  pick.click()
+  expect(cards(chat.root)).toHaveLength(0)
+  expect(input.value).toBe("")
+  chat.reset()
 })
