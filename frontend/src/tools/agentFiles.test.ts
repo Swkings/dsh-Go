@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { agent } from "../api"
 import { applyLanguage, tr } from "../i18n"
 import { agentChat } from "./agentChat"
@@ -7,7 +7,18 @@ import { agentChat } from "./agentChat"
 vi.mock("../api", () => ({ api: {}, agent: vi.fn() }))
 const call = vi.mocked(agent)
 const note = new File(["note"], "report.txt")
-const image = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], "picture.bin")
+// Same 2 × 3 PNG as runtime/tests/agent-host-images.test.mjs.
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAFklEQVR4nGP8z8Dwn4GBgYGJAQrgDAAxOwIE7x6DkQAAAABJRU5ErkJggg=="
+const image = new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], "picture.bin")
+const limits = {
+  mediaTypes: ["image/png", "image/jpeg"],
+  maxImageBytes: 2097152,
+  maxImagesPerMessage: 1,
+  maxMessageImageBytes: 2097152,
+  maxImageDimension: 2000,
+  maxImagePixels: 4000000,
+}
+const decode = vi.fn()
 const bound = { key: "codex/one", instanceId: "one", fileScope: "local" }
 const stage = "agent-file-stage",
   submit = "agent-file-submit",
@@ -58,7 +69,12 @@ function mount(session: Record<string, unknown> = {}, peer?: string) {
   return { root, form, text, input, send, problem, chat, pick, edit }
 }
 
+beforeEach(() => {
+  vi.stubGlobal("createImageBitmap", decode.mockResolvedValue({ width: 2, height: 3, close: vi.fn() }))
+})
+
 afterEach(async () => {
+  vi.unstubAllGlobals()
   vi.resetAllMocks()
   document.body.replaceChildren()
   await applyLanguage("zh")
@@ -86,7 +102,7 @@ test("本机明确发送前不上传。选择、粘贴与拖放均保留草稿�
   expect(clientMessageId).toBeTruthy()
   const context = { ...bound, clientMessageId }
   expect(call.mock.calls).toEqual([
-    [stage, { ...context, index: 0, name: image.name, size: 8, offset: 0, data: "iVBORw0KGgo=" }],
+    [stage, { ...context, index: 0, name: image.name, size: image.size, offset: 0, data: png }],
     [stage, { ...context, index: 1, name: note.name, size: 4, offset: 0, data: "bm90ZQ==" }],
     [submit, { ...context, text: "compare", placement: "followup", count: 2, images: undefined }],
   ])
@@ -94,7 +110,7 @@ test("本机明确发送前不上传。选择、粘贴与拖放均保留草稿�
 })
 
 test("原始字节按 2 MiB 分片，混发的内联图片只进入最后发送请求", async () => {
-  const { send, pick } = mount({ capabilities: { fileUploads: 1, images: {} } })
+  const { send, pick } = mount({ capabilities: { fileUploads: 1, images: limits } })
   const size = 2 * 1024 * 1024
   await pick("drop", new File([new Uint8Array(size), "x"], "file"), image)
   call
@@ -110,8 +126,53 @@ test("原始字节按 2 MiB 分片，混发的内联图片只进入最后发送�
     text: "",
     placement: "turn",
     count: 1,
-    images: [{ name: image.name, mediaType: "image/png", base64: "iVBORw0KGgo=" }],
+    images: [{ name: image.name, mediaType: "image/png", base64: png }],
   })
+})
+
+test("混发时图片张数和解码先于文件暂存，出错时完整保留草稿", async () => {
+  const { form, pick, edit, send, text, problem } = mount({ capabilities: { fileUploads: 1, images: limits } })
+  await pick("drop", note, image, image)
+  edit("keep")
+  send.click()
+  await vi.waitFor(() => expect(problem.textContent).toContain("最多发送 1 张图片"))
+  expect(decode).not.toHaveBeenCalled()
+  expect(form.querySelectorAll("img")).toHaveLength(2)
+  form.querySelector<HTMLButtonElement>('button[aria-label="移除 picture.bin"]')!.click()
+  decode.mockRejectedValueOnce(new Error("private-decoder-error"))
+  send.click()
+  await vi.waitFor(() => expect(problem.textContent).toContain("无法读取图片"))
+  expect(problem.textContent).not.toContain("private-decoder-error")
+  expect(text.value).toBe("keep")
+  expect(form.querySelectorAll("img")).toHaveLength(1)
+  expect(form.querySelectorAll(".file-preview")).toHaveLength(1)
+  expect(call).not.toHaveBeenCalled()
+})
+
+test.each([true, false])("图片提交回执不确定时原样重试，普通文件混发=%s", async mixed => {
+  const { chat, pick, edit, send, text, problem } = mount({ capabilities: { fileUploads: 1, images: limits } })
+  await pick("paste", ...(mixed ? [image, note] : [image]))
+  edit("retry")
+  if (mixed) call.mockResolvedValueOnce({ complete: true })
+  call.mockRejectedValueOnce(new Error("submission-unknown")).mockResolvedValueOnce({ accepted: true })
+  send.click()
+  await vi.waitFor(() => expect(problem.textContent).not.toBe(""))
+  expect(text.value).toBe("retry")
+  chat.apply({ instanceId: "one", activeTurn: { turnToken: 1 }, events: [] })
+  send.click()
+  await vi.waitFor(() => expect(text.value).toBe(""))
+  expect(ops()).toEqual(mixed ? [stage, submit, submit] : ["submit", "submit"])
+  expect(call.mock.calls.at(-1)).toEqual(call.mock.calls.at(-2))
+  expect(decode).toHaveBeenCalledTimes(1)
+})
+
+test("离开会话后才完成的图片处理不会继续上传或发送", async () => {
+  const { chat, pick, send, text } = mount({ capabilities: { fileUploads: 1, images: limits } })
+  await pick("drop", image, note)
+  send.click()
+  chat.dispose()
+  await vi.waitFor(() => expect(text.readOnly).toBe(false))
+  expect(call).not.toHaveBeenCalled()
 })
 
 test("取消上传保留草稿，取消完成后仅显式重试使用原请求", async () => {
@@ -189,9 +250,9 @@ test("明确拒绝和修改文本都会换请求标识，主机未确认的私�
 
 test("配对电脑与旧主机不接受文件，原有图片路径不变", async () => {
   for (const [session, peer] of [
-    [{ capabilities: { images: {}, fileUploads: 1 } }, "remote"],
-    [{ capabilities: { images: {} } }, undefined],
-    [{ capabilities: { images: {}, fileUploads: 1 }, fileScope: undefined }, undefined],
+    [{ capabilities: { images: limits, fileUploads: 1 } }, "remote"],
+    [{ capabilities: { images: limits } }, undefined],
+    [{ capabilities: { images: limits, fileUploads: 1 }, fileScope: undefined }, undefined],
   ] as const) {
     const { chat, pick, input, send, problem } = mount(session, peer)
     expect(input.accept).toContain("image/png")
