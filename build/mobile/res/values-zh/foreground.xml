@@ -1,5 +1,6 @@
 <resources>
-    <string name="foreground_enable">允许本机引擎在应用前台请求打开一次拨号盘、日程编辑页或地图搜索吗？具体内容还需你确认。30 分钟后、离开应用或锁屏时自动撤销。</string>
+    <string name="foreground_enable">允许本机引擎在应用前台请求打开一次拨号盘、日程编辑页、地图搜索或未填写收件人的短信草稿吗？具体内容还需你确认。30 分钟后、离开应用或锁屏时自动撤销。</string>
+    <string name="foreground_sms">在默认短信应用中打开未填写收件人的草稿吗？该应用将接收以下正文，并可能保留草稿。选择收件人和发送都需你手动完成。\n%1$s</string>
     <string name="foreground_map">将以下查询发送给地图应用吗？是否开始导航由你决定。\n%1$s</string>
     <string name="foreground_target">本机引擎 · 会话 %1$s\n目标应用 · %2$s\n\n%3$s</string>
     <string name="foreground_dial">打开拨号盘并填入 %1$s？需要你手动拨出。</string>

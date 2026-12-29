@@ -10,6 +10,7 @@ internal class ForegroundCoreTest : ForegroundSurface {
     private val relay = Any()
     private var visible = true
     private var target = "example.dial"
+    private var defaultSms: String? = null
     private var uid = 87
     private var startFails = false
     private var beforeCommit: () -> Unit = {}
@@ -28,8 +29,10 @@ internal class ForegroundCoreTest : ForegroundSurface {
     }
     override fun resolve(spec: IntentSpec): DraftPlan? {
         if (target.isEmpty()) return null
-        val app = AppEntry(target, PhoneAppIdentity(target, uid))
-        return DraftPlan(spec, SystemTarget.Known(app), "ExampleActivity")
+        return DraftPlan.forHandler(spec, SystemHandler(target, "ExampleActivity", uid)) {
+            assertTrue(spec is IntentSpec.SmsDraft)
+            defaultSms
+        }
     }
     override fun describe(plan: DraftPlan, caller: PhoneCaller) = "${caller.sessionId} / ${plan.packageName} / ${plan.spec}"
     override fun open(plan: DraftPlan, commit: () -> Boolean): SysResult {
@@ -41,6 +44,7 @@ internal class ForegroundCoreTest : ForegroundSurface {
     }
 
     private val dial = """{"kind":"dial","number":"+123456"}"""
+    private val sms = """{"kind":"sms_draft","text":"Meet by 10? & #12"}"""
     private val mapSearch = """{"kind":"navigate","destination":"A & B+站/1?q=#x"}"""
     private val valid = """{"v":1,"sessionId":"origin","runId":"run","callId":"call","runLifecycle":1}"""
     private fun call(args: String = dial, caller: String = valid, name: String = "intent"): McpServer.Dispatch {
@@ -176,6 +180,85 @@ internal class ForegroundCoreTest : ForegroundSurface {
         assertEquals("ready", controller.state())
         assertEquals(1, shown.size)
         assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun smsOnlyOpensAConfirmedEmptyRecipientDraftInTheDefaultApp() {
+        fun catalog() = (controller.server.dispatch("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")
+            as McpServer.Dispatch.Reply).line
+        assertFalse(catalog().contains("sms_draft"))
+        enable()
+        assertTrue(catalog().contains("sms_draft"))
+        target = "example.sms"
+        defaultSms = target
+        onDraft = { p ->
+            assertEquals("origin", p.ticket.content.sessionId)
+            assertTrue(p.ticket.content.text.contains(target))
+            assertTrue(p.ticket.content.text.contains("Meet by 10? & #12"))
+            assertTrue(attempts.isEmpty())
+            assertTrue(p.choose(PromptChoice.ALLOW_ONCE))
+        }
+        val result = submit(sms)
+        assertTrue(result, result.contains("Requested SMS editor only"))
+        assertFalse(result.contains("Meet by 10"))
+        val draft = attempts.single() as IntentSpec.SmsDraft
+        assertEquals("Meet by 10? & #12", draft.text)
+        assertNull(draft.number)
+        val destination = DraftDestination.from(draft)!!
+        assertEquals("android.intent.action.SENDTO", destination.action)
+        assertEquals("smsto:", destination.uri)
+        assertNull(DraftDestination.from(draft.copy(number = "+123456")))
+        assertFalse(catalog().contains("sms_draft"))
+    }
+
+    @Test fun smsCannotAddressSendOrHideContent() {
+        enable()
+        val draft = mapOf("kind" to "sms_draft", "text" to "Hello")
+        for (extra in listOf(
+            mapOf("number" to "123"), mapOf("address" to "123"), mapOf("app" to "other"),
+            mapOf("uri" to "smsto:123"), mapOf("component" to "other"), mapOf("send" to true),
+            mapOf("text" to "A\u202eB"), mapOf("text" to "A\nB"), mapOf("text" to "x".repeat(257)),
+        )) submit(Json.write(draft + extra))
+        assertEquals("ready", controller.state())
+        assertEquals(1, shown.size)
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun smsRequiresTheSameVerifiedHandlerEvenAfterReview() {
+        target = "example.sms"
+        for ((i, pkg) in listOf(null, "other.sms").withIndex()) {
+            enable()
+            defaultSms = pkg
+            val refused = submit(sms, valid.replace("\"run\"", "\"denied$i\""))
+            assertTrue(refused, refused.contains("Cannot verify the default Android SMS app"))
+            assertTrue(refused.contains("\"isError\":true"))
+            assertFalse(refused.contains("Meet by 10"))
+        }
+        assertTrue(shown.none { it.ticket.content.sessionId != null })
+        enable()
+        defaultSms = target
+        onDraft = { p -> defaultSms = "other.sms"; p.choose(PromptChoice.ALLOW_ONCE) }
+        val changed = submit(sms)
+        assertTrue(changed, changed.contains("Cannot verify the default Android SMS app"))
+        assertTrue(changed.contains("\"isError\":true"))
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun smsStillNeedsSpecificConsentAndNeverRetriesAStart() {
+        target = "example.sms"
+        defaultSms = target
+        enable()
+        onDraft = { it.choose(PromptChoice.REJECT) }
+        submit(sms)
+        assertTrue(attempts.isEmpty())
+        enable()
+        onDraft = { it.choose(PromptChoice.ALLOW_ONCE) }
+        startFails = true
+        val failed = submit(sms, valid.replace("\"run\"", "\"other\""))
+        assertTrue(failed, failed.contains("Opening the SMS editor is unconfirmed"))
+        assertTrue(failed.contains("\"isError\":true"))
+        assertFalse(failed.contains("Meet by 10"))
+        assertEquals(1, attempts.size)
+        assertEquals("off", controller.state())
     }
 
     @Test fun mapSearchExposesOnlyAReviewedEncodedTextQuery() {

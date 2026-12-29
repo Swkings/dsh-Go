@@ -18,6 +18,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.CalendarContract
+import android.provider.Telephony
 import com.wails.app.MainActivity
 import com.wails.app.R
 import java.io.File
@@ -134,6 +135,7 @@ internal class ForegroundPhone private constructor(private val app: Context, pri
     private fun intent(spec: IntentSpec): Intent? {
         val destination = DraftDestination.from(spec) ?: return null
         val draft = Intent(destination.action, Uri.parse(destination.uri))
+        if (spec is IntentSpec.SmsDraft) draft.putExtra("sms_body", spec.text)
         if (spec is IntentSpec.Calendar) {
             draft.putExtra(CalendarContract.Events.TITLE, spec.title)
                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, spec.beginMs)
@@ -162,14 +164,13 @@ internal class ForegroundPhone private constructor(private val app: Context, pri
         val matches = pm.queryIntentActivities(draft, flags).map { handler(it.activityInfo) ?: return null }
         val selected = handler(pm.resolveActivity(draft, flags)?.activityInfo)
         val known = SystemHandlers.resolve(matches, selected, null, false) as? SystemResolution.Known ?: return null
-        val recipient = known.handler
-        val target = AppEntry(recipient.packageName, PhoneAppIdentity(recipient.packageName, recipient.uid))
-        DraftPlan(spec, SystemTarget.Known(target), recipient.component)
+        DraftPlan.forHandler(spec, known.handler) { Telephony.Sms.getDefaultSmsPackage(app) }
     }.getOrNull()
 
     override fun describe(plan: DraftPlan, caller: PhoneCaller): String {
         val description = when (val spec = plan.spec) {
             is IntentSpec.Dial -> app.getString(R.string.foreground_dial, spec.number)
+            is IntentSpec.SmsDraft -> app.getString(R.string.foreground_sms, spec.text)
             is IntentSpec.Navigate -> app.getString(R.string.foreground_map, spec.destination)
             is IntentSpec.Calendar -> {
                 val fmt = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.systemDefault())

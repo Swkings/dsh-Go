@@ -9,6 +9,8 @@ internal class DraftDestination private constructor(val action: String, val uri:
             is IntentSpec.Dial -> IntentSpec.phoneNumber(spec.number)?.let {
                 DraftDestination(android.content.Intent.ACTION_DIAL, "tel:$it")
             }
+            is IntentSpec.SmsDraft -> if (spec.number == null)
+                DraftDestination(android.content.Intent.ACTION_SENDTO, "smsto:") else null
             is IntentSpec.Calendar -> DraftDestination(android.content.Intent.ACTION_INSERT, "content://com.android.calendar/events")
             // Only the generic text query, never a vendor route or a caller-supplied URI.
             is IntentSpec.Navigate -> if (spec.destination != null && spec.lat == null && spec.lng == null && spec.map == null)
@@ -36,10 +38,21 @@ internal data class DraftPlan(
 ) : SystemLaunch {
     override val packageName: String get() = target.app.packageName
 
+    companion object {
+        fun forHandler(spec: IntentSpec, handler: SystemHandler, defaultSms: () -> String?): DraftPlan? {
+            // A handler for smsto: is not necessarily the user's default SMS app.
+            if (spec is IntentSpec.SmsDraft && handler.packageName != defaultSms()) return null
+            val target = AppEntry(handler.packageName, PhoneAppIdentity(handler.packageName, handler.uid))
+            return DraftPlan(spec, SystemTarget.Known(target), handler.component)
+        }
+    }
+
     fun receipt(started: Boolean): SysResult {
         val message = when {
             spec is IntentSpec.Navigate && started -> "Requested map search only. No route or result confirmed. Do not retry."
             spec is IntentSpec.Navigate -> "Opening the map search is unconfirmed. Check the phone and do not retry."
+            spec is IntentSpec.SmsDraft && started -> "Requested SMS editor only. The user must choose a recipient and send. Do not retry."
+            spec is IntentSpec.SmsDraft -> "Opening the SMS editor is unconfirmed. Check the default SMS app and do not retry."
             started -> "Requested editor only. The user must finish in Android. Do not retry."
             else -> "Opening the editor is unconfirmed. Check the phone and do not retry."
         }
@@ -49,17 +62,19 @@ internal data class DraftPlan(
 
 private val dialFields = setOf("kind", "number")
 private val calendarFields = setOf("kind", "title", "begin", "end", "all_day", "location", "description")
+private val smsFields = setOf("kind", "text")
 private val mapFields = setOf("kind", "destination")
 private val restrictedIntent = PhoneToolCatalog.Tool(
     PhoneToolCatalog.INTENT,
     "Request the foreground Android dial pad (number), calendar event editor " +
         "(title, begin, optional end, all_day, location and description), " +
-        "or navigate (destination, map search only, no route). " +
-        "Local native confirmation required. Never places a call or saves an event. Do not retry.",
+        "sms_draft (text only, no recipient, default SMS app only), or navigate (destination, map search only, no route). " +
+        "Local native confirmation required. Never places a call, saves an event or sends a message. Do not retry.",
     mapOf(
-        "kind" to mapOf("type" to "string", "enum" to listOf("dial", "calendar", "navigate")),
+        "kind" to mapOf("type" to "string", "enum" to listOf("dial", "calendar", "navigate", "sms_draft")),
         "destination" to mapOf("type" to "string", "description" to "Place name or address for map search"),
-        "number" to mapOf("type" to "string"),
+        "number" to mapOf("type" to "string", "description" to "Dial pad only"),
+        "text" to mapOf("type" to "string", "description" to "SMS draft body, one line up to 256 characters"),
         "title" to mapOf("type" to "string"),
         "begin" to mapOf("type" to "string", "description" to "Local YYYY-MM-DDThh:mm or YYYY-MM-DD"),
         "end" to mapOf("type" to "string", "description" to "Local YYYY-MM-DDThh:mm or YYYY-MM-DD"),
@@ -76,6 +91,7 @@ private val control = Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]")
 private fun validFields(args: Map<String, Any?>): Boolean {
     val allowed = when (args["kind"]) {
         "dial" -> dialFields
+        "sms_draft" -> smsFields
         "calendar" -> calendarFields
         "navigate" -> mapFields
         else -> return false
@@ -229,8 +245,9 @@ internal class ForegroundCore(
         override fun prepareIntent(spec: IntentSpec, selectedApp: AppEntry?): Either<String, SystemLaunch> {
             if (!enabled() || selectedApp != null || DraftDestination.from(spec) == null)
                 return Either.Left(UNAVAILABLE)
-            val plan = surface.resolve(spec) ?: return Either.Left(UNAVAILABLE)
-            if (plan.packageName in SafetyRules.SYSTEM_PACKAGES) return Either.Left(UNAVAILABLE)
+            val plan = surface.resolve(spec)
+            if (plan == null || plan.packageName in SafetyRules.SYSTEM_PACKAGES)
+                return Either.Left(if (spec is IntentSpec.SmsDraft) SMS_UNAVAILABLE else UNAVAILABLE)
             return Either.Right(plan)
         }
 
@@ -266,12 +283,14 @@ internal class ForegroundCore(
         }
 
         override fun launch(plan: SystemLaunch, dispatch: PhoneTasks.SystemDispatch): SysResult {
-            if (plan !is DraftPlan || plan != approved || !enabled()) return SysResult(false, UNAVAILABLE)
+            if (plan !is DraftPlan || !enabled()) return SysResult(false, UNAVAILABLE)
+            if (plan != approved) return SysResult(false, if (plan.spec is IntentSpec.SmsDraft) SMS_UNAVAILABLE else UNAVAILABLE)
             return surface.open(plan) { enabled() && dispatch.commitStart() }
         }
     }
 
     companion object {
+        private const val SMS_UNAVAILABLE = "Cannot verify the default Android SMS app. No draft opened. Do not retry."
         private const val UNAVAILABLE = "No eligible foreground handler. No automatic retries."
         private const val MAX_RUNS = 256 // same bounded run history as PhoneTaskSessions
     }

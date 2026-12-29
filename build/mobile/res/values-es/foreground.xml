@@ -1,5 +1,6 @@
 <resources>
-    <string name="foreground_enable">¿Permitir que el motor local solicite una vez el marcador, el editor de calendario o una búsqueda en el mapa con la aplicación en primer plano? Revisarás los detalles por separado. El permiso caduca en 30 minutos, al salir de la aplicación o al bloquear el teléfono.</string>
+    <string name="foreground_enable">¿Permitir que el motor local solicite una vez el marcador, el editor de calendario, una búsqueda en el mapa o un borrador de SMS sin destinatario con la aplicación en primer plano? Revisarás los detalles por separado. El permiso caduca en 30 minutos, al salir de la aplicación o al bloquear el teléfono.</string>
+    <string name="foreground_sms">¿Abrir un borrador sin destinatario en la aplicación de SMS predeterminada? La aplicación recibirá este texto y puede guardar el borrador. Tú eliges el destinatario y envías el mensaje.\n%1$s</string>
     <string name="foreground_map">¿Enviar esta búsqueda a la aplicación de mapas? Tú decides si inicias la navegación.\n%1$s</string>
     <string name="foreground_target">Motor local · Sesión %1$s\nAplicación · %2$s\n\n%3$s</string>
     <string name="foreground_dial">¿Abrir el marcador con el número %1$s? Tendrás que llamar manualmente.</string>
