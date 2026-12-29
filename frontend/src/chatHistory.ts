@@ -6,6 +6,7 @@ import { TurnFootnotes } from "./turnFootnotes"
 import { CommandLog } from "./commandLog"
 import { TurnProcesses } from "./turnProcess"
 import { ToolGroups } from "./toolGroups"
+import { toolOutput } from "./toolOutput"
 import { FileChanges } from "./fileChanges"
 import { Artifacts } from "./artifacts"
 import { Continuation } from "./continuation"
@@ -31,25 +32,25 @@ function renderMessage(
   quote?: (text: string) => void,
   previous?: HTMLElement,
 ) {
-  const text = maskSecrets(message.role === "user" ? withoutAppNotes(message.text) : message.text)
   const row = el("article", "message " + message.role)
   row.dataset.seq = String(message.seq)
   if (message.role === "tool") {
     const card =
       !message.toolStart && !message.toolFailed && message.toolView && pluginView(message.toolView, "toolCard")
     if (card) row.append(card)
-    if ((message.fileChange || message.toolView) && !text && !message.attachments?.length) {
+    if ((message.fileChange || message.toolView) && !message.text && !message.attachments?.length) {
       row.hidden = !card
       return row
     }
     const log = el("details")
     const label = el("summary", "", tr("工具输出"))
     label.prepend(icon(Terminal, 15))
-    log.append(label, el("pre", "", text))
+    log.append(label, toolOutput(message.text))
     renderAttachments(log, id, scope, message)
     row.append(log)
     return row
   }
+  const text = maskSecrets(message.role === "user" ? withoutAppNotes(message.text) : message.text)
   if (message.role === "assistant") {
     const author = el("strong", "author", "DSH")
     author.prepend(el("i", "brand-mark"))
@@ -153,6 +154,7 @@ export class ChatHistory {
   }
 
   private discardHistory() {
+    this.root.querySelector<HTMLDialogElement>(":scope > .tool-output-page[open]")?.close()
     for (const block of this.blocks) block.dispose()
     this.blocks = []
   }

@@ -1,0 +1,32 @@
+.tool-output-gap, .tool-output-more button {
+  color: var(--accent);
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+  font: 500 14px/1.4 system-ui, sans-serif;
+}
+.tool-output-more { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+dialog.tool-output-page[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  width: 100vw;
+  max-width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100%;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  border: none;
+  border-radius: 0;
+  overscroll-behavior: contain;
+}
+.tool-output-page > header { margin: 0; }
+.tool-output-page > header h2 { flex: 1; }
+.tool-output-page pre { flex: 1; min-height: 64px; overflow: auto; padding: 12px; border-radius: 10px; background: var(--panel); margin: 4px 0; font-size: calc(13px * var(--chat-text-scale, 1)); }
+.tool-output-page footer { display: flex; justify-content: center; align-items: center; text-align: center; }
+.tool-output-page output { color: var(--muted); font-size: 13px; }
+.tool-output-page output:empty { display: none; }
+.tool-output-page button { width: 44px; height: 44px; }
+.tool-output-page footer div { min-width: 0; flex: 1; max-width: 36rem; }
+.tool-output-page input { display: block; width: 100%; margin: 0; padding: 2px; height: 28px; }
