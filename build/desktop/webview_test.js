@@ -1286,6 +1286,14 @@
   await wait(".session-row:not(.filed)", "WebView session")
   ;(await wait(".folder-moved button", "撤销")).click()
   await wait(".session-row.filed", "WebView session")
+  ;(await wait(".session-row.filed button[aria-current=true] + button")).click()
+  ;(await wait("dialog[open] .session-archive:enabled", "归档并停止运行中的任务")).click()
+  const undoArchive = await wait(".session-archive-undo button", "撤销")
+  if (document.querySelector(".session-row.filed button[aria-current=true]")) return
+  undoArchive.click()
+  await wait(".session-row.filed button[aria-current=true]", "WebView session")
+  await wait("button.message-attachment", "dot.png")
+  if (document.querySelector(".session-archive-undo")) return
   document.querySelector("button[data-id=workspaces]").click()
   await wait(".tool-page .tool-row button", "WebView session")
   ;(await wait(".tool-page .tool-row button", "归档")).click()
