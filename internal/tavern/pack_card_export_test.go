@@ -311,7 +311,7 @@ func TestPackCardAliasAndShadowing(t *testing.T) {
 	}
 	editBound(t, l, target, PackEdit{Kind: "setAliases", BindingID: id, Aliases: map[string]string{"art": origin}})
 	s, err := l.PackCardSources(card.ID, "")
-	if err != nil || s.Definitions != 2 || len(s.Offers) != 4 || !s.Offers[2].Required {
+	if err != nil || s.Definitions != 2 || len(s.Offers) != 4 || !s.Offers[2].Required || s.Offers[2].ImageUse != "background" {
 		t.Fatal("failed to resolve explicit alias", err)
 	}
 	req := PackCardRequest{CardID: card.ID, SourceID: s.SourceID, ResourceIDs: []string{s.Offers[2].ID}}

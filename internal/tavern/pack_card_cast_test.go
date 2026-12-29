@@ -173,6 +173,8 @@ func TestPackCardCastInvalid(t *testing.T) {
 		"hidden":     `[{"id":"crew","card":{"name":"A","extensions":{"dshgo":{"state":{"schema":{"x-dsh-hidden":true}}}}}}]`,
 		"mapping":    `[{"id":"crew","card":{"name":"A"},"characterId":"local"}]`,
 		"asset":      `[{"id":"crew","card":{"name":"A","assets":[{"uri":"embedded://host.png"}]}}]`,
+		"assetGrant": `[{"id":"crew","card":{"name":"A","assets":[{"uri":"slot","grants":{"script":true}}]}}]`,
+		"remote":     `[{"id":"crew","card":{"name":"A","assets":[{"uri":"https://example.invalid/pic.png"}]}}]`,
 		"sprite":     `[{"id":"crew","card":{"name":"A"},"sprites":"embedded://host.png"}]`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -184,7 +186,7 @@ func TestPackCardCastInvalid(t *testing.T) {
 			}
 			bindExportCast(t, l, PackTarget{Kind: "global"}, "m", "one", cast)
 			want := errPackCardUnsupported
-			if name == "asset" || name == "sprite" {
+			if name == "asset" || name == "sprite" || name == "remote" {
 				want = errPackCardMedia
 			}
 			if _, err := l.PackCardSources(c.ID, ""); err != want {
