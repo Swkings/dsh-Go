@@ -50,14 +50,20 @@ def launch(root):
     archive = deb.OUTPUT / f"dsh-go_{version}_amd64.deb"
     subprocess.run(["dpkg-deb", "-x", archive, root], check=True)
     binary = root / "usr/bin/dsh-go"
+    check_window(root, archive.name, binary, os.environ)
+
+
+def check_window(root, name, binary, env, *, image=None):
     config = root / "config"
     path = config / "dsh-go/window.json"
     path.parent.mkdir(parents=True)
     initial = dict(X=35, Y=26, Width=960, Height=640)
     path.write_text(json.dumps({"normal": initial}))
-    env = {**os.environ, "XDG_CONFIG_HOME": str(config), "GDK_SCALE": "1", "LC_ALL": "C.UTF-8"}
+    env = dict(env, XDG_CONFIG_HOME=str(config), GDK_SCALE="1", LC_ALL="C.UTF-8")
+    first = dict(env, APPIMAGE=str(image), APPDIR=str(binary.parent)) if image else env
+    second = [image, "--appimage-extract-and-run"] if image else [binary]
     # With no panel, --minimized must not leave the user with an invisible app.
-    app = subprocess.Popen([binary, "--minimized"], cwd=root, env=env)
+    app = subprocess.Popen([binary, "--minimized"], cwd=root, env=first)
     try:
         for _ in range(120):
             if app.poll() is not None:
@@ -73,11 +79,11 @@ def launch(root):
         owner = subprocess.check_output(["xprop", "-id", current[0], "_NET_WM_PID"], text=True)
         if len(current) != 1 or not owner.strip().endswith(f"= {app.pid}"):
             raise RuntimeError("Expected a single window owned by the first launch")
-        subprocess.run([binary], check=True, cwd=root, timeout=15, env=env)
+        subprocess.run(second, check=True, cwd=root, timeout=20, env=env)
         if app.poll() is not None or windows() != current:
             raise RuntimeError("Second launch did not reuse the original window")
         check_move(current[0], path)
-        print(archive.name, "native launch, single instance and window placement OK")
+        print(name, "native launch, single instance and window placement OK")
     finally:
         if app.poll() is None:
             app.terminate()
