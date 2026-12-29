@@ -161,6 +161,11 @@ export interface LegacySessionFolders {
     "sort": string;
 }
 
+export interface LegacyUnread {
+    "previewId": string;
+    "unread": number;
+}
+
 export interface LegacyWorkspaceOrganization {
     "previewId": string;
     "pinned": number;

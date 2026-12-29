@@ -27,6 +27,7 @@ export type {
     IssuerState,
     LegacyReplyVersions,
     LegacySessionFolders,
+    LegacyUnread,
     LegacyWorkspaceOrganization,
     LoginDevice,
     LoginDirectory,

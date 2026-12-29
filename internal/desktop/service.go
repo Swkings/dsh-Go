@@ -45,6 +45,7 @@ type Service struct {
 	created    *sessionCreatedCache
 	folderPlan *pendingFolderImport
 	layoutPlan *pendingWorkspaceImport
+	unreadPlan *pendingUnread
 	readPrefs  func(context.Context) ([]byte, error)
 	tunnel     io.Closer
 	identity   gateway.Identity
@@ -199,6 +200,7 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	s.created = nil
 	s.folderPlan = nil
 	s.layoutPlan = nil
+	s.unreadPlan = nil
 	if next != nil {
 		s.versions = &replySession{owner: owner, connection: strconv.FormatUint(s.connectionGeneration, 10)}
 		s.created = &sessionCreatedCache{batch: make(chan struct{}, 1)}
