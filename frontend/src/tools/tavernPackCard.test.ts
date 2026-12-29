@@ -23,6 +23,9 @@ const room = { id: "private-chat", updatedAt: 1, messages: [] }
 const book = { id: "private-book", kind: "lorebook", scope: "global", entries: 3, required: false }
 const regex = { id: "private-rule", kind: "regex", scope: "character", entries: 2, required: false }
 const image = { id: "private-image", kind: "asset", scope: "chat", entries: 0, required: true }
+const cast = { id: "private-cast", kind: "cast", scope: "character", entries: 2, required: true }
+const shared = { ...image, scope: "global", imageUse: "shared" }
+const portrait = { ...image, scope: "character", id: "private-portrait", imageUse: "cast" }
 const source = { sourceId: "private-source", definitions: 1, cardMedia: false, offers: [book, regex] }
 const chatSource = {
   sourceId: "private-chat-source",
@@ -86,7 +89,6 @@ afterEach(() => {
 })
 
 it("requires consent for the entire manifest cast and rechecks its size before saving", async () => {
-  const cast = { id: "private-cast", kind: "cast", scope: "character", entries: 2, required: true }
   service.TavernPackCardSources.mockResolvedValue({ ...source, offers: [cast] })
   await open()
   expect(dialog().textContent).toContain("清单角色 · 2（必需）")
@@ -121,6 +123,50 @@ it("requires consent for the entire manifest cast and rechecks its size before s
   )
 })
 
+it("selects a shared image once and requires all member images plus the roster before export", async () => {
+  service.TavernPackCardSources.mockResolvedValue({ ...source, offers: [shared, portrait, cast] })
+  await open()
+  expect(dialog().textContent).toContain("全局玩法包 · 背景与清单角色共用的图片（必需）")
+  expect(dialog().textContent).toContain("角色玩法包 · 清单角色图片（必需）")
+  expect(dialog().innerHTML).not.toContain("private-")
+  expect(q(".tavern-pack-card-media")).toBeNull()
+  service.TavernPreviewPackCard.mockResolvedValueOnce({ ...preview, images: 3, cast: 2 })
+  for (const input of choices()) input.click()
+  check().click()
+  await tick()
+  expect(choices()).toHaveLength(0)
+  expect(save().disabled).toBe(true)
+  q(".tavern-pack-card-reload").click()
+  await tick()
+  for (const input of choices()) {
+    expect(check().disabled).toBe(true)
+    input.click()
+  }
+  service.TavernPreviewPackCard.mockResolvedValue({ ...preview, images: 2, cast: 2 })
+  check().click()
+  await tick()
+  expect(dialog().querySelector(".tool-list")?.textContent).toContain("图片 2 张")
+  expect(save().disabled).toBe(false)
+  choices()[1].click()
+  expect(save().disabled).toBe(true)
+  expect(check().disabled).toBe(true)
+  choices()[1].click()
+  check().click()
+  await tick()
+  save().click()
+  await tick()
+  expect(service.TavernExportPackCard).toHaveBeenCalledExactlyOnceWith(
+    {
+      cardId: "private-card",
+      chatId: "",
+      sourceId: source.sourceId,
+      resourceIds: [shared.id, portrait.id, cast.id],
+      copyCardMedia: false,
+    },
+    preview.previewId,
+  )
+})
+
 it("requires separate chat, required asset and card image consent, then saves exactly the reviewed resources", async () => {
   await open()
   expect(service.TavernPackCardSources).toHaveBeenCalledExactlyOnceWith("private-card", "")
@@ -133,6 +179,8 @@ it("requires separate chat, required asset and card image consent, then saves ex
   expect(service.TavernPackCardSources).toHaveBeenLastCalledWith("private-card", room.id)
   expect([...choices()].every(x => !x.checked)).toBe(true)
   expect(check().disabled).toBe(true)
+  // Existing background-only offers have no imageUse metadata.
+  expect(dialog().textContent).toContain("对话玩法包 · 图片（必需）")
   choices()[2].click()
   check().click()
   expect(service.TavernPreviewPackCard).not.toHaveBeenCalled()
@@ -146,7 +194,7 @@ it("requires separate chat, required asset and card image consent, then saves ex
     books: 1,
     entries: 3,
     regexes: 2,
-    images: 1,
+    images: 2,
   })
   check().click()
   await tick()
@@ -159,7 +207,7 @@ it("requires separate chat, required asset and card image consent, then saves ex
   }
   expect(service.TavernPreviewPackCard).toHaveBeenCalledExactlyOnceWith(request)
   expect(dialog().textContent).toContain("世界书 1 本 · 条目 3 条")
-  expect(dialog().textContent).toContain("正则规则 2 条 · 图片 1 张")
+  expect(dialog().textContent).toContain("正则规则 2 条 · 图片 2 张")
   expect(dialog().innerHTML).not.toContain("private-")
   expect(service.TavernExportPackCard).not.toHaveBeenCalled()
   service.TavernExportPackCard.mockResolvedValueOnce(false)
@@ -236,9 +284,12 @@ it("rejects unknown or wrong-scope metadata and hides raw file errors on reload"
     .mockResolvedValueOnce({ ...source, offers: [{ ...book, kind: "private-unsupported" }] })
     .mockResolvedValueOnce({ ...source, offers: [{ ...book, entries: "private-path" }] })
     .mockResolvedValueOnce({ ...source, offers: [book, book] })
+    .mockResolvedValueOnce({ ...source, offers: [{ ...shared, imageUse: "private-invalid" }] })
+    .mockResolvedValueOnce({ ...source, offers: [portrait] })
+    .mockResolvedValueOnce({ ...source, offers: [{ ...portrait, required: false }, cast] })
     .mockRejectedValueOnce(new Error("/private-file.json"))
   await open()
-  for (let n = 0; n < 5; n++) {
+  for (let n = 0; n < 8; n++) {
     expect(dialog().innerHTML).not.toContain("private-")
     expect(choices().length).toBe(0)
     expect(check().disabled).toBe(true)
@@ -273,7 +324,18 @@ it("localizes the privacy notice, choices and stable errors in all six languages
     for (const code of Object.keys(languages)) {
       await applyLanguage(code)
       service.TavernPackCardSources.mockClear()
+      const bg = { ...image, scope: "global", id: "private-background", imageUse: "background" }
+      service.TavernPackCardSources.mockResolvedValueOnce({ ...source, offers: [bg] })
+        .mockResolvedValue({ ...source, offers: [regex, shared, portrait, cast] })
+      service.TavernPreviewPackCard.mockResolvedValue({ ...preview, images: 2, cast: 2 })
       await open()
+      expect(dialog().textContent).toContain(tr("背景图片"))
+      q(".tavern-pack-card-reload").click()
+      await tick()
+      expect(dialog().textContent).toContain(tr("清单角色图片"))
+      expect(dialog().textContent).toContain(tr("背景与清单角色共用的图片"))
+      expect(dialog().textContent).toContain(tr("所选图片将嵌入导出的角色卡。同一包资源用在多处时只计一张。"))
+      for (const input of [...choices()].slice(1)) input.click()
       expect(dialog().textContent).toContain(tr("全局玩法包"))
       expect(dialog().textContent).toContain(tr("正则规则"))
       check().click()
