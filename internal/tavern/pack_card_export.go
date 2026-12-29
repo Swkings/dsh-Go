@@ -16,6 +16,7 @@ type PackCardOffer struct {
 	Scope    string `json:"scope"`
 	Entries  int    `json:"entries"`
 	Required bool   `json:"required"`
+	ImageUse string `json:"imageUse,omitempty"`
 }
 
 type PackCardOptions struct {

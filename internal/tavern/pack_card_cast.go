@@ -41,8 +41,8 @@ func (p *cardExportPlan) projectCast(owner composedPack, ref PackRef, active map
 	return nil
 }
 
-// Limit a nested card to portable CCv3 text. A member cannot borrow the
-// host's media folder or bypass selection of books and gameplay declarations.
+// Only portable CCv3 text and image slots are eligible. resolveImages
+// requires explicit pack references before any member image can travel.
 func portableCast(member storyObject) error {
 	for key, value := range member {
 		switch key {
@@ -52,7 +52,7 @@ func portableCast(member storyObject) error {
 				return errPackCardUnsupported
 			}
 		case "sprites":
-			if value != nil && value != "" {
+			if _, ok := value.(string); value != nil && !ok {
 				return errPackCardMedia
 			}
 		default:
@@ -100,11 +100,39 @@ func portableCast(member storyObject) error {
 				return errPackCardUnsupported
 			}
 		case "assets":
-			if assets, ok := value.([]any); !ok || len(assets) != 0 {
-				return errPackCardMedia
+			if err := portableCastAssets(value); err != nil {
+				return err
 			}
 		default:
 			return errPackCardUnsupported
+		}
+	}
+	return nil
+}
+
+func portableCastAssets(value any) error {
+	assets, ok := value.([]any)
+	if !ok {
+		return errPackCardMedia
+	}
+	for _, item := range assets {
+		asset, ok := item.(storyObject)
+		if !ok {
+			return errPackCardMedia
+		}
+		for field, v := range asset {
+			switch field {
+			case "uri":
+				if v == nil {
+					continue
+				}
+			case "name", "type", "ext":
+			default:
+				return errPackCardUnsupported
+			}
+			if _, ok := v.(string); !ok {
+				return errPackCardMedia
+			}
 		}
 	}
 	return nil

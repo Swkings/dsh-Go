@@ -208,7 +208,7 @@ func (l *Library) planPackCard(cardID, chatID string) (*cardExportPlan, error) {
 		data["extensions"] = ext
 		ext["dshgo"] = own
 	}
-	if err := p.resolveImages(dir, winners["theme"], active); err != nil {
+	if err := p.resolveImages(dir, winners, active); err != nil {
 		return nil, err
 	}
 	if err := cardExportIssue(p.card); err != nil {
@@ -277,7 +277,9 @@ func (p *cardExportPlan) applyPack(winners map[string]string, row composedPack, 
 		}
 	}
 	for _, ref := range row.references {
-		if !ref.resolved || ref.kind != "event" && !(ref.kind == "asset" && ref.pointer == "/theme/background") {
+		// packReferencePosition checked the exact member and asset indices.
+		image := ref.kind == "asset" && (ref.pointer == "/theme/background" || strings.HasPrefix(ref.pointer, "/cast/"))
+		if !ref.resolved || ref.kind != "event" && !image {
 			return errPackCardUnsupported
 		}
 	}

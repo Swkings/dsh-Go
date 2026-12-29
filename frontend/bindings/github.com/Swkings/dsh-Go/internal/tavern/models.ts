@@ -264,6 +264,7 @@ export interface PackCardOffer {
     "scope": string;
     "entries": number;
     "required": boolean;
+    "imageUse"?: string;
 }
 
 export interface PackCardOptions {

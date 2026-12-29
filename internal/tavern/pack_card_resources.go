@@ -9,6 +9,7 @@ type cardExportResource struct {
 	PackCardOffer
 	binding, local, path string
 	imageFormat          string
+	imageSlots           []cardImageSlot
 	raw                  []byte
 	ids                  map[string]string
 	book                 worldBook
