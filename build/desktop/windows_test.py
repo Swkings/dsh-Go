@@ -92,6 +92,8 @@ class WindowsSetup(unittest.TestCase):
     def test_installer_payload(self):
         name = f"dsh-go-{product_info()['version']}-windows-amd64"
         setup = OUTPUT / f"{name}-setup.exe"
+        expected = f"{hashlib.sha256(setup.read_bytes()).hexdigest()}  {setup.name}\n"
+        self.assertEqual(setup.with_suffix(".exe.sha256").read_bytes(), expected.encode())
         with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(OUTPUT / f"{name}.zip") as portable:
             directory = Path(temp)
             subprocess.run([shutil.which("7z") or "7z", "x", "-bd", "-y", setup], cwd=directory,

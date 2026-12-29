@@ -108,6 +108,7 @@ class DebianPackageTest(unittest.TestCase):
                                     "amd64", "--output", self.work))
         self.assertEqual(package, self.work / f"dsh-go_{version}_amd64.deb")
         self.assertEqual(package.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(self.execute("sha256sum", "--check", package.name + ".sha256"), package.name + ": OK")
         self.assertEqual(self.execute("dpkg-deb", "-f", package, "Architecture"), "amd64")
         controls = self.work / "control"
         self.execute("dpkg-deb", "-e", package, controls)
@@ -133,6 +134,9 @@ class DebianPackageTest(unittest.TestCase):
         launcher = self.root / "usr/bin/dsh-go"
         self.assertEqual(launcher.resolve(), app / "dsh-go")
         archive = deb.OUTPUT / f"dsh-go-{version}-linux-amd64.tar.gz"
+        check = subprocess.check_output(["sha256sum", "--check", archive.name + ".sha256"], cwd=archive.parent,
+                                        env=self.env)
+        self.assertEqual(check, f"{archive.name}: OK\n".encode())
         with tarfile.open(archive, "r|gz") as tar:
             for item in tar:
                 path = item.name.partition("/")[2]

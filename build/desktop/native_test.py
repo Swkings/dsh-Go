@@ -1,6 +1,7 @@
 """Check a trusted desktop ZIP. Native runs must open the packaged window."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -88,6 +89,9 @@ def verify(work, platform, arch, native):
     info = product_info()
     name = f"dsh-go-{info['version']}-{platform}-{arch}"
     archive = OUTPUT / f"{name}.zip"
+    checksum = archive.with_suffix(".zip.sha256")
+    check(checksum.read_bytes() == f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n".encode(),
+          "Invalid ZIP checksum")
     mac = platform == "darwin"
     bundle = work / (info["productName"] + " (Wails).app" if mac else name)
     resources = bundle / "Contents/Resources" if mac else bundle
