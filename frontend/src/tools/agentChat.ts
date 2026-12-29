@@ -1,6 +1,7 @@
 import { tr } from "../i18n"
 import { hostTerminalButton } from "./terminal"
 import type { AgentTarget } from "./agentTarget"
+import { chatSuggestions } from "../chatSuggestions"
 import { Composer, Draft } from "../composer"
 import { button, el, errorText, markdown, notify } from "../ui"
 import { action, confirmAction, field, rename, row } from "./common"
@@ -193,8 +194,10 @@ export function agentChat(
   const draft = new Draft()
   draft.text = transfer.draft
   const stopTransfer = agentTransfer(controls, snapshot, target, transfer, draft)
+  let suggestions: HTMLFieldSetElement | undefined
   const dispose = () => {
     disposed = true
+    suggestions?.remove()
     composer.leaveEditor()
     prepared = undefined
     files?.dispose()
@@ -211,6 +214,14 @@ export function agentChat(
   function apply(frame: Frame) {
     const follow = log.scrollHeight - log.clientHeight - log.scrollTop < 50
     const changed = state.apply(frame)
+    const empty = !state.messages.size && !state.target && !state.requests.size && !state.queued
+    if (empty && !suggestions) {
+      suggestions = chatSuggestions("agent", text => composer.restoreText(text))
+      log.before(suggestions)
+    } else if (!empty && suggestions) {
+      suggestions.remove()
+      suggestions = undefined
+    }
     tasks.refresh()
     title.textContent = state.title || snapshot.backendId
     composer.running(!!state.target)

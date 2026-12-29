@@ -1,0 +1,40 @@
+.chat-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+.chat-suggestions button {
+  justify-content: start;
+  padding: 12px;
+  text-align: start;
+  min-width: 0;
+  border-radius: 14px;
+  gap: 10px;
+}
+.chat-suggestions button > svg {
+  color: var(--accent);
+  background: var(--soft);
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  border-radius: 10px;
+}
+.chat-suggestions span { min-width: 0; overflow-wrap: anywhere; }
+.chat-suggestions strong { display: block; font-weight: 600; }
+.chat-suggestions small { display: block; color: var(--muted); font-weight: 400; }
+.chat.calling .chat-suggestions, .agent-chat > .chat-suggestions:not([hidden]) + .agent-log:empty { display: none; }
+.agent-chat > .chat-suggestions { margin-block: auto; }
+.chat.is-new .chat-scroll { flex: 0 1 auto; min-height: 0; }
+@media (max-width: 620px) {
+  .chat-suggestions button { padding: 10px; gap: 6px; }
+  .chat-suggestions small { display: none; }
+}
+@media (max-width: 341px) {
+  .chat-suggestions { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .chat-suggestions button { padding-block: 6px; }
+}

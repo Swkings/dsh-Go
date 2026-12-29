@@ -1,3 +1,4 @@
+import { chatSuggestionsSwitch } from "./chatSuggestions"
 import { chatTextSizeButton, restoreChatTextSize, showChatTextSize } from "./chatTextSize"
 import { tr } from "./i18n"
 import { commandKey as mod, enterSends, isMac } from "./composerKeys"
@@ -259,7 +260,7 @@ export class Navigation {
         if (!this.shade.hidden) this.toggle()
         this.trackSettings(showChatTextSize())
       }
-      appearance.append(size)
+      appearance.append(chatSuggestionsSwitch(dialog), size)
     }
     dialog.showModal()
   }

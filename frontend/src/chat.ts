@@ -11,6 +11,7 @@ import { withQuote } from "./quote"
 import { sendFiles } from "./promptFiles"
 import { DraftStore } from "./draftStore"
 import { showDraftImport } from "./draftImport"
+import { chatSuggestions } from "./chatSuggestions"
 import { NewChatOptions } from "./newChatOptions"
 import type { ReplyTarget } from "./replyVersions"
 import type { ReplyIndex } from "./replyIndex"
@@ -244,6 +245,7 @@ export class Chat {
     setIconTitle(this.exportButton, tr("导出对话"))
     setIconTitle(this.jump, tr("回到底部"))
     this.root.querySelector(".new-chat h2")!.textContent = tr("想从哪里开始？")
+    this.showSuggestions()
     this.composer.relabel()
     this.options.relabel()
     for (const card of this.requests.values()) relabelRequest(card)
@@ -335,6 +337,23 @@ export class Chat {
           }
         })
       : undefined
+    this.showSuggestions()
+  }
+
+  private showSuggestions() {
+    this.welcome.querySelector(".chat-suggestions")?.remove()
+    if (this.active) return
+    const cards = chatSuggestions("dsh", text => {
+      if (!this.root.hidden && !this.call) return this.composer.restoreText(text)
+    })
+    this.welcome.append(cards)
+    if (this.store) {
+      // Insert only after a restored draft can no longer be displaced.
+      cards.disabled = true
+      void this.store.ready.then(() => {
+        cards.disabled = false
+      })
+    }
   }
 
   reset() {
@@ -392,6 +411,7 @@ export class Chat {
     if (!this.drafts.has(id)) this.drafts.set(id, new Draft())
     if (id) this.composer.root.before(this.options.root)
     else this.welcome.append(this.options.root)
+    this.showSuggestions()
     this.options.bind(this.drafts.get(id)!, !!id)
     this.composer.fill(this.drafts.get(id)!, !id)
     this.selected(id)
