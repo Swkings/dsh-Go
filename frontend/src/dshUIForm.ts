@@ -6,6 +6,7 @@ import { button, el } from "./ui"
 import { text, type Data } from "./dshUIFields"
 import { formMessage } from "./dshUIFormValue"
 import { bindReply, type ReplyState } from "./dshUIReply"
+import { reviewSections } from "./dshUILayout"
 import "./dshUIForm.css"
 
 export function formView(node: Data, body: HTMLElement, inputs: Data[]) {
@@ -24,13 +25,15 @@ export function formView(node: Data, body: HTMLElement, inputs: Data[]) {
   status.setAttribute("role", "status")
   const preview = el("div", "dsh-ui-form-preview")
   const message = el("div")
+  message.tabIndex = -1
   preview.append(el("strong", "", tr("将发送以下消息")), message, back, confirm)
   area.append(prepare, preview, status)
   view.append(heading, body, area)
   let current: ReplyState = { mode: "readonly" }
   let pending = ""
   const fields = () => [...body.querySelectorAll<HTMLFieldSetElement>(".dsh-ui-input")]
-  function clear() {
+  function clear(restore = true) {
+    if (restore) reviewSections(body, false)
     pending = ""
     preview.hidden = true
     message.textContent = ""
@@ -77,14 +80,16 @@ export function formView(node: Data, body: HTMLElement, inputs: Data[]) {
     return result.message
   }
   prepare.onclick = () => {
-    if (prepare.hidden) return
+    if (prepare.hidden || view.closest("[hidden],[inert]")) return
     clear()
+    reviewSections(body, true)
     const candidate = checked()
-    if (!candidate) return
+    if (!candidate) return reviewSections(body, false)
     pending = candidate
     message.textContent = pending
     prepare.hidden = true
     preview.hidden = false
+    message.focus()
   }
   back.onclick = () => {
     clear()
@@ -94,9 +99,11 @@ export function formView(node: Data, body: HTMLElement, inputs: Data[]) {
   confirm.onclick = () => {
     if (!pending || !current.send) return
     const candidate = pending
-    clear()
+    clear(false)
     update(current)
-    if (checked() === candidate) current.send(candidate)
+    const same = checked() === candidate
+    reviewSections(body, false)
+    if (same) current.send(candidate)
   }
   bindReply(view, { update })
   return {

@@ -35,3 +35,6 @@
 .dsh-ui-fold[aria-expanded=true] svg { transform: rotate(180deg); }
 .dsh-ui-panel-body { gap: 12px; }
 .dsh-ui-panel-body[hidden] { display: none; }
+.dsh-ui-tabs > .dsh-ui-tablist[hidden] + .dsh-ui-panel-body ~ .dsh-ui-panel-body { margin-top: 12px; }
+.dsh-ui-panel-body > .dsh-ui-section-title { margin: 0; font-size: 14px; }
+.dsh-ui-fold[hidden] + .dsh-ui-panel-body { padding-top: 12px; }

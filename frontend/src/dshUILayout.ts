@@ -12,6 +12,16 @@ export type LayoutState = { page: number; open: Set<number> }
 type Info = { columns: number; labels: string[]; name: string }
 let serial = 0
 
+// Only native layouts owned by this form may reveal their panels. The form
+// still rejects any hidden or inert field at both preview and confirmation.
+const reviews = new WeakMap<Element, (enabled: boolean) => void>()
+
+export function reviewSections(body: Element, enabled: boolean) {
+  for (const layout of body.querySelectorAll(".dsh-ui-tabs,.dsh-ui-folds")) {
+    if (layout.querySelector(".dsh-ui-input")) reviews.get(layout)?.(enabled)
+  }
+}
+
 export function layoutView(
   node: Data,
   limit: number,
@@ -43,6 +53,7 @@ export function layoutView(
       ? [{ label: node.label || tr("详情"), children: items(node.children, limit).map(object) }]
       : sectionsOf(node, limit)
   const view = el("div", tabs ? "dsh-ui-tabs" : "dsh-ui-folds")
+  let reviewing = false
   const bar = el("div", "dsh-ui-tablist")
   if (tabs) {
     bar.setAttribute("role", "tablist")
@@ -93,10 +104,12 @@ export function layoutView(
     heading.onclick = () => select(i)
     for (const child of children) content.append(render(child))
     view.append(content)
-    return { heading, caption, content }
+    const title = el("h4", "dsh-ui-section-title")
+    title.id = heading.id + "-title"
+    return { heading, caption, content, title }
   })
   function select(index: number) {
-    if (!view.isConnected || view.closest("[hidden],[inert]")) return
+    if (reviewing || !view.isConnected || view.closest("[hidden],[inert]")) return
     if (tabs) state.page = index
     else if (!state.open.delete(index)) state.open.add(index)
     visibility()
@@ -105,11 +118,36 @@ export function layoutView(
   function visibility() {
     panels.forEach(({ heading, content }, i) => {
       const visible = tabs ? state.page === i : state.open.has(i)
-      content.hidden = !visible
+      content.hidden = !reviewing && !visible
       heading.setAttribute(tabs ? "aria-selected" : "aria-expanded", String(visible))
       if (tabs) heading.tabIndex = visible ? 0 : -1
     })
   }
+  reviews.set(view, enabled => {
+    if (enabled === reviewing) return
+    reviewing = enabled
+    bar.hidden = enabled
+    panels.forEach(({ heading, caption, content, title }, i) => {
+      heading.hidden = enabled
+      if (enabled) {
+        title.textContent = caption.textContent
+        content.prepend(title)
+      } else {
+        title.remove()
+        // Keep the first invalid field, or the current edit, in view.
+        if (content.contains(document.activeElement)) {
+          if (tabs) state.page = i
+          else state.open.add(i)
+        }
+      }
+      content.setAttribute("aria-labelledby", enabled ? title.id : heading.id)
+      if (tabs) {
+        content.setAttribute("role", enabled ? "region" : "tabpanel")
+        content.tabIndex = enabled ? -1 : 0
+      }
+    })
+    visibility()
+  })
   function update(value: Info) {
     if (tabs && value.name) bar.setAttribute("aria-label", value.name)
     else bar.removeAttribute("aria-label")

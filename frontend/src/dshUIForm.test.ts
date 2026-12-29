@@ -358,6 +358,120 @@ it("does not enable sending on replay and recognizes the historical form reply",
   stop()
 })
 
+const journey = {
+  type: "form",
+  v: 2,
+  title: "Trip",
+  children: [
+    {
+      type: "tabs",
+      items: [
+        {
+          label: "Time",
+          children: [{ type: "grid", columns: 1, children: [{ type: "stepper", label: "Days", value: 3 }] }],
+        },
+        {
+          label: "Place",
+          children: [
+            {
+              type: "accordion",
+              items: [
+                { label: "City", children: [{ type: "textField", label: "Where", required: true }] },
+                {
+                  label: "Context",
+                  children: [{ type: "textField", label: "Extra", value: "omit", readOnly: true }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
+it("reveals the first invalid hidden field and presents every section before sending", () => {
+  const { card, send } = draw(journey)
+  const field = q<HTMLInputElement>(card, 'input[aria-label="Where"]')
+  const [time, place] = card.querySelectorAll<HTMLButtonElement>("[role=tab]")
+  expect(field.closest("[hidden]")).not.toBeNull()
+  prepare(card).click()
+  expect(send).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(field)
+  expect(field.closest("[hidden]")).toBeNull()
+  expect(place.getAttribute("aria-selected")).toBe("true")
+  expect(field.closest("[aria-invalid]")).not.toBeNull()
+  input(field, "Kyoto")
+  time.click()
+  plus(card).click()
+  prepare(card).click()
+  expect(q(card, "[role=tablist]").hidden).toBe(true)
+  expect(card.querySelector("[role=tabpanel]")).toBeNull()
+  const panels = [...card.querySelectorAll<HTMLElement>("[role=region]")]
+  expect(
+    panels.map(panel => document.getElementById(panel.getAttribute("aria-labelledby")!)?.textContent),
+  ).toEqual(["Time", "Place", "City", "Context"])
+  expect(panels.every(panel => !panel.closest("[hidden]"))).toBe(true)
+  expect(document.activeElement).toBe(q(card, ".dsh-ui-form-preview > div"))
+  expect(message(card)).toBe("[dsh-ui reply] Trip\n提交：Days=4；Where=Kyoto")
+  expect(send).not.toHaveBeenCalled()
+  q(card, ".dsh-ui-form-preview button").click()
+  expect(time.getAttribute("aria-selected")).toBe("true")
+  expect(field.closest("[hidden]")).not.toBeNull()
+  expect(field.value).toBe("Kyoto")
+  expect(document.activeElement).toBe(prepare(card))
+  prepare(card).click()
+  field.focus()
+  input(field, "Osaka")
+  expect(place.getAttribute("aria-selected")).toBe("true")
+  expect(document.activeElement).toBe(field)
+  expect(field.closest("[hidden]")).toBeNull()
+  sendButton(card).click()
+  expect(send).not.toHaveBeenCalled()
+  prepare(card).click()
+  sendButton(card).click()
+  expect(send).toHaveBeenCalledExactlyOnceWith("[dsh-ui reply] Trip\n提交：Days=4；Where=Osaka")
+})
+
+it("never opens an ancestor or bypasses a non-layout hidden field for a nested form", () => {
+  const { card, send } = draw({
+    v: 2,
+    type: "tabs",
+    items: [
+      { label: "Welcome", children: [{ type: "text", text: "intro" }] },
+      {
+        label: "Comment",
+        children: [
+          {
+            type: "form",
+            children: [{ type: "collapsible", children: [{ type: "textField", label: "Comment", value: "yes" }] }],
+          },
+        ],
+      },
+    ],
+  })
+  const [start, edit] = card.querySelectorAll<HTMLButtonElement>("[role=tab]")
+  prepare(card).click()
+  expect(message(card)).toBe("")
+  edit.click()
+  prepare(card).click()
+  expect(message(card)).toContain("Comment=yes")
+  start.click()
+  sendButton(card).click()
+  expect(send).not.toHaveBeenCalled()
+  expect(start.getAttribute("aria-selected")).toBe("true")
+  edit.click()
+  const field = q<HTMLFieldSetElement>(card, "fieldset")
+  field.hidden = true
+  prepare(card).click()
+  expect(message(card)).toBe("")
+  field.hidden = false
+  prepare(card).click()
+  field.hidden = true
+  sendButton(card).click()
+  expect(send).not.toHaveBeenCalled()
+})
+
 it("uses the shared localized protocol and trusted send action in all six languages", async () => {
   for (const code of Object.keys(languages) as (keyof typeof languages)[]) {
     await applyLanguage(code)
