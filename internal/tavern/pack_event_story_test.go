@@ -117,8 +117,10 @@ func TestPackEventStoryIsolation(t *testing.T) {
 		}
 	}
 	a.manifest["dshgo"].(storyObject)["story"] = story["story"]
-	if c := composePackEvents(nil, stateConfigPacks("a"), []packDefinitionSource{a}); len(c.handlers) != 0 {
-		t.Fatal("same-source story acquired a handler")
+	for _, sources := range [][]packDefinitionSource{{a, b}, {b, a}} {
+		if c := composePackEvents(nil, stateConfigPacks("a", "b"), sources); len(c.handlers) != 0 {
+			t.Fatal("multiple story declarations acquired a handler")
+		}
 	}
 }
 
@@ -138,5 +140,77 @@ func TestPackEventStoryAfterEvents(t *testing.T) {
 	saved, _ := storyBranch(t, l, card, chat)
 	if !bytes.Contains(saved[packRuntimeKey], []byte(binding)) || !bytes.Contains(saved[packRuntimeKey], []byte("next {{user}}")) {
 		t.Fatal("discarded unissued history")
+	}
+}
+
+func TestPackEventStorySameBinding(t *testing.T) {
+	l, card, chat := directorLibrary(t, directorCardJSON, "")
+	target := PackTarget{Kind: "character", CardID: card}
+	own := storyFixture(t, promptPackEvents)
+	own["story"] = storyFixture(t, `{"outline":"private-outline","acts":[{"id":"dock","maxTurns":2},{"id":"sea"}]}`)
+	rules := own["director"].(storyObject)["eventRules"].(storyObject)
+	packRows(rules["rules"])[1]["once"] = true
+	raw := string(encoded(own))
+	binding := addBound(t, l, target, turnStoryPack(t, l, "voyage", "one", raw))
+	turnStoryPack(t, l, "voyage", "two", raw)
+	turnStoryPack(t, l, "voyage", "other", strings.Replace(raw, "dock", "shore", 1))
+	if _, err := l.SetDirector(card, chat, true, 100); err != nil {
+		t.Fatal(err)
+	}
+	// Progress alone must freeze both declarations before the first proposal.
+	first := eventStep(t, l, card, chat, "stop", false)
+	if first.Story["currentActId"] != "dock" || first.Events["consumed"] != 0 || first.Events["handlers"] != 1 || first.PackPromptsEnabled {
+		t.Fatal("missing chapter or implicit prompt permission", first.Story, first.Events)
+	}
+	path, _ := l.path(card, chat)
+	doc, err := readTree(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := storyJSON(doc.storyState(doc.leaf())[packConfigKey]).(string)
+	rows := doc[0].PackEvents[id].Bindings
+	if len(rows) != 1 || rows[0].BindingID != binding || rows[0].Story == nil || rows[0].EventRules == nil {
+		t.Fatal("split or incomplete snapshot")
+	}
+	reopened := &Library{dir: l.dir}
+	t.Cleanup(reopened.Close)
+	grant := allowPackPrompts(t, reopened, card, chat)
+	planPackEvent(t, reopened, card, chat, 1, proposeBell)
+	if partial := eventStep(t, reopened, card, chat, "length", false); partial.Events["consumed"] != 0 || !stateEqual(partial.Story["actTurns"], 1) {
+		t.Fatal("truncated response committed changes")
+	}
+	advanced := eventStep(t, reopened, card, chat, "stop", false)
+	if !advanced.Stale || advanced.Story["currentActId"] != "sea" || advanced.Events["pending"] != 1 || advanced.Events["consumed"] != 2 || advanced.Events["fired"] != 1 {
+		t.Fatal("combined settlement", advanced.Story, advanced.Events)
+	}
+	history, err := reopened.Export(card, chat)
+	if err != nil || bytes.Contains(history, []byte("private-outline")) || bytes.Contains(history, []byte(grant.PackPromptsRegistry)) {
+		t.Fatal("export included a private definition or grant", err)
+	}
+	imported, err := reopened.New(card, "", string(history))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := reopened.Director(card, imported.ID); err != nil || v.Story["unresolved"] != true || v.Events["executable"] != false || v.PackPromptsAvailable {
+		t.Fatal("orphan config was reauthorized", err)
+	}
+	// Replacing the version invalidates the plan and delivery grant, but a
+	// matching chapter fingerprint and binding keep progress and once history.
+	planPackEvent(t, reopened, card, chat, 1, proposeBell)
+	editBound(t, reopened, target, PackEdit{Kind: "selectVersion", BindingID: binding, PackVersion: "two"})
+	if switched, err := reopened.Director(card, chat); err != nil || !switched.Stale || switched.PackPromptsEnabled || switched.Events["pending"] != 0 {
+		t.Fatal("version retained an earlier authorization", err)
+	}
+	allowPackPrompts(t, reopened, card, chat)
+	if idle := eventStep(t, reopened, card, chat, "stop", false); idle.Events["consumed"] != 2 || !stateEqual(idle.Story["actTurns"], 1) {
+		t.Fatal("revived prior plan or lost progress")
+	}
+	planPackEvent(t, reopened, card, chat, 1, proposeBell)
+	if next := eventStep(t, reopened, card, chat, "stop", false); next.Events["consumed"] != 3 || next.Events["pending"] != 1 {
+		t.Fatal("reset once history or revived a revoked prompt", next.Events)
+	}
+	editBound(t, reopened, target, PackEdit{Kind: "selectVersion", BindingID: binding, PackVersion: "other"})
+	if invalid := eventStep(t, reopened, card, chat, "stop", false); invalid.Events["executable"] != false || invalid.PackPromptsAvailable || !stateEqual(invalid.Story["actTurns"], 2) {
+		t.Fatal("incompatible version adopted earlier story or permissions")
 	}
 }

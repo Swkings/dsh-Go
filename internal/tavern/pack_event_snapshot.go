@@ -48,9 +48,11 @@ func (c packEventComposition) snapshot(packs directorPacks, sources []packDefini
 		row := packEventDeclaration{InstalledPackID: p.installedPackID, BindingID: p.bindingID, OnceEpoch: p.onceEpoch}
 		if raw, declared := director["eventRules"]; declared {
 			row.EventRules = encoded(raw)
-		} else if c.storyFromPack && own["story"] != nil {
+		}
+		if c.storyFromPack && own["story"] != nil {
 			row.Story = encoded(own["story"])
-		} else {
+		}
+		if row.EventRules == nil && row.Story == nil {
 			continue
 		}
 		s.Bindings = append(s.Bindings, row)
@@ -110,12 +112,15 @@ func (t tree) savedPackEvents(leaf int) (*packEventComposition, bool) {
 		scope.Bindings = append(scope.Bindings, PackBinding{
 			BindingID: row.BindingID, PackRef: PackRef{InstalledPackID: row.InstalledPackID}, OnceEpoch: row.OnceEpoch, Enabled: true,
 		})
-		own := storyObject{"director": storyObject{"eventRules": storyJSON(row.EventRules)}}
+		own := storyObject{}
+		if row.EventRules != nil {
+			own["director"] = storyObject{"eventRules": storyJSON(row.EventRules)}
+		}
 		if row.Story != nil {
-			if row.EventRules != nil {
-				return nil, false
-			}
-			own = storyObject{"story": storyJSON(row.Story)}
+			own["story"] = storyJSON(row.Story)
+		}
+		if len(own) == 0 {
+			return nil, false
 		}
 		sources = append(sources, packDefinitionSource{row.BindingID, storyObject{"dshgo": own}})
 	}

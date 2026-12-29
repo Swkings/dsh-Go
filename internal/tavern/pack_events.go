@@ -140,9 +140,9 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 		director, _ := own["director"].(storyObject)
 		raw, declared := director["eventRules"]
 		if story, present := own["story"]; present {
-			// Only an independent stateless story. Do not resolve overrides
-			// or merge a story source with its own event registry.
-			if story == nil || declared || c.story != nil || c.legacy.defined || c.hostState != nil {
+			// A single stateless story can share a source with the registry.
+			// Story overrides and changes to the condition domain stay excluded.
+			if story == nil || c.story != nil || c.legacy.defined || c.hostState != nil {
 				c.reject("not_composed")
 				return c
 			}

@@ -71,7 +71,11 @@ func TestPackEventSnapshotBranches(t *testing.T) {
 	if len(current.handlers) != 0 || !doc.onlyPackEvents(two) {
 		t.Fatal("corrupt history did not stay isolated")
 	}
-	for _, bad := range []packEventDeclaration{s.Bindings[0], {BindingID: "b", InstalledPackID: "installed", EventRules: []byte(`{"v":2,"rules":[]}`)}} {
+	for _, bad := range []packEventDeclaration{
+		s.Bindings[0],
+		{BindingID: "b", InstalledPackID: "installed"},
+		{BindingID: "b", InstalledPackID: "installed", EventRules: []byte(`{"v":2,"rules":[]}`)},
+	} {
 		invalid := packEventSnapshot{Sources: s.Sources, Bindings: []packEventDeclaration{s.Bindings[0], bad}}
 		if _, ok := doc.savedPackEvents(adopt(invalid)); ok {
 			t.Fatal("accepted an invalid registry with a matching hash")
@@ -148,5 +152,24 @@ func TestPackEventSnapshotPanels(t *testing.T) {
 		if len(current.handlers) > 0 || branch.onlyPackEvents(leaf) || stateRead(t, l, host, chat).Writable {
 			t.Fatal("event history bypassed protection")
 		}
+	}
+}
+
+func TestPackEventStorySplitSnapshot(t *testing.T) {
+	// The previous writer used one row for the registry and one for the chapter.
+	const id = "go-event-v1-f646c42ffedc85be5408db3b53b46d7fe5c6756efac2c3fb4bbd511bab9f72c6"
+	const raw = `{"Sources":[37,203,236,193,148,142,181,29,67,154,23,144,211,119,197,162,62,157,233,240,35,201,254,53,44,209,63,147,78,248,235,215],
+  "Bindings":[
+    {"InstalledPackID":"installed","BindingID":"a","OnceEpoch":1,"EventRules":{"rules":[{"do":[{"text":"hello","type":"notice"}],"id":"ring","name":"bell","when":true}],"v":1}},
+    {"InstalledPackID":"installed","BindingID":"b","OnceEpoch":2,"Story":{"acts":[{"id":"dock"}]}}
+  ]}`
+	var s packEventSnapshot
+	if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		t.Fatal(err)
+	}
+	doc := tree{{Row: fields{"chat_metadata": encoded(fields{packConfigKey: encoded(id)})}, PackEvents: map[string]packEventSnapshot{id: s}}}
+	c, ok := doc.savedPackEvents(0)
+	if !ok || c == nil || !c.storyFromPack || c.story == nil || len(c.handlers) != 1 || c.handlers[0].source.bindingID != "a" {
+		t.Fatal("lost a split story and event snapshot")
 	}
 }
