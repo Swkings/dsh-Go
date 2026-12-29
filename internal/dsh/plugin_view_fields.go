@@ -23,11 +23,8 @@ func (p *pluginProjection) pick(out, raw object, kind, fields string, bound bool
 			continue
 		}
 		shape := kind + "." + key
-		switch {
-		case key == "style" || key == "spans":
+		if key == "style" || key == "spans" {
 			shape = "style"
-		case kind == "chart" || kind == "point":
-			shape = "point"
 		}
 		out[key] = p.value(v, shape, bound, 0)
 	}
@@ -42,16 +39,21 @@ var pluginRecord = map[string]string{
 	"compare.items.rows": "label name value",
 	"table.columns":      "label align",
 	"style":              "text size color weight italic mono underline strike background card padding gap columns dividers align",
-	"point":              "type kind axis name label values value points data x y z r size start from begin date end to finish due days duration done percent progress milestone phase stage title group category task step amount count total isTotal min low lower whiskerLow q1 p25 lowerQuartile median med q2 p50 q3 p75 upperQuartile max high upper whiskerHigh outliers o h l c t v open close time volume vol",
+	"chart.series":       "name values",
 }
 
 func pluginMissing(shape string, level int) any {
 	switch shape {
-	case "keyValue.items", "list.items", "gallery.items", "table.rows", "steps.items", "compare.items":
+	case "keyValue.items", "list.items", "gallery.items", "table.rows", "steps.items", "compare.items", "chart.categories":
 		if level == 0 {
 			return []any{}
 		}
-	case "point", "progress.value", "progress.max", "metric.trend":
+	case "chart.series":
+		if level == 0 {
+			return []any{}
+		}
+		return nil
+	case "chart.values", "chart.series.values", "progress.value", "progress.max", "metric.trend":
 		return nil
 	}
 	return "—"
@@ -94,7 +96,7 @@ func (p *pluginProjection) value(raw any, shape string, bound bool, level int) a
 			return p.value(rows, shape, bound, level)
 		}
 		fields, ok := pluginRecord[shape]
-		if !ok {
+		if !ok || shape == "chart.series" && level > 1 {
 			return nil
 		}
 		out := object{}
@@ -105,8 +107,14 @@ func (p *pluginProjection) value(raw any, shape string, bound bool, level int) a
 		return out
 	case []any:
 		switch shape {
-		case "keyValue.items", "compare.items.rows", "table.rows", "point":
-		case "style", "metric.trend", "table.columns", "list.items", "steps.items", "compare.items", "gallery.items", "style.columns":
+		case "keyValue.items", "compare.items.rows", "table.rows":
+		case "chart.series":
+			// The SDK also accepts an array of plain numeric arrays.
+			if level > 1 {
+				return nil
+			}
+		case "style", "metric.trend", "table.columns", "list.items", "steps.items", "compare.items", "gallery.items", "style.columns",
+			"chart.categories", "chart.values", "chart.series.values":
 			if level != 0 {
 				return nil
 			}

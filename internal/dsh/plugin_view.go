@@ -99,7 +99,7 @@ var pluginDisplay = map[string]string{
 	"metric": "label value caption tone", "progress": "label value max caption tone",
 	"list": "items", "keyValue": "items", "steps": "items", "compare": "items",
 	"table": "columns rows", "image": "src alt caption aspect",
-	"chart": "kind categories series values unit caption label value name data stacked unitRight rightUnit horizontal orientation direction min max goal target bands ranges rows columns x y items matrix boxes candles groups ohlc points tasks stages steps trend xLabel yLabel xUnit rise up",
+	"chart": "kind categories series unit caption",
 }
 
 var pluginDisplayV2 = map[string]string{
@@ -124,6 +124,9 @@ func (p *pluginProjection) node(raw object, depth int) object {
 		return nil
 	}
 	out := object{"type": kind}
+	if kind == "chart" && raw["series"] == nil {
+		fields += " values"
+	}
 	if depth == 1 {
 		fields += " title"
 		if p.v2 {
@@ -145,6 +148,12 @@ func (p *pluginProjection) node(raw object, depth int) object {
 	}
 	p.pick(out, raw, kind, fields, false)
 	switch kind {
+	case "chart":
+		for _, category := range list(out["categories"]) {
+			if privatePluginLabel(category) {
+				return nil
+			}
+		}
 	case "text", "callout":
 		if out["text"] == nil && out["spans"] == nil {
 			return nil
