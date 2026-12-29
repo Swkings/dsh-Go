@@ -61,7 +61,7 @@ func (s *Service) Watch(id string, cursor int64) error {
 	return s.subscribe("chat", false, func(c *dsh.Client, st *stream) error {
 		return c.WatchFrom(st.ctx, id, cursor, func(e dsh.Event) {
 			if st.ctx.Err() == nil {
-				e.Scope = s.updateChatScope(st, id, e.Type)
+				e.Scope = s.updateChatScope(st, id, e.Type, e.ArtifactBase)
 				if (e.Type == "todos" || e.Type == "status") && st.chat != nil {
 					e.Scope = st.chat.key
 				}

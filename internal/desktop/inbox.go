@@ -13,6 +13,7 @@ import (
 // Invalidate both outstanding reads and any actions from the previous UI.
 type chatScope struct {
 	id, key      string
+	artifactBase string
 	ctx          context.Context
 	cancel       context.CancelFunc
 	ownPrompt    *int64
@@ -22,7 +23,7 @@ type chatScope struct {
 	notice       timelineNotice
 }
 
-func (s *Service) updateChatScope(st *stream, id, kind string) string {
+func (s *Service) updateChatScope(st *stream, id, kind string, cwd ...string) string {
 	if kind != "snapshot" && kind != "reset" {
 		return ""
 	}
@@ -35,6 +36,9 @@ func (s *Service) updateChatScope(st *stream, id, kind string) string {
 	if kind == "snapshot" && st.ctx.Err() == nil {
 		ctx, cancel := context.WithCancel(st.ctx)
 		st.chat = &chatScope{id: id, key: rand.Text(), ctx: ctx, cancel: cancel}
+		if len(cwd) > 0 {
+			st.chat.artifactBase = cwd[0]
+		}
 		return st.chat.key
 	}
 	return ""

@@ -14,6 +14,12 @@ import * as share$0 from "../share/models.js";
 // @ts-ignore: Unused imports
 import * as tavern$0 from "../tavern/models.js";
 
+export interface ArtifactPreview {
+    "image"?: string;
+    "text"?: string;
+    "partial"?: boolean;
+}
+
 export interface Bot {
     "id": string;
     "sessionId": string;

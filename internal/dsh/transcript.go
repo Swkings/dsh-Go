@@ -8,6 +8,7 @@ import (
 )
 
 type Event struct {
+	ArtifactBase     string            `json:"-"`
 	Artifacts        []TurnArtifacts   `json:"artifacts,omitempty"`
 	ToolActive       bool              `json:"toolActive,omitempty"`
 	TurnEnd          string            `json:"turnEnd,omitempty"`
@@ -252,6 +253,10 @@ type Page struct {
 }
 
 func (c *Client) History(ctx context.Context, id string, beforeSeq int64) (Page, error) {
+	return c.HistoryIn(ctx, id, beforeSeq, "")
+}
+
+func (c *Client) HistoryIn(ctx context.Context, id string, beforeSeq int64, cwd string) (Page, error) {
 	raw, err := c.Call(ctx, "session/page", object{"request": object{
 		"address": c.address(id), "beforeSeq": beforeSeq, "throughSeq": beforeSeq,
 		"maxMessages": 500, "turnWindow": object{"minMessages": 50, "minTurns": 2},
@@ -260,6 +265,7 @@ func (c *Client) History(ctx context.Context, id string, beforeSeq int64) (Page,
 		return Page{}, err
 	}
 	state := transcript{subagent: c.route(id).parent != ""}
+	state.artifacts.cwd = cwd
 	page, _, err := state.readPage(obj(raw), beforeSeq-1)
 	return page, err
 }
@@ -270,7 +276,11 @@ func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
 		return Page{}, false, errProtocol
 	}
 	page := Page{Messages: []Message{}, HasMore: item["hasMore"] == true}
-	t.artifacts.cwd = str(obj(item["header"])["cwd"])
+	// session/page has no header. Resolve historical relative paths against
+	// the same base as the follow snapshot.
+	if header := obj(item["header"]); header != nil {
+		t.artifacts.cwd = str(header["cwd"])
+	}
 	var running bool
 	for i, record := range records {
 		e := obj(obj(record)["event"])
@@ -328,7 +338,7 @@ func (t *transcript) snapshot(item object) error {
 		own, t.awaitForkPrompt = forkPromptTail(list(item["records"]), cursor)
 	}
 	t.emit(Event{
-		Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items,
+		Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items, ArtifactBase: t.artifacts.cwd,
 		Messages: page.Messages, Artifacts: page.Artifacts, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
 		Running: t.turnRunning, OwnForkPrompt: own, ToolActive: len(t.approvals.calls) > 0,
 	})

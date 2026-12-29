@@ -71,9 +71,11 @@ func (s *Service) Respond(ctx context.Context, eventID, decision string, answers
 }
 
 func (s *Service) History(ctx context.Context, id string, beforeSeq int64) (dsh.Page, error) {
-	c, err := s.active()
+	c, target, err := s.chatTarget(id)
 	if err != nil {
 		return dsh.Page{}, err
 	}
-	return c.History(ctx, id, beforeSeq)
+	ctx, cancel := commandContext(ctx, target)
+	defer cancel()
+	return c.HistoryIn(ctx, id, beforeSeq, target.artifactBase)
 }

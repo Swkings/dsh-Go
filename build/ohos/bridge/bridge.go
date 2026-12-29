@@ -117,6 +117,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"ReadAgentPresets", "SetDefaultAgentPreset", "ReadAgentPreset",
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",
 		"UnwatchAutoResume", "DecideAutoResume", "Tool", "Subscribe", "Unsubscribe", "PreviewImage",
+		"PreviewArtifact", "DownloadArtifact",
 		"ReadRuntimeSettings", "EditRuntimeSetting",
 		"ReadSubagentModels", "EditSubagentModels",
 		"MCPSettings", "CreateMCPServer", "SetMCPServerEnabled", "RemoveMCPServer", "ProbeMCPServer", "RestartMCPServer",

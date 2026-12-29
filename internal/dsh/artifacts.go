@@ -4,12 +4,41 @@
 package dsh
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
 	"github.com/Swkings/dsh-Go/internal/privacy"
 )
+
+// Reads may legitimately target files outside the current workspace. Recheck
+// the declared or inferred path at the durable boundary before requesting bytes.
+func (c *Client) CheckArtifact(ctx context.Context, id, cwd string, endSeq int64, name string) error {
+	invalid := errors.New("session/artifact-invalid")
+	if endSeq < 1 || name == "" || c.IsSubagent(id) {
+		return invalid
+	}
+	raw, err := c.Call(ctx, "session/page", object{"request": object{
+		"address": c.address(id), "throughSeq": endSeq,
+		"maxMessages": 500, "turnWindow": object{"minMessages": 1, "minTurns": 1},
+	}})
+	if err != nil {
+		return err
+	}
+	state := transcript{artifacts: artifactTrace{cwd: cwd}}
+	page, _, err := state.readPage(obj(raw), endSeq)
+	if err != nil {
+		return err
+	}
+	for _, group := range page.Artifacts {
+		if group.EndSeq == endSeq && slices.ContainsFunc(group.Files, func(f Artifact) bool { return f.Path == name }) {
+			return nil
+		}
+	}
+	return invalid
+}
 
 // Keep delivery separate from messages: neither an export nor a fork should
 // acquire an extra assistant response when a turn ends.

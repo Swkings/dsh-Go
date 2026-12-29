@@ -254,6 +254,10 @@ export function DiscoverProvider(connection: string, api: string, baseURL: strin
     return $Call.ByID(1846429911, connection, api, baseURL, key);
 }
 
+export function DownloadArtifact(id: string, scope: string, endSeq: number, name: string): $CancellablePromise<boolean> {
+    return $Call.ByID(4153270507, id, scope, endSeq, name);
+}
+
 export function DownloadFile(scope: string, path: string): $CancellablePromise<boolean> {
     return $Call.ByID(393313531, scope, path);
 }
@@ -432,6 +436,10 @@ export function PetOverlay(action: string, size: number, paused: boolean, mood: 
 
 export function Porch(action: string, input: { [_ in string]?: any } | null): $CancellablePromise<{ [_ in string]?: any } | null> {
     return $Call.ByID(1069451025, action, input);
+}
+
+export function PreviewArtifact(id: string, scope: string, endSeq: number, name: string): $CancellablePromise<$models.ArtifactPreview> {
+    return $Call.ByID(1864394453, id, scope, endSeq, name);
 }
 
 export function PreviewAttachment(id: string, scope: string, seq: number, index: number): $CancellablePromise<dsh$0.Image> {

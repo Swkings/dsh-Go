@@ -67,6 +67,10 @@ func (s *Service) PreviewImage(ctx context.Context, scope, path string) (string,
 	if err != nil {
 		return "", err
 	}
+	return previewImage(ctx, c, scope, path)
+}
+
+func previewImage(ctx context.Context, c *dsh.Client, scope, path string) (string, error) {
 	var data bytes.Buffer
 	if err := readFile(ctx, c, scope, path, &data, 20<<20); err != nil {
 		return "", err
@@ -84,6 +88,10 @@ func (s *Service) DownloadFile(ctx context.Context, scope, path string) (bool, e
 	if err != nil {
 		return false, err
 	}
+	return s.downloadFile(ctx, c, scope, path)
+}
+
+func (s *Service) downloadFile(ctx context.Context, c *dsh.Client, scope, path string) (bool, error) {
 	name := filepath.Base(strings.ReplaceAll(path, "\\", "/"))
 	if s.exportFile != nil {
 		return s.exportFile(name, func(target string) error {
