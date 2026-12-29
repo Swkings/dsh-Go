@@ -4,6 +4,7 @@ import { tr, translatedLabels } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { row } from "./common"
+import { openScriptPanel } from "./tavernScriptPanel"
 import { tavernError } from "./tavernError"
 import "./tavernScripts.css"
 
@@ -59,12 +60,13 @@ export function showScripts(
     return b
   }
 
-  function result({ echoes, input, changed }: ScriptResult, consumed: boolean) {
+  function result({ echoes, input, changed }: ScriptResult, consumed: boolean, panel?: HTMLElement) {
     const output = el("div", "tavern-script-result")
     status.textContent = changed ? tr("运行完成，已保存局部变量。") : tr("运行完成。")
     for (const echo of echoes ?? []) output.append(el("pre", "tavern-script-echo", maskSecrets(echo)))
     // The digest also covers the branch. A variable write invalidates the whole catalog.
-    const actions = row(back(tr("返回列表"), changed || consumed))
+    const actions = row()
+    if (!panel) actions.append(back(tr("返回列表"), changed || consumed))
     if (input != null) {
       const text = maskSecrets(input)
       output.append(el("strong", "", "/setinput"), el("pre", "tavern-script-input", text))
@@ -82,7 +84,8 @@ export function showScripts(
       }
       actions.append(apply)
     }
-    show(output, actions)
+    if (panel) show(panel, output, actions)
+    else show(output, actions)
   }
 
   function review(
@@ -90,10 +93,14 @@ export function showScripts(
     title: string,
     source: string,
     label: string,
-    action: string | { delivery: "scriptReply" | "scriptSent"; original: string },
+    action: { button: string } | { delivery: "scriptReply" | "scriptSent"; original: string } | { panel: true },
   ) {
     const check = el("section", "tavern-script-review")
-    const confirm = button(tr("允许并运行一次"), undefined, "primary tavern-script-confirm")
+    const confirm = button(
+      "panel" in action ? tr("允许并打开面板") : tr("允许并运行一次"),
+      undefined,
+      "primary tavern-script-confirm",
+    )
     const cancel = back(tr("取消"))
     const sourceText = maskSecrets(script.content)
     check.append(
@@ -103,12 +110,16 @@ export function showScripts(
       el(
         "p",
         "",
-        tr(
-          "仅授权此版本运行一次。脚本可以读取当前分支的可见消息、读写局部变量，可能影响后续提示词。/echo 显示文本，/setinput 生成草稿预览。不会自动发送消息。",
-        ),
+        "panel" in action
+          ? tr(
+              "脚本会立即运行，能读取本分支的可见消息和读写局部变量。面板保留脚本状态，每次按按钮前仍需确认。关闭或离开后释放，已保存的变量会保留。不会自动处理消息。",
+            )
+          : tr(
+              "仅授权此版本运行一次。脚本可以读取当前分支的可见消息、读写局部变量，可能影响后续提示词。/echo 显示文本，/setinput 生成草稿预览。不会自动发送消息。",
+            ),
       ),
     )
-    if (typeof action !== "string") {
+    if ("delivery" in action) {
       const { original, delivery } = action
       const sent = delivery === "scriptSent"
       const text = maskSecrets(original)
@@ -142,10 +153,18 @@ export function showScripts(
       if (!dialog.open || !body.contains(confirm)) return
       show()
       status.textContent = tr("正在运行…")
+      if ("panel" in action)
+        return openScriptPanel(dialog, cardID, id, script.digest, source + " · " + title, {
+          saved,
+          failed,
+          show,
+          status,
+          render: (value, panel) => result(value, true, panel),
+        })
       try {
         let next: ScriptResult
-        if (typeof action === "string") {
-          next = await service.TavernRunScript(cardID, id, script.digest, action)
+        if ("button" in action) {
+          next = await service.TavernRunScript(cardID, id, script.digest, action.button)
         } else {
           const { delivery } = action
           const receipt = chat[delivery]
@@ -155,7 +174,7 @@ export function showScripts(
           next = await run(cardID, id, script.digest, receipt)
         }
         if (next.changed) await saved()
-        if (dialog.open) result(next, typeof action !== "string")
+        if (dialog.open) result(next, "delivery" in action)
       } catch (e) {
         failed(e)
       }
@@ -168,7 +187,7 @@ export function showScripts(
     const card = el("article", "tavern-script-entry")
     const title = maskSecrets(script.name).trim() || tr("未命名脚本")
     const run = button(tr("运行脚本"), undefined, "tavern-script-run")
-    run.onclick = () => review(script, title, source, run.textContent, "")
+    run.onclick = () => review(script, title, source, run.textContent, { button: "" })
     card.append(row(el("strong", "", title), run))
     if (script.info) card.append(el("p", "", maskSecrets(script.info)))
     if (!chat.group && last?.content.trim()) {
@@ -190,10 +209,17 @@ export function showScripts(
       for (const { name, visible } of script.buttons ?? []) {
         if (!visible || !name.trim()) continue
         const trigger = button(tr("助手按钮 · {0}", maskSecrets(name)), undefined, "tavern-script-button")
-        trigger.onclick = () => review(script, title, source, trigger.textContent, name)
+        trigger.onclick = () => review(script, title, source, trigger.textContent, { button: name })
         actions.append(trigger)
       }
-      if (actions.childElementCount) card.append(actions)
+      if (actions.childElementCount) {
+        card.append(actions)
+        if (!chat.group) {
+          const open = button(tr("打开脚本面板"), undefined, "tavern-script-panel-open")
+          open.onclick = () => review(script, title, source, open.textContent, { panel: true })
+          card.append(open)
+        }
+      }
     }
     return card
   }
