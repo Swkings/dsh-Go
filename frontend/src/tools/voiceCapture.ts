@@ -1,5 +1,13 @@
 import { base64Audio, toWave } from "./speechMedia"
 
+declare global {
+  interface Window {
+    dshVoiceScreen?: { postMessage(message: string): void }
+  }
+}
+
+let callNumber = 0
+
 export type CaptureMode = boolean | "playback"
 
 // Match Android SpeechGate: during playback let echo cancellation settle,
@@ -98,12 +106,35 @@ export async function microphone(
   const size = Math.round(audio.sampleRate / 50)
   const echoCancelled = tracks[0].getSettings?.().echoCancellation === true
   const gate = new Utterance(Math.min(seconds, 110), pauseMs, echoCancelled)
+  let screen = window.dshVoiceScreen
   let enabled = false
   let frame = new Float32Array(size)
   let offset = 0
   tap.onaudioprocess = event => {
-    if (!enabled) return
+    if (!enabled || signal.aborted) return
     const input = event.inputBuffer.getChannelData(0)
+    // Android keeps the screen on for a live call, never for a permission
+    // prompt or a recorder that has yet to deliver any audio.
+    if (
+      screen &&
+      input.length &&
+      !document.hidden &&
+      audio.state === "running" &&
+      tracks.some(track => track.kind === "audio" && track.readyState === "live" && track.enabled && !track.muted)
+    ) {
+      const bridge = screen
+      screen = undefined
+      const call = ++callNumber
+      const post = (op: "hold" | "release") => {
+        try {
+          bridge.postMessage(op + ":" + call)
+        } catch {
+          // The Activity may already have released the screen and retired its bridge.
+        }
+      }
+      signal.addEventListener("abort", () => post("release"), { once: true })
+      post("hold")
+    }
     for (const sample of input) {
       frame[offset++] = sample
       if (offset < size) continue
