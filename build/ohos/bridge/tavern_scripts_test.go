@@ -74,3 +74,37 @@ func TestTavernScriptInvocation(t *testing.T) {
 	v.start("TavernRunScript", card, chat, digest, "")
 	v.result("tavern/script-stale")
 }
+
+func TestTavernScriptListener(t *testing.T) {
+	v := openTavern(t)
+	v.start("TavernCreateCard", "Courier", "", "")
+	card := v.result("").(map[string]any)["id"].(string)
+	v.start("TavernNewChat", card, "Guest")
+	chat := v.result("").(map[string]any)["id"].(string)
+	v.start("TavernImportGlobalScripts")
+	v.stage("script", "event.json", []byte(`{"type":"script","enabled":true,"content":"let n=0; eventOn('MESSAGE_SENT', () => triggerSlash('/echo ' + ++n + getChatMessages(-1)[0].message))"}`))
+	v.result("")
+	for i, line := range []string{"A", "B", "C"} {
+		v.start("TavernSendOnly", card, chat, line)
+		message := v.result("").(map[string]any)
+		v.start("TavernChatScripts", card, chat)
+		candidates := v.result("").(map[string]any)["scripts"].([]any)
+		digest := candidates[0].(map[string]any)["digest"]
+		if (message["scriptContinuation"] == digest) != (i > 0) {
+			t.Fatal("renewal scope")
+		}
+		if i == 2 {
+			v.start("TavernCloseScriptListener", "view")
+			v.result("")
+		}
+		v.start("TavernListenScript", card, chat, digest, "view", "", message["scriptSent"], i > 0)
+		if i == 2 {
+			v.result("tavern/script-stale")
+			break
+		}
+		got := v.result("").(map[string]any)
+		if got["retained"] != true || got["result"].(map[string]any)["echoes"].([]any)[0] != []string{"1A", "2B"}[i] {
+			t.Fatal("ArkWeb confirmation did not continue listener")
+		}
+	}
+}
