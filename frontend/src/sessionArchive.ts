@@ -1,4 +1,5 @@
 import { api } from "./api"
+import type { SessionDeletion } from "./sessionDeletion"
 import { SessionPins } from "./sessionPins"
 import { tr } from "./i18n"
 import { button, el, modal } from "./ui"
@@ -7,11 +8,11 @@ const unverified = () => tr("无法确认对话是否已恢复，请重新查看
 
 export class SessionArchive {
   // Capture the connection when the lists bind, never from a later confirmation.
-  private connection = api.promptConnection().catch(() => "")
+  readonly connection = api.promptConnection().catch(() => "")
 
   readonly pins: SessionPins
 
-  constructor(private current: () => boolean) {
+  constructor(readonly current: () => boolean) {
     this.pins = new SessionPins(this.connection, current)
   }
 
@@ -39,7 +40,7 @@ export class SessionArchive {
     if (this.current() && visible()) done?.()
   }
 
-  confirm(id: string, title: string, open: (id: string) => void) {
+  confirm(id: string, title: string, open: (id: string) => void, deletion?: SessionDeletion) {
     const dialog = modal(tr("已归档"))
     const problem = el("p", "problem")
     problem.setAttribute("role", "alert")
@@ -65,6 +66,13 @@ export class SessionArchive {
     actions.append(cancel, confirm)
     dialog.append(el("p", "", tr("恢复「{0}」后，对话将重新出现在最近对话中。", title)), problem, actions)
     dialog.showModal()
+    deletion?.attach(
+      dialog,
+      actions,
+      () => [id],
+      () => confirm.disabled,
+      true,
+    )
     return dialog
   }
 }

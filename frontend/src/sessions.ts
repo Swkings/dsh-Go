@@ -17,6 +17,7 @@ import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
 import { pendingGroups, type SessionAttention } from "./sessionAttention"
 import type { SessionArchive } from "./sessionArchive"
+import { SessionDeletion } from "./sessionDeletion"
 import { SessionUndo } from "./sessionUndo"
 import { folderMark, showFolderEditor } from "./sessionFolderEditor"
 import { showFolderImport } from "./sessionFolderImport"
@@ -68,6 +69,8 @@ export class SessionList {
   private pinned: string[] = []
   private archived = new Set<string>()
   private archive?: SessionArchive
+  private deletion?: SessionDeletion
+  private deleted = new Set<string>()
   private revision = 0
   private undo = new SessionUndo(
     () => ({
@@ -190,6 +193,7 @@ export class SessionList {
   suspendSearch() {
     this.suspended = true
     this.undo.suspend()
+    this.deletion?.close()
     this.moves.reset()
     this.folders?.order.observe([])
     this.matches.set("")
@@ -247,6 +251,8 @@ export class SessionList {
 
   reset(connected: boolean, archive?: SessionArchive) {
     this.undo.reset()
+    this.deletion?.close()
+    this.deleted.clear()
     this.stop?.()
     this.stop = undefined
     this.syncProblem = ""
@@ -266,6 +272,22 @@ export class SessionList {
     this.archived.clear()
     this.workspace.reset(connected)
     this.archive = archive
+    this.deletion =
+      archive &&
+      new SessionDeletion(
+        archive,
+        this.undo.hidden,
+        id => {
+          // Older session/list reads may still include an acknowledged deletion.
+          this.deleted.add(id)
+          this.rows = this.rows.filter(row => row.sessionId !== id)
+          this.folders?.removeSession(id)
+          this.removed(id)
+          this.changed()
+          this.render()
+        },
+        () => void this.refresh(),
+      )
     this.replies = undefined
     this.active = ""
     this.problem = ""
@@ -307,6 +329,7 @@ export class SessionList {
         }
         if (event.type === "ready") {
           this.undo.reset(event.scope)
+          this.deletion?.online(true)
           this.attention = {}
           this.render()
           this.syncProblem = ""
@@ -330,6 +353,7 @@ export class SessionList {
         if (this.stop !== stop) return
         this.stop = undefined
         this.undo.reset()
+        this.deletion?.online(false)
         this.attention = {}
         this.syncProblem = errorText(error) || tr("无法同步对话")
         this.render()
@@ -352,6 +376,7 @@ export class SessionList {
       const rows = await api.sessions()
       if (version !== this.version) return
       this.rows = rows
+        .filter(row => !this.deleted.has(row.sessionId))
         .map(row => ({ ...row, title: maskSecrets(row.title), cwd: maskSecrets(row.cwd || "") }))
         .sort((a, b) => b.updatedAt - a.updatedAt)
       this.problem = ""
@@ -381,7 +406,7 @@ export class SessionList {
     const preferences = el("div", "folder-preferences")
     preferences.append(orderChoice(state.created, created => state.setCreated(created)))
     const bulk = button(
-      this.archive?.pins.pinned ? tr("批量管理对话") : tr("批量移动对话"),
+      this.archive?.pins.pinned || this.deletion ? tr("批量管理对话") : tr("批量移动对话"),
       undefined,
       "folder-bulk",
     )
@@ -419,7 +444,7 @@ export class SessionList {
     bulk.onclick = () => {
       if (!dialog.open || this.folders !== state || this.suspended) return
       dialog.close()
-      this.trackEditor(this.moves.select(state, this.archive?.pins, this.undo.action()))
+      this.trackEditor(this.moves.select(state, this.archive?.pins, this.undo.action(), this.deletion))
     }
     this.trackEditor(dialog)
   }
@@ -447,9 +472,7 @@ export class SessionList {
     const pending = pendingGroups(active, this.attention, markerGroup)
     const listed = active.filter(row => row.origin !== "subagent" && !row.blank)
     const running = listed.filter(row => row.running)
-    const unread = new Set(
-      listed.filter(row => this.reads?.unread(row, this.active)).map(row => row.sessionId),
-    )
+    const unread = new Set(listed.filter(row => this.reads?.unread(row, this.active)).map(row => row.sessionId))
     if (!pending.size && this.filter === "pending") this.filter = undefined
     this.updateFilter("pending", tr("待确认"), pending.size)
     this.updateFilter("running", tr("运行中"), running.length)
@@ -462,9 +485,7 @@ export class SessionList {
     if (this.filter === "running") eligible = running
     if (this.filter === "unread") eligible = listed.filter(row => unread.has(row.sessionId))
     if (this.filter === "pending") eligible = active.filter(row => pending.has(markerGroup(row.sessionId)))
-    const rows = this.matches.results(
-      !terms.length && this.replies ? this.replies.collapse(eligible) : eligible,
-    )
+    const rows = this.matches.results(!terms.length && this.replies ? this.replies.collapse(eligible) : eligible)
     const order = !terms.length && this.folders?.created ? this.folders.order : undefined
     order?.sort(rows)
     const pinned = new Map<string, number>()
@@ -489,6 +510,7 @@ export class SessionList {
       !terms.length && !this.filter
         ? organizeRows(rows, this.folders?.folders ?? [], groupId, pinned, !!members, this.active)
         : rows
+    this.deletion?.observe(this.workspace.pending || this.problem ? [] : items, this.archived)
     this.moves.observe(
       this.suspended ? undefined : this.folders,
       this.workspace.pending ? [] : items,
@@ -587,13 +609,18 @@ export class SessionList {
         const archive = this.archive
         pick.disabled = !archive
         pick.onclick = () => {
-          this.editor = archive?.confirm(row.sessionId, name, id => {
-            if (this.filter === "archived") {
-              this.filter = undefined
-              this.render()
-            }
-            this.open(id)
-          })
+          this.editor = archive?.confirm(
+            row.sessionId,
+            name,
+            id => {
+              if (this.filter === "archived") {
+                this.filter = undefined
+                this.render()
+              }
+              this.open(id)
+            },
+            this.deletion,
+          )
         }
         fragment.append(item)
         continue
@@ -638,10 +665,7 @@ export class SessionList {
         refresh: () => this.refresh(),
         pin: this.archive?.pins.action([session.sessionId], id => this.replies?.drawerGroupId(id) ?? id),
         move: folders?.ready ? () => this.manageFolders(session) : undefined,
-        unfile: () => {
-          if (folders === this.folders) folders?.removeSession(session.sessionId)
-        },
-        removed: this.removed,
+        deletion: this.deletion,
       }),
     )
   }

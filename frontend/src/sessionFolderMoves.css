@@ -11,3 +11,5 @@
 .folder-selection .actions .muted { margin-inline-end: auto; font-size: 13px; }
 .folder-moved:not(:empty) { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px; padding-inline-start: 10px; border-radius: 8px; background: var(--soft); overflow-wrap: anywhere; font-size: 13px; }
 .folder-moved button { flex: none; color: var(--accent); }
+.session-delete-review ul { padding-inline-start: 20px; max-height: 40vh; overflow: auto; }
+.session-delete-review li + li { margin-block-start: 12px; }

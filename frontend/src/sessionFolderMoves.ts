@@ -1,6 +1,7 @@
 import type { Session } from "./api"
 import { tr } from "./i18n"
 import type { ReplyIndex } from "./replyIndex"
+import type { SessionDeletion } from "./sessionDeletion"
 import { showFolderEditor } from "./sessionFolderEditor"
 import { membership, type DrawerItem, type SessionFolders } from "./sessionFolders"
 import type { PinAction, SessionPins } from "./sessionPins"
@@ -46,8 +47,13 @@ export class SessionFolderMoves {
     this.refresh?.(versionsChanged)
   }
 
-  select(state: SessionFolders, pins?: SessionPins, archive?: (ids: string[]) => void) {
-    const dialog = modal(pins?.pinned ? tr("批量管理对话") : tr("批量移动对话"))
+  select(
+    state: SessionFolders,
+    pins?: SessionPins,
+    archive?: (ids: string[]) => void,
+    deletion?: SessionDeletion,
+  ) {
+    const dialog = modal(pins?.pinned || deletion ? tr("批量管理对话") : tr("批量移动对话"))
     dialog.classList.add("folder-selection")
     const all = button(tr("全选"), undefined, "folder-select-all")
     const count = el("span", "muted")
@@ -77,6 +83,7 @@ export class SessionFolderMoves {
       pin.textContent = pinAction?.label ?? tr("置顶")
       pin.disabled = !pinAction || busy
       list.inert = busy
+      updateDeletion?.()
     }
     const display = (versionsChanged = false) => {
       if (!dialog.open || busy) return
@@ -158,6 +165,12 @@ export class SessionFolderMoves {
       this.selection = undefined
     })
     dialog.showModal()
+    const updateDeletion = deletion?.attach(
+      dialog,
+      actions,
+      () => [...checked],
+      () => busy,
+    )
     display()
     return dialog
   }

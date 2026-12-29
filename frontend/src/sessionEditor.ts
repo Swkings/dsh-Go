@@ -1,6 +1,7 @@
-import { Archive, FolderInput, GitFork, Pin, Trash2 } from "lucide"
+import { Archive, FolderInput, GitFork, Pin } from "lucide"
 import { api, type Session } from "./api"
 import { reportFork } from "./fork"
+import type { SessionDeletion } from "./sessionDeletion"
 import type { PinAction } from "./sessionPins"
 import { tr } from "./i18n"
 import { button, el, errorText, modal, notify } from "./ui"
@@ -8,8 +9,7 @@ import { button, el, errorText, modal, notify } from "./ui"
 interface Actions {
   open(id: string): void
   refresh(): Promise<void>
-  unfile(): void
-  removed(id: string): void
+  deletion?: SessionDeletion
   move?: () => void
   pin?: PinAction
   archive?: (ids: string[]) => void
@@ -46,6 +46,7 @@ export function showSessionEditor(session: Session, on: Actions) {
       busy = false
       problem.textContent = errorText(e)
       for (const b of actions.querySelectorAll("button")) b.disabled = false
+      update?.()
     }
   }
   form.onsubmit = e => {
@@ -103,34 +104,14 @@ export function showSessionEditor(session: Session, on: Actions) {
         reportFork(result)
       })
   }
-  async function allowDelete() {
-    try {
-      if (!(await api.canDelete()) || !dialog.open) return
-      const remove = button(tr("删除"), Trash2, "danger")
-      remove.disabled = busy
-      actions.prepend(remove)
-      remove.onclick = () => {
-        const confirm = button(tr("确认删除"), Trash2, "danger")
-        form.replaceChildren(
-          el("p", "", tr("从主机永久删除「{0}」？此操作无法撤销。", session.title || session.sessionId)),
-          problem,
+  const update =
+    session.origin === "subagent"
+      ? undefined
+      : on.deletion?.attach(
+          dialog,
           actions,
+          () => [session.sessionId],
+          () => busy,
         )
-        actions.replaceChildren(confirm)
-        confirm.onclick = () =>
-          run(async () => {
-            await api.delete(session.sessionId)
-            on.unfile()
-            if (!dialog.open) return
-            on.removed(session.sessionId)
-            await on.refresh()
-            notify(tr("已删除对话"))
-          })
-      }
-    } catch (e) {
-      problem.textContent = errorText(e)
-    }
-  }
-  void allowDelete()
   return dialog
 }
