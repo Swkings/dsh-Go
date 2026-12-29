@@ -1,3 +1,5 @@
+import { System } from "@wailsio/runtime"
+import { attachmentChoice } from "./gallery"
 import { locale, tr } from "./i18n"
 import { ArrowUp, FileText, FolderOpen, ImagePlus, Mic, Paperclip, Square, X } from "lucide"
 import { api, type ChatSetup, type Image } from "./api"
@@ -49,8 +51,11 @@ export class Composer {
   private submit = iconButton(tr("发送"), ArrowUp)
   private cancel = iconButton(tr("停止生成"), Square)
   private attach = iconButton(tr("添加图片"), ImagePlus)
-  private picker = el("input")
   private allowFiles = false
+  private picker = this.makePicker()
+  private choice?: HTMLDialogElement
+  private pickerSession = ""
+  private pickerScope = ""
   private allowImages: boolean
   private fileActions?: HTMLElement
   readonly references?: References
@@ -158,16 +163,14 @@ export class Composer {
       e.preventDefault()
       if (e.dataTransfer?.files.length) void this.add(e.dataTransfer.files)
     }
-    const picker = this.picker
-    picker.type = "file"
-    picker.accept = formats.join(",")
     if (this.fileActions) this.acceptFiles(true)
-    picker.multiple = picker.hidden = true
-    this.editor.bindAttachment(this.attach, picker)
-    picker.onchange = () => {
-      if (picker.files) void this.add(picker.files)
-      picker.value = ""
-    }
+    this.editor.bindAttachment(this.attach, () => {
+      if (!options.session || !System.IsMobile()) return this.picker.click()
+      this.choice = attachmentChoice(this.allowFiles, gallery => {
+        this.picker.accept = gallery ? "image/*" : this.allowFiles ? "" : formats.join(",")
+        this.picker.click()
+      })
+    })
     this.directory.placeholder = tr("默认工作目录")
     this.directory.setAttribute("aria-label", tr("主机工作目录"))
     this.directory.oninput = () => (this.draft.cwd = this.directory.value.trim())
@@ -214,7 +217,7 @@ export class Composer {
     this.uploading.setAttribute("role", "status")
     form.append(this.previews)
     if (this.fileActions) form.append(this.fileActions)
-    form.append(this.uploading, this.editor.root, picker, bar)
+    form.append(this.uploading, this.editor.root, this.picker, bar)
     this.problem.setAttribute("role", "alert")
     this.root.append(this.problem, form)
 
@@ -247,6 +250,7 @@ export class Composer {
     if (this.submit.disabled) return
     this.closeSuggestions()
     const draft = this.draft
+    this.retirePicker()
     draft.sending = true
     draft.problem = ""
     this.update()
@@ -318,6 +322,7 @@ export class Composer {
     this.closeSpeech = undefined
     this.composing = false
     this.lastEscape = undefined
+    if (draft !== this.draft) this.retirePicker()
     this.draft = draft
     this.message.value = draft.text
     this.directory.value = this.workspace || draft.cwd
@@ -334,9 +339,15 @@ export class Composer {
 
   bindSession(id: string, scope: string, subagent = false) {
     this.lastEscape = undefined
+    const filesAllowed = !subagent
+    if (this.pickerSession !== id || this.pickerScope !== scope || this.allowFiles !== filesAllowed) {
+      this.retirePicker()
+      this.pickerSession = id
+      this.pickerScope = scope
+      this.acceptFiles(filesAllowed)
+    }
     this.references?.bind(id, scope)
     this.slash?.bind(id, scope, subagent)
-    this.acceptFiles(!subagent)
   }
 
   private acceptFiles(allow: boolean) {
@@ -348,6 +359,7 @@ export class Composer {
 
   syncing(value: boolean) {
     if (value) {
+      this.retirePicker()
       this.lastEscape = undefined
       this.editor.close()
     }
@@ -468,19 +480,57 @@ export class Composer {
       (!draft.originalPrompt && !draft.text.trim() && !draft.images.length && !draft.files.length)
   }
 
-  private async add(files: FileList) {
+  private makePicker() {
+    const picker = el("input")
+    picker.type = "file"
+    picker.multiple = picker.hidden = true
+    picker.accept = this.allowFiles ? "" : formats.join(",")
+    picker.onchange = () => {
+      if (picker === this.picker && picker.files?.length) void this.add(picker.files, picker.accept === "image/*")
+      picker.value = ""
+    }
+    return picker
+  }
+
+  // The native picker may return after a round trip to another conversation.
+  // The input element owns both that request and any reads already in flight.
+  retirePicker() {
+    this.choice?.close()
+    this.choice = undefined
+    const previous = this.picker
+    this.picker = this.makePicker()
+    previous.replaceWith(this.picker)
+    if (this.draft.loading) {
+      this.draft.loading = false
+      this.update()
+    }
+  }
+
+  private async add(files: FileList, gallery = false) {
     if (this.attach.hidden || this.attach.disabled) return
     this.closeSuggestions()
     const draft = this.draft
+    const owner = this.picker
+    const current = () => owner === this.picker
     draft.loading = true
     this.update()
     try {
-      const count = draft.images.length + draft.files.length
-      draft.problem = await addFiles(files, draft.images, draft.files, this.allowFiles, this.allowImages)
-      if (count !== draft.images.length + draft.files.length) draft.requestID = ""
+      const images = draft.images.slice()
+      const documents = draft.files.slice()
+      const problem = await addFiles(files, images, documents, this.allowFiles, this.allowImages, {
+        gallery,
+        current,
+      })
+      if (!current()) return
+      draft.problem = problem
+      if (images.length !== draft.images.length || documents.length !== draft.files.length) {
+        draft.images = images
+        draft.files = documents
+        draft.requestID = ""
+      }
     } finally {
-      draft.loading = false
-      if (draft === this.draft) {
+      if (current()) {
+        draft.loading = false
         this.renderAttachments()
         this.update()
       }

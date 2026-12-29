@@ -1,0 +1,10 @@
+.attachment-choice > button {
+  width: 100%;
+  justify-content: start;
+  gap: 14px;
+  padding: 12px 14px;
+  text-align: start;
+}
+.attachment-choice > button + button { margin-top: 10px; }
+.attachment-choice > button svg { color: var(--accent); }
+.attachment-choice small { display: block; margin-top: 2px; font-weight: 400; }

@@ -217,6 +217,7 @@ export class Chat {
   }
 
   leaveForeground() {
+    this.composer.retirePicker()
     this.stopCall()
     this.hideDocument()
   }

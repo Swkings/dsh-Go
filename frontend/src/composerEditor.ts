@@ -35,9 +35,9 @@ export class ComposerEditor {
     }
   }
 
-  // A short click still picks files. Commit a long press only on release,
+  // A short click opens the attachment picker. Commit a long press only on release,
   // and disarm it if the pointer strays from its original position.
-  bindAttachment(attach: HTMLButtonElement, picker: HTMLInputElement) {
+  bindAttachment(attach: HTMLButtonElement, pick: () => void) {
     let start: PointerEvent | undefined
     let moved = false
     attach.onpointerdown = e => {
@@ -53,7 +53,7 @@ export class ComposerEditor {
         if (moved) return
         if (e.timeStamp - start.timeStamp >= 500) return this.open()
       }
-      picker.click()
+      pick()
     }
   }
 

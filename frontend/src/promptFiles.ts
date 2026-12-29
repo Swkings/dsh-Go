@@ -2,6 +2,7 @@ import {
   StageSharedDocument,
   ReleaseSharedDocument,
 } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { galleryPhoto } from "./gallery"
 import { api, type Image } from "./api"
 import { tr, translatedLabels } from "./i18n"
 import { errorText } from "./ui"
@@ -62,20 +63,32 @@ export async function addFiles(
   files: PendingFile[],
   allowFiles: boolean,
   allowImages = true,
+  selection?: { gallery: boolean; current: () => boolean },
 ) {
   let problem = ""
   let size = attachmentBytes(images, files)
   for (const file of Array.from(input)) {
+    if (selection && !selection.current()) break
     try {
       if (images.length + files.length >= 9) throw new Error(tr("每条消息最多添加 9 个附件。"))
       if (!file.size) throw new Error(tr("无法发送空文件。"))
-      const mediaType = imageKind(atob(await readData(file.slice(0, 12))))
-      if (!mediaType && !allowFiles) throw new Error(tr("仅支持 PNG、JPEG、WebP 和 GIF 图片"))
-      if (file.size > (mediaType ? 20 : 200) * MiB || size + file.size > 400 * MiB)
+      if (file.size > 200 * MiB)
         throw new Error(tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。"))
-      if (mediaType && allowImages) images.push({ name: file.name, mediaType, data: await readData(file) })
+      const prefix = atob(await readData(file.slice(0, 12)))
+      if (selection && !selection.current()) break
+      const kind = imageKind(prefix)
+      const photo =
+        selection?.gallery && allowImages ? await galleryPhoto(file, prefix, kind, images.length + 1) : undefined
+      const mediaType = photo?.bytes.type ?? kind
+      const bytes = photo?.bytes ?? file
+      if (!mediaType && !allowFiles) throw new Error(tr("仅支持 PNG、JPEG、WebP 和 GIF 图片"))
+      if ((mediaType && bytes.size > 20 * MiB) || size + bytes.size > 400 * MiB)
+        throw new Error(tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。"))
+      if (selection && !selection.current()) break
+      if (mediaType && allowImages)
+        images.push({ name: photo?.name ?? file.name, mediaType, data: await readData(bytes) })
       else files.push({ file })
-      size += file.size
+      size += bytes.size
     } catch (e) {
       problem ||= errorText(e)
     }
