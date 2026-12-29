@@ -63,6 +63,7 @@ func (s *Service) PendingReplay() string {
 type OpenedShare struct {
 	Replay  *share.Replay `json:"replay,omitempty"`
 	Profile bool          `json:"profile,omitempty"`
+	Text    string        `json:"text,omitempty"`
 }
 
 func (s *Service) ResolveReplay(id string, accept bool) (*OpenedShare, error) {
@@ -75,6 +76,14 @@ func (s *Service) ResolveReplay(id string, accept bool) (*OpenedShare, error) {
 	}
 	if file.Replay != nil {
 		return &OpenedShare{Replay: file.Replay}, nil
+	}
+	if file.Text != "" {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, err := s.activeLocked(); err != nil || generation != s.connectionGeneration || !file.Current() {
+			return nil, errDisconnected
+		}
+		return &OpenedShare{Text: file.Text}, nil
 	}
 	return s.holdOpenedProfile(id, generation, file)
 }

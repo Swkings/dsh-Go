@@ -222,6 +222,7 @@ export interface NativeLabels {
 export interface OpenedShare {
     "replay"?: share$0.Replay | null;
     "profile"?: boolean;
+    "text"?: string;
 }
 
 export interface PairConnection {

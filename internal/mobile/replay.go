@@ -2,7 +2,11 @@ package mobile
 
 import (
 	"errors"
+	"strings"
 	"sync"
+	"unicode/utf8"
+
+	"github.com/Swkings/dsh-Go/internal/privacy"
 
 	"github.com/Swkings/dsh-Go/internal/share"
 )
@@ -20,11 +24,12 @@ var replayInbox struct {
 	page    *ReplayPage
 }
 
-// An accepted profile still needs preview and review. A later file or
+// Profiles and shared text still need explicit review. A later file or
 // withdrawal invalidates both without retaining any document in the inbox.
 type OpenedFile struct {
 	Replay  *share.Replay
 	Profile *share.Profile
+	Text    string
 	Revoked <-chan struct{}
 }
 
@@ -120,7 +125,17 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 	var result *OpenedFile
 	if accept && err == nil {
 		result = new(OpenedFile)
-		result.Replay, result.Profile, err = share.DecodeDocument(raw)
+		if strings.HasPrefix(id, "text:") {
+			result.Text = strings.TrimSpace(string(raw))
+			switch {
+			case result.Text == "" || !utf8.ValidString(result.Text) || strings.ContainsRune(result.Text, 0):
+				err = errors.New("share/invalid")
+			case privacy.Sensitive(result.Text) || share.ContainsSocialInvite(result.Text):
+				err = errors.New("share/private")
+			}
+		} else {
+			result.Replay, result.Profile, err = share.DecodeDocument(raw)
+		}
 	}
 	replayInbox.Lock()
 	defer replayInbox.Unlock()
@@ -133,7 +148,7 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 		clearReplay()
 		return nil, err
 	}
-	if result.Profile == nil {
+	if result.Replay != nil {
 		clearReplay()
 	} else {
 		replayInbox.revoke = make(chan struct{})
