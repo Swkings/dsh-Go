@@ -67,6 +67,7 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 			return
 		case "plugin-manager/changed":
 			m.invalidatePlugins(&m.pluginsWake)
+			m.publish(ctx, "", Event{Type: "commands"})
 			return
 		}
 		if frame["event"] == "commands/change" || frame["event"] == "skills/change" {
@@ -103,6 +104,9 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 }
 
 func (s *subscription) accepts(e Event) bool {
+	if s.skills {
+		return e.Type == "commands" && (e.SessionID == "" || s.session == e.SessionID)
+	}
 	if s.sessions {
 		return e.Type == "sessions" || e.Type == "status"
 	}

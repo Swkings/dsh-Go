@@ -94,6 +94,10 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 		return s.watchTeam(id, args)
 	}
 	switch method {
+	case "skills":
+		if session, _ := args["sessionId"].(string); session == "" {
+			return errors.New("skills/unavailable")
+		}
 	case "cordis", "plugins", "sessions", "goal", "terminal/attach", "terminal/retain", "job/list", "job/follow", "workspace/follow", "workspaceFiles/changes", "mcpManager/watch":
 	default:
 		return errors.New("dsh/unsupported-stream")
@@ -105,10 +109,13 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 				s.emit(key, map[string]any{"value": data})
 			}
 		}
-		if method == "cordis" || method == "plugins" {
+		if method == "cordis" || method == "plugins" || method == "skills" {
 			connection, _ := args["connection"].(string)
 			if c != s.clientForConnection(connection) {
 				return errDisconnected
+			}
+			if method == "skills" {
+				return c.WatchSkills(st.ctx, args["sessionId"].(string), emit)
 			}
 			watch := c.WatchHostPlugins
 			if method == "cordis" {

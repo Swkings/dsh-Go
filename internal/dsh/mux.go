@@ -39,6 +39,7 @@ type subscription struct {
 	session  string
 	goal     bool
 	sessions bool
+	skills   bool
 	ctx      context.Context
 	queue    chan delivery
 }
@@ -149,6 +150,15 @@ func (m *mux) serve(c *Client) error {
 }
 
 func (s *subscription) deliver(ctx context.Context, item delivery) {
+	if s.skills {
+		// An invalidation only asks for another read. Collapse bursts while
+		// the previous request is in flight, without delaying other streams.
+		select {
+		case s.queue <- delivery{}:
+		default:
+		}
+		return
+	}
 	select {
 	case s.queue <- item:
 	case <-s.ctx.Done():
