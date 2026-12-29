@@ -738,6 +738,7 @@ export const tavern: Tool = {
       stop.hidden = false
       error.textContent = ""
       delete selected.scriptReply
+      delete selected.scriptSent
       const turn = startTurn(transcript, owner, selected, target, text, speaker.value, models, mode === "continue")
       let stopped: Promise<void> | undefined
       cancel = () => {
