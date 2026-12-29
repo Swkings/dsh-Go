@@ -335,8 +335,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 			t.Fatal("replayed consumed proposal", i)
 		}
 	}
-	// The legacy importer does not attest a combined story and state.
-	if packState && !withStory {
-		migrateDartStateEvents(t, filepath.Join(dir, "dart"), archive, bindings, wantCargo[1])
+	if packState {
+		migrateDartStateEvents(t, filepath.Join(dir, "dart"), archive, bindings, wantCargo[1], withStory)
 	}
 }

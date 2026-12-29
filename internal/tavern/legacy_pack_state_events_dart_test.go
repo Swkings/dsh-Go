@@ -5,13 +5,19 @@ import (
 	"testing"
 )
 
-func migrateDartStateEvents(t *testing.T, dir string, archive []byte, bindings, cargo int) {
+func migrateDartStateEvents(t *testing.T, dir string, archive []byte, bindings, cargo int, withStory bool) {
 	t.Helper()
 	// Old public-looking audits are not proofs of an authorized local action.
 	fixtureSQL(t, dir, `UPDATE nodes SET extra=json_set(extra,
 		'$.dshgo.directorEventEffects',json('[{"type":"notice","text":"private-old-notice"}]'),
 		'$.dshgo.directorEventIssues',json('[{"code":"private_old_issue"}]'))
 		WHERE json_type(extra,'$.dshgo.tavernState.dshgoPackRuntime')='object'`)
+	if withStory {
+		fixtureSQL(t, dir, `UPDATE nodes SET extra=json_set(extra,
+			'$.dshgo.storyEffects',json('[{"type":"notice","text":"private-old-story"}]'),
+			'$.dshgo.storyIssues',json('[{"code":"private_old_chapter"}]'))
+			WHERE json_type(extra,'$.dshgo.tavernState.dshgoStoryRuntime')='object'`)
+	}
 	l := &Library{dir: t.TempDir()}
 	t.Cleanup(l.Close)
 	installed, err := l.ImportPack(t.Context(), archive)
@@ -72,11 +78,27 @@ func migrateDartStateEvents(t *testing.T, dir string, archive []byte, bindings, 
 	if err != nil || after.Events["fired"] != bindings || after.Events["consumed"] != before.Events["consumed"] {
 		t.Fatal("event history forgotten", err)
 	}
+	revoked, err := l.SetDirectorPackStateEvents(card, id, false, "")
+	if err != nil || revoked.PackStateEventsEnabled || revoked.PackPromptsEnabled || revoked.Events["fired"] != bindings || revoked.Events["consumed"] != before.Events["consumed"] {
+		t.Fatal("revocation retained authority or reset the ledger", err)
+	}
+	views := []DirectorState{before, granted, prompts, after, revoked}
+	if withStory {
+		for _, view := range views {
+			if view.Story["historical"] != true || view.Story["currentActId"] != "sea" || !stateEqual(view.Story["actTurns"], 1) {
+				t.Fatal("lost the original chapter or advanced it on a grant or a state edit")
+			}
+		}
+		prior := doc[leaf].Parent
+		if _, trusted := doc.savedPackStory(prior); trusted || doc.storyState(prior)[storyKey] == nil {
+			t.Fatal("previous chapter with old pending prompts was trusted or lost")
+		}
+	}
 	raw, err := l.Export(card, id)
-	if err != nil || !bytes.Contains(raw, []byte("private-old-notice")) {
+	if err != nil || !bytes.Contains(raw, []byte("private-old-notice")) || withStory && !bytes.Contains(raw, []byte("private-old-story")) {
 		t.Fatal("original audit lost", err)
 	}
-	out := encoded([]DirectorState{before, granted, prompts, after})
+	out := encoded(views)
 	if bytes.Contains(out, []byte("private")) || bytes.Contains(out, []byte("{{user}}")) {
 		t.Fatal("unverified old audit reached panel")
 	}
