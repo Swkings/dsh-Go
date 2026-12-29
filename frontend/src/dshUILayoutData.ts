@@ -9,8 +9,10 @@ export function limitsFor(template: Data) {
 }
 
 export function hasSections(type: unknown) {
-  return type === "tabs" || type === "accordion"
+  return type === "tabs" || type === "accordion" || type === "carousel" || type === "timeline"
 }
+
+export const sectionLimit = (type: unknown) => (type === "timeline" ? 24 : 8)
 
 export function hasChildren(type: unknown) {
   return type === "stack" || type === "row" || type === "form" || type === "grid" || type === "collapsible"
@@ -20,7 +22,7 @@ export function hasChildren(type: unknown) {
 // even if a data array happens to contain valid-looking component shapes.
 export function sectionsOf(node: Data, limit: number) {
   if (!Array.isArray(node.items)) throw invalid
-  return items(node.items, 8).map(raw => {
+  return items(node.items, sectionLimit(node.type)).map(raw => {
     const section = object(raw)
     const children = section.children ?? []
     if (!Array.isArray(children) || children.length > limit) throw invalid

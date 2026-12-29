@@ -4,6 +4,7 @@
 import { ChevronDown } from "lucide"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { sectionsOf } from "./dshUILayoutData"
+import { sequenceView } from "./dshUISequence"
 import { tr } from "./i18n"
 import { button, el, icon } from "./ui"
 import "./dshUILayout.css"
@@ -17,7 +18,7 @@ let serial = 0
 const reviews = new WeakMap<Element, (enabled: boolean) => void>()
 
 export function reviewSections(body: Element, enabled: boolean) {
-  for (const layout of body.querySelectorAll(".dsh-ui-tabs,.dsh-ui-folds")) {
+  for (const layout of body.querySelectorAll(".dsh-ui-tabs,.dsh-ui-folds,.dsh-ui-carousel")) {
     if (layout.querySelector(".dsh-ui-input")) reviews.get(layout)?.(enabled)
   }
 }
@@ -52,6 +53,21 @@ export function layoutView(
     node.type === "collapsible"
       ? [{ label: node.label || tr("详情"), children: items(node.children, limit).map(object) }]
       : sectionsOf(node, limit)
+  info.labels = sections.map(({ label }) => {
+    if (typeof label !== "string" || !label) throw invalid
+    return text(label)
+  })
+  if (node.type === "timeline" || node.type === "carousel") {
+    const sequence = sequenceView(
+      node.type,
+      state,
+      sections.map(section => section.children.map(render)),
+    )
+    const update = (value: Info) => sequence.update(value.labels)
+    update(info)
+    if (sequence.review) reviews.set(sequence.view, sequence.review)
+    return { view: sequence.view, state, info, update }
+  }
   const view = el("div", tabs ? "dsh-ui-tabs" : "dsh-ui-folds")
   let reviewing = false
   const bar = el("div", "dsh-ui-tablist")
@@ -60,9 +76,7 @@ export function layoutView(
     view.append(bar)
     info.name = text(node.label ?? node.title ?? "")
   }
-  const panels = sections.map(({ label, children }, i) => {
-    if (typeof label !== "string" || !label) throw invalid
-    info.labels.push(text(label))
+  const panels = sections.map(({ children }, i) => {
     const heading = button("", undefined, tabs ? "dsh-ui-tab" : "dsh-ui-fold")
     const caption = el("span")
     heading.append(caption)

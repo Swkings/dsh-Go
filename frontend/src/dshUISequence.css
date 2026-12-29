@@ -1,0 +1,36 @@
+.dsh-ui-card .dsh-ui-section-timeline {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dsh-ui-section-timeline > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-start;
+}
+.dsh-ui-section-timeline > li > span {
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  border-radius: 50%;
+  min-width: 2em;
+  min-height: 2em;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.dsh-ui-section-timeline > li > div { flex: 1 1 max(136px, 8.5em); min-width: 0; }
+.dsh-ui-section-timeline .dsh-ui-section-title { margin: 0; font-size: 15px; }
+.dsh-ui-carousel { min-width: 0; container-type: inline-size; }
+.dsh-ui-pager, .dsh-ui-dots { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.dsh-ui-pager { margin-top: 4px; flex-wrap: wrap; }
+.dsh-ui-pager > .icon-button { width: 44px; height: 44px; }
+.dsh-ui-dots i { width: 6px; height: 6px; border-radius: 4px; background: var(--line); }
+.dsh-ui-dots .current { width: 18px; background: var(--accent); }
+.dsh-ui-position { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+@container (width < 258px) {
+  .dsh-ui-dots { display: none; }
+}

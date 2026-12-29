@@ -15,7 +15,7 @@ import { bindInputs, editedData, type Draft } from "./dshUIInputData"
 import { keepInput, localInput, type Edit } from "./dshUIInputs"
 import { formView } from "./dshUIForm"
 import { layoutView, type LayoutState } from "./dshUILayout"
-import { hasSections } from "./dshUILayoutData"
+import { hasSections, sectionLimit } from "./dshUILayoutData"
 import { checklist, quiz, type PickState } from "./dshUIPractice"
 import { timer, type ClockState } from "./dshUITimer"
 import { disposeTimers } from "./dshUITimerHost"
@@ -147,7 +147,10 @@ function drawCard(
     if (node.type === "grid" || node.type === "collapsible" || hasSections(node.type)) {
       const index = nodes
       // Each section header costs a node, even on a hidden page.
-      if (hasSections(node.type) && (nodes += items(node.items, 8).length) > limits.nodes) throw invalid
+      if (hasSections(node.type)) {
+        nodes += items(node.items, sectionLimit(node.type)).length
+        if (nodes > limits.nodes) throw invalid
+      }
       const layout = layoutView(
         node,
         limits.children,
