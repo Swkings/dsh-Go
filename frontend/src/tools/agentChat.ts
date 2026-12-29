@@ -195,6 +195,7 @@ export function agentChat(
   const stopTransfer = agentTransfer(controls, snapshot, target, transfer, draft)
   const dispose = () => {
     disposed = true
+    composer.leaveEditor()
     prepared = undefined
     files?.dispose()
     closeTerminal?.()

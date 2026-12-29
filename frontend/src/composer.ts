@@ -10,6 +10,7 @@ import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
 import { requestID } from "./requestID"
 import type { PendingQuestions } from "./requests"
 import { insertSkillToken, skillPosition } from "./composerSkill"
+import { ComposerEditor } from "./composerEditor"
 import { enterHint, enterSends } from "./composerKeys"
 import { TurnDelivery } from "./turnDelivery"
 
@@ -33,6 +34,12 @@ export class Composer {
   readonly root = el("div", "composer")
   private message = el("textarea")
   private composing = false
+  private editor = new ComposerEditor(
+    this.message,
+    () => this.closeSuggestions(),
+    () => this.resize(),
+    () => this.composing,
+  )
   private directory = el("input")
   private workspace = ""
   private previews = el("div", "previews")
@@ -110,6 +117,13 @@ export class Composer {
     this.message.addEventListener("blur", () => (this.composing = false))
     this.message.onkeydown = e => {
       if (e.defaultPrevented || this.composing || e.isComposing || e.keyCode === 229) return
+      if (this.editor.active) {
+        if (e.key === "Escape") {
+          e.preventDefault()
+          this.editor.close(true)
+        }
+        return
+      }
       if (this.references?.keydown(e) || this.slash?.keydown(e)) return
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && enterSends()))) {
         e.preventDefault()
@@ -132,7 +146,7 @@ export class Composer {
     picker.accept = formats.join(",")
     if (this.fileActions) this.acceptFiles(true)
     picker.multiple = picker.hidden = true
-    this.attach.onclick = () => picker.click()
+    this.editor.bindAttachment(this.attach, picker)
     picker.onchange = () => {
       if (picker.files) void this.add(picker.files)
       picker.value = ""
@@ -182,13 +196,13 @@ export class Composer {
     this.uploading.setAttribute("role", "status")
     form.append(this.previews)
     if (this.fileActions) form.append(this.fileActions)
-    form.append(this.uploading, this.message, picker, bar)
+    form.append(this.uploading, this.editor.root, picker, bar)
     this.problem.setAttribute("role", "alert")
     this.root.append(this.problem, form)
 
     form.onsubmit = async e => {
       e.preventDefault()
-      if (this.submit.disabled || this.references?.pickHighlighted()) return
+      if (this.editor.active || this.submit.disabled || this.references?.pickHighlighted()) return
       const draft = this.draft
       const text = draft.text
       if (
@@ -232,6 +246,11 @@ export class Composer {
     }
   }
 
+  leaveEditor() {
+    this.editor.close()
+    this.closeSuggestions()
+  }
+
   closeSuggestions() {
     this.references?.close()
     this.slash?.close()
@@ -272,6 +291,7 @@ export class Composer {
   }
 
   fill(draft: Draft, isNew: boolean) {
+    this.editor.close()
     this.closeSpeech?.()
     this.closeSpeech = undefined
     this.composing = false
@@ -303,6 +323,7 @@ export class Composer {
   }
 
   syncing(value: boolean) {
+    if (value) this.editor.close()
     this.synchronizing = value
     this.update()
   }
@@ -337,6 +358,7 @@ export class Composer {
   }
 
   relabel() {
+    this.editor.relabel()
     this.message.placeholder = tr("给 DSH 发送消息…")
     this.message.setAttribute("aria-label", tr("消息"))
     this.directory.placeholder = tr("默认工作目录")
@@ -365,6 +387,7 @@ export class Composer {
   }
 
   private resize() {
+    if (this.editor.active) return
     this.message.style.height = "auto"
     if (this.message.scrollHeight) this.message.style.height = this.message.scrollHeight + "px"
   }
@@ -383,6 +406,7 @@ export class Composer {
     this.message.readOnly = this.directory.readOnly = draft.sending
     this.attach.disabled = draft.loading || draft.sending
     this.microphone.disabled = draft.sending
+    this.editor.expand.disabled = this.synchronizing || draft.sending
     if (this.delivery) {
       const plain =
         !draft.images.length &&

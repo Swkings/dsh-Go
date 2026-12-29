@@ -189,7 +189,7 @@ export class Chat {
     this.panels.close()
     this.settleSnapshot("")
     this.compaction.pause()
-    this.composer.closeSuggestions()
+    this.composer.leaveEditor()
     this.stopCall()
     this.stopReading()
     this.history.stopTranslations()

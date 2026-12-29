@@ -117,6 +117,7 @@ export class References {
 
   private update = () => {
     if (!this.id || !this.scope || this.composing || document.activeElement !== this.message) return
+    if (this.message.closest(".draft-editor")) return
     const next = queryAt(this.message)
     if (!next && !this.query) {
       this.dismissedAt = undefined

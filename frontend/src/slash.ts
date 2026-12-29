@@ -192,6 +192,7 @@ export class SlashPicker {
 
   private update() {
     const input = this.input
+    if (input.closest(".draft-editor")) return
     const text = input.value
     const caret = input.selectionEnd
     const query = parse(text.slice(0, caret))
