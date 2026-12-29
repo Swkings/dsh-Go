@@ -1,4 +1,5 @@
-import { ChevronRight, Download, Eye, File, Files, Image as ImageIcon } from "lucide"
+import { System } from "@wailsio/runtime"
+import { ChevronRight, Download, Eye, File, Files, Image as ImageIcon, Share2 } from "lucide"
 import type { Artifact, TurnArtifacts } from "../bindings/github.com/Swkings/dsh-Go/internal/dsh/models"
 import { api } from "./api"
 import { tr } from "./i18n"
@@ -44,7 +45,7 @@ function review(
   dialog.className = "artifact-review"
   const body = el("div", "artifact-body")
   dialog.append(body)
-  let pending: ReturnType<typeof api.previewArtifact | typeof api.downloadArtifact> | undefined
+  let pending: ReturnType<typeof api.previewArtifact | typeof api.downloadArtifact | typeof api.openArtifact> | undefined
   dialog.addEventListener("close", () => {
     void pending?.cancel?.()
     body.replaceChildren()
@@ -67,17 +68,30 @@ function review(
     heading.append(back, el("strong", "", caption(group)))
     body.replaceChildren(heading, el("bdi", "artifact-path", maskSecrets(path)))
     if (file.description || file.origin === "linked") body.append(el("span", "", description(file)))
-    body.append(el("small", "", tr("预览和另存读取主机上的当前文件，内容可能已变更。")))
+    const systemDocument =
+      import.meta.env.MODE !== "ohos" && /\.(?:pdf|docx?|xlsx?|pptx?)$/i.test(path) && System.IsIOS()
+    body.append(
+      el(
+        "small",
+        "",
+        systemDocument
+          ? tr("将读取主机上的完整原件，内容可能已变更。系统预览不会遮挡敏感信息。选择其他应用后，原件会交给该应用。")
+          : tr("预览和另存读取主机上的当前文件，内容可能已变更。"),
+      ),
+    )
     const actions = el("div", "actions")
-    const preview = button(tr("预览"), Eye, "artifact-preview")
+    const preview = button(systemDocument ? tr("系统预览") : tr("预览"), Eye, "artifact-preview")
+    const openWith = button(tr("用其他应用打开"), Share2, "artifact-open-with")
     const save = button(tr("另存为"), Download, "artifact-save")
     if (
+      systemDocument ||
       /\.(?:png|jpe?g|webp|gif|bmp|txt|md|markdown|csv|tsv|jsonl?|xml|html?|svg|log|ics|vcf|yml|yaml|toml|js|ts|css|py|go|dart)$/i.test(
         path,
       )
     )
       actions.append(preview)
     actions.append(save)
+    if (systemDocument) actions.append(openWith)
     const status = el("small")
     status.setAttribute("role", "status")
     const stage = el("div", "artifact-stage")
@@ -87,16 +101,21 @@ function review(
       status.className = "problem"
       status.textContent = tr("无法预览此文件，请检查文件类型和访问权限。")
     }
-    async function run(download: boolean) {
+    async function run(action: "save" | "preview" | "open") {
       if (!live() || pending) return
-      back.disabled = preview.disabled = save.disabled = true
+      back.disabled = preview.disabled = openWith.disabled = save.disabled = true
       status.className = ""
       status.textContent = tr("正在读取…")
       stage.replaceChildren()
       try {
-        if (download) {
+        if (action === "save") {
           const saved = await (pending = api.downloadArtifact(id, scope, group.endSeq, path))
           if (live()) status.textContent = saved ? tr("文件已保存") : ""
+          return
+        }
+        if (systemDocument) {
+          await (pending = api.openArtifact(id, scope, group.endSeq, path, action === "open"))
+          if (live()) status.textContent = ""
           return
         }
         const result = await (pending = api.previewArtifact(id, scope, group.endSeq, path))
@@ -120,16 +139,18 @@ function review(
       } catch (error) {
         if (!live()) return
         fail()
-        if (download) status.textContent = tr("无法确认文件已保存，请检查保存位置。")
+        if (action === "save") status.textContent = tr("无法确认文件已保存，请检查保存位置。")
+        else if (action === "open") status.textContent = tr("无法用其他应用打开此文件，请检查文件类型和访问权限。")
         else if ((error instanceof Error ? error.message : error) === "session/artifact-private")
           status.textContent = tr("内容可能含凭据，已隐藏预览。")
       } finally {
         pending = undefined
-        back.disabled = preview.disabled = save.disabled = false
+        back.disabled = preview.disabled = openWith.disabled = save.disabled = false
       }
     }
-    preview.onclick = () => run(false)
-    save.onclick = () => run(true)
+    preview.onclick = () => run("preview")
+    save.onclick = () => run("save")
+    openWith.onclick = () => run("open")
   }
 
   if (selected) detail(...selected)

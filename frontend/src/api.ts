@@ -147,6 +147,7 @@ export const api = {
   previewAttachment: service.PreviewAttachment,
   previewArtifact: service.PreviewArtifact,
   downloadArtifact: service.DownloadArtifact,
+  openArtifact: service.OpenArtifact,
   searchSessions: service.SearchSessions,
   delete: service.Delete,
   canDelete: service.CanDelete,
