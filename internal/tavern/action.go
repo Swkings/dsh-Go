@@ -29,10 +29,19 @@ func (l *Library) manualMessage(cardID, id, text string, narrator bool, speaker 
 		name := cmp.Or(metadata.Name, "System")
 		speaker = &name
 	}
-	if err = run.saveMessage(context.Background(), cardID, "", text, speaker); err != nil {
+	ctx := context.Background()
+	if err = run.saveMessage(ctx, cardID, "", text, speaker); err != nil {
 		return Chat{}, err
 	}
-	return run.view(nil)
+	chat, err := run.view(nil)
+	if err == nil {
+		placement := regexUser
+		if narrator {
+			placement = regexNarrator
+		}
+		run.offerScriptEvent(ctx, &chat, placement)
+	}
+	return chat, err
 }
 
 // A group also commits input independently, before any actor takes a turn.

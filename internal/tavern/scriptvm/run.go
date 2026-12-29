@@ -25,6 +25,7 @@ type Message struct {
 type Input struct {
 	ID, Name, Content, Button string
 	MessageReceived           bool `json:",omitempty"`
+	MessageSent               bool `json:",omitempty"`
 	Messages                  []Message
 	Variables                 map[string]any
 }
@@ -41,10 +42,11 @@ const (
 )
 
 var (
-	errLimit      = errors.New("tavern/script-limit")
-	errTimeout    = errors.New("tavern/script-timeout")
-	errFailed     = errors.New("tavern/script-failed")
-	errNoListener = errors.New("tavern/script-no-listener")
+	errLimit          = errors.New("tavern/script-limit")
+	errTimeout        = errors.New("tavern/script-timeout")
+	errFailed         = errors.New("tavern/script-failed")
+	errNoListener     = errors.New("tavern/script-no-listener")
+	errNoSentListener = errors.New("tavern/script-no-sent-listener")
 )
 
 //go:embed helper.js
@@ -54,7 +56,7 @@ func Run(ctx context.Context, in Input) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	if in.MessageReceived && in.Button != "" {
+	if in.MessageReceived && in.MessageSent || (in.MessageReceived || in.MessageSent) && in.Button != "" {
 		return Result{}, errFailed
 	}
 	if len(in.Content) > maxInput {
@@ -78,6 +80,9 @@ func Run(ctx context.Context, in Input) (Result, error) {
 	}
 	if run.Err() != nil {
 		return Result{}, errTimeout
+	}
+	if in.MessageSent && err == errNoListener {
+		return Result{}, errNoSentListener
 	}
 	return result, err
 }

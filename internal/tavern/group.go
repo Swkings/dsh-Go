@@ -88,7 +88,7 @@ func (l *Library) prepareGroup(g *Group, prior *Group) (*groupRoster, error) {
 func (l *Library) NewGroup(cardID, user string, group Group, greetings bool) (Chat, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.lastReply = nil
+	l.scriptOffer = nil
 	host, err := l.card(cardID)
 	if err != nil {
 		return Chat{}, err

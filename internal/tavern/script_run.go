@@ -18,11 +18,11 @@ func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptv
 	if l.closed || ctx.Err() != nil {
 		return scriptvm.Input{}, context.Canceled
 	}
-	if key.reply != "" {
-		if !l.lastReply.matches(key) || l.lastReply.claimed {
+	if key.reply != "" || key.sent != "" {
+		if !l.scriptOffer.matches(key) || l.scriptOffer.claimed {
 			return scriptvm.Input{}, errScriptStale
 		}
-		l.lastReply.claimed = true
+		l.scriptOffer.claimed = true
 	}
 	s, t, _, err := l.selectedScript(key)
 	if err != nil {
@@ -32,11 +32,21 @@ func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptv
 	if err != nil {
 		return scriptvm.Input{}, err
 	}
-	in := scriptvm.Input{ID: s.ID, Name: s.Name, Content: s.Content, Button: key.button, MessageReceived: key.reply != "", Variables: variables, Messages: []scriptvm.Message{}}
+	in := scriptvm.Input{
+		ID: s.ID, Name: s.Name, Content: s.Content, Button: key.button,
+		MessageReceived: key.reply != "", MessageSent: key.sent != "",
+		Variables: variables, Messages: []scriptvm.Message{},
+	}
 	for i := t[0].Next; i != 0; i = t[i].Next {
 		n := t[i]
 		if n.visible() {
-			in.Messages = append(in.Messages, scriptvm.Message{Name: n.text("name"), Role: n.role(), Message: n.text("mes")})
+			role := n.role()
+			// Tavern Helper exposes narration as system even when the prompt
+			// and portable message use the assistant role.
+			if role != "user" && n.isNarrator() {
+				role = "system"
+			}
+			in.Messages = append(in.Messages, scriptvm.Message{Name: n.text("name"), Role: role, Message: n.text("mes")})
 		}
 	}
 	return in, nil

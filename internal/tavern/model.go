@@ -37,8 +37,8 @@ func (l *Library) Generate(ctx context.Context, cardID, id, text string, channel
 	}
 	run.captureDirector(channel, helper, "normal")
 	chat, err := run.generate(ctx, cardID, text, "normal", channel, emit)
-	if err == nil && run.receipt != nil {
-		run.offerScriptReply(ctx, &chat)
+	if err == nil {
+		run.offerScriptEvent(ctx, &chat, regexAI)
 	}
 	return chat, err
 }
@@ -91,7 +91,7 @@ type modelTurn struct {
 	director       *directorPlan
 	auxiliary      Channel
 	more           bool
-	receipt        *scriptReply
+	receipt        *scriptOffer
 	mayHaveScripts bool
 }
 
@@ -127,15 +127,15 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	}
 	l.busy[id] = true
 	// A new turn takes precedence even if the earlier model answers later.
-	l.lastReply = nil
+	l.scriptOffer = nil
 	if group == nil && host.card != nil && (host.story == nil || !host.story.protected) {
-		l.lastReply = &scriptReply{card: cardID, chat: id}
+		l.scriptOffer = &scriptOffer{card: cardID, chat: id}
 	}
 	parent := 0
 	for t[parent].Next != 0 {
 		parent = t[parent].Next
 	}
-	return &modelTurn{lib: l, id: id, host: cardID, path: path + ".tree", t: t, parent: parent, group: group, packs: packs, receipt: l.lastReply}, nil
+	return &modelTurn{lib: l, id: id, host: cardID, path: path + ".tree", t: t, parent: parent, group: group, packs: packs, receipt: l.scriptOffer}, nil
 }
 
 func (run *modelTurn) end() {
@@ -153,7 +153,9 @@ func (run *modelTurn) macros(actor string) (macroContext, macroVars, error) {
 			return macroContext{}, nil, err
 		}
 	}
-	return run.lib.actorMacros(actor, run.id, run.t, run.parent, run.group, run.packs)
+	m, globals, err := run.lib.actorMacros(actor, run.id, run.t, run.parent, run.group, run.packs)
+	run.mayHaveScripts = m.mayHaveScripts || m.preset != nil && m.preset.Scripts != nil
+	return m, globals, err
 }
 
 func (run *modelTurn) commit(ctx context.Context, before, after macroVars) error {
@@ -329,7 +331,6 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 	if strings.TrimSpace(turn.text) == "" {
 		run.receipt = nil
 	}
-	run.mayHaveScripts = turn.mayHaveScripts || turn.preset != nil && turn.preset.Scripts != nil
 	if schedule {
 		run.queueDirector()
 	}
