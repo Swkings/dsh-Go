@@ -65,7 +65,6 @@ export const pair: Tool = {
     return tr("连接")
   },
   mount(root, ctx) {
-    const ohos = import.meta.env.MODE === "ohos"
     let active = true
     let popup: HTMLDialogElement | undefined
     const box = card(
@@ -233,14 +232,10 @@ export const pair: Tool = {
         if (remember.checked) await refresh()
       }
     }
-    box.append(row(name))
-    if (!ohos) {
-      box.append(
-        row(compare, el("span", "muted", tr("可用旧配置核对电脑身份。请在同一台电脑上生成新配对码。"))),
-        match,
-      )
-    }
     box.append(
+      row(name),
+      row(compare, el("span", "muted", tr("可用旧配置核对电脑身份。请在同一台电脑上生成新配对码。"))),
+      match,
       row(
         link,
         image,

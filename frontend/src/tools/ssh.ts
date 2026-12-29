@@ -238,7 +238,7 @@ export const ssh: Tool = {
     if (!ohos) info.append(row(mode))
     info.append(link, row(start, save), state)
     const book = card(tr("已保存的 SSH 主机"), tr("保存名称、地址和用户名。选择记录后仍须提供本次登录信息。"))
-    if (!ohos) book.append(row(action(tr("导入旧版 SSH 主机"), preview)))
+    book.append(row(action(tr("导入旧版 SSH 主机"), preview)))
     book.append(unavailable, saved)
     root.append(info, book)
     void reload()
