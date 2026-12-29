@@ -38,6 +38,7 @@ func (c packEventComposition) snapshot(packs directorPacks, sources []packDefini
 		s.HostStory = encoded(c.hostStory)
 	}
 	active := activePackRules(packs, sources)
+	storyBinding := eventStoryBinding(active, sources)
 	for _, src := range sources {
 		p, ok := active[src.bindingID]
 		if !ok {
@@ -49,7 +50,7 @@ func (c packEventComposition) snapshot(packs directorPacks, sources []packDefini
 		if raw, declared := director["eventRules"]; declared {
 			row.EventRules = encoded(raw)
 		}
-		if c.storyFromPack && own["story"] != nil {
+		if c.storyFromPack && src.bindingID == storyBinding {
 			row.Story = encoded(own["story"])
 		}
 		if row.EventRules == nil && row.Story == nil {

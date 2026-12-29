@@ -38,6 +38,21 @@ func (c *packEventComposition) reject(code string) {
 	c.issue(code)
 }
 
+// A story replaces the entire earlier chapter declaration. Registries
+// still accumulate from every eligible source, including a shadowed one.
+func eventStoryBinding(active packRuleSources, sources []packDefinitionSource) string {
+	for _, src := range slices.Backward(sources) {
+		if _, ok := active[src.bindingID]; !ok {
+			continue
+		}
+		own, _ := src.manifest["dshgo"].(storyObject)
+		if _, present := own["story"]; present {
+			return src.bindingID
+		}
+	}
+	return ""
+}
+
 // Call with the host's original dshgo and its global, host and chat bindings
 // in declaration order. A wire name selects a local target, never a grant.
 func composePackEvents(card storyObject, packs directorPacks, sources []packDefinitionSource) packEventComposition {
@@ -116,6 +131,7 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 			}
 		}
 	}
+	storyBinding := eventStoryBinding(active, sources)
 	for _, source := range sources {
 		identity, ok := active[source.bindingID]
 		if !ok {
@@ -139,9 +155,8 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 		}
 		director, _ := own["director"].(storyObject)
 		raw, declared := director["eventRules"]
-		if story, present := own["story"]; present {
-			// A single stateless story can share a source with the registry.
-			// Story overrides and changes to the condition domain stay excluded.
+		if source.bindingID == storyBinding {
+			story := own["story"]
 			if story == nil || c.story != nil || c.legacy.defined || c.hostState != nil {
 				c.reject("not_composed")
 				return c
