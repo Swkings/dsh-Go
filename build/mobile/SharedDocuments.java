@@ -9,19 +9,29 @@ import android.provider.OpenableColumns;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
 import java.util.List;
 
 // Each item starts with a display name. Go validates it before asking for
 // bytes. An empty part ends a file, even if the provider supplied no size.
 final class SharedDocuments extends SharedBatch {
     private boolean named;
-    private final String type;
+    private final List<String> types;
     private int remaining = ShareInput.TOTAL_LIMIT;
     private int fileRemaining;
 
     SharedDocuments(List<Uri> sources, String caption, String type) {
+        this(sources, caption, Collections.nCopies(sources.size(), type));
+    }
+
+    SharedDocuments(List<Uri> sources, String caption, List<String> types) {
         super("documents:", sources, caption);
-        this.type = type;
+        this.types = types;
+    }
+
+    void charge(int bytes) throws PhotoFile.TooLarge {
+        if (bytes > remaining) throw new PhotoFile.TooLarge();
+        remaining -= bytes;
     }
 
     @Override byte[] pull(ContentResolver resolver, CancellationSignal stop) throws IOException {
@@ -33,7 +43,7 @@ final class SharedDocuments extends SharedBatch {
                 int n = cursor.getColumnIndex(columns[0]), s = cursor.getColumnIndex(columns[1]);
                 if (n < 0 || cursor.isNull(n)) return ReplayFile.READ;
                 String name = cursor.getString(n);
-                if (!ShareInput.matchesDocument(type, name)) return ReplayFile.READ;
+                if (!ShareInput.matchesDocument(types.get(index), name)) return ReplayFile.READ;
                 fileRemaining = Math.min(remaining, ShareInput.FILE_LIMIT);
                 if (s >= 0 && !cursor.isNull(s) && cursor.getLong(s) > fileRemaining) return ReplayFile.TOO_LARGE;
                 named = true;
@@ -59,7 +69,7 @@ final class SharedDocuments extends SharedBatch {
             index++;
             named = false;
         } else {
-            remaining -= part.length - 1;
+            charge(part.length - 1);
             fileRemaining -= part.length - 1;
         }
         return part;

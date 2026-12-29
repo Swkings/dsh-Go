@@ -26,7 +26,7 @@ def install(source, app, android):
                  "application/vnd.openxmlformats-officedocument.presentationml.presentation"):
         ET.SubElement(send, "data", {android + "mimeType": mime})
     for name in ("ReplayIntake.java", "ReplayFile.java", "ShareInput.java", "PhotoFile.java",
-                 "SharedBatch.java", "SharedPhotos.java", "SharedDocuments.java"):
+                 "SharedBatch.java", "SharedPhotos.java", "SharedDocuments.java", "SharedMixed.java"):
         shutil.copyfile(Path(__file__).with_name(name), source / "java/com/wails/app" / name)
 
 
@@ -38,7 +38,7 @@ def wire_activity(text):
         "super.onNewIntent(intent);": "replay.receive(this, intent);",
         "super.onResume();": "replay.foreground(true);",
         "super.onPause();": "replay.foreground(false);",
-        "protected void onDestroy() {": "replay.clear();",
+        "protected void onDestroy() {": "replay.page(false);\n        replay.clear();",
         "companionReady = false;": "        replay.page(false);",
         'companionReady = (WAILS_SCHEME + "://" + WAILS_HOST + "/").equals(url);':
             "        replay.page(companionReady && url.equals(view.getUrl()));",

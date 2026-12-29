@@ -16,7 +16,8 @@ abstract class SharedBatch {
     final List<Uri> sources;
     final AtomicReference<InputStream> sourceStream = new AtomicReference<>();
     final String caption;
-    int index = -1;
+    int index;
+    private boolean started;
 
     SharedBatch(String kind, List<Uri> sources, String caption) {
         this.kind = kind;
@@ -32,14 +33,18 @@ abstract class SharedBatch {
     }
 
     final byte[] read(ContentResolver resolver, CancellationSignal stop) throws IOException {
-        if (index < 0) {
-            index = 0;
+        if (!started) {
+            started = true;
             if (sources.size() > 9) return new byte[] {3};
             if (caption.length() > ShareInput.MAX_TEXT) return ReplayFile.TOO_LARGE;
-            return ("\0" + (char) sources.size() + caption).getBytes(StandardCharsets.UTF_8);
+            return header(resolver, stop);
         }
         stop.throwIfCanceled();
         return pull(resolver, stop);
+    }
+
+    byte[] header(ContentResolver resolver, CancellationSignal stop) throws IOException {
+        return ("\0" + (char) sources.size() + caption).getBytes(StandardCharsets.UTF_8);
     }
 
     abstract byte[] pull(ContentResolver resolver, CancellationSignal stop) throws IOException;

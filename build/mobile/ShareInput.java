@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 
 // Never coerce ClipData (which may fetch a URI), render HTML, or resolve a URL.
 final class ShareInput {
@@ -39,6 +40,36 @@ final class ShareInput {
     static boolean documentType(String type) {
         return "text/*".equals(type) || "text/plain".equals(type) || "text/markdown".equals(type)
                 || "text/csv".equals(type) || "application/json".equals(type) || binaryExtension(type) != null;
+    }
+
+    static boolean multipleType(String type) {
+        return "*/*".equals(type) || "application/*".equals(type) || photoType(type) || documentType(type);
+    }
+
+    static final class Parts<T> {
+        final List<T> images = new ArrayList<>();
+        final List<T> files = new ArrayList<>();
+        final List<String> types = new ArrayList<>();
+
+        byte[] header(String caption) {
+            return ("\0" + (char) images.size() + (char) files.size() + caption).getBytes(StandardCharsets.UTF_8);
+        }
+    }
+
+    static <T> Parts<T> split(List<T> sources, Function<T, String> mime) throws IOException {
+        Parts<T> parts = new Parts<>();
+        for (T source : sources) {
+            String type = mime.apply(source);
+            if ("image/png".equals(type) || "image/jpeg".equals(type)) {
+                parts.images.add(source);
+            } else if (documentType(type) && !"text/*".equals(type)) {
+                parts.files.add(source);
+                parts.types.add(type);
+            } else {
+                throw new IOException();
+            }
+        }
+        return parts;
     }
 
     static boolean matchesDocument(String type, String name) {

@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicReference;
 // ticket and source kind cross the bridge before explicit preview.
 final class ReplayIntake {
     private static native void notice(String id, boolean withdraw);
+    private static native void pageGone();
     private static final AtomicReference<Request> current = new AtomicReference<>();
     private Request pending;
     private String offered;
@@ -61,13 +62,19 @@ final class ReplayIntake {
             Object extra = extras == null ? null : extras.get(Intent.EXTRA_STREAM);
             boolean photos = ShareInput.photoType(type);
             boolean hasFiles = !streams.isEmpty() || (extra instanceof List<?> ? !((List<?>) extra).isEmpty() : extra != null);
-            if (photos || (hasFiles && ShareInput.documentType(type))) {
+            boolean multiple = Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction()) && ShareInput.multipleType(type);
+            if (photos || (hasFiles && (multiple || ShareInput.documentType(type)))) {
                 List<Uri> files = ShareInput.attachments(extra, streams, Uri.class);
                 for (Uri source : files) if (!granted(activity, intent, source)) return null;
                 String caption = ShareInput.text(extras == null ? null : extras.get(Intent.EXTRA_TEXT),
                         texts, intent.getStringExtra(Intent.EXTRA_SUBJECT));
-                return new Request(activity.getApplicationContext().getContentResolver(), null, false, null,
-                        photos ? new SharedPhotos(activity.getCacheDir(), files, caption) : new SharedDocuments(files, caption, type));
+                android.content.Context context = activity.getApplicationContext();
+                SharedBatch batch;
+                if (multiple && files.size() > 1) batch = new SharedMixed(context, files, caption);
+                else if (photos) batch = new SharedPhotos(context.getCacheDir(), files, caption);
+                else if (ShareInput.documentType(type)) batch = new SharedDocuments(files, caption, type);
+                else return null;
+                return new Request(context.getContentResolver(), null, false, null, batch);
             }
             uri = ShareInput.stream(extra, streams, Uri.class);
             if (uri == null) {
@@ -89,8 +96,10 @@ final class ReplayIntake {
     }
 
     void page(boolean trusted) {
+        boolean leaving = ready && !trusted;
         ready = trusted;
         if (!trusted && offered != null) clear();
+        if (leaving) pageGone();
         publish();
     }
 
