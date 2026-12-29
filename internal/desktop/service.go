@@ -33,6 +33,7 @@ type Service struct {
 	emit       func(string, any)
 	engine     mobile.Driver
 	exportFile mobile.Exporter
+	openDoc    mobile.DocumentOpener
 	recorder   Recorder
 	widget     func(mobile.WidgetState) bool
 	switchMu   sync.Mutex
@@ -102,6 +103,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		emit:       emit,
 		engine:     engine,
 		exportFile: platform.ExportFile,
+		openDoc:    mobile.DocumentViewer(),
 		recorder:   platform.Recorder,
 		widget:     mobile.WidgetUpdater(),
 		tavern:     tavern.Library{StoragePath: platform.StoragePath},

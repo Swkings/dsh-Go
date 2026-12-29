@@ -442,6 +442,14 @@ export function MobileEngine(action: string): $CancellablePromise<{ [_ in string
     return $Call.ByID(3351416189, action);
 }
 
+/**
+ * OpenArtifact lets iOS preview a document or present its app chooser.
+ * Never fall back from preview to a different disclosure without a user action.
+ */
+export function OpenArtifact(id: string, scope: string, endSeq: number, name: string, chooser: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1710126347, id, scope, endSeq, name, chooser);
+}
+
 export function OpenCommunityLink(link: string): $CancellablePromise<void> {
     return $Call.ByID(2705340654, link);
 }
