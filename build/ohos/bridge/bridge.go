@@ -121,6 +121,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"ReadRuntimeSettings", "EditRuntimeSetting",
 		"ReadSubagentModels", "EditSubagentModels",
 		"MCPSettings", "CreateMCPServer", "SetMCPServerEnabled", "RemoveMCPServer", "ProbeMCPServer", "RestartMCPServer",
+		"CordisInventory", "StopCordisPlugin", "RemoveCordisPlugin",
 		"Providers", "CreateProvider", "DiscoverProvider", "SetProviderKey", "RemoveProviderKey", "RemoveProvider",
 		"ReadPermissionDefaults", "SetPermissionDefault",
 		"SpeechCatalog", "SpeechFollow", "SpeechPrepare", "SpeechCancelPreparation", "SpeechConfigure",

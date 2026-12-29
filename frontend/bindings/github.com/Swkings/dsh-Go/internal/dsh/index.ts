@@ -10,6 +10,8 @@ export type {
     AutoResumeDecision,
     CommandInfo,
     CommandResult,
+    CordisPanel,
+    CordisPlugin,
     DiffHunk,
     FileChange,
     ForkOutcome,

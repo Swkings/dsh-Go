@@ -194,6 +194,10 @@ export function CopyHosted(id: string): $CancellablePromise<void> {
     return $Call.ByID(1419746427, id);
 }
 
+export function CordisInventory(connection: string): $CancellablePromise<dsh$0.CordisPanel> {
+    return $Call.ByID(1504649879, connection);
+}
+
 export function Create(cwd: string, workspaceID: string): $CancellablePromise<string> {
     return $Call.ByID(4256732193, cwd, workspaceID);
 }
@@ -529,6 +533,10 @@ export function Remote(command: { [_ in string]?: any } | null): $CancellablePro
     return $Call.ByID(2076776871, command);
 }
 
+export function RemoveCordisPlugin(connection: string, revision: string): $CancellablePromise<dsh$0.CordisPanel> {
+    return $Call.ByID(2816380274, connection, revision);
+}
+
 export function RemoveMCPServer(connection: string, revision: number, name: string): $CancellablePromise<dsh$0.MCPSettings> {
     return $Call.ByID(415536484, connection, revision, name);
 }
@@ -728,6 +736,10 @@ export function SpeechVoices(): $CancellablePromise<$models.SpeechVoiceTarget> {
 
 export function StagePromptFile(connection: string, id: string, part: $models.PromptChunk): $CancellablePromise<string> {
     return $Call.ByID(4067107305, connection, id, part);
+}
+
+export function StopCordisPlugin(connection: string, revision: string): $CancellablePromise<dsh$0.CordisPanel> {
+    return $Call.ByID(1446671554, connection, revision);
 }
 
 export function Subscribe(id: string, method: string, args: { [_ in string]?: any } | null): $CancellablePromise<void> {

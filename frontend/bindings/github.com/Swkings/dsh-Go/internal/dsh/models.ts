@@ -65,6 +65,29 @@ export interface CommandResult {
     "text": string;
 }
 
+export interface CordisPanel {
+    "plugins": CordisPlugin[] | null;
+    "outcome"?: string;
+}
+
+/**
+ * Only source-free metadata can cross into the panel. Failure messages,
+ * stacks, approval handles and plugin code stay outside the WebView.
+ */
+export interface CordisPlugin {
+    "pluginId": string;
+    "agentId": string;
+    "revision": string;
+    "name": string;
+    "purpose": string;
+    "versions": number;
+    "host": boolean;
+    "client": boolean;
+    "running": boolean;
+    "status": string;
+    "failure"?: string;
+}
+
 export interface DiffHunk {
     "oldStart"?: number;
     "newStart"?: number;
