@@ -802,6 +802,10 @@ export function SetProviderKey(connection: string, revision: number, id: string,
     return $Call.ByID(1909932925, connection, revision, id, key);
 }
 
+export function SetSessionsPinned(connection: string, ids: string[] | null, pinned: boolean): $CancellablePromise<number> {
+    return $Call.ByID(2700498784, connection, ids, pinned);
+}
+
 export function SetTeamEnabled(root: string, enabled: boolean): $CancellablePromise<void> {
     return $Call.ByID(422674579, root, enabled);
 }
