@@ -1,6 +1,7 @@
-import { FolderInput, GitFork, Trash2 } from "lucide"
+import { FolderInput, GitFork, Pin, Trash2 } from "lucide"
 import { api, type Session } from "./api"
 import { reportFork } from "./fork"
+import type { PinAction } from "./sessionPins"
 import { tr } from "./i18n"
 import { button, el, errorText, modal, notify } from "./ui"
 
@@ -10,6 +11,7 @@ interface Actions {
   unfile(): void
   removed(id: string): void
   move?: () => void
+  pin?: PinAction
 }
 
 export function showSessionEditor(session: Session, on: Actions) {
@@ -31,13 +33,16 @@ export function showSessionEditor(session: Session, on: Actions) {
   dialog.showModal()
   title.select()
 
+  let busy = false
   async function run(action: () => Promise<void>) {
-    if (!dialog.open) return
+    if (!dialog.open || busy) return
+    busy = true
     for (const b of actions.querySelectorAll("button")) b.disabled = true
     try {
       await action()
       dialog.close()
     } catch (e) {
+      busy = false
       problem.textContent = errorText(e)
       for (const b of actions.querySelectorAll("button")) b.disabled = false
     }
@@ -55,6 +60,16 @@ export function showSessionEditor(session: Session, on: Actions) {
     })
   }
   if (session.origin !== "subagent") {
+    const action = on.pin
+    if (action) {
+      const pin = button(action.label, Pin, "session-pin")
+      actions.prepend(pin)
+      pin.onclick = () =>
+        run(async () => {
+          const message = await action.run(() => dialog.open)
+          if (message) notify(message)
+        })
+    }
     const moveSession = on.move
     if (moveSession) {
       const move = button(tr("移到文件夹"), FolderInput, "session-folder-move")
@@ -81,6 +96,7 @@ export function showSessionEditor(session: Session, on: Actions) {
     try {
       if (!(await api.canDelete()) || !dialog.open) return
       const remove = button(tr("删除"), Trash2, "danger")
+      remove.disabled = busy
       actions.prepend(remove)
       remove.onclick = () => {
         const confirm = button(tr("确认删除"), Trash2, "danger")

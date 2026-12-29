@@ -146,7 +146,7 @@ export const workspaces: Tool = {
     let limits: Limits | null = null
     let upload: UploadTarget | null = null
     function sessionRow(id: string) {
-      const { archived, pinned } = workspaces
+      const { archived } = workspaces
       const session = sessions.find(s => s.sessionId === id)
       const label = maskSecrets(session?.title || session?.cwd || id)
       const buttons = row()
@@ -159,12 +159,16 @@ export const workspaces: Tool = {
         )
         if (archive) buttons.append(action(tr("取消归档"), () => archive.restore(id, () => !page.signal.aborted)))
       } else {
-        const pin = pinned.includes(id)
+        const pin = archive?.pins.action([id])
+        buttons.append(action(label, () => ctx.openSession(id)))
+        if (pin)
+          buttons.append(
+            action(pin.label, async () => {
+              const message = await pin.run(() => !page.signal.aborted)
+              if (message) ctx.notify(message)
+            }),
+          )
         buttons.append(
-          action(label, () => ctx.openSession(id)),
-          action(pin ? tr("取消置顶") : tr("置顶"), () =>
-            rpc(pin ? "workspace/unpinSession" : "workspace/pinSession", { request }),
-          ),
           action(tr("归档"), () =>
             confirmAction(tr("归档会话？"), tr("仅归档空闲会话，保留所有历史记录。"), () =>
               rpc("workspace/archiveSession", { request: { ...request, stopActivity: false } }),

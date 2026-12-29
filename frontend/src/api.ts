@@ -141,6 +141,7 @@ export const api = {
   create: (cwd = "", workspaceID = "") => service.Create(cwd, workspaceID),
   createWithPreset: service.CreateWithPreset,
   unarchiveSession: service.UnarchiveSession,
+  setSessionsPinned: service.SetSessionsPinned,
   applyChatOption: service.ApplyChatOption,
   rename: service.Rename,
   fork: service.Fork,

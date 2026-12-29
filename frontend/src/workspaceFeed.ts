@@ -41,6 +41,7 @@ export class WorkspaceFeed {
     this.spaces.clear()
     this.pinned = []
     this.archived = []
+    this.archive?.pins.sync()
     this.archive = archive
     this.loaded = false
     this.error = ""
@@ -111,13 +112,16 @@ export class WorkspaceFeed {
           default:
             return
         }
-        if (frame.type !== "upsert" && frame.type !== "remove" && frame.type !== "order")
+        if (frame.type !== "upsert" && frame.type !== "remove" && frame.type !== "order") {
+          this.archive?.pins.sync(this.pinned, this.archived)
           this.organize(this.pinned, this.archived)
+        }
         if (frame.type !== "pinned" && frame.type !== "archived") this.changed?.(this.spaces)
         this.page?.()
       },
       message => {
         if (this.stop !== stop) return
+        this.archive?.pins.sync()
         this.error = message
         if (!this.loaded) this.changed?.(this.spaces)
         this.page?.()

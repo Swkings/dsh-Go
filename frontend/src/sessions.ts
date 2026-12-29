@@ -360,7 +360,11 @@ export class SessionList {
     if (session) return this.trackEditor(this.moves.choose(state, [session]))
     const preferences = el("div", "folder-preferences")
     preferences.append(orderChoice(state.created, created => state.setCreated(created)))
-    const bulk = button(tr("批量移动对话"), undefined, "folder-bulk")
+    const bulk = button(
+      this.archive?.pins.pinned ? tr("批量管理对话") : tr("批量移动对话"),
+      undefined,
+      "folder-bulk",
+    )
     preferences.append(bulk)
     const dialog = showFolderEditor(state.folders, edit => state.change(edit), undefined, preferences)
     if (state.canImport) {
@@ -395,7 +399,7 @@ export class SessionList {
     bulk.onclick = () => {
       if (!dialog.open || this.folders !== state || this.suspended) return
       dialog.close()
-      this.trackEditor(this.moves.select(state))
+      this.trackEditor(this.moves.select(state, this.archive?.pins))
     }
     this.trackEditor(dialog)
   }
@@ -611,6 +615,7 @@ export class SessionList {
       showSessionEditor(session, {
         open: this.open,
         refresh: () => this.refresh(),
+        pin: this.archive?.pins.action([session.sessionId], id => this.replies?.drawerGroupId(id) ?? id),
         move: folders?.ready ? () => this.manageFolders(session) : undefined,
         unfile: () => {
           if (folders === this.folders) folders?.removeSession(session.sessionId)

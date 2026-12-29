@@ -1,4 +1,5 @@
 import { api } from "./api"
+import { SessionPins } from "./sessionPins"
 import { tr } from "./i18n"
 import { button, el, modal } from "./ui"
 
@@ -8,7 +9,11 @@ export class SessionArchive {
   // Capture the connection when the lists bind, never from a later confirmation.
   private connection = api.promptConnection().catch(() => "")
 
-  constructor(private current: () => boolean) {}
+  readonly pins: SessionPins
+
+  constructor(private current: () => boolean) {
+    this.pins = new SessionPins(this.connection, current)
+  }
 
   async restore(id: string, visible: () => boolean, done?: () => void) {
     const connection = await this.connection

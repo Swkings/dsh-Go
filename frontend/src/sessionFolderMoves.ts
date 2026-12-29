@@ -3,7 +3,8 @@ import { tr } from "./i18n"
 import type { ReplyIndex } from "./replyIndex"
 import { showFolderEditor } from "./sessionFolderEditor"
 import { membership, type DrawerItem, type SessionFolders } from "./sessionFolders"
-import { button, el, modal } from "./ui"
+import type { PinAction, SessionPins } from "./sessionPins"
+import { button, el, modal, notify } from "./ui"
 import "./sessionFolderMoves.css"
 
 export class SessionFolderMoves {
@@ -45,8 +46,8 @@ export class SessionFolderMoves {
     this.refresh?.(versionsChanged)
   }
 
-  select(state: SessionFolders) {
-    const dialog = modal(tr("批量移动对话"))
+  select(state: SessionFolders, pins?: SessionPins) {
+    const dialog = modal(pins?.pinned ? tr("批量管理对话") : tr("批量移动对话"))
     dialog.classList.add("folder-selection")
     const all = button(tr("全选"), undefined, "folder-select-all")
     const count = el("span", "muted")
@@ -54,21 +55,32 @@ export class SessionFolderMoves {
     const list = el("div", "folder-checks")
     const move = button(tr("移到文件夹"), undefined, "primary")
     const actions = el("div", "actions")
-    actions.append(all, count, move)
+    const pin = button("", undefined, "session-pin")
+    actions.append(all, count, pin, move)
     dialog.append(list, actions)
     const checked = new Set<string>()
     let rows: Session[] = []
+    const group = (id: string) => this.replies?.drawerGroupId(id) ?? id
+    let shownPins: ReadonlySet<string> | undefined
+    let pinAction: PinAction | undefined
+    let busy = false
     const update = () => {
       count.textContent = tr("已选 {0} 个对话", checked.size)
       all.textContent = checked.size && checked.size === rows.length ? tr("取消全选") : tr("全选")
-      all.disabled = !rows.length
-      move.disabled = !checked.size
+      all.disabled = !rows.length || busy
+      move.disabled = !checked.size || busy
+      pinAction = pins?.action([...checked], group)
+      pin.hidden = !pins?.pinned
+      pin.textContent = pinAction?.label ?? tr("置顶")
+      pin.disabled = !pinAction || busy
+      list.inert = busy
     }
     const display = (versionsChanged = false) => {
-      if (!dialog.open) return
+      if (!dialog.open || busy) return
       const next = this.rows()
       if (
         !versionsChanged &&
+        shownPins === pins?.pinned &&
         list.childElementCount &&
         next.length === rows.length &&
         next.every((row, i) => row.sessionId === rows[i].sessionId && row.title === rows[i].title)
@@ -82,7 +94,9 @@ export class SessionFolderMoves {
       if (previous !== checked.size) this.picker?.close()
       list.replaceChildren()
       if (!rows.length) list.append(el("p", "muted", tr("当前列表没有可移动的对话。")))
-      const index = membership(state.folders, id => this.replies?.drawerGroupId(id) ?? id)
+      shownPins = pins?.pinned
+      const pinned = new Set(Array.from(shownPins ?? [], group))
+      const index = membership(state.folders, group)
       const names = new Map(state.folders.map(folder => [folder.id, folder.name]))
       for (const row of rows) {
         const input = el("input")
@@ -96,17 +110,29 @@ export class SessionFolderMoves {
         const label = el("label")
         label.append(input, el("span", "", row.title || tr("未命名对话")))
         const name = names.get(index.folder(row.sessionId))
-        if (name) label.append(el("small", "muted", name))
+        const mark = pinned.has(group(row.sessionId)) ? tr("已置顶") : ""
+        if (name || mark) label.append(el("small", "muted", [mark, name].filter(Boolean).join(" · ")))
         list.append(label)
         if (row.sessionId === focused) input.focus({ preventScroll: true })
       }
       update()
     }
     all.onclick = () => {
-      if (checked.size === rows.length) checked.clear()
-      else for (const row of rows) checked.add(row.sessionId)
+      const selectAll = checked.size !== rows.length
+      checked.clear()
+      if (selectAll) for (const row of rows) checked.add(row.sessionId)
       for (const input of list.querySelectorAll("input")) input.checked = !!checked.size
       update()
+    }
+    pin.onclick = async () => {
+      if (!dialog.open || !pinAction || busy) return
+      const action = pinAction
+      busy = true
+      update()
+      const message = await action.run(() => dialog.open && this.selection === dialog)
+      if (!dialog.open || this.selection !== dialog) return
+      dialog.close()
+      if (message) notify(message)
     }
     move.onclick = () => {
       if (!dialog.open || !checked.size) return
