@@ -1,8 +1,10 @@
+import type { WorkspacePicker } from "./workspacePicker"
 import type { WorkspaceFeed } from "./workspaceFeed"
 import type { IconNode } from "lucide"
 
 export interface ToolContext {
   workspaces: WorkspaceFeed
+  workspacePicker?: WorkspacePicker
   host?: string
   sessionID?: string
   selectedWorkspace?: () => { id: string; label: string } | undefined

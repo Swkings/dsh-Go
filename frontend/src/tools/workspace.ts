@@ -5,7 +5,10 @@ import { exportSession } from "./archive"
 import { Folder, FolderOpen } from "lucide"
 import { api, rpc, type Session } from "../api"
 import { maskSecrets } from "../privacy"
-import type { Tool } from "../shell"
+import type { Tool, ToolContext } from "../shell"
+import type { Workspace } from "../workspaceFeed"
+import { displayFolder, emptyLayout, workspaceSections, workspaceTitle } from "../workspaceOrganization"
+import { workspaceControls } from "./workspaceGroups"
 import { button, el, errorText, modal } from "../ui"
 import { action, card, confirmAction, field, rename, row } from "./common"
 
@@ -17,7 +20,7 @@ interface Level {
   truncated: boolean
 }
 
-function directoryPicker() {
+function directoryPicker({ workspaces, workspacePicker }: ToolContext, signal: AbortSignal) {
   const dialog = modal(tr("添加工作区"))
   const path = field(tr("主机上的绝对路径"))
   const items = el("div", "tool-list")
@@ -32,7 +35,16 @@ function directoryPicker() {
     tr("添加"),
     async () => {
       try {
-        await rpc("workspace/create", { request: { path: path.value.trim() } })
+        const folder = path.value.trim()
+        const result = await rpc<{ workspace: Workspace }>("workspace/create", { request: { path: folder } })
+        if (signal.aborted || !dialog.open) return
+        const w = result?.workspace
+        if (!w?.workspaceId || !w.path || !Array.isArray(w.sessionIds)) {
+          problem.textContent = tr("主机未确认工作区，请先核对列表。")
+          return
+        }
+        workspaces.registered(w)
+        workspacePicker?.added(w.workspaceId, folder)
         dialog.close()
       } catch (e) {
         problem.textContent = errorText(e)
@@ -59,6 +71,7 @@ function directoryPicker() {
     resetListing()
   }
   async function browse(target?: string) {
+    if (signal.aborted || !dialog.open) return
     const request = ++current
     if (target !== undefined) path.value = target
     resetListing()
@@ -85,7 +98,14 @@ function directoryPicker() {
       if (request === current) problem.textContent = errorText(e)
     }
   }
+  const recent = row()
+  for (const dir of workspacePicker?.layout.recent ?? []) {
+    if (!recent.childElementCount) recent.append(el("small", "muted", tr("最近目录")))
+    recent.append(action(displayFolder(dir, !!workspacePicker?.localMobile), () => browse(dir)))
+  }
+  recent.hidden = !recent.childElementCount
   dialog.append(
+    recent,
     row(
       path,
       action(tr("前往"), () => browse(path.value)),
@@ -96,6 +116,9 @@ function directoryPicker() {
     items,
     row(mkdir, add),
   )
+  const close = () => dialog.close()
+  signal.addEventListener("abort", close, { once: true })
+  dialog.addEventListener("close", () => signal.removeEventListener("abort", close))
   dialog.showModal()
   void browse()
 }
@@ -114,18 +137,14 @@ export const workspaces: Tool = {
     const list = el("div", "tool-list")
     const other = card(tr("会话管理"))
     const notice = el("p", "muted", tr("正在同步工作区…"))
-    root.append(
-      row(el("h2", "", tr("工作区")), action(tr("添加文件夹"), directoryPicker, "primary")),
-      notice,
-      list,
-      other,
-    )
-    const { workspaces } = ctx
+    const page = new AbortController()
+    const { workspaces, workspacePicker } = ctx
+    const add = action(tr("添加文件夹"), () => directoryPicker(ctx, page.signal), "primary")
+    root.append(row(el("h2", "", tr("工作区")), add), notice, list, other)
     const { archive } = workspaces
     let sessions: Session[] = []
     let limits: Limits | null = null
     let upload: UploadTarget | null = null
-    const page = new AbortController()
     function sessionRow(id: string) {
       const { archived, pinned } = workspaces
       const session = sessions.find(s => s.sessionId === id)
@@ -163,33 +182,58 @@ export const workspaces: Tool = {
       notice.textContent = error || (spaces.size ? "" : tr("选择主机上的文件夹来组织对话。"))
       list.replaceChildren()
       const grouped = new Set<string>()
-      for (const { workspaceId, title, path, sessionIds } of spaces.values()) {
-        const section = card(title, path)
-        section.append(
-          row(
-            action(tr("新对话"), async () => ctx.openSession(await api.create("", workspaceId)), "primary"),
-            action(tr("重命名"), () =>
-              rename(tr("工作区名称"), title, name =>
-                rpc("workspace/rename", { request: { workspaceId, title: name } }),
+      const layout = workspacePicker?.layout ?? emptyLayout()
+      for (const block of workspaceSections(spaces, layout)) {
+        if (block.title) list.append(el("h3", "", block.title))
+        for (const workspace of block.items) {
+          const { workspaceId, title, path, sessionIds } = workspace
+          const section = card(
+            maskSecrets(workspaceTitle(workspace)),
+            maskSecrets(displayFolder(path, ctx.connectedMobile)),
+          )
+          section.append(
+            row(
+              action(
+                tr("新对话"),
+                async () => {
+                  const id = await api.create("", workspaceId)
+                  if (page.signal.aborted) return
+                  workspacePicker?.select(workspaceId)
+                  ctx.openSession(id)
+                },
+                "primary",
+              ),
+              ...(workspacePicker ? workspaceControls(workspacePicker, workspaceId, page.signal) : []),
+              action(tr("重命名"), () =>
+                rename(tr("工作区名称"), title, name =>
+                  rpc("workspace/rename", { request: { workspaceId, title: name } }),
+                ),
+              ),
+              action(
+                tr("移除"),
+                () =>
+                  confirmAction(tr("移除工作区？"), tr("保留主机文件夹和会话，只移除分组。"), async () => {
+                    if (page.signal.aborted) return
+                    const result = await rpc<{ deleted: boolean }>("workspace/delete", {
+                      request: { workspaceId },
+                    })
+                    if (!result?.deleted) throw new Error(tr("主机未确认工作区，请先核对列表。"))
+                    if (!page.signal.aborted) workspaces.unregistered(workspaceId)
+                  }),
+                "danger",
               ),
             ),
-            action(
-              tr("移除"),
-              () =>
-                confirmAction(tr("移除工作区？"), tr("保留主机文件夹和会话，只移除分组。"), () =>
-                  rpc("workspace/delete", { request: { workspaceId } }),
-                ),
-              "danger",
-            ),
-          ),
-        )
-        if (limits)
-          section.lastElementChild!.append(action(tr("导入历史"), () => importDialog(workspaceId, title, limits!)))
-        for (const id of sessionIds) {
-          grouped.add(id)
-          if (!archived.includes(id)) section.append(sessionRow(id))
+          )
+          if (limits)
+            section.lastElementChild!.append(
+              action(tr("导入历史"), () => importDialog(workspaceId, title, limits!)),
+            )
+          for (const id of sessionIds) {
+            grouped.add(id)
+            if (!archived.includes(id)) section.append(sessionRow(id))
+          }
+          list.append(section)
         }
-        list.append(section)
       }
       other.replaceChildren()
       const loose = sessions.filter(s => !grouped.has(s.sessionId) && !archived.includes(s.sessionId))
@@ -230,9 +274,11 @@ export const workspaces: Tool = {
         if (workspaces.loaded) render()
       })
       .catch(e => ctx.notify(errorText(e)))
+    if (workspacePicker) workspacePicker.onLayoutChanged = render
     const stop = workspaces.watch(render)
     return () => {
       page.abort()
+      if (workspacePicker) workspacePicker.onLayoutChanged = undefined
       stop()
     }
   },

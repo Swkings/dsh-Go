@@ -73,9 +73,14 @@
 .sessions-head { min-height: 49px; padding-left: 11px; justify-content: space-between; }
 .sessions-head h2 { font-size: 13px; color: var(--muted); font-weight: 550; margin: 0; margin-inline-end: auto; }
 .sessions-head svg { width: 15px; }
+.workspace-switcher { display: flex; align-items: center; gap: 4px; margin: 0 4px 6px; }
+.workspace-results { margin-top: 10px; }
+.workspace-results .tool-row input, .workspace-search input { min-width: 0; flex: 1 1 120px; }
+.workspace-results button { justify-content: flex-start; text-align: start; overflow-wrap: anywhere; }
+.workspace-results [aria-pressed=true] { background: var(--soft); color: var(--accent); }
 .session-workspace {
+  flex: 1;
   min-width: 0;
-  margin: 0 4px 6px;
   padding: 6px 8px;
   font-size: 13px;
   text-overflow: ellipsis;

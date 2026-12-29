@@ -203,6 +203,7 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   connectedMobile = localMobile
   const owner = generation
   const archive = canChat ? new SessionArchive(() => owner === generation && !switching) : undefined
+  history.workspace.localMobile = localMobile
   history.reset(canChat, archive)
   workspaces.reset(canChat, archive)
   recovery.reset(canChat)
@@ -270,6 +271,7 @@ function open(id: string, sessionID?: string, relabel = false) {
   const owner = generation
   const context: ToolContext = {
     workspaces,
+    workspacePicker: history.workspace,
     host,
     sessionID: id === "skills" ? (sessionID ?? chat.sessionID) : sessionID,
     selectedWorkspace: () => {

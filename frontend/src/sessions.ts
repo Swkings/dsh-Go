@@ -120,7 +120,7 @@ export class SessionList {
       () => this.render(),
     )
     this.workspace.root.addEventListener("change", () => (this.list.scrollTop = 0))
-    this.root.append(header, this.workspace.root, input, this.filters, this.moves.notice, this.list)
+    this.root.append(header, this.workspace.container, input, this.filters, this.moves.notice, this.list)
     this.relabel()
   }
   relabel() {

@@ -47,6 +47,20 @@ export class WorkspaceFeed {
     if (connected) this.follow()
   }
 
+  registered(workspace: Workspace) {
+    // A follow frame can beat the create response and already include newer sessions.
+    if (this.spaces.has(workspace.workspaceId)) return
+    this.spaces.set(workspace.workspaceId, workspace)
+    this.changed?.(this.spaces)
+    this.page?.()
+  }
+
+  unregistered(id: string) {
+    if (!this.spaces.delete(id)) return
+    this.changed?.(this.spaces)
+    this.page?.()
+  }
+
   watch(render: () => void) {
     this.page = render
     if (this.error) this.follow()
