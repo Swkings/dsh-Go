@@ -827,6 +827,11 @@
   document.querySelector(".tool-dialog[open]").close()
   await tool("聊天建议")
   await wait(".chat-suggestions-switch[aria-checked=true]")
+  ;(await wait(".turn-process-switch[aria-checked=true]", "完成后收起过程")).click()
+  await wait(".turn-process-switch[aria-checked=false]")
+  document.querySelector(".tool-dialog[open]").close()
+  await tool("完成后收起过程")
+  await wait(".turn-process-switch[aria-checked=true]")
   document.querySelector(".tool-dialog[open]").close()
   if (suggestion.closest("fieldset").hidden || composer.value !== "所有工具 {0}\n" + suggestion.title) return
   composer.value = ""
@@ -1175,7 +1180,7 @@
   image.closest("dialog").close()
   await step()
   const weather = await wait(".history .dsh-plugin-view", "东京 · 今天")
-  if (!weather.querySelector(".dsh-ui-metric") || !weather.textContent.includes("14°")) return
+  if (!weather.getClientRects().length || !weather.querySelector(".dsh-ui-metric") || !weather.textContent.includes("14°")) return
   await step()
   ;(await wait(".artifact-card .artifact-file", "webview.txt")).click()
   const reviewFile = await wait(".artifact-review[open]")
