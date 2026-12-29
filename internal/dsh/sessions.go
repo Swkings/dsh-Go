@@ -3,9 +3,7 @@ package dsh
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
-	"unicode/utf8"
 )
 
 type Session struct {
@@ -17,6 +15,7 @@ type Session struct {
 	Blank           bool   `json:"blank"`
 	Origin          string `json:"origin"`
 	ParentSessionID string `json:"parentSessionId"`
+	DeletionUnknown bool   `json:"deletionUnknown,omitempty"`
 	petAvailable    bool
 }
 
@@ -55,10 +54,13 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 		record := obj(row)
 		projections := obj(obj(record["projections"])["values"])
 		updated, _ := integer(record["updatedAt"])
+		running, hasRunning := record["running"].(bool)
+		blank, hasBlank := record["blank"].(bool)
 		s := Session{
 			SessionID: str(record["sessionId"]), Title: str(projections["title"]),
-			Cwd: str(record["cwd"]), UpdatedAt: updated, Running: record["running"] == true,
-			Origin: str(record["origin"]), ParentSessionID: str(record["parentSessionId"]), Blank: record["blank"] == true,
+			Cwd: str(record["cwd"]), UpdatedAt: updated, Running: running,
+			Origin: str(record["origin"]), ParentSessionID: str(record["parentSessionId"]), Blank: blank,
+			DeletionUnknown: !hasRunning || !hasBlank,
 			petAvailable: record["agentAvailable"] == true && projections["subagent"] == nil &&
 				!InternalPreset(str(projections["agentPreset"])),
 		}
@@ -295,48 +297,4 @@ func (c *Client) Cancel(ctx context.Context, id string) error {
 	}
 	_, err := c.Call(ctx, "session/cancel", object{"request": object{"sessionId": id}})
 	return err
-}
-
-func (c *Client) CanDelete(ctx context.Context) (bool, error) {
-	if c.tunnel != nil {
-		return false, nil
-	}
-	result, err := c.Bridge(ctx, http.MethodGet, "/dsh-go/v1/sessions/deletion", nil)
-	if errors.Is(err, errProtocol) {
-		return false, nil
-	}
-	if refusal, ok := errors.AsType[*HTTPError](err); ok {
-		switch refusal.Status {
-		case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
-			return false, nil
-		}
-	}
-	if remote, ok := errors.AsType[*RemoteError](err); ok && remote.Code == "route-not-found" {
-		return false, nil
-	}
-	return obj(result)["supported"] == true && obj(result)["version"] == float64(1), err
-}
-
-func (c *Client) Delete(ctx context.Context, id string) error {
-	if id == "" || utf8.RuneCountInString(id) > 256 || strings.IndexFunc(id, func(r rune) bool { return r < 32 || r == 127 }) >= 0 {
-		return errors.New("dsh/invalid-session-id")
-	}
-	ok, err := c.CanDelete(ctx)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errors.New("dsh/deletion-unavailable")
-	}
-	result, err := c.Bridge(ctx, http.MethodPost, "/dsh-go/v1/sessions/delete", object{"sessionId": id})
-	if remote, ok := errors.AsType[*RemoteError](err); ok {
-		return &RemoteError{Code: remote.Code, Message: "Host refused session deletion"}
-	}
-	if err != nil {
-		return err
-	}
-	if obj(result)["deleted"] != true || obj(result)["sessionId"] != id {
-		return errProtocol
-	}
-	return nil
 }
