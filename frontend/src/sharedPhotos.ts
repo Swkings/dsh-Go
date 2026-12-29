@@ -20,14 +20,14 @@ export async function readSharedPhotos(id: string, count: number, current: () =>
   return photos
 }
 
-export function photoSelection(body: HTMLElement, photos: Image[], changed: (any: boolean) => void) {
+export function photoSelection(body: HTMLElement, photos: Image[], changed: () => void, checked: boolean) {
   const strip = el("div", "tool-row")
   const checks = photos.map(photo => {
     const choice = el("label")
     const check = el("input")
     check.type = "checkbox"
-    check.checked = true
-    check.onchange = () => changed(checks.some(check => check.checked))
+    check.checked = checked
+    check.onchange = changed
     const thumbnail = el("img")
     thumbnail.width = 96
     thumbnail.height = 96

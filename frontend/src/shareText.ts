@@ -67,13 +67,12 @@ export function reviewSharedText(
   body.classList.add("draft-import-preview")
   body.replaceChildren(el("strong", "", host))
   if (text) body.append(preview)
-  const selection = photoSelection(body, photos, any => {
-    apply.disabled = !text && !any
-  })
-  const files = documentSelection(body, documents, any => {
-    apply.disabled = !any
-  })
-  if (documents.length) apply.disabled = true
+  function update() {
+    apply.disabled = !selection.selected().length && !files.selected().length && (!text || !!documents.length)
+  }
+  const selection = photoSelection(body, photos, update, !documents.length)
+  const files = documentSelection(body, documents, update)
+  update()
   if (text.length > maxInline) body.append(el("p", "", tr("文字过长，将以 .txt 附件追加。")))
   body.append(issue, row)
   apply.onclick = async () => {
@@ -83,7 +82,7 @@ export function reviewSharedText(
     files.lock(true)
     try {
       const problem = documents.length
-        ? await append(text, current, [], files.selected())
+        ? await append(text, current, selection.selected(), files.selected())
         : photos.length
           ? await append(text, current, selection.selected())
           : await append(text, current)
@@ -95,7 +94,7 @@ export function reviewSharedText(
     } finally {
       selection.lock(false)
       files.lock(false)
-      apply.disabled = documents.length ? !files.selected().length : !text && !selection.selected().length
+      update()
     }
   }
 }

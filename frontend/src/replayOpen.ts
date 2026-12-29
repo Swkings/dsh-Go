@@ -21,8 +21,16 @@ function openError(error: unknown) {
   return tr("无法读取此文件。请选择有效的 .dshgo 对话回放或主机设置文件。")
 }
 
-function sharePrompt(docs: boolean, images: boolean, text: boolean) {
-  if (docs)
+function sharePrompt(kind: string) {
+  if (kind === "mixed")
+    return [
+      tr("分享的附件"),
+      tr("预览附件"),
+      tr(
+        "在本机读取图片和文档？最多 9 个，合计 400 MiB。PNG 和 JPEG 将重新编码，最长边不超过 2560 像素。文档单个最大 200 MiB，JSON 最大 4 MiB，文本预览合计 4 MiB。勾选确认后仅加入草稿。",
+      ),
+    ]
+  if (kind === "documents")
     return [
       tr("分享的文档"),
       tr("预览文档"),
@@ -30,7 +38,7 @@ function sharePrompt(docs: boolean, images: boolean, text: boolean) {
         "在本机读取 TXT、MD、CSV、JSON、PDF 或 Office 文档？最多 9 个，每个 200 MiB，合计 400 MiB。仅预览合计 4 MiB 以内的文本，JSON 单个最大 4 MiB。确认后仅加入草稿。",
       ),
     ]
-  if (images)
+  if (kind === "photos")
     return [
       tr("分享的图片"),
       tr("预览图片"),
@@ -38,7 +46,7 @@ function sharePrompt(docs: boolean, images: boolean, text: boolean) {
         "在本机读取分享的 PNG 或 JPEG 图片？图片会重新编码并缩小到最长边 2560 像素以内。确认后才会加入新对话草稿，不会自动发送。",
       ),
     ]
-  if (text)
+  if (kind === "text")
     return [
       tr("分享的文字"),
       tr("预览文字"),
@@ -71,12 +79,13 @@ export function watchReplayOpen(
     }
     const id = pending
     pending = ""
-    const text = id.startsWith("text:")
-    const images = id.startsWith("photos:")
-    const docs = id.startsWith("documents:")
+    const kind = id.split(":", 1)[0]
+    const text = kind === "text"
+    const images = kind === "photos" || kind === "mixed"
+    const docs = kind === "documents" || kind === "mixed"
     const attachments = docs || images
     const wait = (text || attachments) && !target()
-    const [title, label, message] = sharePrompt(docs, images, text)
+    const [title, label, message] = sharePrompt(kind)
     const dialog = modal(title)
     review = { id, dialog }
     const body = el("section")
@@ -107,6 +116,10 @@ export function watchReplayOpen(
       }
       body.textContent = tr("正在读取分享内容…")
       const owner = target()
+      if (attachments) {
+        if (!owner || busy()) return dialog.close()
+        review.generation = owner.generation
+      }
       try {
         const file = await api.resolveReplay(id, true)
         if (!dialog.open || review?.dialog !== dialog) {
@@ -162,7 +175,9 @@ export function watchReplayOpen(
         else if (attachments && error instanceof Error && error.message === "share/too-large")
           body.textContent = tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。")
         else if (docs)
-          body.textContent = tr("无法读取文档。请单独分享 UTF-8 文本、PDF、DOCX、XLSX 或 PPTX，避免混选图片。")
+          body.textContent = tr(
+            "无法读取本次分享。请检查附件访问权限，仅选择 PNG、JPEG、UTF-8 文本、PDF、DOCX、XLSX 或 PPTX。",
+          )
         else if (images) body.textContent = tr("图片读取失败。请仅分享 PNG 或 JPEG 图片。")
         else if (error instanceof Error && error.message === "share/too-large")
           body.textContent = tr("分享的文字不能超过 20 万字符。")

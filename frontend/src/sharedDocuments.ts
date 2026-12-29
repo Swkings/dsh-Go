@@ -40,7 +40,7 @@ export async function readSharedDocuments(id: string, count: number, current: ()
   return docs
 }
 
-export function documentSelection(body: HTMLElement, docs: SharedDocument[], changed: (any: boolean) => void) {
+export function documentSelection(body: HTMLElement, docs: SharedDocument[], changed: () => void) {
   if (docs.length) body.append(el("p", "", tr("勾选要追加的文档。发送消息时会上传原文件和文件名。")))
   if (docs.some(doc => doc.text === undefined))
     body.append(
@@ -55,7 +55,7 @@ export function documentSelection(body: HTMLElement, docs: SharedDocument[], cha
     const check = el("input")
     check.type = "checkbox"
     check.setAttribute("aria-label", file.name)
-    check.onchange = () => changed(checks.some(item => item.checked))
+    check.onchange = changed
     if (text === undefined) {
       const label = el("label")
       label.style.overflowWrap = "anywhere"
