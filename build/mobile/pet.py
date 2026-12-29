@@ -30,6 +30,14 @@ ASK = {
                    "Abrir la conversación completa", "Открыть весь диалог"),
     "home": ("Open app", "返回应用", "アプリに戻る", "앱으로 돌아가기", "Abrir la app", "В приложение"),
     "review": ("Review in app", "回应用确认", "アプリで確認", "앱에서 확인", "Revisar en la app", "Проверить в приложении"),
+    "computers": ("Switch to a saved computer", "切换到已保存的电脑", "保存済みの PC に切り替える",
+                  "저장된 컴퓨터로 전환", "Cambiar a un equipo guardado", "Выбрать сохранённый компьютер"),
+    "back_to_ask": ("Back to question", "返回提问", "質問に戻る", "질문으로 돌아가기", "Volver a la pregunta", "К вопросу"),
+    "choose_computer": ("Select a computer ID, then confirm in the app.", "选择电脑标识后，回到应用确认切换。",
+                        "PC の ID を選び、アプリで切り替えを確認してください。", "컴퓨터 ID를 선택한 후 앱에서 전환을 확인하세요.",
+                        "Elige un ID de equipo y confirma en la app.", "Выберите ID компьютера и подтвердите в приложении."),
+    "no_computers": ("No other saved computers.", "没有其他已保存的电脑。", "ほかに保存済みの PC はありません。",
+                     "다른 저장된 컴퓨터가 없습니다.", "No hay otros equipos guardados.", "Других сохранённых компьютеров нет."),
     "stop": ("Stop pet", "停用桌宠", "ペットを停止", "펫 끄기", "Desactivar mascota", "Отключить питомца"),
     "current": ("Current chat", "当前对话", "現在の会話", "현재 대화", "Chat actual", "Текущий чат"),
     "new": ("New chat", "新对话", "新しい会話", "새 대화", "Nuevo chat", "Новый чат"),
@@ -64,7 +72,8 @@ def install(source, root, app, android):
         android + "value": "Show the user-selected animated pet and its task activity over other apps until dismissed",
     })
     for name in ("PetOverlay.java", "PetOverlayService.java", "PetOverlayPolicy.java", "PetSprite.java",
-                 "PetAsk.java", "PetAskButton.java", "PetAskPolicy.java", "PetReplyBubble.java", "PetReplyPolicy.java"):
+                 "PetAsk.java", "PetAskButton.java", "PetAskPolicy.java", "PetComputerPicker.java",
+                 "PetReplyBubble.java", "PetReplyPolicy.java"):
         shutil.copyfile(HERE / name, source / "java/com/wails/app" / name)
     for index, (lang, values) in enumerate(STRINGS.items()):
         labels = ET.Element("resources")

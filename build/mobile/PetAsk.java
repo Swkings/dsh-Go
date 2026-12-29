@@ -59,6 +59,7 @@ public final class PetAsk extends ScrollView {
     private final Button change, home;
     private final EditText input;
     private final PetAskButton send;
+    private final PetComputerPicker computers;
     private volatile boolean retired;
     private boolean busy, loaded, fresh;
     private String offer = "";
@@ -81,13 +82,15 @@ public final class PetAsk extends ScrollView {
         background.setColor(dark(context) ? 0xff20242b : 0xfff8f9fe);
         setBackground(background);
         setClipToOutline(true);
-        LinearLayout body = column();
-        body.setPadding(dp(12), dp(8), dp(12), dp(8));
-        addView(body);
+        LinearLayout sheet = column();
+        sheet.setPadding(dp(12), dp(8), dp(12), dp(8));
+        addView(sheet);
         TextView heading = label();
         heading.setText(R.string.pet_ask_title);
         heading.setTextSize(18);
-        body.addView(row(heading, button(R.string.pet_ask_close, owner::dismissAsk)));
+        sheet.addView(row(heading, button(R.string.pet_ask_close, owner::dismissAsk)));
+        LinearLayout body = column();
+        sheet.addView(body);
         target = label();
         body.addView(target);
         status = label();
@@ -114,8 +117,10 @@ public final class PetAsk extends ScrollView {
                 () -> ready() && !input.getText().toString().trim().isEmpty(),
                 () -> submit(input.getText().toString().trim(), "", "", -1));
         body.addView(row(change, send));
+        computers = new PetComputerPicker(getContext(), body, WORKER, this::ready, this::chooseComputer);
+        sheet.addView(computers);
         home = button(R.string.pet_ask_home, owner::returnToApp);
-        body.addView(row(home, button(R.string.pet_ask_stop, () -> PetOverlay.closed(owner, ""))));
+        sheet.addView(row(home, button(R.string.pet_ask_stop, () -> PetOverlay.closed(owner, ""))));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -224,6 +229,7 @@ public final class PetAsk extends ScrollView {
         try {
             JSONObject request = new JSONObject().put("action", action).put("offer", offer);
             if ("send".equals(action)) request.put("text", text);
+            if ("chooseComputer".equals(action)) request.put("index", index);
             if ("respond".equals(action)) request.put("eventId", event).put("decision", decision).put("index", index);
             byte[] result = exchange(request.toString().getBytes(StandardCharsets.UTF_8));
             if (result != null) return new JSONObject(new String(result, StandardCharsets.UTF_8));
@@ -245,10 +251,18 @@ public final class PetAsk extends ScrollView {
         CLOSER.execute(() -> call("openPreview", token, "", "", "", -1));
     }
 
+    private void chooseComputer(String token, int index) {
+        if (!ready() || !token.equals(offer) || injecting()) return;
+        // Enqueue the selection before returnToApp dismisses the offer on the same queue.
+        CLOSER.execute(() -> call("chooseComputer", token, "", "", "", index));
+        owner.returnToApp();
+    }
+
     private void select(String action) {
         release(offer);
         offer = "";
         busy = true;
+        computers.bind("");
         change.setEnabled(false);
         send.setEnabled(false);
         input.setEnabled(false);
@@ -280,6 +294,7 @@ public final class PetAsk extends ScrollView {
         String token = offer;
         boolean sending = decision.isEmpty();
         busy = true;
+        computers.bind("");
         change.setEnabled(false);
         send.setEnabled(false);
         input.setEnabled(false);
@@ -325,6 +340,7 @@ public final class PetAsk extends ScrollView {
         if (offer.isEmpty() && issue.isEmpty()) issue = "failed";
         status.setVisibility(issue.isEmpty() ? GONE : VISIBLE);
         status.setText(issueText(issue));
+        computers.bind(offer);
         change.setEnabled(true);
         if (offer.isEmpty()) fresh = true;
         change.setText(fresh ? R.string.pet_ask_current : R.string.pet_ask_new);

@@ -18,6 +18,23 @@ final class PetAskPolicy {
                 && !HIDDEN.matcher(text).find();
     }
 
+    // The selection index refers to the original list. Never filter out
+    // an unreadable item and accidentally shift a later choice into its slot.
+    static String[] computerIds(JSONObject result) {
+        if (result == null || !result.optString("issue").isEmpty()) return null;
+        if (!result.has("computers")) return new String[0];
+        JSONArray ids = result.optJSONArray("computers");
+        if (ids == null) return null;
+        String[] values = new String[ids.length()];
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < values.length; i++) {
+            Object raw = ids.opt(i);
+            if (!(raw instanceof String) || !((String) raw).matches("[0-9a-f]{16}") || !seen.add((String) raw)) return null;
+            values[i] = (String) raw;
+        }
+        return values;
+    }
+
     static boolean actionable(JSONObject pending) {
         String kind = pending.optString("kind");
         if (pending.optString("eventId").isEmpty() || !readable(pending.optString("text"), 120)) return false;

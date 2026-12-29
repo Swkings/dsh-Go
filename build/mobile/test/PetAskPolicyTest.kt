@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,6 +37,19 @@ class PetAskPolicyTest {
         assertFalse(choices("a", "b", "c", "d"))
         for (bad in listOf("a".repeat(25), "a\nb", "a\tb", " a", "a\u2069", "")) {
             assertFalse(choices("yes", bad))
+        }
+    }
+
+    @Test fun computerPickerNeverReordersOrSkipsAnIdentity() {
+        val a = "a123456789abcdef"
+        val b = "b123456789abcdef"
+        fun list(vararg ids: Any) = PetAskPolicy.computerIds(JSONObject().put("computers", JSONArray(ids.toList())))
+        assertEquals(listOf(b, a), list(b, a)?.toList())
+        assertTrue(PetAskPolicy.computerIds(JSONObject()).isEmpty())
+        assertNull(PetAskPolicy.computerIds(JSONObject().put("issue", "failed")))
+        assertNull(PetAskPolicy.computerIds(null))
+        for (bad in listOf(a, 1234567890123456L, b + " ", "", b.drop(1), "a".repeat(15) + "\u202e")) {
+            assertNull(list(a, bad, b))
         }
     }
 
