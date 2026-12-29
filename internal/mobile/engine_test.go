@@ -21,6 +21,31 @@ func TestStateDoesNotExposeLaunchCredentials(t *testing.T) {
 	}
 }
 
+func TestSafeModeNativeState(t *testing.T) {
+	state, err := decode(`{"phase":"ready","method":"proot","safeAvailable":true,"safe":true,"extra":"private"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible := state.public()
+	if visible["safeAvailable"] != true || visible["safe"] != true || visible["extra"] != nil {
+		t.Fatal("unexpected rescue profile state")
+	}
+	legacy, err := decode(`{"phase":"idle","current":true}`)
+	if err != nil || legacy.SafeAvailable || legacy.Safe {
+		t.Fatal("legacy host advertised safe mode")
+	}
+}
+
+func TestSafeModeCannotReachArkWeb(t *testing.T) {
+	driver := Driver(func(context.Context, string) (string, error) {
+		t.Fatal("Android recovery command reached the document-scoped driver")
+		return "", nil
+	})
+	if _, err := driver.Command(t.Context(), "safe"); err == nil || err.Error() != "mobile/invalid-action" {
+		t.Fatal("expected Android-only command rejection")
+	}
+}
+
 func TestInterruptedNativeResponseReturnsStableError(t *testing.T) {
 	if _, err := decode(`{"token":"example"`); err == nil || err.Error() != "mobile/invalid-state" {
 		t.Fatal("unexpected response error")

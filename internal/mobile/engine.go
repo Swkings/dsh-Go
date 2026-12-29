@@ -6,22 +6,25 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 )
 
 var errUnavailable = errors.New("mobile/unavailable")
 
 type snapshot struct {
-	Phase    string `json:"phase"`
-	Error    string `json:"error"`
-	DSH      string `json:"dsh"`
-	Node     string `json:"node"`
-	Method   string `json:"method"`
-	Phone    string `json:"phone"`
-	Current  bool   `json:"current"`
-	Direct   bool   `json:"direct"`
-	Progress int    `json:"progress"`
-	Port     int    `json:"port"`
-	Token    string `json:"token"`
+	Phase         string `json:"phase"`
+	Error         string `json:"error"`
+	DSH           string `json:"dsh"`
+	Node          string `json:"node"`
+	Method        string `json:"method"`
+	Phone         string `json:"phone"`
+	Current       bool   `json:"current"`
+	Direct        bool   `json:"direct"`
+	SafeAvailable bool   `json:"safeAvailable"`
+	Safe          bool   `json:"safe"`
+	Progress      int    `json:"progress"`
+	Port          int    `json:"port"`
+	Token         string `json:"token"`
 }
 
 func decode(data string) (snapshot, error) {
@@ -37,7 +40,7 @@ func (s snapshot) public() map[string]any {
 	return map[string]any{
 		"phase": s.Phase, "error": s.Error, "dsh": s.DSH, "node": s.Node,
 		"method": s.Method, "current": s.Current, "direct": s.Direct, "progress": s.Progress,
-		"phone": s.Phone,
+		"phone": s.Phone, "safeAvailable": s.SafeAvailable, "safe": s.Safe,
 	}
 }
 
@@ -59,6 +62,11 @@ func (d Driver) request(ctx context.Context, action string) (snapshot, error) {
 func (d Driver) Command(ctx context.Context, action string) (map[string]any, error) {
 	switch action {
 	case "status", "install", "start", "direct", "stop", "phone-enable", "phone-stop":
+	case "safe":
+		// Only the Android JNI host can start the bundled rescue profile.
+		if runtime.GOOS != "android" || d != nil {
+			return nil, errors.New("mobile/invalid-action")
+		}
 	case "background", "background-enable", "background-disable":
 		// Only the embedded ArkWeb host installs a document-scoped driver.
 		if d == nil {
