@@ -1,3 +1,4 @@
+import { System } from "@wailsio/runtime"
 import { translatedLabels, tr } from "../i18n"
 import type { SpeechTarget } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/models"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
@@ -148,7 +149,7 @@ export function openSpeechInput(insert?: (text: string) => void): () => void {
           if (selected) void acquire(route, () => readWave(selected, seconds))
         }
         const microphone = button(tr("开始录音"), undefined, "primary")
-        const native = import.meta.env.MODE === "ohos"
+        const native = import.meta.env.MODE === "ohos" || System.IsIOS()
         microphone.onclick = () => {
           if (closed || !dialog.open || !controls.contains(microphone)) return
           if (native) {

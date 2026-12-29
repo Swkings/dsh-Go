@@ -16,8 +16,9 @@ const service = vi.hoisted(() => ({
   SpeechTranscribeRecording: vi.fn(),
 }))
 const events = vi.hoisted(() => ({ On: vi.fn() }))
+const system = vi.hoisted(() => ({ IsIOS: vi.fn(() => false) }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
-vi.mock("@wailsio/runtime", () => ({ Events: events }))
+vi.mock("@wailsio/runtime", () => ({ Events: events, System: system }))
 vi.mock("../api", () => ({ api: {} }))
 
 const provider = {
@@ -184,8 +185,9 @@ test("leaving the page discards the recording and closes the microphone", async 
 })
 
 const tick = () => vi.advanceTimersByTimeAsync(0)
-async function arkInput() {
-  vi.stubEnv("MODE", "ohos")
+async function nativeInput(ios = false) {
+  if (ios) system.IsIOS.mockReturnValue(true)
+  else vi.stubEnv("MODE", "ohos")
   vi.useFakeTimers()
   service.SpeechRecording.mockImplementation((_generation, _id, action) => resolve(action === "stop" ? 32044 : 0))
   const insert = vi.fn()
@@ -195,9 +197,9 @@ async function arkInput() {
   return { insert, close }
 }
 
-test("ArkWeb waits for native consent, limits duration, then confirms the cloud destination before consuming the id", async () => {
+test.each(["iOS", "ArkWeb"])("%s waits for native consent, limits duration, then confirms the cloud destination before consuming the id", async platform => {
   service.SpeechCatalog.mockReturnValue(resolve({ ...target, bridge: "ready", catalog: null }))
-  const { insert } = await arkInput()
+  const { insert } = await nativeInput(platform === "iOS")
   const choice = document.querySelector("select")!
   expect(choice.value).toBe("")
   choice.value = "0"
@@ -229,9 +231,9 @@ test("ArkWeb waits for native consent, limits duration, then confirms the cloud 
   expect(service.SpeechRecording).toHaveBeenCalledTimes(2)
 })
 
-test("ArkWeb discards without upload, uses a fresh id and cancels an unconfirmed clip on background", async () => {
+test.each(["iOS", "ArkWeb"])("%s discards without upload, uses a fresh id and cancels an unconfirmed clip on background", async platform => {
   const { getUserMedia } = mic()
-  await arkInput()
+  await nativeInput(platform === "iOS")
   for (const action of ["discard", "hide"]) {
     click("开始录音")
     const id = service.SpeechRecording.mock.calls.at(-1)![1]
@@ -257,7 +259,7 @@ test("ArkWeb discards without upload, uses a fresh id and cancels an unconfirmed
 })
 
 test.each(["start", "record", "stop", "upload"])("ArkWeb releases %s and ignores late replies", async phase => {
-  const { insert, close } = await arkInput()
+  const { insert, close } = await nativeInput()
   const call = pending<number>()
   const upload = pending<string>()
   if (phase === "start") service.SpeechRecording.mockReturnValueOnce(call)
@@ -290,7 +292,7 @@ test.each(["start", "record", "stop", "upload"])("ArkWeb releases %s and ignores
 })
 
 test("ArkWeb maps denied permission to the existing explanation and keeps WAV available", async () => {
-  await arkInput()
+  await nativeInput()
   service.SpeechRecording.mockRejectedValueOnce(new Error("speech/permission-denied"))
   click("开始录音")
   await tick()
@@ -300,7 +302,7 @@ test("ArkWeb maps denied permission to the existing explanation and keeps WAV av
 })
 
 test("ArkWeb releases an unconsumed recording on host change instead of retrying transcription", async () => {
-  await arkInput()
+  await nativeInput()
   click("开始录音")
   const id = service.SpeechRecording.mock.calls[0][1]
   await tick()
@@ -316,7 +318,7 @@ test("ArkWeb releases an unconsumed recording on host change instead of retrying
 
 test("ArkWeb retains WAV only when the host allows less than one second", async () => {
   service.SpeechCatalog.mockReturnValue(resolve({ ...target, catalog: { ...catalog, maxAudioBytes: 16044 } }))
-  await arkInput()
+  await nativeInput()
   expect(document.body.textContent).not.toContain("开始录音")
   expect(document.body.textContent).toContain("最长 0.5 秒")
   expect(document.querySelector("input[type=file]")).not.toBeNull()
