@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest"
 import { Draft } from "./composer"
+import { sendFiles } from "./promptFiles"
+import { readSharedDocuments } from "./sharedDocuments"
 import { mergeSharedText } from "./shareText"
 
-vi.mock("./api", () => ({ api: {} }))
+const api = vi.hoisted(() => ({ stagePromptFile: vi.fn(), sendWithFiles: vi.fn() }))
+vi.mock("./api", () => ({ api }))
+const readAttachment = vi.hoisted(() => vi.fn())
+vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({
+  ReadSharedAttachment: readAttachment,
+}))
 
 it("keeps existing text, setup and attachments and puts long text into a local txt attachment", async () => {
   const draft = new Draft()
@@ -60,4 +67,50 @@ it("enforces shared budgets before merging a caption and photos as one draft cha
   expect(mergeSharedText(draft, "caption", nine)).toBe("")
   expect(draft.text).toBe("saved\n\ncaption")
   expect(draft.images).toHaveLength(9)
+})
+
+it("retains existing drafts and applies document count and size limits to the entire batch", () => {
+  const draft = new Draft()
+  draft.text = "prior"
+  draft.quote = "citation"
+  const old = { file: new File(["brief"], "prior.txt") }
+  draft.files = [old]
+  draft.images = [{ mediaType: "image/png", name: "image-1.png", data: "iVBORw==" }]
+  const file = new File(["a,b"], "one.csv", { type: "text/csv" })
+  expect(mergeSharedText(draft, "caption", [], Array(8).fill(file))).toContain("9")
+  expect(mergeSharedText(draft, "caption", [], [{ size: 400 * 1024 * 1024 } as File])).toContain("400")
+  expect(draft.text).toBe("prior")
+  expect(draft.files).toEqual([old])
+  expect(mergeSharedText(draft, "caption", [], [file])).toBe("")
+  expect(draft.text).toBe("prior\n\ncaption")
+  expect(draft.quote).toBe("citation")
+  expect(draft.files).toEqual([old, { file }])
+  expect(draft.images).toHaveLength(1)
+})
+
+it("preserves shared UTF-8 document bytes and stages in 1 MiB chunks only on send", async () => {
+  const MiB = 1024 * 1024
+  const raw = "\xef\xbb\xbf" + "a".repeat(MiB - 3) + "\r\n"
+  const size = 3 << 17
+  for (let i = 0; i < raw.length; i += size) {
+    readAttachment.mockResolvedValueOnce({
+      name: "note.txt",
+      mediaType: "text/plain",
+      data: btoa(raw.slice(i, i + size)),
+      end: i + size >= raw.length,
+    })
+  }
+  const [doc] = await readSharedDocuments("documents:a", 1, () => true)
+  expect(doc.text).toBe(raw.slice(3))
+  const draft = new Draft()
+  expect(mergeSharedText(draft, "caption", [], [doc.file])).toBe("")
+  expect(api.stagePromptFile).not.toHaveBeenCalled()
+  expect(api.sendWithFiles).not.toHaveBeenCalled()
+  api.stagePromptFile.mockResolvedValueOnce("").mockResolvedValueOnce("receipt")
+  await sendFiles("a", "session", draft.text, "id", draft.images, draft.files)
+  const [first, last] = api.stagePromptFile.mock.calls
+  expect(first[2]).toMatchObject({ name: "note.txt", size: raw.length, offset: 0 })
+  expect(last[2].offset).toBe(MiB)
+  expect(atob(first[2].data) + atob(last[2].data)).toBe(raw)
+  expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith("a", "session", "caption", "id", [], ["receipt"])
 })

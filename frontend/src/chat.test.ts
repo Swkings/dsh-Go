@@ -593,3 +593,21 @@ it("refuses a share when the host changes, the dialog closes or saved drafts can
   expect(api.send).not.toHaveBeenCalled()
   expect(api.create).not.toHaveBeenCalled()
 })
+
+it("adds a shared file locally, then removes it without changing the restored text or setup", async () => {
+  const setup = { model: "draft-model" }
+  api.loadDrafts.mockResolvedValue({ scope: "host", texts: [{ id: "", text: "existing text", setup }] })
+  chat.bindDrafts(true)
+  const file = new File(["shared body"], "example.txt")
+  expect(await chat.appendSharedText("", () => true, [], [file])).toBe("")
+  expect(find(".file-preview").textContent).toContain("example.txt")
+  expect(find<HTMLTextAreaElement>("textarea").value).toBe("existing text")
+  find(".file-preview button").click()
+  expect(find(".file-preview")).toBeNull()
+  expect(find<HTMLTextAreaElement>("textarea").value).toBe("existing text")
+  await chat.flushDrafts()
+  for (const [, edits] of api.saveDrafts.mock.calls)
+    expect(edits).toEqual([{ id: "", text: "existing text", setup }])
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.send).not.toHaveBeenCalled()
+})

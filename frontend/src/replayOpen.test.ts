@@ -5,8 +5,8 @@ import { watchReplayOpen } from "./replayOpen"
 const api = vi.hoisted(() => ({ pendingReplay: vi.fn(), resolveReplay: vi.fn(), openHosted: vi.fn() }))
 const service = vi.hoisted(() => ({
   PreviewOpenedProfile: vi.fn(),
-  ReadSharedPhoto: vi.fn(),
-  DiscardSharedPhotos: vi.fn(),
+  ReadSharedAttachment: vi.fn(),
+  DiscardSharedAttachments: vi.fn(),
   ApplyProfile: vi.fn(),
   DiscardOpenedProfile: vi.fn(),
 }))
@@ -34,7 +34,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   owner = undefined
   service.DiscardOpenedProfile.mockResolvedValue(undefined)
-  service.DiscardSharedPhotos.mockResolvedValue(undefined)
+  service.DiscardSharedAttachments.mockResolvedValue(undefined)
   Object.defineProperty(document, "hidden", { value: false, configurable: true })
   document.body.innerHTML = '<div id="notice"></div><textarea>draft</textarea>'
   HTMLDialogElement.prototype.showModal = function () {
@@ -277,13 +277,13 @@ async function photoOffer(count = 2, text = "") {
   api.resolveReplay.mockResolvedValue({ photoCount: count, text })
   show = watchReplayOpen(() => false, target, append)
   await vi.waitFor(() => expect(submit().textContent).toBe("预览图片"))
-  expect(service.ReadSharedPhoto).not.toHaveBeenCalled()
+  expect(service.ReadSharedAttachment).not.toHaveBeenCalled()
   expect(api.resolveReplay).not.toHaveBeenCalled()
 }
 
 it("reads photos only after acceptance and merges only selected pictures after review", async () => {
   await photoOffer(2, "caption")
-  service.ReadSharedPhoto.mockResolvedValueOnce({ mediaType: "image/png", data: "iVBO", end: false })
+  service.ReadSharedAttachment.mockResolvedValueOnce({ mediaType: "image/png", data: "iVBO", end: false })
     .mockResolvedValueOnce({ mediaType: "image/png", data: "Rw==", end: true })
     .mockResolvedValueOnce({ mediaType: "image/jpeg", data: "/9j/", end: true })
   append.mockResolvedValue("")
@@ -291,7 +291,7 @@ it("reads photos only after acceptance and merges only selected pictures after r
   await vi.waitFor(() => expect(prompt().querySelectorAll("img")).toHaveLength(2))
   expect(prompt().querySelector("img")?.src).toBe("data:image/png;base64,iVBORw==")
   expect(prompt().querySelector("textarea")?.value).toBe("caption")
-  expect(service.ReadSharedPhoto.mock.calls).toEqual([["photos:a"], ["photos:a"], ["photos:a"]])
+  expect(service.ReadSharedAttachment.mock.calls).toEqual([["photos:a"], ["photos:a"], ["photos:a"]])
   expect(append).not.toHaveBeenCalled()
   const first = prompt().querySelector<HTMLInputElement>("input")!
   first.click()
@@ -303,12 +303,12 @@ it("reads photos only after acceptance and merges only selected pictures after r
   expect(append.mock.calls).toEqual([
     ["caption", expect.any(Function), [{ mediaType: "image/jpeg", name: "image-2.jpg", data: "/9j/" }]],
   ])
-  expect(service.DiscardSharedPhotos.mock.calls).toEqual([["photos:a"]])
+  expect(service.DiscardSharedAttachments.mock.calls).toEqual([["photos:a"]])
 })
 
 it("requires a photo when no caption was shared and never appends a partial load", async () => {
   await photoOffer(1)
-  service.ReadSharedPhoto.mockResolvedValueOnce({ mediaType: "image/jpeg", data: "/9j/", end: true })
+  service.ReadSharedAttachment.mockResolvedValueOnce({ mediaType: "image/jpeg", data: "/9j/", end: true })
   submit().click()
   await vi.waitFor(() => expect(prompt().querySelector("img")).toBeTruthy())
   prompt().querySelector<HTMLInputElement>("input")!.click()
@@ -317,7 +317,7 @@ it("requires a photo when no caption was shared and never appends a partial load
   api.pendingReplay.mockResolvedValue("photos:b")
   api.resolveReplay.mockResolvedValue({ photoCount: 2 })
   await wake()
-  service.ReadSharedPhoto.mockResolvedValueOnce({
+  service.ReadSharedAttachment.mockResolvedValueOnce({
     mediaType: "image/jpeg",
     data: "/9j/",
     end: true,
@@ -329,28 +329,104 @@ it("requires a photo when no caption was shared and never appends a partial load
   expect(append).not.toHaveBeenCalled()
 })
 
-it.each(["cancel", "switch", "replace"])("stops reading pictures on %s", async reason => {
-  await photoOffer()
-  let finish!: () => void
-  const reading = new Promise(resolve => {
-    finish = () => resolve({ mediaType: "image/jpeg", data: "/9j/", end: false })
-  })
-  service.ReadSharedPhoto.mockReturnValueOnce(reading)
+it.each(["cancel", "switch", "replace"].flatMap(reason => ["photos", "documents"].map(kind => [kind, reason])))(
+  "stops reading %s on %s",
+  async (kind, reason) => {
+    const photos = kind === "photos"
+    const id = kind + ":a"
+    owner = { host: "Target", generation: 1 }
+    api.pendingReplay.mockResolvedValue(id)
+    api.resolveReplay.mockResolvedValue(photos ? { photoCount: 1 } : { documentCount: 1 })
+    show = watchReplayOpen(() => false, target, append)
+    await vi.waitFor(() => expect(submit()).toBeTruthy())
+    let finish!: () => void
+    const reading = new Promise(resolve => {
+      finish = () =>
+        resolve(
+          photos
+            ? { mediaType: "image/jpeg", data: "/9j/", end: false }
+            : { name: "late.txt", mediaType: "text/plain", data: btoa("partial"), end: false },
+        )
+    })
+    service.ReadSharedAttachment.mockReturnValueOnce(reading)
+    submit().click()
+    await vi.waitFor(() => expect(service.ReadSharedAttachment).toHaveBeenCalledOnce())
+    if (reason === "cancel") prompt().close()
+    if (reason === "switch") {
+      owner = { host: "Target", generation: 2 }
+      show()
+    }
+    if (reason === "replace") {
+      api.pendingReplay.mockResolvedValue("text:next")
+      await wake()
+    }
+    expect(service.DiscardSharedAttachments.mock.calls).toEqual([[id]])
+    finish()
+    await reading
+    expect(service.ReadSharedAttachment).toHaveBeenCalledOnce()
+    expect(append).not.toHaveBeenCalled()
+    expect(prompt()?.querySelector("img, details")).toBeFalsy()
+  },
+)
+
+it("previews inert documents after consent, adding only checked files with the caption", async () => {
+  api.pendingReplay.mockResolvedValue("documents:a")
+  api.resolveReplay.mockResolvedValue({ documentCount: 2, text: "caption" })
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit().textContent).toBe("连接后再预览"))
   submit().click()
-  await vi.waitFor(() => expect(service.ReadSharedPhoto).toHaveBeenCalledOnce())
-  if (reason === "cancel") prompt().close()
-  if (reason === "switch") {
-    owner = { host: "Target", generation: 2 }
-    show()
-  }
-  if (reason === "replace") {
-    api.pendingReplay.mockResolvedValue("text:next")
-    await wake()
-  }
-  expect(service.DiscardSharedPhotos.mock.calls).toEqual([["photos:a"]])
-  finish()
-  await reading
-  expect(service.ReadSharedPhoto).toHaveBeenCalledOnce()
+  expect(api.resolveReplay).not.toHaveBeenCalled()
+  owner = { host: "Target", generation: 1 }
+  show()
+  await vi.waitFor(() => expect(submit().textContent).toBe("预览文档"))
+  expect(prompt().textContent).toContain("4 MiB")
+  expect(service.ReadSharedAttachment).not.toHaveBeenCalled()
+  const source = { name: "one.md", mediaType: "text/markdown" }
+  const inert = "<a href='https://example.invalid/'>Click</a>"
+  service.ReadSharedAttachment.mockResolvedValueOnce({ ...source, data: btoa(inert + "\xe4"), end: false })
+    .mockResolvedValueOnce({ ...source, data: btoa("\xbd\xa0"), end: true })
+    .mockResolvedValueOnce({ name: "two.csv", mediaType: "text/csv", data: btoa("a,b"), end: true })
+  append.mockResolvedValue("")
+  submit().click()
+  await vi.waitFor(() => expect(prompt().querySelectorAll("details")).toHaveLength(2))
+  const details = prompt().querySelector("details")!
+  details.open = true
+  await vi.waitFor(() => expect(details.querySelector("textarea")?.value).toBe(inert + "你"))
+  expect(prompt().querySelector("a,img,script")).toBeNull()
+  expect(submit().disabled).toBe(true)
+  const second = prompt().querySelectorAll<HTMLInputElement>("input")[1]
+  second.click()
   expect(append).not.toHaveBeenCalled()
-  expect(prompt()?.querySelector("img")).toBeFalsy()
+  submit().click()
+  expect(second.disabled).toBe(true)
+  await vi.waitFor(() => expect(prompt()).toBeNull())
+  expect(append.mock.calls).toEqual([
+    [
+      "caption",
+      expect.any(Function),
+      [],
+      [expect.objectContaining({ name: "two.csv", type: "text/csv", size: 3 })],
+    ],
+  ])
+  expect(service.DiscardSharedAttachments.mock.calls).toEqual([["documents:a"]])
+})
+
+it("discards the entire document preview on a rejected second item", async () => {
+  owner = { host: "Target", generation: 1 }
+  api.pendingReplay.mockResolvedValue("documents:bad")
+  api.resolveReplay.mockResolvedValue({ documentCount: 2, text: "caption" })
+  service.ReadSharedAttachment.mockResolvedValueOnce({
+    name: "first.txt",
+    mediaType: "text/plain",
+    data: btoa("ok"),
+    end: true,
+  }).mockRejectedValueOnce(new Error("share/too-large"))
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit()).toBeTruthy())
+  submit().click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain("本次分享的文档合计超过 4 MiB"))
+  expect(prompt().querySelector("textarea, input, button.primary")).toBeNull()
+  prompt().close()
+  expect(append).not.toHaveBeenCalled()
+  expect(service.DiscardSharedAttachments.mock.calls).toEqual([["documents:bad"]])
 })
