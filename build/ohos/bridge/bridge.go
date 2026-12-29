@@ -113,7 +113,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "SendDuringTurn", "References",
 		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts", "LoadSessionSeen", "SaveSessionSeen",
 		"LoadWorkspaceSelection", "SaveWorkspaceSelection", "LoadSessionFolders", "SaveSessionFolders", "SessionCreatedAt",
-		"PreviewLegacySessionFolders", "ApplyLegacySessionFolders",
+		"PreviewLegacySessionFolders", "ApplyLegacySessionFolders", "PreviewLegacyDraft",
 		"PreviewLegacyReplyVersions", "ApplyLegacyReplyVersions",
 		"ReadAgentPresets", "SetDefaultAgentPreset", "ReadAgentPreset",
 		"ReadPresetTemplate", "BuildPresetFiles",

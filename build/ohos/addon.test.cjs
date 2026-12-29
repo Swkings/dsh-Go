@@ -544,6 +544,7 @@ if (target?.ssh) {
       assert.rejects(call("Gateway", {action: "pair"}), /ohos\/unsupported/),
       assert.rejects(call("PreviewSSHProfiles"), /ohos\/unsupported/),
       assert.rejects(call("PreviewLegacyComputers"), /ohos\/unsupported/),
+      assert.rejects(call("PreviewLegacyDraft", "", ""), /dsh\/disconnected/),
       assert.rejects(call("PreviewLegacyReplyVersions", ""), /dsh\/disconnected/),
       assert.rejects(call("ApplyLegacyReplyVersions", "", ""), /dsh\/disconnected/),
       assert.rejects(call("PreviewLegacySessionFolders", ""), /dsh\/disconnected/),
@@ -732,6 +733,15 @@ if (target?.ssh) {
     assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
     assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: ""})
     assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: [], sort: "activity", canImport: true})
+    const draftText = () => local.call("PreviewLegacyDraft", mobile.scope, "")
+    assert.equal(await draftText(), "")
+    picked = JSON.stringify({"flutter.chat_drafts_v1": JSON.stringify({
+      new: {t: "Unsent", at: 1}, other: {t: "Excluded", at: 2},
+    })})
+    assert.equal(await draftText(), "Unsent")
+    assert.deepEqual((await local.call("LoadDrafts")).texts, [])
+    assert.deepEqual(fs.readdirSync(cacheDir), [])
+    picked = ""
     const versions = () => local.call("PreviewLegacyReplyVersions", mobile.scope)
     assert.equal(await versions(), null)
     picked = JSON.stringify({"flutter.reply.versions.computer.this": JSON.stringify({forks: []})})
