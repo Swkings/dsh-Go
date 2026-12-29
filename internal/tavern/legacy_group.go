@@ -55,6 +55,7 @@ func readLegacyGroup(ctx context.Context, db *sql.DB, chat oldChat, header *node
 		}
 	}
 	header.ProtectedState = header.protected(state)
+	header.SecretHistory = readSecretHistory(state["dshgoSecretRuntime"])
 	// A group without a greeting has no node checkpoint.
 	if !chat.root.Valid {
 		var world worldState

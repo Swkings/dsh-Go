@@ -20,6 +20,7 @@ type DirectorState struct {
 	MemoryEnabled bool `json:"memoryEnabled"`
 	MemoryCount   int  `json:"memoryCount"`
 
+	Secrets   map[string]any `json:"secrets,omitempty"`
 	Events    map[string]any `json:"events,omitempty"`
 	Story     map[string]any `json:"story,omitempty"`
 	Enabled   bool           `json:"enabled"`
@@ -107,6 +108,10 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	}
 	host, err := l.hostGameplay(path, t)
 	if err != nil && !errors.Is(err, errDirectorProtected) {
+		return DirectorState{}, err
+	}
+	s.Secrets, err = l.secretPanel(path, t, err != nil || host.story != nil && host.story.protected)
+	if err != nil {
 		return DirectorState{}, err
 	}
 	s.Every = host.every

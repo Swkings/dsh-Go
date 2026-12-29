@@ -167,6 +167,7 @@ export interface DirectorState {
     "packPromptsRegistry": string;
     "memoryEnabled": boolean;
     "memoryCount": number;
+    "secrets"?: { [_ in string]?: any } | null;
     "events"?: { [_ in string]?: any } | null;
     "story"?: { [_ in string]?: any } | null;
     "enabled": boolean;

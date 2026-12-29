@@ -25,6 +25,7 @@ type node struct {
 	PackStories    map[string]packStorySnapshot `json:",omitempty"`
 	Runs           []AgentRun                   `json:",omitempty"`
 	StateDisabled  bool                         `json:",omitempty"`
+	SecretHistory  *secretHistory               `json:",omitempty"`
 	ProtectedState bool                         `json:",omitempty"`
 	FullState      bool                         `json:",omitempty"`
 	Director       *directorSettings            `json:",omitempty"`

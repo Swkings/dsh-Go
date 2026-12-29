@@ -123,8 +123,9 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 	}
 	defer rows.Close()
 	type snapshot struct {
-		data                      fields
-		secret, directorProtected bool
+		data              fields
+		secret            *secretHistory
+		directorProtected bool
 	}
 	snapshots := make([]snapshot, len(t))
 	for rows.Next() {
@@ -139,7 +140,8 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 		}
 		var state worldState
 		vars := fields{}
-		var secret, directorProtected bool
+		var secret *secretHistory
+		var directorProtected bool
 		if checkpoint.Valid {
 			if json.Unmarshal([]byte(checkpoint.String), &state) != nil {
 				return errDatabase
@@ -148,7 +150,7 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 			if json.Unmarshal([]byte(checkpoint.String), &raw) != nil {
 				return errDatabase
 			}
-			secret = raw["dshgoSecretRuntime"] != nil
+			secret = readSecretHistory(raw["dshgoSecretRuntime"])
 			directorProtected = string(raw["dshgoDirectorProtected"]) == "true"
 			for key, value := range raw {
 				if legacyStateField(key) {
@@ -196,7 +198,7 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 					directorProtected = string(op.Value) == "true"
 					continue
 				case "dshgoSecretRuntime":
-					secret = op.Value != nil
+					secret = readSecretHistory(op.Value)
 					continue
 				}
 				if field {
@@ -241,7 +243,8 @@ func readLegacyStates(ctx context.Context, db *sql.DB, chatID string, t tree, in
 		if t[i].macroState() != nil {
 			continue
 		}
-		t[i].ProtectedState = snapshots[i].secret || snapshots[i].directorProtected
+		t[i].SecretHistory = snapshots[i].secret
+		t[i].ProtectedState = t[i].SecretHistory != nil || snapshots[i].directorProtected
 		if t[i].putMacroState(snapshots[i].data) != nil {
 			return errDatabase
 		}
