@@ -193,6 +193,7 @@ export interface Message {
     "toolCallId"?: string;
     "toolStart"?: boolean;
     "toolFailed"?: boolean;
+    "toolView"?: { [_ in string]?: any } | null;
     "fileChange"?: FileChange | null;
     "text": string;
     "attachments"?: Attachment[] | null;

@@ -40,20 +40,21 @@ type Event struct {
 }
 
 type Message struct {
-	Role        string       `json:"role"`
-	CommandID   string       `json:"commandId,omitempty"`
-	CommandKind string       `json:"commandKind,omitempty"`
-	Time        int64        `json:"time,omitempty"`
-	ToolCallID  string       `json:"toolCallId,omitempty"`
-	ToolStart   bool         `json:"toolStart,omitempty"`
-	ToolFailed  bool         `json:"toolFailed,omitempty"`
-	FileChange  *FileChange  `json:"fileChange,omitempty"`
-	Text        string       `json:"text"`
-	Attachments []Attachment `json:"attachments,omitempty"`
-	Reasoning   string       `json:"reasoning,omitempty"`
-	RequestID   string       `json:"requestId,omitempty"`
-	Seq         int64        `json:"seq"`
-	ForkSeq     *int64       `json:"forkSeq,omitempty"`
+	Role        string         `json:"role"`
+	CommandID   string         `json:"commandId,omitempty"`
+	CommandKind string         `json:"commandKind,omitempty"`
+	Time        int64          `json:"time,omitempty"`
+	ToolCallID  string         `json:"toolCallId,omitempty"`
+	ToolStart   bool           `json:"toolStart,omitempty"`
+	ToolFailed  bool           `json:"toolFailed,omitempty"`
+	ToolView    map[string]any `json:"toolView,omitempty"`
+	FileChange  *FileChange    `json:"fileChange,omitempty"`
+	Text        string         `json:"text"`
+	Attachments []Attachment   `json:"attachments,omitempty"`
+	Reasoning   string         `json:"reasoning,omitempty"`
+	RequestID   string         `json:"requestId,omitempty"`
+	Seq         int64          `json:"seq"`
+	ForkSeq     *int64         `json:"forkSeq,omitempty"`
 }
 
 func durableMessage(e object, seq int64) *Message {

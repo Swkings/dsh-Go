@@ -123,12 +123,23 @@ func (f *fileTrace) message(e object, seq int64) *Message {
 			}
 			break
 		}
+		meta := obj(data["meta"])
+		// Both projections require the same unambiguous, successful tool call.
+		ensureMessage := func() *Message {
+			if m == nil {
+				timestamp, _ := integer(e["time"])
+				m = &Message{Role: "tool", Seq: seq, Time: timestamp, ToolCallID: call.id}
+			}
+			return m
+		}
+		if view := readOnlyPluginView(meta["dsh-go/view"], nil, "toolCard"); view != nil {
+			ensureMessage().ToolView = view
+		}
 		if call.name == "bash" || call.name == "pwsh" {
 			// A successful shell command might have rewritten any file.
 			clear(f.known)
 			break
 		}
-		meta := obj(data["meta"])
 		if call.name == "write" && meta["operation"] == "create" {
 			f.created = createdPath(meta, "")
 		}
@@ -140,11 +151,7 @@ func (f *fileTrace) message(e object, seq int64) *Message {
 			text = m.Text
 		}
 		if change := f.change(call, meta, text); change != nil {
-			if m == nil {
-				timestamp, _ := integer(e["time"])
-				m = &Message{Role: "tool", Seq: seq, Time: timestamp, ToolCallID: call.id}
-			}
-			m.FileChange = change
+			ensureMessage().FileChange = change
 		}
 	}
 	return m

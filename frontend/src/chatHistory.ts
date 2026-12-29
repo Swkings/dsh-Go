@@ -16,6 +16,7 @@ import { maskSecrets, withoutAppNotes } from "./privacy"
 import { ReadAloud } from "./tools/speechRead"
 import { button, copyButton, el, errorText, icon, iconButton } from "./ui"
 import { assistantMarkdown, disposeCards } from "./dshUI"
+import { pluginView } from "./dshUIPlugin"
 import { markReply, replyMessage, ReplyHistory, type SendReply } from "./dshUIReplyHistory"
 
 function renderMessage(
@@ -31,8 +32,11 @@ function renderMessage(
   const row = el("article", "message " + message.role)
   row.dataset.seq = String(message.seq)
   if (message.role === "tool") {
-    if (message.fileChange && !text && !message.attachments?.length) {
-      row.hidden = true
+    const card =
+      !message.toolStart && !message.toolFailed && message.toolView && pluginView(message.toolView, "toolCard")
+    if (card) row.append(card)
+    if ((message.fileChange || message.toolView) && !text && !message.attachments?.length) {
+      row.hidden = !card
       return row
     }
     const log = el("details")
