@@ -117,7 +117,7 @@ func composePackStateConfig(card fields, packs directorPacks, sources []packDefi
 	if !declared && !fallback {
 		return nil
 	}
-	if events && (!declared || eventConflict || card["story"] != nil || replaced) {
+	if events && (!declared || eventConflict || replaced && story == nil) {
 		blocked = true
 	}
 	if blocked || card["storyVersion"] != nil && !storyVersionOne(storyJSON(card["storyVersion"])) {
@@ -173,7 +173,7 @@ func (s packStateSnapshot) compile(id string) *packStateConfig {
 	cfg.composition = composePackState(host, sources)
 	if cfg.composition.eligible && cfg.composition.executable {
 		if slices.ContainsFunc(s.Bindings, func(b packStateDeclaration) bool { return b.EventRules != nil }) {
-			cfg.events = s.compileStateEvents(cfg.composition, active)
+			cfg.events = s.compileStateEvents(cfg.composition, active, cfg.story)
 			if cfg.events == nil {
 				return cfg
 			}

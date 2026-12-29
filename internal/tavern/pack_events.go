@@ -103,11 +103,13 @@ func composePackEvents(card storyObject, packs directorPacks, sources []packDefi
 	reserved := map[string]bool{"group.speaker": true}
 	director, _ := card["director"].(storyObject)
 	// Preview the same root declaration that will be frozen on the branch.
-	_, storyDeclared := card["story"]
-	if _, cardEvents := director["eventRules"]; !cardEvents && !storyDeclared {
-		var host fields
+	if _, cardEvents := director["eventRules"]; !cardEvents {
+		host := fields{}
 		if c.hostState != nil {
-			host = fields{"stateDefinition": encoded(c.hostState)}
+			host["stateDefinition"] = encoded(c.hostState)
+		}
+		if c.hostStory != nil {
+			host["story"] = encoded(c.hostStory)
 		}
 		if native := composePackStateConfig(host, packs, sources, false).nativeEvents(); native != nil {
 			return native.composition

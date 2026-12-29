@@ -17,9 +17,6 @@ func publicEventPatch(node any) bool {
 // Only the card or one binding can own the root, initialization and summary.
 // A child override retains its winner and all displaced sources in order.
 func (s packStateSnapshot) eventOwners(state packStateComposition) map[string][]string {
-	if s.Story != nil {
-		return nil
-	}
 	const schema = "/state/schema"
 	owners := map[string][]string{}
 	overrides := false
@@ -73,11 +70,11 @@ func (s packStateSnapshot) eventOwners(state packStateComposition) map[string][]
 	return owners
 }
 
-func (s packStateSnapshot) compileStateEvents(state packStateComposition, active packRuleSources) *packEventComposition {
-	if !ordinaryEventState(state.root) || s.eventOwners(state) == nil {
+func (s packStateSnapshot) compileStateEvents(state packStateComposition, active packRuleSources, story *storyDefinition) *packEventComposition {
+	if story != nil && len(story.acts) == 0 || !ordinaryEventState(state.root) || s.eventOwners(state) == nil {
 		return nil
 	}
-	c := packEventComposition{present: true, root: state.root, hostState: state.state.(storyObject)}
+	c := packEventComposition{present: true, root: state.root, hostState: state.state.(storyObject), story: story}
 	count := 0
 	reserved := map[string]bool{"group.speaker": true}
 	for _, row := range s.Bindings {
@@ -124,7 +121,9 @@ func (cfg *packStateConfig) sameEventState(previous *packStateConfig, saved fiel
 		if !ordinaryEventState(candidate.composition.root) {
 			return false
 		}
-		c := packEventComposition{hostState: candidate.definition(), root: candidate.composition.root}
+		// Progress must match both the saved definition and the one that
+		// would evaluate the event's final state on this branch.
+		c := packEventComposition{hostState: candidate.definition(), root: candidate.composition.root, story: candidate.story}
 		if !c.validHostValue(saved) {
 			return false
 		}
