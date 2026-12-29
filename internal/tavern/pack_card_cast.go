@@ -41,7 +41,7 @@ func (p *cardExportPlan) projectCast(owner composedPack, ref PackRef, active map
 	return nil
 }
 
-// Only portable CCv3 text and image slots are eligible. resolveImages
+// A member carries its own embedded book and prompt settings. resolveImages
 // requires explicit pack references before any member image can travel.
 func portableCast(member storyObject) error {
 	for key, value := range member {
@@ -96,7 +96,11 @@ func portableCast(member storyObject) error {
 				}
 			}
 		case "extensions":
-			if ext, ok := value.(storyObject); !ok || len(ext) != 0 {
+			if !portableCastFields(value, castExtension) {
+				return errPackCardUnsupported
+			}
+		case "character_book":
+			if !portableCastBook(value) {
 				return errPackCardUnsupported
 			}
 		case "assets":
