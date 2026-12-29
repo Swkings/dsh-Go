@@ -35,8 +35,8 @@ func legacyComputers(data []byte) ([]gateway.ComputerHint, error) {
 	return out, nil
 }
 
-func (s *Service) PreviewLegacyComputers() ([]gateway.ComputerHint, error) {
-	data, err := openPreferences(invalidComputers)
+func (s *Service) PreviewLegacyComputers(ctx context.Context) ([]gateway.ComputerHint, error) {
+	data, err := s.pickPreferences(ctx, invalidComputers)
 	if err != nil || data == nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -44,8 +45,8 @@ func legacyHosts(data []byte) (sshProfiles, error) {
 	return result, nil
 }
 
-func (s *Service) PreviewSSHProfiles() ([]SSHProfile, error) {
-	data, err := openPreferences(invalidHosts)
+func (s *Service) PreviewSSHProfiles(ctx context.Context) ([]SSHProfile, error) {
+	data, err := s.pickPreferences(ctx, invalidHosts)
 	if err != nil || data == nil {
 		return nil, err
 	}

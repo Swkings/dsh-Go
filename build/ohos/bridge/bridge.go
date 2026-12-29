@@ -101,6 +101,10 @@ func permitted(name string, args []json.RawMessage) bool {
 		return len(args) == 0
 	case "ResolveReplay":
 		return len(args) == 2
+	case "PreviewLegacyComputers", "PreviewSSHProfiles":
+		return len(args) == 0
+	case "ConnectLegacyPair":
+		return len(args) == 5
 	case "TavernPreviewMigration":
 		return len(args) == 1 && string(args[0]) == "true"
 	case "Agent":
