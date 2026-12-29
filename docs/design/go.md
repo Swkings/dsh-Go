@@ -106,6 +106,8 @@ wails3 task run
 | `wails3 task ohos:engine` | 同一 SDK 加上原生库和运行时，输出 `bin/.ohos/engine-hap/entry/build/default/outputs/default/entry-default-unsigned.hap` |
 | `wails3 task ohos:engine-task-keeping` | 仅用于具备连续任务授权的内置版分发，输出 `bin/.ohos/engine-task-keeping-hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。安装前仍需匹配的 ACL 和签名 |
 
+每个桌面安装包和便携包旁都有同名的 `.sha256` 文件，包含一行 `sha256sum` 记录。在产物目录执行 `sha256sum --check <包名>.sha256` 可核对内容。分发时请另行提供可信的摘要。同一来源的包和摘要不能证明发布者身份。
+
 在「所有工具 → 桌面设置」可以离线调整关闭窗口的行为。Windows 和 Linux 按 `Ctrl+,`，macOS 按 `⌘,`，可以直接在当前页面打开设置，关闭后回到原有草稿。有托盘时默认收进托盘，关闭开关后关窗退出客户端。Linux 在关窗时重新检查面板。托盘不可用或配置无法读取时直接退出。退出客户端不会停止独立主机。
 
 窗口再次显示时恢复上次的普通尺寸、位置和最大化状态。若显示器已移除或标题栏不可触及，则使用默认窗口。Wayland 由桌面环境安排位置。偏好与窗口记录分别位于用户配置目录的 `dsh-go/close-to-tray` 和 `dsh-go/window.json`。
