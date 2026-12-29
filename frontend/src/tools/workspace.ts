@@ -9,6 +9,7 @@ import type { Tool, ToolContext } from "../shell"
 import type { Workspace } from "../workspaceFeed"
 import { displayFolder, emptyLayout, workspaceSections, workspaceTitle } from "../workspaceOrganization"
 import { workspaceControls } from "./workspaceGroups"
+import { showWorkspaceImport } from "./workspaceImport"
 import { button, el, errorText, modal } from "../ui"
 import { action, card, confirmAction, field, rename, row } from "./common"
 
@@ -140,7 +141,12 @@ export const workspaces: Tool = {
     const page = new AbortController()
     const { workspaces, workspacePicker } = ctx
     const add = action(tr("添加文件夹"), () => directoryPicker(ctx, page.signal), "primary")
-    root.append(row(el("h2", "", tr("工作区")), add), notice, list, other)
+    const restore = button(tr("导入旧版置顶与分组"))
+    restore.hidden = true
+    restore.onclick = () => {
+      if (workspacePicker?.importScope) showWorkspaceImport(workspacePicker, page.signal)
+    }
+    root.append(row(el("h2", "", tr("工作区")), add, restore), notice, list, other)
     const { archive } = workspaces
     let sessions: Session[] = []
     let limits: Limits | null = null
@@ -183,6 +189,7 @@ export const workspaces: Tool = {
     }
     function render() {
       const { spaces, pinned, archived, error } = workspaces
+      restore.hidden = !workspacePicker?.importScope || !spaces.size || !!error
       notice.textContent = error || (spaces.size ? "" : tr("选择主机上的文件夹来组织对话。"))
       list.replaceChildren()
       const grouped = new Set<string>()

@@ -177,6 +177,8 @@ export const api = {
   saveSessionSeen: service.SaveSessionSeen,
   loadWorkspaceSelection: service.LoadWorkspaceSelection,
   saveWorkspaceSelection: service.SaveWorkspaceSelection,
+  previewLegacyWorkspaceOrganization: service.PreviewLegacyWorkspaceOrganization,
+  applyLegacyWorkspaceOrganization: service.ApplyLegacyWorkspaceOrganization,
   previewLegacyDraft: service.PreviewLegacyDraft,
   loadDrafts: service.LoadDrafts,
   saveDrafts: service.SaveDrafts,

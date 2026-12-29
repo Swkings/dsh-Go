@@ -16,6 +16,7 @@ export class WorkspacePicker {
   private scope = ""
   private edited = false
   private organized = false
+  private supportsImport = false
   private removed = new Set<string>()
   private saving = Promise.resolve()
   private owner = 0
@@ -85,7 +86,7 @@ export class WorkspacePicker {
     const owner = ++this.owner
     this.scope = this.selected = ""
     this.loading = connected
-    this.edited = this.organized = false
+    this.edited = this.organized = this.supportsImport = false
     this.layout = emptyLayout()
     this.removed.clear()
     this.spaces = undefined
@@ -100,6 +101,7 @@ export class WorkspacePicker {
       const saved = await api.loadWorkspaceSelection()
       if (owner !== this.owner) return
       this.scope = saved.scope
+      this.supportsImport = !!saved.canImport
       if (!this.edited) this.selected = saved.workspaceId
       const org = saved.organization
       this.layout.pinned = org?.pinned ?? []
@@ -114,6 +116,38 @@ export class WorkspacePicker {
     this.relabel()
     this.apply()
     this.onLayoutChanged?.()
+  }
+
+  get importScope() {
+    return this.supportsImport && !this.loading && !this.layout.pinned.length && !this.layout.groups.size
+      ? this.scope
+      : ""
+  }
+
+  async applyImport(scope: string, previewId: string) {
+    if (!scope || this.importScope !== scope) throw new Error("drawer/expired")
+    this.loading = true
+    const result = this.saving.then(async () => {
+      if (scope !== this.scope) throw new Error("drawer/expired")
+      const org = await api.applyLegacyWorkspaceOrganization(scope, previewId)
+      if (scope !== this.scope) throw new Error("drawer/expired")
+      if (!org) throw new Error("workspace-import/unconfirmed")
+      this.layout.pinned = org.pinned ?? []
+      for (const [id, name] of Object.entries(org.groups ?? {})) if (name) this.layout.groups.set(id, name)
+    })
+    // Only the caller reports this error. Later saves still run in order.
+    this.saving = result.catch(() => {})
+    try {
+      await result
+    } finally {
+      if (scope === this.scope) {
+        this.loading = false
+        this.forgetRemoved()
+        this.relabel()
+        this.apply()
+        this.onLayoutChanged?.()
+      }
+    }
   }
 
   private save() {
@@ -141,8 +175,8 @@ export class WorkspacePicker {
   }
 
   async flush() {
-    // A removal during restore can schedule its write only after the vault read.
-    if (this.loading && this.removed.size) await this.saving
+    // A removal during restore or import can queue another write after readback.
+    if (this.loading && (this.scope || this.removed.size)) await this.saving
     if (this.edited || this.organized) await this.saving
   }
 
