@@ -36,6 +36,14 @@ def product_info():
     return dict(re.findall(r'^  (\w+): "([^"]+)"$', config, flags=re.M))
 
 
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def runtime_archive(target, stage):
     suffix, expected = RUNTIMES[target]
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -46,7 +54,7 @@ def runtime_archive(target, stage):
         with urllib.request.urlopen(f"https://nodejs.org/dist/{NODE}/{archive.name}", timeout=90) as response:
             with source.open("wb") as out:
                 shutil.copyfileobj(response, out)
-    if hashlib.sha256(source.read_bytes()).hexdigest() != expected:
+    if sha256(source) != expected:
         raise SystemExit(f"Invalid SHA-256 for {archive.name}, check {CACHE}")
     if source != archive:
         source.replace(archive)
@@ -179,6 +187,14 @@ def windows_installer(stage, bundle, info):
     return stage / f"{bundle.name}-setup.exe"
 
 
+def finish_package(source, output):
+    checksum = source.with_name(source.name + ".sha256")
+    checksum.write_bytes(f"{sha256(source)}  {source.name}\n".encode("ascii"))
+    artifact = source.replace(output / source.name)
+    checksum.replace(output / checksum.name)
+    return artifact
+
+
 def package(platform, arch, installer=False):
     target = (platform, arch)
     if installer and target != ("windows", "amd64"):
@@ -219,10 +235,10 @@ def package(platform, arch, installer=False):
 
         fmt = "gztar" if platform == "linux" else "zip"
         archive = Path(shutil.make_archive(str(stage / name), fmt, stage, bundle.name))
-        print(archive.replace(OUTPUT / archive.name))
+        print(finish_package(archive, OUTPUT))
         if installer:
             setup = windows_installer(stage, bundle, info)
-            print(setup.replace(OUTPUT / setup.name))
+            print(finish_package(setup, OUTPUT))
 
 
 if __name__ == "__main__":

@@ -11,9 +11,9 @@ import tarfile
 import tempfile
 
 if __package__:
-    from .package import NODE, OUTPUT, ROOT
+    from .package import NODE, OUTPUT, ROOT, finish_package
 else:
-    from package import NODE, OUTPUT, ROOT
+    from package import NODE, OUTPUT, ROOT, finish_package
 
 APP = Path("usr/lib/dsh-go")
 DOC = Path("usr/share/doc/dsh-go")
@@ -142,7 +142,7 @@ def build(arch, output):
                         stage / dest.name], check=True, env=env, stdout=subprocess.DEVNULL)
         built = stage / dest.name
         built.chmod(0o644)
-        return built.replace(dest)
+        return finish_package(built, output)
 
 
 if __name__ == "__main__":
