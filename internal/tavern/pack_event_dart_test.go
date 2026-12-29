@@ -17,7 +17,7 @@ func TestDartTavernPackEvents(t *testing.T) {
 	if root == "" {
 		t.Skip("DSH_DART_TAVERN unset, Dart tavern not run")
 	}
-	for _, mode := range []string{"local", "ordinary state", "native", "mixed host", "mixed root", "combined", "story host", "story pack", "same story"} {
+	for _, mode := range []string{"local", "ordinary state", "native", "mixed host", "mixed root", "split fields", "combined", "story host", "story pack", "same story"} {
 		t.Run(mode, func(t *testing.T) { compareDartPackEvents(t, root, mode) })
 	}
 }
@@ -26,7 +26,8 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 	combined := mode == "combined" || mode == "story host"
 	sameStory := mode == "same story"
 	native := mode == "native"
-	mixedRoot, mixedHost := mode == "mixed root", mode == "mixed host"
+	splitFields := mode == "split fields"
+	mixedRoot, mixedHost := mode == "mixed root" || splitFields, mode == "mixed host"
 	packState := native || mixedRoot || mixedHost
 	ordinary := mode == "ordinary state" || combined || packState
 	ext := storyFixture(t, localPackEvents)
@@ -61,6 +62,12 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 			host = nil
 		}
 	}
+	var childPatch storyObject
+	if splitFields {
+		// Both registries read /locked and try a write restricted to the user.
+		// The second binding owns that field, while the first owns /cargo.
+		childPatch = splitEventField(manifest)
+	}
 	registry := ext["director"].(storyObject)["eventRules"].(storyObject)
 	first := packRows(registry["rules"])[0]
 	first["do"] = append(first["do"].([]any), storyObject{"type": "prompt", "text": "next {{user}}"})
@@ -88,6 +95,9 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		extra = storyCopy(manifest).(storyObject)
 		extra["packId"], extra["packVersion"] = "harbor", "rules"
 		removeEventRoot(extra)
+		if splitFields {
+			extra["schemaPatches"] = []any{childPatch}
+		}
 	}
 	if extra != nil {
 		raw, err := encodePack(extra, nil)
