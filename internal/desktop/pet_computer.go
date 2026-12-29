@@ -22,7 +22,7 @@ func (s *Service) petComputers(ctx context.Context, req mobile.PetAskRequest) mo
 	stale := mobile.PetAskReply{Issue: "stale"}
 	s.mu.Lock()
 	o := s.petAsks.active
-	if o == nil || o.key != req.Offer || !s.petCurrentLocked(o) || ctx.Err() != nil {
+	if o == nil || o.key != req.Offer || o.dictating() || !s.petCurrentLocked(o) || ctx.Err() != nil {
 		s.mu.Unlock()
 		return stale
 	}

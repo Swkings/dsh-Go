@@ -35,6 +35,7 @@ type petOffer struct {
 	requestID     string
 	content       [32]byte
 	computers     []string
+	speech        *petSpeech
 }
 
 // Titles and user-defined host labels may contain private prompts. Use
@@ -62,6 +63,7 @@ func (s *Service) petHostLocked(c *dsh.Client) string {
 
 func (o *petOffer) reply(issue string) mobile.PetAskReply {
 	r := mobile.PetAskReply{Offer: o.key, Host: o.host, New: o.id == "", Pending: o.pending, Issue: issue}
+	r.Dictation = o.speech != nil && o.pending == nil
 	if !r.New {
 		r.Title = petShortID(o.id)
 	}
@@ -70,6 +72,9 @@ func (o *petOffer) reply(issue string) mobile.PetAskReply {
 
 func (s *Service) petCurrentLocked(o *petOffer) bool {
 	if s.petAsks.active != o || s.connectionGeneration != o.generation {
+		return false
+	}
+	if o.dictating() && !o.speech.current(s.streams["chat"]) {
 		return false
 	}
 	if o.scope == nil {
@@ -99,6 +104,9 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 		return mobile.PetAskReply{Issue: "busy"}
 	}
 	defer state.op.Unlock()
+	if req.Action == "appendSpeech" {
+		return s.approvePetSpeech(ctx, req.Offer)
+	}
 	if req.Action == "computers" || req.Action == "chooseComputer" {
 		return s.petComputers(ctx, req)
 	}
@@ -118,9 +126,18 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 		if st := s.streams["chat"]; req.Action == "current" && st != nil && st.chat != nil && st.chat.ctx.Err() == nil {
 			o.scope, o.id = st.chat, st.chat.id
 		}
+		if s.draftScope.owner == "mobile" {
+			o.speech = &petSpeech{origin: petChat(s.streams["chat"])}
+		}
 		state.active = o
+	case "speech", "transcribe":
+		if o == nil || o.key != req.Offer || o.speech == nil || o.pending != nil ||
+			!o.speech.accept(req.Action) || !s.petCurrentLocked(o) {
+			s.mu.Unlock()
+			return mobile.PetAskReply{Issue: "stale"}
+		}
 	case "send", "respond":
-		if o == nil || req.Offer != o.key || !s.petCurrentLocked(o) {
+		if o == nil || req.Offer != o.key || o.dictating() || !s.petCurrentLocked(o) {
 			s.mu.Unlock()
 			return mobile.PetAskReply{Issue: "stale"}
 		}
@@ -132,9 +149,13 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 	state.cancel = cancel
 	s.mu.Unlock()
 	defer cancel()
-	if o.scope != nil {
+	scope := o.scope
+	if o.dictating() {
+		scope = o.speech.origin
+	}
+	if scope != nil {
 		var release context.CancelFunc
-		ctx, release = commandContext(ctx, o.scope)
+		ctx, release = commandContext(ctx, scope)
 		defer release()
 	}
 	reply := s.petAction(ctx, c, o, req)
@@ -144,7 +165,8 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 	if !s.petCurrentLocked(o) || ctx.Err() != nil {
 		return mobile.PetAskReply{Issue: "stale"}
 	}
-	if reply.Issue == "stale" || reply.Issue == "" && (req.Action == "send" || req.Action == "respond") {
+	if reply.Issue == "stale" || reply.Issue == "" && (req.Action == "send" || req.Action == "respond") ||
+		o.dictating() && reply.Issue != "" {
 		state.active = nil
 	}
 	if reply.Issue == "" && req.Action == "send" {
@@ -155,6 +177,9 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 }
 
 func (s *Service) petAction(ctx context.Context, c *dsh.Client, o *petOffer, req mobile.PetAskRequest) mobile.PetAskReply {
+	if o.dictating() {
+		return o.speech.handle(ctx, c, req)
+	}
 	if req.Action == "new" || req.Action == "current" && o.scope == nil {
 		return o.reply("")
 	}

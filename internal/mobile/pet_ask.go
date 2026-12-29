@@ -8,6 +8,7 @@ import (
 )
 
 type PetAskRequest struct {
+	Audio    string `json:"audio"`
 	Action   string `json:"action"`
 	Offer    string `json:"offer"`
 	Text     string `json:"text"`
@@ -24,15 +25,19 @@ type PetPending struct {
 }
 
 type PetAskReply struct {
-	Computers []string    `json:"computers,omitempty"`
-	Preview   string      `json:"preview,omitempty"`
-	Reply     string      `json:"reply,omitempty"`
-	Offer     string      `json:"offer,omitempty"`
-	Title     string      `json:"title,omitempty"`
-	Host      string      `json:"host,omitempty"`
-	Issue     string      `json:"issue,omitempty"`
-	New       bool        `json:"new"`
-	Pending   *PetPending `json:"pending,omitempty"`
+	CanAppend    bool        `json:"canAppend,omitempty"`
+	Dictation    bool        `json:"dictation,omitempty"`
+	SpeechFrames int         `json:"speechFrames,omitempty"`
+	Transcript   string      `json:"transcript,omitempty"`
+	Computers    []string    `json:"computers,omitempty"`
+	Preview      string      `json:"preview,omitempty"`
+	Reply        string      `json:"reply,omitempty"`
+	Offer        string      `json:"offer,omitempty"`
+	Title        string      `json:"title,omitempty"`
+	Host         string      `json:"host,omitempty"`
+	Issue        string      `json:"issue,omitempty"`
+	New          bool        `json:"new"`
+	Pending      *PetPending `json:"pending,omitempty"`
 }
 
 type petEndpoint struct {
