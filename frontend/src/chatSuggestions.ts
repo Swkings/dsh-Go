@@ -1,3 +1,4 @@
+import { chatPreference } from "./chatPreference"
 import {
   Bug,
   ClipboardCheck,
@@ -19,41 +20,17 @@ function enabled() {
   return localStorage.getItem(preference) !== "false"
 }
 
-function save(on: boolean) {
-  try {
-    localStorage.setItem(preference, String(on))
-    return localStorage.getItem(preference) === String(on)
-  } catch {
-    return false
-  }
-}
-
 export function chatSuggestionsSwitch(dialog: HTMLDialogElement) {
-  const toggle = button(tr("聊天建议"), MessageSquareText, "chat-suggestions-switch")
-  toggle.setAttribute("role", "switch")
-  toggle.title = tr("显示起始页的聊天建议")
-  const state = el("small", "muted")
-  state.setAttribute("aria-hidden", "true")
-  toggle.append(state)
-  const error = el("p", "problem")
-  error.setAttribute("role", "alert")
-  function reflect(on: boolean) {
-    toggle.setAttribute("aria-checked", String(on))
-    state.textContent = on ? tr("已开启") : tr("已停用")
-  }
-  reflect(enabled())
-  toggle.onclick = () => {
-    const on = toggle.getAttribute("aria-checked") !== "true"
-    if (!save(on)) {
-      error.textContent = tr("无法确认聊天建议设置已保存，请重试。")
-      dialog.append(error)
-      return
-    }
-    error.remove()
-    reflect(on)
-    for (const list of document.querySelectorAll<HTMLElement>(".chat-suggestions")) list.hidden = !on
-  }
-  return toggle
+  return chatPreference(
+    dialog,
+    preference,
+    button(tr("聊天建议"), MessageSquareText, "chat-suggestions-switch"),
+    tr("显示起始页的聊天建议"),
+    tr("无法确认聊天建议设置已保存，请重试。"),
+    on => {
+      for (const list of document.querySelectorAll<HTMLElement>(".chat-suggestions")) list.hidden = !on
+    },
+  )
 }
 
 type ChatKind = "dsh" | "agent"
