@@ -1,0 +1,30 @@
+.dsh-ui-card.dsh-ui-dialect { background: light-dark(#f8fafe, #272a33); color: light-dark(#20242b, #f1f4f9); border-radius: 20px; padding: 16px }
+.dsh-ui-panel { padding: 12px; border-radius: 10px }
+.dsh-ui-panel.outlined { border: 1px solid var(--line) }
+.dsh-ui-card .dsh-ui-divider { border: none; border-block-start: 1px solid var(--line); width: 100%; margin: 0 }
+.dsh-ui-dividers.dsh-ui-stack > * + * { border-block-start: 1px solid var(--line); padding-block-start: 8px }
+.dsh-ui-dividers.dsh-ui-row > * + * { border-inline-start: 1px solid var(--line); padding-inline-start: 8px }
+.dsh-ui-rich { white-space: pre-wrap }
+.dsh-ui-badge { display: inline-block; align-self: flex-start; padding: 2px 9px; border-radius: 9px; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 13px; font-weight: 600 }
+.dsh-ui-card .dsh-ui-list, .dsh-ui-card .dsh-ui-pairs { padding: 0; margin: 0; list-style: none }
+.dsh-ui-list small { display: block }
+.dsh-ui-list > li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 4px }
+.dsh-ui-list > li + li { border-block-start: 1px solid var(--line) }
+.dsh-ui-pairs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 6px }
+.dsh-ui-pairs dd { text-align: end; margin: 0 }
+.dsh-ui-progress, .dsh-ui-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0 }
+.dsh-ui-bar { flex: 1 1 9em }
+.dsh-ui-bar div { border-radius: 5px; height: 6px; background: currentColor }
+.dsh-ui-bar > div { flex: 1 1 4em; background: var(--line) }
+.dsh-ui-progress-ring { display: grid; place-items: center; width: 64px; font-size: 12px; text-align: center }
+.dsh-ui-progress-ring > * { grid-area: 1/1 }
+.dsh-ui-progress-ring span { max-width: 48px }
+.dsh-ui-progress-ring svg { width: 64px; height: 64px }
+.dsh-ui-metric > svg { display: block; width: 100%; height: 24px }
+.dsh-ui-dialect-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8em, var(--cell-width))), 1fr)) }
+.dsh-ui-dialect-grid > *, .dsh-ui-dialect .dsh-ui-stack > * { min-width: 0 }
+.dsh-ui-dialect .dsh-ui-row > .dsh-ui-metric { background: transparent; padding: 4px }
+.dsh-ui-timeline { border-inline-start: 2px solid var(--accent); padding-inline-start: 12px; margin: 0; list-style: none }
+.dsh-ui-timeline li + li { margin-top: 8px }
+.dsh-ui-dialect .dsh-ui-picture { margin: 0 }
+.dsh-ui-dialect img { display: block; max-width: 100%; height: auto; border-radius: 8px }

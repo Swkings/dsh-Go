@@ -50,7 +50,7 @@ function format(value: number, spec: Data) {
   return part(spec.prefix) + body + part(spec.suffix)
 }
 
-function checkDepth(raw: unknown, depth: number) {
+export function checkDepth(raw: unknown, depth: number) {
   if (depth > 64) throw invalid
   if (raw && typeof raw === "object") for (const child of Object.values(raw)) checkDepth(child, depth + 1)
 }

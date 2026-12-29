@@ -6,6 +6,9 @@ import { expandDetail } from "./dshUIDetail"
 import { detailTable } from "./dshUIDetailTable"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
+import { dialectCard } from "./dshUIDialect"
+import { displayBlock, tone } from "./dshUIDisplay"
+import { richText, styleLayout, styleText } from "./dshUIStyle"
 import { plot } from "./dshUIPlot"
 import { cardTemplate, resolveCard } from "./dshUILive"
 import { bindInputs, editedData, type Draft } from "./dshUIInputData"
@@ -16,27 +19,6 @@ import { timer, type ClockState } from "./dshUITimer"
 import { disposeTimers } from "./dshUITimerHost"
 import { el, markdown } from "./ui"
 import "./dshUI.css"
-
-function tone(value: unknown) {
-  switch (value) {
-    case "good":
-    case "success":
-    case "positive":
-    case "tip":
-      return "good"
-    case "warn":
-    case "warning":
-    case "caution":
-      return "warn"
-    case "bad":
-    case "danger":
-    case "error":
-    case "negative":
-      return "bad"
-    default:
-      return "info"
-  }
-}
 
 function stepStatus(value: unknown) {
   switch (value) {
@@ -159,7 +141,7 @@ function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, ch
         forms.push(form)
         return form.view
       }
-      return layout
+      return root.v === 2 ? styleLayout(layout, node.style, root.accent) : layout
     }
     const view = typeof node.bind === "string" ? localInput(node, node.bind, change) : display(node)
     parts.push({ node, view })
@@ -169,21 +151,15 @@ function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, ch
     switch (node.type) {
       case "text":
       case "callout": {
-        const body = markdown(text(node.text, 2000))
+        const body =
+          root.v === 2 && node.type === "text" && Array.isArray(node.spans) && node.spans.length
+            ? richText(node.spans, root.accent)
+            : markdown(text(node.text, 2000))
         if (node.type === "callout") {
           body.classList.add("dsh-ui-callout")
           body.dataset.tone = tone(node.tone)
         } else if (node.tone === "muted") body.classList.add("muted")
-        return body
-      }
-      case "metric": {
-        const value = typeof node.value === "boolean" ? (node.value ? tr("是") : tr("否")) : text(node.value)
-        const metric = el("div", "dsh-ui-metric")
-        const number = el("strong", "", value)
-        if (node.tone) number.dataset.tone = tone(node.tone)
-        metric.append(el("small", "", text(node.label)), number)
-        if (node.caption != null) metric.append(el("small", "", text(node.caption)))
-        return metric
+        return root.v === 2 ? styleText(body, node.style, root.accent) : body
       }
       case "timer":
       case "countdown": {
@@ -213,7 +189,7 @@ function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, ch
       case "compare":
         return compare(node)
       default:
-        throw invalid
+        return displayBlock(node, root.accent, root.v === 2)
     }
   }
   const card = el("section", "dsh-ui-card")
@@ -224,8 +200,13 @@ function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, ch
 }
 
 function cardFor(source: string, saved?: CardProgress) {
-  if (source.length > 16384 || new TextEncoder().encode(source).length > 16384) throw invalid
+  if (source.length > 32768) throw invalid
+  const bytes = new TextEncoder().encode(source).length
+  if (bytes > 32768) throw invalid
   const json: unknown = JSON.parse(source)
+  const dialect = dialectCard(json, { steps, table })
+  if (dialect) return { card: dialect, state: undefined, inputs: false }
+  if (bytes > 16384) throw invalid
   const template = cardTemplate(Array.isArray(json) ? { type: "stack", children: json } : object(json))
   const inputs = bindInputs(template)
   if (saved?.source !== source) saved = undefined
@@ -318,7 +299,7 @@ export function assistantMarkdown(masked: string, previous?: Element) {
     if (!fence || !last.startsWith(fence)) return
     try {
       const { card, state, inputs } = cardFor(token.text, saved?.get(slot))
-      if (inputs || state.picks.size || state.clocks.size) cards.set(slot, state)
+      if (state && (inputs || state.picks.size || state.clocks.size)) cards.set(slot, state)
       const original = el("details", "dsh-ui-source")
       original.append(el("summary", "", tr("查看原文")))
       block.replaceWith(card)

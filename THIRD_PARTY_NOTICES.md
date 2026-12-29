@@ -122,6 +122,7 @@ used under the MIT License with the author's permission.
 | `frontend/src/dshUIPlot*.ts` | 参照 `app/lib/ui/chat/dsh_ui/` 中的 `dsh_ui_plot.dart`、`dsh_ui_plot_model.dart` 与 `dsh_ui_fullscreen_plot.dart` 实现采样和图像交互 |
 | `frontend/src/dshUIFormula.ts`、`dshUILive.ts` | 根据 `app/lib/ui/chat/dsh_ui/` 的 `dsh_ui_plugin_formula.dart`、`dsh_ui_bind.dart` 和 `dsh_ui_live_model.dart` 移植数学表达式、字段绑定和按序计算 |
 | `frontend/src/dshUI.ts`、`dshUIFields.ts`、`dshUIChart*.ts` | 依照上述 Dart 实现和 `dsh_ui_chart_*.dart` 移植只读组件、双数值轴、堆叠柱与面积、散点、雷达、仪表、热力、甘特、漏斗、瀑布、箱线和 K 线图，使用 WebView DOM 和 SVG 渲染 |
+| `frontend/src/dshUIDialect*.ts`、`dshUIDisplay.ts`、`dshUIInlinePicture.ts`、`dshUIStyle.ts` | 依据 `app/lib/ui/chat/dsh_ui/` 的 `dsh_ui_dialect_card.dart`、`dsh_ui_plugin_model.dart`、`dsh_ui_plugin_figures.dart`、`dsh_ui_plugin_styles.dart` 与 `dsh_ui_block.dart` 移植报告和展示组件 |
 | `app/test/chat/dsh_ui/dsh_ui_model_test.dart` | `ds-bot/test/views.test.js` 的用例 |
 | `packages/dsh_client/lib/src/dsbot_api.dart` | `src/client/inks.js`（配色表）、`src/client/characters.js`（`fnv1a`、`defaultColor`） |
 | `app/android/.../runtime/GuestSetup.kt` | `ds-bot/src/host/tools.js`、`prompt.js`（`show_view` 说明与提示规则） |

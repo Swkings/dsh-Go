@@ -108,6 +108,11 @@
   const grid = await wait("dialog.dsh-ui-detail[open] .dsh-ui-grid")
   if (grid.querySelector("td:nth-child(2)").textContent !== "3") return
   grid.closest("dialog").close()
+  await wait(".replay-body .dsh-ui-dialect .dsh-ui-metric strong", "78")
+  const inertNote = await wait(".replay-body .dsh-ui-dialect .dsh-ui-web", "可交互内容")
+  if (inertNote.closest(".dsh-ui-card").querySelector(".dsh-ui-reply, input, a")) return
+  await wait(".replay-body .dsh-ui-badge", "Transit")
+  await wait(".replay-body .dsh-ui-pairs dd", "Harbor")
   await wait(".replay-body .dsh-ui-form-status", "已过期")
   await wait(".replay-body .dsh-ui-form .dsh-ui-input:disabled")
   await wait(".replay-body .dsh-ui-reply-chip", "已选择：Harbor")
