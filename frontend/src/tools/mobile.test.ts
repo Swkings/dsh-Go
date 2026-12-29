@@ -193,6 +193,8 @@ it("仅在原生支持时显示前台操作，并按原生授权结果更新", a
   }
   const root = await mount()
   expect(root.textContent).toContain("地图搜索")
+  expect(root.textContent).toContain("默认短信应用")
+  expect(root.textContent).toContain("收件人留空，须由你手动发送")
   expect(root.textContent).toContain("每次操作须在手机上确认")
   await click("申请启用")
   expect(engine).toHaveBeenLastCalledWith("phone-enable")
