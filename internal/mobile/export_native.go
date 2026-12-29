@@ -15,10 +15,14 @@ import "unsafe"
 
 var picker = documentPicker{done: make(chan int, 1)}
 
-func ExportFile(name string, write func(string) error) (bool, error) {
+func exportCache() string {
 	cache := C.dsh_export_cache()
 	defer C.free(unsafe.Pointer(cache))
-	return picker.save(C.GoString(cache), name, write, func(path string) bool {
+	return C.GoString(cache)
+}
+
+func ExportFile(name string, write func(string) error) (bool, error) {
+	return picker.save(exportCache(), name, write, func(path string) bool {
 		source := C.CString(path)
 		defer C.free(unsafe.Pointer(source))
 		return C.dsh_save_document(source) != 0

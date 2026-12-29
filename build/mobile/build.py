@@ -222,7 +222,7 @@ def ios(stage, target, embedded):
     product = "dsh-go-engine" if embedded else "dsh-go"
     bundle = stage / f"{product}-{target}.app"
     bundle.mkdir()
-    frameworks = ("Foundation UIKit WebKit Security CoreFoundation UniformTypeIdentifiers Network "
+    frameworks = ("Foundation UIKit QuickLook WebKit Security CoreFoundation UniformTypeIdentifiers Network "
                   "LocalAuthentication UserNotifications AVFoundation CoreLocation CoreMotion SystemConfiguration")
     libs = [arg for framework in frameworks.split() for arg in ("-framework", framework)]
     if embedded:
