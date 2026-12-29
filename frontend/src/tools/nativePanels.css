@@ -12,3 +12,9 @@ dialog.native-panel {
 .native-panel-copy code { direction: ltr; white-space: pre-wrap; }
 .native-panel-copy p { margin: 0; line-height: 1.6; }
 .native-panel-copy textarea { width: 100%; min-height: 7em; resize: vertical; font-size: 16px; }
+.native-panel > .tool-list { margin-block-start: 14px; overflow-wrap: anywhere; }
+.native-panel > .tool-row > input { flex: 1 1 125px; font-size: 16px; }
+@media (max-width: 380px) {
+  .app-header:has(.session-panels-button:not([hidden])) { gap: 0; padding-inline: 6px; }
+  .app-header:has(.session-panels-button:not([hidden])) .icon-button { width: min(40px, 10vw); }
+}

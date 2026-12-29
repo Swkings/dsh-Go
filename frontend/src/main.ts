@@ -322,10 +322,11 @@ function open(id: string, sessionID?: string, relabel = false) {
   else updateTitle()
 
   if (!chat.root.hidden) {
-    navigation.header.querySelector(".page-title")!.after(chat.artifactsButton, chat.exportButton)
+    navigation.header.querySelector(".page-title")!.after(chat.panels.button, chat.artifactsButton, chat.exportButton)
     chat.focus()
     return
   }
+  chat.panels.button.remove()
   chat.exportButton.remove()
   chat.artifactsButton.remove()
   if (!tool || (tool.requiresConnection && !canChat)) {

@@ -20,6 +20,7 @@ import { TodoDock } from "./todos"
 import { ChatHistory } from "./chatHistory"
 import { streamMarkdown } from "./streamMarkdown"
 import { Usage } from "./usage"
+import { SessionPanels } from "./sessionPanels"
 import { Inbox } from "./inbox"
 import { maskSecrets } from "./privacy"
 import { pendingQuestions, requestCard, updateApproval, relabelRequest } from "./requests"
@@ -49,6 +50,7 @@ export class Chat {
     (id, scope, text, key) => this.replyToCard(id, scope, text, key),
   )
   readonly artifactsButton = this.history.artifacts.button
+  readonly panels = new SessionPanels()
   private timeline = new Timeline()
   private todos = new TodoDock()
   private usage = new Usage()
@@ -183,6 +185,7 @@ export class Chat {
   }
 
   leaveForeground() {
+    this.panels.close()
     this.settleSnapshot("")
     this.compaction.pause()
     this.composer.closeSuggestions()
@@ -241,6 +244,7 @@ export class Chat {
     this.waiting(this.requests.size)
     this.history.relabel()
     this.usage.relabel()
+    this.panels.relabel()
     this.timeline.relabel()
     this.todos.relabel()
     this.inbox.relabel()
@@ -329,6 +333,7 @@ export class Chat {
     this.settleSnapshot("")
     if (!creatingForCall) this.stopCall()
     this.scope = ""
+    this.panels.bind("", "")
     this.compaction.bind("", "")
     this.subagent = false
     this.composer.bindSession(id, "")
@@ -611,6 +616,7 @@ export class Chat {
   private synchronizing() {
     this.composer.running(false)
     this.scope = ""
+    this.panels.bind("", "")
     this.usage.update()
     this.compaction.bind("", "")
     this.composer.references?.bind("", "")
@@ -648,6 +654,7 @@ export class Chat {
       case "snapshot":
         if (this.scope !== event.scope) this.usage.update()
         this.scope = event.scope ?? ""
+        this.panels.bind(this.active, this.cloud ? "" : this.scope)
         this.settleSnapshot(this.scope)
         if (this.cloud && !event.subagent) {
           this.compaction.bind(this.active, this.scope)
