@@ -1,0 +1,9 @@
+dialog.native-panel {
+  width: min(760px, calc(100vw - 26px));
+  max-height: 88dvh;
+  padding: clamp(12px, 3vw, 22px);
+  overflow: auto;
+}
+.native-panel > .tool-row { justify-content: space-between; }
+.native-panel > .tool-row > strong { min-width: 0; direction: ltr; unicode-bidi: isolate; }
+.native-panel > p { margin-block: 8px 0; font-size: 13px; }

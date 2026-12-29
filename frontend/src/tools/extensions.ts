@@ -7,6 +7,7 @@ import { el, errorText, notify } from "../ui"
 import { action, card, field, row, sessionSelect } from "./common"
 import { mountHostPlugins } from "./hostPlugins"
 import { mountCordis } from "./cordis"
+import { mountNativePanels } from "./nativePanels"
 
 export { mcp } from "./mcp"
 
@@ -28,9 +29,11 @@ export const plugins: Tool = {
     type.add(new Option(tr("插件包"), "bundle"))
     type.add(new Option(tr("加载项"), "plugin"))
     type.add(new Option(tr("动态插件 · Cordis"), "cordis"))
+    type.add(new Option(tr("原生面板"), "panels"))
     root.append(row(type, search, action(tr("刷新"), () => section.refresh())), list)
     function mountSelection() {
       if (type.value === "cordis") return mountCordis(list, ctx, search)
+      if (type.value === "panels") return mountNativePanels(list, search)
       return mountHostPlugins(list, ctx, { kind: type.value === "bundle" ? "bundle" : "plugin", search })
     }
     let section = mountSelection()
