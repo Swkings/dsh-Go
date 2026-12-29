@@ -14,6 +14,7 @@ import { readingError } from "./speechRead"
 import { speechPieces } from "./speechText"
 import { microphone, wave, type CaptureMode } from "./voiceCapture"
 import { confirmCall, duringCall, type CallTarget } from "./voiceConsent"
+import { backgroundCall } from "./voiceBackground"
 import { overWords } from "./voiceOverlap"
 
 type Turn = { request: string; echoed: boolean; sent: boolean; finished: boolean; replies: string[] }
@@ -36,6 +37,7 @@ export class VoiceCall {
   private audio?: AudioContext
   private target!: CallTarget
   private enable?: (mode: CaptureMode) => void
+  private background?: Awaited<ReturnType<typeof backgroundCall>>
   private muted = false
   private processing?: AbortController
   private reading?: AbortController
@@ -55,7 +57,15 @@ export class VoiceCall {
     this.hangup.onclick = () => this.stop()
     this.status.setAttribute("role", "status")
     this.mute.disabled = true
-    this.mute.onclick = () => this.toggle()
+    this.mute.onclick = () => {
+      const muted = !this.muted
+      if (!this.background) return this.setMuted(muted)
+      // Discard an in-flight recognition immediately. Only an acknowledgement
+      // from the microphone owner can resume capture.
+      this.mute.disabled = true
+      if (muted) this.setMuted(true)
+      this.background.mute(muted)
+    }
     bar.append(icon(Phone), this.status, this.mute, this.hangup)
     this.player.hidden = this.root.hidden = true
     this.root.append(bar, this.player)
@@ -81,7 +91,7 @@ export class VoiceCall {
     document.addEventListener(
       "visibilitychange",
       () => {
-        if (document.hidden) this.stop()
+        if (document.hidden && !this.background) this.stop()
       },
       { signal },
     )
@@ -126,15 +136,34 @@ export class VoiceCall {
     const interrupted = () => this.stop(speechError(new Error("speech/interrupted")))
     this.status.textContent = tr("等待麦克风授权…")
     try {
-      this.enable = await microphone(
-        this.audio!,
-        this.target.route.seconds,
-        signal,
-        () => this.speaking(),
-        frames => void this.transcribe(frames),
-        interrupted,
-        this.target.pauseMs,
-      )
+      const speaking = () => this.speaking()
+      const utterance = (frames: Float32Array[]) => void this.transcribe(frames)
+      const { route, pauseMs, background } = this.target
+      if (background) {
+        this.background = await backgroundCall(
+          signal,
+          route.seconds,
+          pauseMs,
+          speaking,
+          utterance,
+          muted => {
+            this.mute.disabled = false
+            this.setMuted(muted)
+          },
+          interrupted,
+        )
+        this.enable = this.background.enable
+      } else {
+        this.enable = await microphone(
+          this.audio!,
+          route.seconds,
+          signal,
+          speaking,
+          utterance,
+          interrupted,
+          pauseMs,
+        )
+      }
       if (signal.aborted) return
       this.audio!.onstatechange = () => {
         if ((!this.reading || this.clip) && this.audio?.state !== "running") interrupted()
@@ -146,8 +175,9 @@ export class VoiceCall {
     }
   }
 
-  private toggle() {
-    this.muted = !this.muted
+  private setMuted(muted: boolean) {
+    if (this.muted === muted) return
+    this.muted = muted
     this.mute.replaceChildren(icon(this.muted ? MicOff : Mic))
     setIconTitle(this.mute, this.muted ? tr("取消静音") : tr("静音"))
     this.mute.setAttribute("aria-pressed", String(this.muted))
@@ -164,7 +194,7 @@ export class VoiceCall {
 
   private listen() {
     if (this.run.signal.aborted) return
-    if (document.hidden) return this.stop()
+    if (document.hidden && !this.background) return this.stop()
     if (this.muted || (this.reading && !this.clip)) {
       this.enable!(false)
       this.status.textContent = this.muted ? tr("已静音") : tr("语音通话")
@@ -219,12 +249,14 @@ export class VoiceCall {
     const { signal } = process
     const { generation, route } = this.target
     try {
-      const data = await wave(frames, this.audio!.sampleRate, route.seconds)
+      const data = await wave(frames, this.background ? 16000 : this.audio!.sampleRate, route.seconds)
+      if (this.background && !signal.aborted) await this.background.confirm(signal)
       if (signal.aborted) return
       const text = await duringCall(
         SpeechTranscribe(generation, route.provider, route.location, route.language, data),
         signal,
       )
+      if (this.background && !signal.aborted) await this.background.confirm(signal)
       if (signal.aborted) return
       const words = over ? overWords(text, over.text) : "speech"
       if (over && words !== "continue") this.reading?.abort()

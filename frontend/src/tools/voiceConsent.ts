@@ -13,6 +13,7 @@ export interface CallTarget {
   voice: string
   pauseMs: number
   bargeIn: boolean
+  background: boolean
 }
 
 export function duringCall<T>(request: Promise<T> & { cancel(): unknown }, signal: AbortSignal) {
@@ -90,6 +91,10 @@ export async function confirmCall(
     const bargeIn = el("input")
     bargeIn.type = "checkbox"
     interrupt.append(bargeIn, tr("允许在朗读时插话"))
+    const background = el("input")
+    background.type = "checkbox"
+    const keep = el("label")
+    keep.append(background, tr("本次通话切到后台或锁屏后继续"))
     const terms =
       output.target === "account"
         ? tr("主机将使用其 DeepSeek 账号，分段发送本次通话的回复正文给 DeepSeek 朗读，可能产生费用。")
@@ -109,6 +114,7 @@ export async function confirmCall(
         voice: reading.voice.value,
         pauseMs: Number(pause.value),
         bargeIn: bargeIn.checked,
+        background: background.checked,
       })
     }
     const actions = el("div", "actions")
@@ -125,6 +131,16 @@ export async function confirmCall(
       duration,
       interrupt,
       el("p", "muted", tr("开启后，朗读时也会收音并识别。说“停”可停止朗读。扬声器回声可能被误发，建议佩戴耳机。")),
+      ...(window.dshVoiceBackground
+        ? [
+            keep,
+            el(
+              "p",
+              "muted",
+              tr("允许后，即使离开应用也会继续收音、自动发送和朗读。需要麦克风与通知权限，可在通知中静音或挂断。"),
+            ),
+          ]
+        : []),
       el("p", "muted", terms),
       el("p", "", tr("静音会丢弃未发送的录音。挂断不会取消主机已收到的任务。")),
       actions,

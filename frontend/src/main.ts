@@ -378,7 +378,7 @@ function manageConnection() {
 document.addEventListener("visibilitychange", () => {
   history.setVisible(!chat.root.hidden && !document.hidden)
   if (document.hidden) {
-    chat.leaveForeground()
+    chat.hideDocument()
     void chat.flushDrafts()
   } else if (!switching) {
     chat.enterForeground()

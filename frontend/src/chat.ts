@@ -186,11 +186,16 @@ export class Chat {
   }
 
   leaveForeground() {
+    this.stopCall()
+    this.hideDocument()
+  }
+
+  // A call handles document visibility itself. Navigation always hangs up.
+  hideDocument() {
     this.panels.close()
     this.settleSnapshot("")
     this.compaction.pause()
     this.composer.leaveEditor()
-    this.stopCall()
     this.stopReading()
     this.history.stopTranslations()
   }

@@ -15,6 +15,7 @@ const errors = translatedLabels({
   "speech/target-changed": "主机或识别服务已更换，请重新打开语音输入。",
   "speech/too-large": "音频超过主机的大小或时长限制。",
   "speech/invalid-audio": "请使用至少 0.3 秒的 16 kHz 单声道 PCM16 WAV 文件。",
+  "speech/background-unavailable": "无法启动后台通话。请在系统设置中允许麦克风和通话通知，或取消后台选项后重试。",
   "speech/interrupted": "录音已中断，音频已丢弃。",
   "speech/permission-denied": "没有麦克风权限。请检查系统及应用授权，或选择音频文件。",
   "speech/unauthorized": "主机拒绝访问，请检查登录和语音服务权限。",
