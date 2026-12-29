@@ -6,6 +6,7 @@ import type { Tool } from "../shell"
 import { el, errorText, notify } from "../ui"
 import { action, card, confirmAction, field, row, sessionSelect } from "./common"
 import { mountProviders } from "./providers"
+import { mountPermissions } from "./permissions"
 
 interface Model {
   id: string
@@ -16,11 +17,6 @@ interface Catalog {
   groups: { id: string; name: string; models: Model[] }[]
   default?: { provider: string; model: string }
   failures: { id: string }[]
-}
-interface Preset {
-  value: string
-  name: string
-  description?: string
 }
 
 function picker(label: string) {
@@ -156,40 +152,6 @@ function directoryOrigin(raw: string) {
   }
 }
 
-async function permissions(section: HTMLElement, session: HTMLSelectElement) {
-  const catalog = await rpc<{ options: Preset[]; defaultPreset: string }>("permissionPresets/catalog")
-  const mode = picker(tr("选择权限预设"))
-  for (const preset of catalog.options) mode.add(new Option(preset.name || preset.value, preset.value))
-  const description = el("p", "muted")
-  mode.onchange = () => {
-    description.textContent = catalog.options.find(option => option.value === mode.value)?.description || ""
-  }
-  const submit = action(tr("更改权限"), () => {
-    const agentId = session.value
-    if (!agentId || !mode.value) throw new Error(tr("请选择会话和权限"))
-    const value = mode.value
-    confirmAction(
-      tr("更改当前会话权限？"),
-      mode.selectedOptions[0].text + " · " + (description.textContent || value),
-      async () => {
-        const { result } = await rpc("commands/execute", {
-          agentId,
-          line: "/permission " + value,
-          submittedAttachments: [],
-        })
-        if (result?.kind !== "success") throw new Error(result?.text || tr("主机未确认权限"))
-        notify(result.text || tr("已应用预设"))
-      },
-    )
-  })
-  section.replaceChildren(
-    el("h3", "", tr("权限预设")),
-    el("p", "muted", tr("主机默认值 · {0}", catalog.defaultPreset)),
-    row(mode, submit),
-    description,
-  )
-}
-
 export const modelSettings: Tool = {
   id: "models",
   get label() {
@@ -208,6 +170,8 @@ export const modelSettings: Tool = {
     const providers = card(tr("服务商"))
     if (import.meta.env.MODE !== "ohos") root.append(account)
     root.append(head, model, permission)
+    let selectedSession: HTMLSelectElement | undefined
+    const closePermissions = mountPermissions(permission, ctx.host ?? "", () => selectedSession)
     let refreshModels: (() => Promise<void>) | undefined
     const dispose = mountProviders(root, ctx.host ?? "", () => {
       void refreshModels?.()
@@ -220,6 +184,7 @@ export const modelSettings: Tool = {
     void sessionSelect(() => {}, ctx.sessionID)
       .then(session => {
         if (!head.isConnected) return
+        selectedSession = session
         let generation = 0
         const refresh = () => {
           const request = ++generation
@@ -232,7 +197,6 @@ export const modelSettings: Tool = {
         head.append(session, action(tr("刷新"), refresh))
         if (import.meta.env.MODE !== "ohos") void credentials(account, refresh).catch(issue(account))
         void refresh()
-        void permissions(permission, session).catch(issue(permission))
       })
       .catch(issue(head))
     let directoryRequest = 0
@@ -253,6 +217,9 @@ export const modelSettings: Tool = {
       }
     }
     void directory()
-    return dispose
+    return () => {
+      closePermissions()
+      dispose()
+    }
   },
 }

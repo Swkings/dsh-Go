@@ -704,6 +704,16 @@
   await wait(".profile-results", "没有可导入的差异")
   await step()
   await tool("模型与权限")
+  await wait(".tool-page strong", "主机默认值 · 工作区内修改")
+  for (const [permission, label] of [["read-only", "只读"], ["workspace-write", "工作区内修改"]]) {
+    const choices = await wait('.tool-page select[aria-label="新会话默认权限"]')
+    if (choices.querySelector('option[value="auto"]')) return
+    choices.value = permission
+    choices.dispatchEvent(new Event("change"))
+    ;(await wait(".tool-page button:enabled", "设为默认")).click()
+    ;(await wait("dialog[open] button.primary:enabled", "确定")).click()
+    await wait(".tool-page strong", "主机默认值 · " + label)
+  }
   ;(await wait(".provider-add:enabled")).click()
   const route = await wait(".provider-create[open]")
   const endpoint = route.querySelector("input[type=url]")

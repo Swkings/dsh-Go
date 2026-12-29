@@ -36,7 +36,7 @@ interface Models {
 }
 const hidden = new Set(["dsh-go-companion-full", "dsh-go-diagnostics"])
 
-function permissionHint(permission: Permission) {
+export function permissionHint(permission: Permission) {
   if (permission.description?.trim()) return maskSecrets(permission.description)
   switch (permission.value) {
     case "read-only":

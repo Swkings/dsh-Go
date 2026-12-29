@@ -187,6 +187,8 @@ export const api = {
   },
   restartMCPServer: service.RestartMCPServer,
   credential: service.Credential,
+  readPermissionDefaults: service.ReadPermissionDefaults,
+  setPermissionDefault: service.SetPermissionDefault,
   providers: (connection: string) => service.Providers(connection).then(providerSettings),
   discoverProvider: async (connection: string, api: string, baseURL: string, key: string) => {
     const result = await service.DiscoverProvider(connection, api, baseURL, key)
