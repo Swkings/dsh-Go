@@ -35,6 +35,7 @@ func (l *Library) Close() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.closed = true
+	l.clearScriptContext()
 	for path := range l.directors {
 		l.stopDirector(path)
 	}

@@ -192,7 +192,7 @@ func (l *Library) editScripts(edit func(*scriptLibrary) error) error {
 	if err != nil || os.MkdirAll(filepath.Dir(lib.path), 0700) != nil || save(lib.path, raw) != nil {
 		return errShelfStorage
 	}
-	l.scriptOffer = nil
+	l.clearScriptContext()
 	return nil
 }
 

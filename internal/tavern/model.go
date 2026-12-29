@@ -127,7 +127,7 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	}
 	l.busy[id] = true
 	// A new turn takes precedence even if the earlier model answers later.
-	l.scriptOffer = nil
+	l.clearScriptContext()
 	if group == nil && host.card != nil && (host.story == nil || !host.story.protected) {
 		l.scriptOffer = &scriptOffer{card: cardID, chat: id}
 	}

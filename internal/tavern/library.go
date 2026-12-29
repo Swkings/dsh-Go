@@ -21,6 +21,7 @@ type Library struct {
 	directors          map[string][]*directorJob
 	directorSaveErrors map[string]bool
 	scriptOffer        *scriptOffer
+	panel              *activeScriptPanel
 	closed             bool
 	continuing         map[string]int
 	deletions          map[string]deletedBranch
@@ -234,7 +235,7 @@ func (l *Library) newHeader(host, user string) (node, error) {
 func (l *Library) New(cardID, user, history string) (Chat, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.scriptOffer = nil
+	l.clearScriptContext()
 	card, err := l.macroCard(cardID)
 	if err != nil {
 		return Chat{}, err
@@ -310,7 +311,7 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 func (l *Library) Open(cardID, id string) (Chat, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.scriptOffer = nil
+	l.clearScriptContext()
 	path, err := l.path(cardID, id)
 	if err != nil {
 		return Chat{}, err

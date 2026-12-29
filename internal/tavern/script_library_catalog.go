@@ -205,11 +205,16 @@ func (l *Library) chatScripts(cardID, id, characterID string, t tree) (ScriptCat
 			out.Issues = append(out.Issues, ScriptIssue{s.Source, s.ID, "nativeRuntimeSkipped"})
 			continue
 		}
-		s.Digest = fmt.Sprintf("%x", sha256.Sum256(encoded([]any{cardID, id, branch, s})))
+		s.Digest = s.digest(cardID, id, branch)
 		available = append(available, s)
 	}
 	out.Scripts = available
 	return out, nil
+}
+
+func (s Script) digest(cardID, id string, branch [32]byte) string {
+	s.Digest = ""
+	return fmt.Sprintf("%x", sha256.Sum256(encoded([]any{cardID, id, branch, s})))
 }
 
 // Match only the complete SPreset bootstrap recognized by the Dart runtime.

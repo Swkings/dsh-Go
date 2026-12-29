@@ -28,6 +28,10 @@ func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptv
 	if err != nil {
 		return scriptvm.Input{}, err
 	}
+	return t.scriptSnapshot(s, key)
+}
+
+func (t tree) scriptSnapshot(s Script, key scriptSelection) (scriptvm.Input, error) {
 	variables, err := t.scriptVariables()
 	if err != nil {
 		return scriptvm.Input{}, err
@@ -80,6 +84,10 @@ func (l *Library) publishScript(ctx context.Context, key scriptSelection, before
 	if err != nil {
 		return ScriptResult{}, err
 	}
+	return t.commitScript(path, before, out)
+}
+
+func (t tree) commitScript(path string, before map[string]any, out scriptvm.Result) (ScriptResult, error) {
 	changed, err := t.saveScriptVariables(path, before, out.Variables)
 	if err != nil {
 		return ScriptResult{}, err
