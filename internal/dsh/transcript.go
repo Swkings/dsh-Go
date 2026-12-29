@@ -8,6 +8,8 @@ import (
 )
 
 type Event struct {
+	Pulse            *runPulse         `json:"pulse,omitempty"`
+	Compacting       bool              `json:"compacting,omitempty"`
 	Marks            []TurnMark        `json:"marks,omitempty"`
 	Turns            []TurnBoundary    `json:"turns,omitempty"`
 	ArtifactBase     string            `json:"-"`
@@ -150,6 +152,7 @@ func durableMessage(e object, seq int64) *Message {
 var errGap = errors.New("dsh/follow-discontinuity")
 
 type transcript struct {
+	compacting      bool
 	marks           []TurnMark
 	awaitForkPrompt bool
 	emit            func(Event)
@@ -199,6 +202,9 @@ func (t *transcript) apply(d delivery) error {
 			return errGap
 		}
 		t.seq = seq
+		if t.compact(str(e["type"])) {
+			t.emit(Event{Type: "pulse", Compacting: t.compacting})
+		}
 		t.marks = turnMark(t.marks, e, seq)
 		if t.approvals.observe(e, seq) {
 			t.approvals.refresh(t.emit)
@@ -247,7 +253,11 @@ func (t *transcript) apply(d delivery) error {
 			t.emit(Event{Type: "append", Message: m, OwnForkPrompt: own, ToolActive: len(t.approvals.calls) > 0})
 		} else if e["type"] == "llm/retry" || e["type"] == "tool/result" || e["type"] == "tool/call" {
 			// Tool results without displayable content still settle a running call.
-			t.emit(Event{Type: "activity", ToolActive: len(t.approvals.calls) > 0})
+			event := Event{Type: "activity", ToolActive: len(t.approvals.calls) > 0}
+			if e["type"] == "llm/retry" {
+				event.Pulse = &runPulse{Kind: "retry"}
+			}
+			t.emit(event)
 		} else if own != nil {
 			t.emit(Event{Type: "fork-prompt", OwnForkPrompt: own})
 		}
@@ -307,6 +317,7 @@ func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
 		}
 		page.Marks = turnMark(page.Marks, e, seq)
 		if t.emit != nil {
+			t.compact(str(e["type"]))
 			t.approvals.observe(e, seq)
 			t.todos.observe(e, seq)
 		}
@@ -354,12 +365,14 @@ func (t *transcript) snapshot(item object) error {
 		own, t.awaitForkPrompt = forkPromptTail(list(item["records"]), cursor)
 	}
 	t.emit(Event{
-		Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items, ArtifactBase: t.artifacts.cwd,
+		Compacting: t.compacting,
+		Type:       "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items, ArtifactBase: t.artifacts.cwd,
 		Messages: page.Messages, Artifacts: page.Artifacts, Turns: page.Turns, Marks: page.Marks, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
 		Running: t.turnRunning, OwnForkPrompt: own, ToolActive: len(t.approvals.calls) > 0,
 	})
 	t.approvals.refresh(t.emit)
 	if active != nil {
+		t.draft.partial = true
 		t.draft.id = str(active["attemptId"])
 		for _, raw := range list(active["stream"]) {
 			record := obj(raw)
@@ -382,6 +395,8 @@ func (t *transcript) snapshot(item object) error {
 }
 
 type draft struct {
+	units           int64
+	partial         bool
 	id              string
 	text, reasoning strings.Builder
 }
@@ -416,8 +431,14 @@ func (t *transcript) chunk(frame object) error {
 		if attempt != t.draft.id {
 			return errGap
 		}
-		if t.draft.add(obj(frame["chunk"])) {
-			t.emit(t.draft.event())
+		chunk := obj(frame["chunk"])
+		pulse := t.draft.pulse(chunk)
+		if t.draft.add(chunk) {
+			event := t.draft.event()
+			event.Pulse = pulse
+			t.emit(event)
+		} else if pulse != nil {
+			t.emit(Event{Type: "pulse", Pulse: pulse})
 		}
 	case "end":
 		if attempt != t.draft.id {
