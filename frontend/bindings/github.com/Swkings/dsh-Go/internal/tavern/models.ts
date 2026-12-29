@@ -598,6 +598,13 @@ export interface ScriptIssue {
     "code": string;
 }
 
+export interface ScriptPanel {
+    "panelId": string;
+    "receipt": string;
+    "buttons": ScriptButton[] | null;
+    "result": ScriptResult;
+}
+
 export interface ScriptResult {
     "echoes": string[] | null;
     "input"?: string | null;

@@ -55,3 +55,15 @@ func (s *Service) TavernRunReplyScript(ctx context.Context, cardID, id, digest, 
 func (s *Service) TavernRunSentScript(ctx context.Context, cardID, id, digest, receipt string) (tavern.ScriptResult, error) {
 	return s.tavern.RunSentScript(ctx, cardID, id, digest, receipt)
 }
+
+func (s *Service) TavernStartScriptPanel(ctx context.Context, cardID, id, digest, panelID string) (tavern.ScriptPanel, error) {
+	return s.tavern.StartScriptPanel(ctx, cardID, id, digest, panelID)
+}
+
+func (s *Service) TavernPressScriptPanel(ctx context.Context, panelID, receipt, button string) (tavern.ScriptPanel, error) {
+	return s.tavern.PressScriptPanel(ctx, panelID, receipt, button)
+}
+
+func (s *Service) TavernCloseScriptPanel(panelID string) error {
+	return s.tavern.CloseScriptPanel(panelID)
+}

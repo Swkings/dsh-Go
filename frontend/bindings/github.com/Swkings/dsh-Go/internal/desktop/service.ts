@@ -858,6 +858,10 @@ export function TavernChatScripts(cardID: string, id: string): $CancellablePromi
     return $Call.ByID(2675895007, cardID, id);
 }
 
+export function TavernCloseScriptPanel(panelID: string): $CancellablePromise<void> {
+    return $Call.ByID(2472846928, panelID);
+}
+
 export function TavernConfirmMigration(id: string): $CancellablePromise<void> {
     return $Call.ByID(3951374167, id);
 }
@@ -1050,6 +1054,10 @@ export function TavernPersonas(): $CancellablePromise<tavern$0.PersonaLibrary> {
     return $Call.ByID(4113918790);
 }
 
+export function TavernPressScriptPanel(panelID: string, receipt: string, button: string): $CancellablePromise<tavern$0.ScriptPanel> {
+    return $Call.ByID(1115932013, panelID, receipt, button);
+}
+
 export function TavernPreviewBindings(target: tavern$0.PackTarget, expected: tavern$0.PackRevision, edits: tavern$0.PackEdit[] | null): $CancellablePromise<tavern$0.PackScopeView> {
     return $Call.ByID(147979615, target, expected, edits);
 }
@@ -1212,6 +1220,10 @@ export function TavernSetStateValue(cardID: string, id: string, revision: string
 
 export function TavernShelf(): $CancellablePromise<tavern$0.Character[] | null> {
     return $Call.ByID(4263371817);
+}
+
+export function TavernStartScriptPanel(cardID: string, id: string, digest: string, panelID: string): $CancellablePromise<tavern$0.ScriptPanel> {
+    return $Call.ByID(3500827200, cardID, id, digest, panelID);
 }
 
 export function TavernState(cardID: string, id: string): $CancellablePromise<tavern$0.StateSnapshot> {

@@ -69,6 +69,7 @@ export type {
     ScriptCatalog,
     ScriptEntry,
     ScriptIssue,
+    ScriptPanel,
     ScriptResult,
     SearchHit,
     StateEdit,
