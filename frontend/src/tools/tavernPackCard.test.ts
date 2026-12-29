@@ -92,6 +92,7 @@ it("requires consent for the entire manifest cast and rechecks its size before s
   service.TavernPackCardSources.mockResolvedValue({ ...source, offers: [cast] })
   await open()
   expect(dialog().textContent).toContain("清单角色 · 2（必需）")
+  expect(dialog().textContent).toContain("成员自带的世界书和深度提示")
   expect(dialog().textContent).toContain("不包含已创建角色的本地修改")
   expect(check().disabled).toBe(true)
   choices()[0].click()

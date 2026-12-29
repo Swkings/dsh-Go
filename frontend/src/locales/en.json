@@ -3442,7 +3442,7 @@
   "此版本不可用，请选择其他版本。": "This version is unavailable. Choose another version.",
   "绑定范围无效，请重新选择角色或对话。": "Invalid binding scope. Select the character or chat again.",
   "绑定更改无效，请检查版本和顺序。": "Invalid binding changes. Check the versions and order.",
-  "整组导出包内原始角色声明，不包含已创建角色的本地修改、对话或关联记录。": "Exports the entire original cast from the pack. Local edits to created characters, chats and links are excluded.",
+  "整组导出包内原始角色声明，包含成员自带的世界书和深度提示。不包含已创建角色的本地修改、对话或关联记录。": "Exports the original cast, including each member’s embedded lorebook and depth prompt. Excludes local edits to created characters, chats and links.",
   "背景图片": "Background image",
   "清单角色图片": "Image for a character in the manifest",
   "背景与清单角色共用的图片": "Image shared by the background and characters in the manifest",

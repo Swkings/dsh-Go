@@ -3442,7 +3442,7 @@
   "此版本不可用，请选择其他版本。": "Esta versión no está disponible. Elige otra.",
   "绑定范围无效，请重新选择角色或对话。": "El ámbito del vínculo no es válido. Vuelve a elegir el personaje o el chat.",
   "绑定更改无效，请检查版本和顺序。": "Los cambios en los vínculos no son válidos. Comprueba las versiones y el orden.",
-  "整组导出包内原始角色声明，不包含已创建角色的本地修改、对话或关联记录。": "Se exporta el reparto original completo del paquete. Se excluyen los cambios locales en los personajes creados, los chats y los vínculos.",
+  "整组导出包内原始角色声明，包含成员自带的世界书和深度提示。不包含已创建角色的本地修改、对话或关联记录。": "Se exporta el reparto original con el libro de mundo y la instrucción de profundidad de cada miembro. Se excluyen los cambios locales de los personajes creados, los chats y los vínculos.",
   "背景图片": "Imagen de fondo",
   "清单角色图片": "Imagen de un personaje del manifiesto",
   "背景与清单角色共用的图片": "Imagen compartida entre el fondo y los personajes del manifiesto",

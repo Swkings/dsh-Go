@@ -147,7 +147,13 @@ export function packCard(dialog: HTMLDialogElement, card: Card, chat?: Chat) {
         choices.append(choice.element)
         if (offer.kind === "cast")
           choices.append(
-            el("p", "muted", tr("整组导出包内原始角色声明，不包含已创建角色的本地修改、对话或关联记录。")),
+            el(
+              "p",
+              "muted",
+              tr(
+                "整组导出包内原始角色声明，包含成员自带的世界书和深度提示。不包含已创建角色的本地修改、对话或关联记录。",
+              ),
+            ),
           )
         return { offer, input: choice.input }
       })
