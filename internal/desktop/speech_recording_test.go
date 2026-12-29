@@ -46,7 +46,7 @@ func recordingService(t *testing.T, recorder Recorder, host http.HandlerFunc) (*
 
 func TestSpeechRecordingControls(t *testing.T) {
 	ctx, id := t.Context(), uuid.NewString()
-	noNative := New(nil)
+	noNative := NewWithPlatform(nil, nil, Platform{})
 	if _, err := noNative.SpeechRecording(ctx, "1", id, "start", 1); err == nil || err.Error() != "speech/unavailable" {
 		t.Fatal("platform without recorder accepted capture")
 	}

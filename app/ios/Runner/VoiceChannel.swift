@@ -1,4 +1,8 @@
 import AVFoundation
+
+typealias VoiceEmit = ([String: Any]) -> Void
+
+#if !DSH_WAILS_RECORDER
 import Flutter
 import Speech
 import UIKit
@@ -6,8 +10,6 @@ import UIKit
 // dsh/voice and its events, after android/.../voice/VoicePlugin.kt: the system's
 // recognizer with partial results, and a 16 kHz PCM recorder for the engine's own
 // recognizer. Everything but the audio tap runs on the main thread.
-
-private typealias VoiceEmit = ([String: Any]) -> Void
 
 private protocol VoiceSession: AnyObject {
   /// The `VoiceError` code for losing the microphone.
@@ -255,9 +257,16 @@ private final class RecognizerSession: VoiceSession {
   }
 }
 
+extension RecorderSession: VoiceSession {
+  func finish(_ result: @escaping FlutterResult) {
+    finishWave { wav in result(wav.map { FlutterStandardTypedData(bytes: $0) }) }
+  }
+}
+#endif
+
 // MARK: - The recorder
 
-private final class RecorderSession: VoiceSession {
+final class RecorderSession {
   let audioFailure = 100
 
   private static let sampleRate = 16_000
@@ -294,16 +303,16 @@ private final class RecorderSession: VoiceSession {
       if converter == nil { converter = AVAudioConverter(from: buffer.format, to: target) }
       guard let active = converter, let chunk = Self.converted(buffer, with: active, to: target) else { return }
       let level = inputLevel(buffer)
-      onMain { self?.add(chunk, level: level) }
+      DispatchQueue.main.async { self?.add(chunk, level: level) }
     }
   }
 
-  func finish(_ result: @escaping FlutterResult) {
+  func finishWave(_ result: @escaping (Data?) -> Void) {
     microphone.stop()
     // Queued behind what the tap had already sent here.
-    onMain { [self] in
+    DispatchQueue.main.async { [self] in
       over = true
-      result(pcm.isEmpty ? nil : FlutterStandardTypedData(bytes: Self.wav(pcm)))
+      result(pcm.isEmpty ? nil : Self.wav(pcm))
       emit(["type": "end"])
     }
   }
@@ -451,6 +460,7 @@ private func inputLevel(_ buffer: AVAudioPCMBuffer) -> Double {
   return Double(min(max((decibels + 50) / 40, 0), 1))
 }
 
+#if !DSH_WAILS_RECORDER
 /// Network PCM chunks are byte-framed, not sample-framed. A 16-bit sample may
 /// straddle two chunks; dropping either chunk turns speech into stutter.
 struct IOSPCMChunkJoiner {
@@ -910,3 +920,4 @@ final class IOSSpeechChannel: NSObject {
     return data
   }
 }
+#endif

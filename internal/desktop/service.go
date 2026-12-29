@@ -101,6 +101,7 @@ func New(emit func(string, any)) *Service {
 		Computers: vault.Record("computers-v1"),
 		SSH:       vault.Record("ssh-profiles-v1"),
 		PhoneSSH:  mobilePlatform,
+		Recorder:  mobile.SpeechRecorder(),
 	})
 }
 
@@ -193,6 +194,7 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 		delete(s.streams, key)
 	}
 	old, previous, agents := s.client, s.tunnel, s.paired
+	mobile.DiscardRecording()
 	s.client, s.tunnel = next, tunnel
 	s.draftScope = newDraftScope(owner)
 	s.connectionGeneration++

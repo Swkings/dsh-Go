@@ -59,7 +59,10 @@ def link(source, stage, bundle, archive, sdk, sysroot, triple, libs, *, embedded
     main = stage / "main.o"
     subprocess.run([*xcrun, "clang", "-isysroot", sysroot, "-target", triple, "-c", source / "replay_main.m",
                     "-o", main], check=True)
-    # Both hosts use WidgetCenter. The Objective-C entry point starts Go,
+    audio = stage / "DshAudioSafe.o"
+    subprocess.run([*xcrun, "clang", "-isysroot", sysroot, "-target", triple, "-fobjc-arc", "-c",
+                    RUNNER / "DshAudioSafe.m", "-o", audio], check=True)
+    # Both hosts use WidgetCenter and foreground recording. The Objective-C entry point starts Go,
     # and only the embedded host needs NodeMobile and its native libraries.
     swift = ["-sdk", sysroot, "-target", triple, "-module-name", "DshGoEngine" if embedded else "DshGo"]
     if embedded:
@@ -67,6 +70,9 @@ def link(source, stage, bundle, archive, sdk, sysroot, triple, libs, *, embedded
                   ROOT / "build/mobile/iosEngine.swift", "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
                   "-lcompression"]
     subprocess.run([*xcrun, "swiftc", "-swift-version", "5", "-parse-as-library", "-O", *swift,
+                    "-D", "DSH_WAILS_RECORDER", "-import-objc-header", ROOT / "build/mobile/iosRecorder.h",
+                    RUNNER / "PetOverlay/PetOverlayState.swift", RUNNER / "IOSAudioSessionCoordinator.swift",
+                    RUNNER / "VoiceChannel.swift", ROOT / "build/mobile/iosRecorder.swift", audio,
                     ROOT / "build/mobile/iosWidget.swift", main, "-Xlinker", "-force_load", "-Xlinker", archive,
                     *libs, "-framework", "WidgetKit", "-lresolv", "-o", bundle / "dsh-go"], check=True)
     if embedded:

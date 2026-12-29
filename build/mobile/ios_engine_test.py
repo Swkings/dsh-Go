@@ -63,6 +63,9 @@ class IOSEngineTest(unittest.TestCase):
         self.assertTrue(info["LSSupportsOpeningDocumentsInPlace"])
         for key in ("UIFileSharingEnabled", "UTExportedTypeDeclarations"):
             self.assertNotIn(key, info)
+        self.assertTrue(info["NSMicrophoneUsageDescription"])
+        self.assertNotIn("NSSpeechRecognitionUsageDescription", info)
+        self.assertNotIn("audio", info.get("UIBackgroundModes", []))
         registration, = info["CFBundleURLTypes"]
         self.assertEqual(registration["CFBundleURLSchemes"], [info["CFBundleIdentifier"]])
         self.assertEqual(info["DSHCompanionURL"], info["CFBundleIdentifier"] + "://open/companion")
@@ -103,7 +106,16 @@ class IOSEngineTest(unittest.TestCase):
                   patch.object(engine, "require_prepared"), patch.object(engine, "embed") as embed,
                   patch.object(subprocess, "run") as link):
                 build.ios(stage, "device", embedded)
-            clang, args = (call.args[0] for call in link.call_args_list)
+            clang, audio, args = (call.args[0] for call in link.call_args_list)
+            self.assertIn(engine.RUNNER / "DshAudioSafe.m", audio)
+            self.assertIn(stage / "DshAudioSafe.o", args)
+            self.assertIn("DSH_WAILS_RECORDER", args)
+            self.assertIn(HERE / "iosRecorder.h", args)
+            self.assertIn(HERE / "iosRecorder.swift", args)
+            self.assertIn(engine.RUNNER / "VoiceChannel.swift", args)
+            self.assertIn(engine.RUNNER / "IOSAudioSessionCoordinator.swift", args)
+            self.assertIn(engine.RUNNER / "PetOverlay/PetOverlayState.swift", args)
+            self.assertIn(("-framework", "AVFoundation"), zip(args, args[1:]))
             self.assertIn(stage / "replay_main.m", clang)
             self.assertIn("swiftc", args)
             self.assertIn(("-framework", "QuickLook"), zip(args, args[1:]))
@@ -181,11 +193,11 @@ class IOSEngineTest(unittest.TestCase):
                 engine.link(stage, stage, bundle, stage / "go.a", sdk, "sysroot", "triple", ["-framework", "UIKit"], embedded=True)
             commands = [call.args[0] for call in run.call_args_list]
             self.assertIn(stage / "replay_main.m", commands[0])
-            self.assertIn("DSH_WAILS_ENGINE", commands[1])
-            self.assertIn(engine.RUNNER / "EngineRuntime.swift", commands[1])
-            self.assertIn(engine.RUNNER / "EngineChannel.swift", commands[1])
-            self.assertIn(stage / "go.a", commands[1])
-            self.assertEqual(commands[2][1:], [engine.ROOT / "tooling/ios/build-engine-native.sh", sdk, stage / "ios-native"])
+            self.assertIn("DSH_WAILS_ENGINE", commands[2])
+            self.assertIn(engine.RUNNER / "EngineRuntime.swift", commands[2])
+            self.assertIn(engine.RUNNER / "EngineChannel.swift", commands[2])
+            self.assertIn(stage / "go.a", commands[2])
+            self.assertEqual(commands[3][1:], [engine.ROOT / "tooling/ios/build-engine-native.sh", sdk, stage / "ios-native"])
             dst = bundle / "Frameworks"
             self.assertEqual({p.stem for p in dst.iterdir()}, {"NodeMobile", *engine.NATIVE})
             self.assertEqual((dst / "NodeMobile.framework/NodeMobile").read_text(), sdk)

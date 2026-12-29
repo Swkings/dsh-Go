@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"sync"
 
 	"github.com/Swkings/dsh-Go/internal/desktop"
 	"github.com/Swkings/dsh-Go/internal/live2d"
@@ -61,7 +62,14 @@ func main() {
 	})
 	rememberWindowBounds(app, window)
 	if runtime.GOOS == "ios" {
+		// Wails registers native iOS listeners only after the window exists.
+		watchNavigation := sync.OnceFunc(func() {
+			window.OnWindowEvent(events.IOS.WebViewDidStartNavigation, func(*application.WindowEvent) {
+				mobile.DiscardRecording()
+			})
+		})
 		window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+			watchNavigation()
 			mobile.WidgetReady(window.ExecJS)
 		})
 	}
