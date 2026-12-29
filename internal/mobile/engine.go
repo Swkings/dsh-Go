@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"strconv"
+	"strings"
 )
 
 var errUnavailable = errors.New("mobile/unavailable")
@@ -23,6 +25,7 @@ type snapshot struct {
 	SafeAvailable bool   `json:"safeAvailable"`
 	Safe          bool   `json:"safe"`
 	Progress      int    `json:"progress"`
+	RestartRev    int64  `json:"restartRevision"`
 	Port          int    `json:"port"`
 	Token         string `json:"token"`
 }
@@ -37,11 +40,25 @@ func decode(data string) (snapshot, error) {
 
 // Public state is an explicit allowlist. Never return native credentials to the WebView.
 func (s snapshot) public() map[string]any {
-	return map[string]any{
+	public := map[string]any{
 		"phase": s.Phase, "error": s.Error, "dsh": s.DSH, "node": s.Node,
 		"method": s.Method, "current": s.Current, "direct": s.Direct, "progress": s.Progress,
 		"phone": s.Phone, "safeAvailable": s.SafeAvailable, "safe": s.Safe,
 	}
+	if s.Phase == "ready" && s.RestartRev > 0 {
+		public["restartRevision"] = s.RestartRev
+	}
+	return public
+}
+
+// The native owner compares this launch number under the same lock as stop.
+func restartAction(action string) bool {
+	id, ok := strings.CutPrefix(action, "restart:")
+	if !ok || id == "" || id[0] == '0' {
+		return false
+	}
+	_, err := strconv.ParseUint(id, 10, 63)
+	return err == nil
 }
 
 // ArkWeb owns an asynchronous engine channel per document. Android and iOS
@@ -78,7 +95,9 @@ func (d Driver) Command(ctx context.Context, action string) (map[string]any, err
 		}
 		return protection(data)
 	default:
-		return nil, errors.New("mobile/invalid-action")
+		if d != nil || (runtime.GOOS != "android" && runtime.GOOS != "ios") || !restartAction(action) {
+			return nil, errors.New("mobile/invalid-action")
+		}
 	}
 	state, err := d.request(ctx, action)
 	if err != nil {
@@ -86,6 +105,9 @@ func (d Driver) Command(ctx context.Context, action string) (map[string]any, err
 			return snapshot{Phase: "unavailable"}.public(), nil
 		}
 		return nil, err
+	}
+	if d != nil {
+		state.RestartRev = 0
 	}
 	return state.public(), nil
 }

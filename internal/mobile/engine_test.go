@@ -95,3 +95,42 @@ func TestBackgroundProtectionIsEmbeddedOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestRestartOnlyForCurrentNativeEngine(t *testing.T) {
+	for _, invalid := range []string{
+		"restart", "restart:", "restart:0", "restart:01", "restart:+1", "restart:-1",
+		"restart:1\x00", "restart:9223372036854775808", "credentials:1",
+	} {
+		if restartAction(invalid) {
+			t.Fatalf("accepted %q", invalid)
+		}
+	}
+	if !restartAction("restart:123") {
+		t.Fatal("rejected launch number")
+	}
+	for _, test := range []struct {
+		raw  string
+		want any
+	}{
+		{`{"phase":"ready","restartRevision":123}`, int64(123)},
+		{`{"phase":"ready"}`, nil},
+		{`{"phase":"stopping","restartRevision":123}`, nil},
+	} {
+		state, err := decode(test.raw)
+		if err != nil || state.public()["restartRevision"] != test.want {
+			t.Fatal("unexpected restart capability")
+		}
+	}
+	driver := Driver(func(_ context.Context, action string) (string, error) {
+		if action != "status" {
+			t.Fatal("restart reached ArkWeb")
+		}
+		return `{"phase":"ready","restartRevision":1}`, nil
+	})
+	if status, err := driver.Command(t.Context(), "status"); err != nil || status["restartRevision"] != nil {
+		t.Fatal("restart advertised on ArkWeb")
+	}
+	if _, err := driver.Command(t.Context(), "restart:1"); err == nil || err.Error() != "mobile/invalid-action" {
+		t.Fatal("expected ArkWeb rejection")
+	}
+}

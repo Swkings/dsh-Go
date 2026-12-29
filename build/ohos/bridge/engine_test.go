@@ -4,6 +4,23 @@ package main
 
 import "testing"
 
+func TestMobileRestartCannotReachArkWeb(t *testing.T) {
+	for _, embedded := range []bool{false, true} {
+		requests, replies := make(chan []byte, 1), make(chan []byte, 1)
+		b, err := open(func(raw []byte) { replies <- raw }, func(raw []byte) { requests <- raw }, embedded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer b.close()
+		if !b.send(message(t, b, "MobileEngine", "restart:1")) {
+			t.Fatal("missing command binding")
+		}
+		if companionFrame[response](t, replies).Error != "mobile/invalid-action" || len(requests) != 0 {
+			t.Fatal("restart must never reach the embedded Node environment")
+		}
+	}
+}
+
 func TestBackgroundProtectionRequiresEmbeddedEngine(t *testing.T) {
 	for _, embedded := range []bool{false, true} {
 		requests, replies := make(chan []byte, 1), make(chan []byte, 1)
