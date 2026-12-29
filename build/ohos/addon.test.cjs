@@ -567,6 +567,44 @@ if (target?.ssh) {
     assert.equal(updates.length, 2)
   })
 
+  test("system shares use the private draft callback and never send text to the host", {timeout: 5000}, async t => {
+    const {DraftChannel, vault} = await drafts(t)
+    const source = fs.readFileSync(path.join(__dirname, "app/entry/src/main/ets/DocumentShare.ets"), "utf8")
+    const data = require("node:module").stripTypeScriptTypes(source)
+    const {DocumentShare} = await import("data:text/javascript;base64," + Buffer.from(data).toString("base64"))
+    const {call, event} = page(t, listener => new DraftChannel(vault,
+      (receive, engine) => addon.open(listener, receive, engine), null, undefined, undefined, undefined,
+      new DocumentShare(listener)))
+    DocumentShare.foreground(true)
+    const incoming = event("mobile:replay")
+    let read = 0
+    const content = "https://example.invalid/"
+    DocumentShare.receive({}, {launchReasonMessage: "ReasonMessage_SystemShare"}, async () => {
+      read++
+      return [{utd: "general.hyperlink", title: "Title", content}]
+    }, () => crypto.randomUUID())
+    assert.equal(await incoming, undefined)
+    const id = await call("PendingReplay")
+    await assert.rejects(call("ResolveReplay", id, true), /dsh\/disconnected/)
+    assert.equal(read, 0)
+    let requests = 0
+    const credential = crypto.randomUUID()
+    const server = require("node:http").createServer((req, res) => {
+      requests++
+      assert.ok(req.url === "/?token=" + credential)
+      res.writeHead(303, {"set-cookie": "dsh-auth-test=" + credential, location: "/"})
+      res.end()
+    })
+    t.after(() => { server.close(); server.closeAllConnections() })
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+    await call("Connect", "http://127.0.0.1:" + server.address().port + "/?token=" + credential)
+    assert.deepEqual(await call("ResolveReplay", id, true), {text: "Title\n" + content})
+    assert.equal(await call("PendingReplay"), "")
+    await assert.rejects(call("ResolveReplay", id, true), /share\/stale/)
+    assert.equal(read, 1)
+    assert.equal(requests, 1)
+  })
+
   test("ArkWeb bindings admit only client methods and stop at close", {timeout: 5000}, async t => {
     assert.throws(() => addon.open(null), /ohos\/listener/)
     assert.throws(() => addon.open(() => {}, null), /ohos\/listener/)

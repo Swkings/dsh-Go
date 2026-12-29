@@ -72,10 +72,18 @@ class Staging(unittest.TestCase):
             self.assertEqual(product["runtimeOS"], platform)
             module = json.loads((main / "module.json5").read_bytes())["module"]
             self.check_recorder(main)
-            self.assertEqual(module["abilities"][0]["skills"], [
+            skills = [
                 {"entities": ["entity.system.home"], "actions": ["action.system.home"]},
                 {"entities": ["entity.system.browsable"], "actions": ["ohos.want.action.viewData"],
-                 "uris": [{"scheme": "dshgo", "host": "open", "path": "companion"}]}])
+                 "uris": [{"scheme": "dshgo", "host": "open", "path": "companion"}]}]
+            if not public:
+                skills.append({"actions": ["ohos.want.action.sendData"], "uris": [
+                    {"scheme": "file", "utd": "general.text", "maxFileSupported": 1}]})
+            self.assertEqual(module["abilities"][0]["skills"], skills)
+            adapter = (main / "ets/ShareSource.ets").read_text()
+            self.assertEqual("@kit.ShareKit" in adapter, not public)
+            self.assertEqual((main / "ets/HmsShareKit.ets").is_file(), not public)
+            hap.check_permissions(module, False)
             self.assertTrue((main / module["abilities"][0]["srcEntry"]).is_file())
             self.check_vault(main)
             self.check_widget(main)
