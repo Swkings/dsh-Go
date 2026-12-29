@@ -45,7 +45,13 @@ export function refreshReplyCard(card: Element) {
       control.update({
         ...state,
         send: body => {
-          if (view.isConnected && card.contains(view) && states.get(card) === state) state.send!(body)
+          if (
+            view.isConnected &&
+            !view.closest("[hidden],[inert]") &&
+            card.contains(view) &&
+            states.get(card) === state
+          )
+            state.send!(body)
         },
       })
     } else control.update(state)

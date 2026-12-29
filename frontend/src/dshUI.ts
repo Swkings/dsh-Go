@@ -14,6 +14,8 @@ import { cardTemplate, resolveCard } from "./dshUILive"
 import { bindInputs, editedData, type Draft } from "./dshUIInputData"
 import { keepInput, localInput, type Edit } from "./dshUIInputs"
 import { formView } from "./dshUIForm"
+import { layoutView, type LayoutState } from "./dshUILayout"
+import { hasSections } from "./dshUILayoutData"
 import { checklist, quiz, type PickState } from "./dshUIPractice"
 import { timer, type ClockState } from "./dshUITimer"
 import { disposeTimers } from "./dshUITimerHost"
@@ -118,23 +120,48 @@ type CardProgress = {
   source: string
   picks: Map<number, PickState>
   clocks: Map<number, ClockState>
+  layouts: Map<number, LayoutState>
   draft: Draft
 }
 const progress = new WeakMap<Element, Map<number, CardProgress>>()
 
-function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, change: Edit, saved?: CardProgress) {
+function drawCard(
+  { root, data, incomplete, limits }: ReturnType<typeof resolveCard>,
+  change: Edit,
+  saved?: CardProgress,
+) {
   const picks = new Map<number, PickState>()
   const clocks = new Map<number, ClockState>()
   const parts: { node: Data; view: HTMLElement }[] = []
   const forms: ReturnType<typeof formView>[] = []
+  const layouts = new Map<number, LayoutState>()
+  const containers: ReturnType<typeof layoutView>[] = []
   let nodes = 0
   function render(node: Data, depth: number): HTMLElement {
-    if (depth > 6 || ++nodes > 40 || (node.data != null && !(node.type === "chart" && Array.isArray(node.data))))
+    if (
+      depth > limits.depth ||
+      ++nodes > limits.nodes ||
+      (node.data != null && !(node.type === "chart" && Array.isArray(node.data)))
+    )
       throw invalid
+    if (node.type === "grid" || node.type === "collapsible" || hasSections(node.type)) {
+      const index = nodes
+      // Each section header costs a node, even on a hidden page.
+      if (hasSections(node.type) && (nodes += items(node.items, 8).length) > limits.nodes) throw invalid
+      const layout = layoutView(
+        node,
+        limits.children,
+        child => render(child, depth + 1),
+        saved?.layouts.get(index),
+      )
+      layouts.set(index, layout.state)
+      containers.push(layout)
+      return layout.view
+    }
     if (node.type === "row" || node.type === "stack" || node.type === "form") {
       const layout = el("div", node.type === "row" ? "dsh-ui-row" : "dsh-ui-stack")
       const start = parts.length
-      for (const child of items(node.children, 16)) layout.append(render(object(child), depth + 1))
+      for (const child of items(node.children, limits.children)) layout.append(render(object(child), depth + 1))
       if (node.type === "form") {
         const inputs = parts.slice(start).flatMap(part => (typeof part.node.bind === "string" ? [part.node] : []))
         const form = formView(node, layout, inputs)
@@ -196,7 +223,7 @@ function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, ch
   const title = root.title != null ? el("strong", "dsh-ui-title", text(root.title, 80)) : null
   if (title) card.append(title)
   card.append(render(root, 1))
-  return { card, parts, forms, picks, clocks, title, incomplete }
+  return { card, parts, forms, picks, clocks, title, incomplete, layouts, containers }
 }
 
 function cardFor(source: string, saved?: CardProgress) {
@@ -213,7 +240,7 @@ function cardFor(source: string, saved?: CardProgress) {
   const draft = new Map(saved?.draft)
   const frame = drawCard(resolveCard(template, editedData(template.seed, draft), draft), change, saved)
   const { card, title, forms } = frame
-  const state: CardProgress = { source, draft, picks: frame.picks, clocks: frame.clocks }
+  const state: CardProgress = { source, draft, picks: frame.picks, clocks: frame.clocks, layouts: frame.layouts }
   let parts = frame.parts
   const status = el("small", "dsh-ui-incomplete")
   status.setAttribute("role", "status")
@@ -261,6 +288,7 @@ function cardFor(source: string, saved?: CardProgress) {
     state.draft = nextDraft
     state.picks = next.picks
     state.clocks = next.clocks
+    frame.containers.forEach((layout, i) => layout.update(next.containers[i].info))
     status.textContent = next.incomplete ? tr("部分数据缺失或无法计算。") : ""
     forms.forEach((form, i) => form.changed(next.forms[i].info))
     refreshReplyCard(card)
@@ -299,7 +327,7 @@ export function assistantMarkdown(masked: string, previous?: Element) {
     if (!fence || !last.startsWith(fence)) return
     try {
       const { card, state, inputs } = cardFor(token.text, saved?.get(slot))
-      if (state && (inputs || state.picks.size || state.clocks.size)) cards.set(slot, state)
+      if (state && (inputs || state.picks.size || state.clocks.size || state.layouts.size)) cards.set(slot, state)
       const original = el("details", "dsh-ui-source")
       original.append(el("summary", "", tr("查看原文")))
       block.replaceWith(card)

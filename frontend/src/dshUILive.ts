@@ -4,6 +4,7 @@
 // See THIRD_PARTY_NOTICES.md.
 import { invalid, object, text, type Data } from "./dshUIFields"
 import { compileFormula } from "./dshUIFormula"
+import { hasChildren, hasSections, limitsFor, sectionsOf } from "./dshUILayoutData"
 
 export function record(value: unknown): value is Data {
   return !!value && typeof value === "object" && !Array.isArray(value)
@@ -70,7 +71,7 @@ export function cardTemplate(raw: Data) {
     if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name) || typeof source !== "string") throw invalid
     return [name, source] as const
   })
-  return { template, seed, formulas }
+  return { template, seed, formulas, limits: limitsFor(template) }
 }
 
 export function resolveCard(
@@ -116,7 +117,17 @@ export function resolveCard(
   // into a chart is valid, converting it into a row of components is not.
   function component(node: Data): Data {
     if (typeof node.type !== "string" || node.action != null || node.calc != null) throw invalid
-    if (node.type !== "stack" && node.type !== "row" && node.type !== "form") {
+    if (hasSections(node.type)) {
+      const { items, ...fields } = node
+      return {
+        ...object(resolve(fields)),
+        items: sectionsOf(node, card.limits.children).map(section => ({
+          label: resolve(section.label),
+          children: section.children.map(component),
+        })),
+      }
+    }
+    if (!hasChildren(node.type)) {
       const fields = object(resolve(node))
       if (typeof node.bind === "string") fields.value = draft?.get(node.bind) ?? lookup(data, node.bind.split("."))
       return fields
@@ -127,5 +138,5 @@ export function resolveCard(
     return { ...object(resolve(fields)), children: list.map(child => component(object(child))) }
   }
   const root = component(card.template)
-  return { root, data, incomplete }
+  return { root, data, incomplete, limits: card.limits }
 }

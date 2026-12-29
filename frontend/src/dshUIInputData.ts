@@ -5,6 +5,7 @@
 import { invalid, items, object, type Data } from "./dshUIFields"
 import { compileFormula } from "./dshUIFormula"
 import { lookup, record, type cardTemplate } from "./dshUILive"
+import { hasChildren, hasSections, sectionsOf } from "./dshUILayoutData"
 
 export type Draft = Map<string, unknown>
 const controls = new Set([
@@ -64,7 +65,7 @@ function untouched(node: Data) {
 
 // Only visit declared components, never objects read from the card's data.
 export function bindInputs(card: ReturnType<typeof cardTemplate>) {
-  const { seed, template, formulas } = card
+  const { seed, template, formulas, limits } = card
   const fields: Data[] = []
   const used = new Set([...Object.keys(seed), ...formulas.map(([name]) => name)])
   const bound: string[] = []
@@ -86,8 +87,12 @@ export function bindInputs(card: ReturnType<typeof cardTemplate>) {
       // Chat forms always reply to this conversation. Plugin targets are ignored.
       delete node.submit
     }
-    if (node.type === "row" || node.type === "stack" || node.type === "form") {
-      for (const child of items(node.children, 16)) collect(object(child), inForm || node.type === "form")
+    if (hasChildren(node.type)) {
+      for (const child of items(node.children, limits.children))
+        collect(object(child), inForm || node.type === "form")
+    } else if (hasSections(node.type)) {
+      for (const section of sectionsOf(node, limits.children))
+        for (const child of section.children) collect(child, inForm)
     }
   }
   collect(template)
