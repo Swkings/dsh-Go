@@ -422,6 +422,18 @@ export class SessionList {
       }
     }
     const scope = state.importScope
+    const reads = this.reads
+    if (scope && reads?.importScope === scope) {
+      const unread = button(tr("恢复旧版未读标记"), undefined, "unread-import")
+      preferences.append(unread)
+      unread.onclick = () => {
+        if (!dialog.open || this.reads !== reads || this.suspended) return
+        dialog.close()
+        this.trackEditor(reads.showImport(() => {
+          if (this.reads === reads) this.render()
+        }))
+      }
+    }
     const importDraft = this.importDraft
     if (scope && importDraft) {
       const draft = button(tr("恢复旧版文字草稿"), undefined, "draft-import")

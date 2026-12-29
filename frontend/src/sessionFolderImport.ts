@@ -13,6 +13,8 @@ const messages = translatedLabels({
   "workspace-import/check-failed": "无法核对主机的工作区列表，未导入。",
   "workspace-import/not-empty": "已有工作区置顶或分组，无法导入。",
   "workspace-import/unconfirmed": "无法确认导入结果，请重新连接后查看工作区。",
+  "unread-import/invalid-file": "文件无效或没有当前主机的阅读记录。",
+  "unread-import/unconfirmed": "无法确认恢复结果，请重新连接后查看未读对话。",
   "drawer/invalid-file": "文件无效或没有当前主机的会话文件夹设置。",
   "drawer/not-empty": "已有会话文件夹，无法导入。",
   "drawer/expired": "预览已失效，请重新选择偏好文件。",

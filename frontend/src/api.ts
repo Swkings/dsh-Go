@@ -175,6 +175,8 @@ export const api = {
   saveSessionFolders: service.SaveSessionFolders,
   loadSessionSeen: service.LoadSessionSeen,
   saveSessionSeen: service.SaveSessionSeen,
+  previewLegacyUnread: service.PreviewLegacyUnread,
+  applyLegacyUnread: service.ApplyLegacyUnread,
   loadWorkspaceSelection: service.LoadWorkspaceSelection,
   saveWorkspaceSelection: service.SaveWorkspaceSelection,
   previewLegacyWorkspaceOrganization: service.PreviewLegacyWorkspaceOrganization,
