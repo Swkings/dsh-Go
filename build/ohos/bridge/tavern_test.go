@@ -126,6 +126,18 @@ func TestTavernRequiresNativeStorage(t *testing.T) {
 	}
 }
 
+func TestTavernLegacyEventQueue(t *testing.T) {
+	v := openTavern(t)
+	v.start("TavernCreateCard", "Bird", "", "Hello")
+	card := v.result("").(map[string]any)["id"].(string)
+	v.start("TavernNewChat", card, "Player")
+	chat := v.result("").(map[string]any)["id"].(string)
+	v.start("TavernLegacyEventPrompts", card, chat)
+	v.result("tavern/director-pack-prompts-unavailable")
+	v.start("TavernAdoptLegacyEventPrompts", card, chat, "unreviewed")
+	v.result("tavern/director-pack-prompts-unavailable")
+}
+
 func TestTavernNativeDocuments(t *testing.T) {
 	v := openTavern(t)
 	card := []byte(`{"name":"Bird","first_mes":"Hello"}`)

@@ -142,6 +142,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"TavernRemember", "TavernSetRemember", "TavernDecideRemember",
 		"TavernRolls", "TavernSetRolls",
 		"TavernDirector", "TavernSetDirector", "TavernSetDirectorMemory", "TavernSetDirectorPackPrompts", "TavernSetDirectorPackStateEvents", "TavernRunDirector",
+		"TavernLegacyEventPrompts", "TavernAdoptLegacyEventPrompts",
 		"TavernNewGroup", "TavernSetGroup", "TavernGroupSend", "TavernGroupRegenerate",
 		"TavernNewChat", "TavernImportChat", "TavernChat", "TavernSearch", "TavernExportChat", "TavernSend",
 		"TavernChange", "TavernRegenerate", "TavernConfirmMigration", "TavernConfirmMigrationBindings",
