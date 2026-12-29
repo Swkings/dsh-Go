@@ -20,6 +20,7 @@ type ProfilePreview struct {
 type pendingProfile struct {
 	id   string
 	plan *dsh.ProfilePlan
+	file *openedProfile
 }
 
 var errProfileStale = errors.New("profile/stale")
@@ -37,13 +38,17 @@ func (s *Service) PreviewProfile(ctx context.Context, text string) (*ProfilePrev
 	if err != nil {
 		return nil, err
 	}
+	return s.previewProfile(ctx, c, review, input)
+}
+
+func (s *Service) previewProfile(ctx context.Context, c *dsh.Client, review *pendingProfile, input *share.Profile) (*ProfilePreview, error) {
 	plan, err := c.PreviewProfile(ctx, input)
 	if err != nil {
 		return nil, publicFailure(err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.profile != review {
+	if s.profile != review || !s.currentProfile(review.file) {
 		return nil, errProfileStale
 	}
 	review.id, review.plan = uuid.NewString(), plan
@@ -53,7 +58,7 @@ func (s *Service) PreviewProfile(ctx context.Context, text string) (*ProfilePrev
 func (s *Service) ApplyProfile(ctx context.Context, id string, selected []string) ([]dsh.ProfileResult, error) {
 	s.mu.Lock()
 	review, c := s.profile, s.client
-	if review == nil || review.plan == nil || review.id != id {
+	if review == nil || review.plan == nil || review.id != id || !s.currentProfile(review.file) {
 		s.mu.Unlock()
 		return nil, errProfileStale
 	}

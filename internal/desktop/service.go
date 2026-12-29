@@ -62,6 +62,7 @@ type Service struct {
 	promptFiles          map[string]*pendingFile
 	profile              *pendingProfile
 	replay               mobile.ReplayPage
+	openedProfile        *openedProfile
 	workshop             workshop.Library
 	overlayMu            sync.Mutex
 	petAsks              petAskState
@@ -199,6 +200,7 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	}
 	clear(s.promptFiles)
 	s.profile = nil
+	s.openedProfile = nil
 	s.cloudSession, _ = tunnel.(*remote.Session)
 	s.paired = nil
 	if session, ok := tunnel.(*gateway.Session); ok {

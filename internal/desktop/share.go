@@ -58,6 +58,23 @@ func (s *Service) PendingReplay() string {
 	return s.replay.Pending(func() { s.emit("mobile:replay", nil) })
 }
 
-func (s *Service) ResolveReplay(id string, accept bool) (*share.Replay, error) {
-	return s.replay.Resolve(id, accept)
+// The profile itself stays on this side of the bridge. Reading a document
+// never contacts the host; only an explicit preview may request its schema.
+type OpenedShare struct {
+	Replay  *share.Replay `json:"replay,omitempty"`
+	Profile bool          `json:"profile,omitempty"`
+}
+
+func (s *Service) ResolveReplay(id string, accept bool) (*OpenedShare, error) {
+	s.mu.Lock()
+	generation := s.connectionGeneration
+	s.mu.Unlock()
+	file, err := s.replay.Resolve(id, accept)
+	if err != nil || file == nil {
+		return nil, err
+	}
+	if file.Replay != nil {
+		return &OpenedShare{Replay: file.Replay}, nil
+	}
+	return s.holdOpenedProfile(id, generation, file)
 }

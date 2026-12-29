@@ -16,7 +16,33 @@ var replayInbox struct {
 	sync.Mutex
 	id      string
 	claimed bool
+	revoke  chan struct{}
 	page    *ReplayPage
+}
+
+// An accepted profile still needs preview and review. A later file or
+// withdrawal invalidates both without retaining any document in the inbox.
+type OpenedFile struct {
+	Replay  *share.Replay
+	Profile *share.Profile
+	Revoked <-chan struct{}
+}
+
+func (f *OpenedFile) Current() bool {
+	select {
+	case <-f.Revoked:
+		return false
+	default:
+		return true
+	}
+}
+
+func clearReplay() {
+	if replayInbox.revoke != nil {
+		close(replayInbox.revoke)
+		replayInbox.revoke = nil
+	}
+	replayInbox.id = ""
 }
 
 type ReplayPage struct {
@@ -35,6 +61,7 @@ func replaceReplay(owner, next string) {
 		replayInbox.Unlock()
 		return
 	}
+	clearReplay()
 	replayInbox.id, replayInbox.claimed = next, false
 	var signal func()
 	if p := replayInbox.page; p != nil {
@@ -69,7 +96,7 @@ func (p *ReplayPage) Close() {
 			cancel = replayInbox.id
 		}
 		replayInbox.page = nil
-		replayInbox.id = ""
+		clearReplay()
 	}
 	replayInbox.Unlock()
 	if cancel != "" {
@@ -77,11 +104,11 @@ func (p *ReplayPage) Close() {
 	}
 }
 
-func (p *ReplayPage) Resolve(id string, accept bool) (*share.Replay, error) {
+func (p *ReplayPage) Resolve(id string, accept bool) (*OpenedFile, error) {
 	return p.resolve(id, accept, resolveReplay)
 }
 
-func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]byte, error)) (*share.Replay, error) {
+func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]byte, error)) (*OpenedFile, error) {
 	replayInbox.Lock()
 	if id == "" || replayInbox.page != p || replayInbox.id != id || replayInbox.claimed {
 		replayInbox.Unlock()
@@ -90,9 +117,10 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 	replayInbox.claimed = true
 	replayInbox.Unlock()
 	raw, err := read(id, accept)
-	var result *share.Replay
+	var result *OpenedFile
 	if accept && err == nil {
-		result, err = share.Decode(raw)
+		result = new(OpenedFile)
+		result.Replay, result.Profile, err = share.DecodeDocument(raw)
 	}
 	replayInbox.Lock()
 	defer replayInbox.Unlock()
@@ -101,6 +129,15 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 	if replayInbox.page != p || replayInbox.id != id {
 		return nil, errReplayStale
 	}
-	replayInbox.id = ""
-	return result, err
+	if err != nil || !accept {
+		clearReplay()
+		return nil, err
+	}
+	if result.Profile == nil {
+		clearReplay()
+	} else {
+		replayInbox.revoke = make(chan struct{})
+		result.Revoked = replayInbox.revoke
+	}
+	return result, nil
 }

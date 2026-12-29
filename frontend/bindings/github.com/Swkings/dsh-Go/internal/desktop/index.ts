@@ -32,6 +32,7 @@ export type {
     LoginItem,
     LogoutReceipt,
     NativeLabels,
+    OpenedShare,
     PairConnection,
     PluginArchive,
     ProfileExport,

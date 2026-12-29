@@ -215,6 +215,15 @@ export interface NativeLabels {
     "exportPack": string;
 }
 
+/**
+ * The profile itself stays on this side of the bridge. Reading a document
+ * never contacts the host; only an explicit preview may request its schema.
+ */
+export interface OpenedShare {
+    "replay"?: share$0.Replay | null;
+    "profile"?: boolean;
+}
+
 export interface PairConnection {
     "name": string;
     "dsh": boolean;

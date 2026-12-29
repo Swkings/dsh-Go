@@ -270,6 +270,10 @@ export function DesktopCloseToTray(): $CancellablePromise<boolean | null> {
     return $Call.ByID(1753483676);
 }
 
+export function DiscardOpenedProfile(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2623037093, id);
+}
+
 export function DiscardPromptFile(upload: string): $CancellablePromise<void> {
     return $Call.ByID(2406037813, upload);
 }
@@ -517,6 +521,10 @@ export function PreviewLegacySessionFolders(scope: string): $CancellablePromise<
     return $Call.ByID(65416045, scope);
 }
 
+export function PreviewOpenedProfile(id: string): $CancellablePromise<$models.ProfilePreview | null> {
+    return $Call.ByID(3439218683, id);
+}
+
 /**
  * PreviewPluginArchive never accepts a caller-supplied path or hands the
  * selected file to the Host. Only the picker can identify a disposable copy.
@@ -644,7 +652,7 @@ export function ReplyVersions(connection: string): $CancellablePromise<$models.R
     return $Call.ByID(1321655922, connection);
 }
 
-export function ResolveReplay(id: string, accept: boolean): $CancellablePromise<share$0.Replay | null> {
+export function ResolveReplay(id: string, accept: boolean): $CancellablePromise<$models.OpenedShare | null> {
     return $Call.ByID(1031700264, id, accept);
 }
 
