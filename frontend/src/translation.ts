@@ -24,6 +24,7 @@ export class ThinkingBlock {
   constructor(
     private id: string,
     private scope: string,
+    private hidden = false,
   ) {
     this.root.append(el("summary", "", tr("思考过程")), this.actions, this.content)
     if (scope && import.meta.env.MODE !== "ohos")
@@ -36,6 +37,14 @@ export class ThinkingBlock {
   relabel() {
     this.root.querySelector("summary")!.textContent = tr("思考过程")
     if (this.root.open && this.root.ontoggle) void this.probe()
+  }
+
+  setHidden(hidden: boolean) {
+    if (this.hidden === hidden) return
+    this.hidden = hidden
+    this.root.hidden = hidden || !this.source
+    this.root.open = false
+    this.stop()
   }
 
   pause() {
@@ -56,13 +65,13 @@ export class ThinkingBlock {
     this.enabled = this.failed = false
     this.limits = undefined
     this.actions.replaceChildren()
-    this.content.textContent = this.source
+    this.content.textContent = this.hidden ? "" : this.source
   }
 
   update(source: string, live = false) {
     this.source = maskSecrets(source)
     this.live = live
-    this.root.hidden = !source
+    this.root.hidden = this.hidden || !source
     if (!live && this.root.open) queueMicrotask(() => this.render())
     else this.render()
     return this.root
@@ -96,6 +105,7 @@ export class ThinkingBlock {
   }
 
   private render() {
+    if (this.hidden) return
     this.actions.replaceChildren()
     this.content.textContent = this.source
     if (!this.root.open) return

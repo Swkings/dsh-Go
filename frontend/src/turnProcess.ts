@@ -80,6 +80,11 @@ export class TurnProcesses {
   }
 
   private group(part: Message[], rows: Map<number, HTMLElement>) {
+    const key = part[0].seq
+    // A hidden reasoning-only row must not displace the last visible answer.
+    part = part.filter(
+      m => m.role !== "assistant" || m.text.trim() || !rows.get(m.seq)?.querySelector(":scope > details[hidden]"),
+    )
     const explicit = part.some(m => m.finalAnswer && m.text.trim())
     let tools = 0,
       messages = 0,
@@ -88,7 +93,7 @@ export class TurnProcesses {
     for (const message of part) {
       const row = rows.get(message.seq)
       if (!row || row.hidden) continue
-      const details = row.querySelector<HTMLElement>(":scope > details")
+      const details = row.querySelector<HTMLElement>(":scope > details:not([hidden])")
       if (message.role === "tool") {
         if (message.toolStart) tools++
         // Native cards are independent from the tool log and stay visible.
@@ -113,7 +118,6 @@ export class TurnProcesses {
     if (messages) labels.push(tr("{0} 条消息", messages))
     if (!tools && !messages) labels.push(tr("{0} 段思考", thoughts))
     const toggle = button(labels.join(" · "), ChevronRight, "turn-process")
-    const key = part[0].seq
     const show = (open: boolean) => {
       toggle.setAttribute("aria-expanded", String(open))
       for (const target of targets) target.classList.toggle("turn-hidden", !open)

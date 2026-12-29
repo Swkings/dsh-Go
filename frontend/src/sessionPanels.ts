@@ -7,6 +7,7 @@ import { el, iconButton, modal, setIconTitle } from "./ui"
 export class SessionPanels {
   readonly button = iconButton(tr("当前对话的插件面板"), Blocks)
   private scope = ""
+  private hidden = false
   private dismiss?: () => void
 
   constructor() {
@@ -25,16 +26,21 @@ export class SessionPanels {
     dismiss?.()
   }
 
+  setHidden(hidden: boolean) {
+    this.hidden = hidden
+    this.button.hidden = hidden || !this.scope
+  }
+
   bind(id: string, scope: string) {
     if (scope === this.scope) return
     this.close()
     this.scope = scope
-    this.button.hidden = !scope
+    this.button.hidden = this.hidden || !scope
     this.button.onclick = scope ? () => this.open(id, scope) : null
   }
 
   private open(id: string, scope: string) {
-    if (this.dismiss || scope !== this.scope) return
+    if (this.hidden || this.dismiss || scope !== this.scope) return
     const dialog = modal(tr("当前对话的插件面板"))
     dialog.classList.add("native-panel")
     const search = field(tr("搜索名称"))

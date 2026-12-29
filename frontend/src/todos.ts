@@ -11,6 +11,7 @@ export class TodoDock {
   private list = el("ol")
   private items: TodoItem[] = []
   private running = false
+  private hidden = false
 
   constructor() {
     this.root.hidden = true
@@ -28,10 +29,16 @@ export class TodoDock {
     this.relabel()
   }
 
+  setHidden(hidden: boolean) {
+    if (this.hidden === hidden) return
+    this.hidden = hidden
+    this.relabel()
+  }
+
   relabel() {
     const { items, header, list } = this
-    this.root.hidden = !items.length
-    if (!items.length) {
+    this.root.hidden = this.hidden || !items.length
+    if (this.root.hidden) {
       this.root.open = false
       header.replaceChildren()
       list.replaceChildren()

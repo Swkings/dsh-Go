@@ -21,7 +21,7 @@ import { Compaction } from "./compaction"
 import { Timeline } from "./timeline"
 import { TodoDock } from "./todos"
 import { ChatHistory } from "./chatHistory"
-import { ChatUI } from "./chatUI"
+import { ChatActivity, ChatUI } from "./chatUI"
 import { streamMarkdown } from "./streamMarkdown"
 import { Usage } from "./usage"
 import { SessionPanels } from "./sessionPanels"
@@ -65,8 +65,12 @@ export class Chat {
   private draft = el("div", "streaming")
   private pending = el("div", "requests")
   private status = el("div", "chat-status")
+  private runningStatus = new ChatActivity(this.status)
   private chatUI = new ChatUI(hidden => {
     this.history.setHidden(hidden)
+    this.runningStatus.setHidden(!!hidden.activityStrip)
+    this.todos.setHidden(!!hidden.todoPill)
+    this.panels.setHidden(!!hidden.pluginCapsule)
     this.bottom()
   })
   private jump = iconButton(tr("回到底部"), ArrowDown)
@@ -262,7 +266,7 @@ export class Chat {
     this.timeline.relabel()
     this.todos.relabel()
     this.inbox.relabel()
-    if (this.running) this.status.textContent = tr("正在运行…")
+    this.runningStatus.relabel()
   }
 
   async useSkill(name: string) {
@@ -875,7 +879,7 @@ export class Chat {
     this.running = value
     this.activity(value && working, end)
     this.composer.running(value)
-    this.status.textContent = value ? tr("正在运行…") : ""
+    this.runningStatus.setRunning(value)
   }
 
   private bottom(force = false) {

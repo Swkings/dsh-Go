@@ -100,6 +100,7 @@ export class ChatHistory {
   private active = ""
   private scope = ""
   private blocks: ThinkingBlock[] = []
+  private hideReasoning = false
   private live?: ThinkingBlock
   private subagent = false
   private idle = false
@@ -140,7 +141,7 @@ export class ChatHistory {
 
   streamThinking(text: string) {
     if (!this.live) this.tools.end()
-    this.live ??= new ThinkingBlock(this.active, this.scope)
+    this.live ??= new ThinkingBlock(this.active, this.scope, this.hideReasoning)
     return this.live.update(text, true)
   }
 
@@ -205,15 +206,25 @@ export class ChatHistory {
   }
 
   setHidden(hidden: HiddenChatUI) {
+    const reasoningChanged = this.hideReasoning !== !!hidden.reasoningDetails
+    this.hideReasoning = !!hidden.reasoningDetails
+    const previous = this.footnotes.hidden
     this.footnotes.hidden = hidden
     if (this.root.inert) return
+    const footerChanged = previous.turnFooter !== hidden.turnFooter || previous.tokenCount !== hidden.tokenCount
+    if (!reasoningChanged && !footerChanged) return
     const top = this.scroll.getBoundingClientRect().top
     const rows = this.root.querySelectorAll<HTMLElement>(
       ":scope > .message:not([hidden],.turn-hidden,.tool-hidden)",
     )
     const anchor = Array.from(rows).find(row => row.getBoundingClientRect().bottom > top)
     const before = anchor?.getBoundingClientRect().top
-    this.footnotes.paint(this.processes.edges)
+    if (reasoningChanged) {
+      this.live?.setHidden(this.hideReasoning)
+      for (const block of this.blocks) block.setHidden(this.hideReasoning)
+      this.processes.rebuild(this.records)
+    }
+    if (footerChanged) this.footnotes.paint(this.processes.edges)
     if (anchor && before !== undefined) this.scroll.scrollTop += anchor.getBoundingClientRect().top - before
   }
 
@@ -277,7 +288,7 @@ export class ChatHistory {
         if (msg.role === "command") return this.commands.record(msg) ?? []
         const row = this.render(msg, undefined, previous.get(msg.seq))
         row.querySelectorAll("details").forEach((detail, index) => {
-          if (expanded.has(row.dataset.seq + ":" + index)) detail.open = true
+          if (!detail.hidden && expanded.has(row.dataset.seq + ":" + index)) detail.open = true
         })
         return row
       }),
@@ -350,7 +361,9 @@ export class ChatHistory {
   private render(message: Message, live?: ThinkingBlock, previous?: HTMLElement) {
     let thinking: HTMLElement | undefined
     if (message.reasoning && message.role !== "tool") {
-      const block = live?.matches(message.reasoning) ? live : new ThinkingBlock(this.active, this.scope)
+      const block = live?.matches(message.reasoning)
+        ? live
+        : new ThinkingBlock(this.active, this.scope, this.hideReasoning)
       this.blocks.push(block)
       thinking = block.update(message.reasoning)
     }
