@@ -10,6 +10,8 @@ const service = vi.hoisted(() => ({
   TavernSetDirectorMemory: vi.fn(),
   TavernSetDirectorPackPrompts: vi.fn(),
   TavernSetDirectorPackStateEvents: vi.fn(),
+  TavernLegacyEventPrompts: vi.fn(),
+  TavernAdoptLegacyEventPrompts: vi.fn(),
 }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 vi.mock("../api", () => ({ api: {} }))
@@ -69,6 +71,93 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.useRealTimers()
   vi.resetAllMocks()
+})
+
+const legacy = {
+  ...active,
+  packStateEventsAvailable: true,
+  packStateEventsEnabled: true,
+  packStateEventsRegistry: "state",
+  legacyEventPrompts: 2,
+}
+const preview = service.TavernLegacyEventPrompts
+const adopt = service.TavernAdoptLegacyEventPrompts
+const openLegacy = () => q<HTMLButtonElement>(".tavern-legacy-events > button")
+const confirmLegacy = () => q<HTMLButtonElement>(".tavern-legacy-events .primary")
+const oldQueue = { revision: "private-revision", prompts: ["<b>hello</b>", "second\nline"] }
+
+it.each(["enabled", "packStateEventsEnabled", "packPromptsEnabled"])(
+  "shows only the legacy count when %s is off",
+  async key => {
+    read.mockResolvedValue({ ...legacy, [key]: false })
+    await open()
+    expect(q(".tavern-legacy-events").textContent).toContain("2 条")
+    expect(openLegacy()).toBeNull()
+    expect(preview).not.toHaveBeenCalled()
+    expect(adopt).not.toHaveBeenCalled()
+  },
+)
+
+it("shows literal prompts only on demand and confirms exactly the reviewed revision", async () => {
+  read.mockResolvedValue(legacy)
+  preview.mockResolvedValueOnce(oldQueue).mockResolvedValueOnce({ ...oldQueue, revision: "new" })
+  adopt.mockResolvedValue({ ...legacy, legacyEventPrompts: 0 })
+  await open()
+  expect(preview).not.toHaveBeenCalled()
+  openLegacy().click()
+  await tick()
+  expect(preview).toHaveBeenCalledWith("host", "room")
+  const list = q(".tavern-legacy-prompts")
+  expect(list.querySelector("b")).toBeNull()
+  expect([...list.children].map(node => node.textContent)).toEqual(oldQueue.prompts)
+  expect(dialog.textContent).not.toContain(oldQueue.revision)
+  const old = confirmLegacy()
+  q(".tavern-legacy-events .tool-row button").click()
+  old.click()
+  expect(adopt).not.toHaveBeenCalled()
+  expect(dialog.textContent).not.toContain("hello")
+  openLegacy().click()
+  await tick()
+  confirmLegacy().click()
+  confirmLegacy().click()
+  await tick()
+  expect(adopt).toHaveBeenCalledExactlyOnceWith("host", "room", "new")
+  expect(q(".tavern-legacy-events").hidden).toBe(true)
+  expect(dialog.textContent).not.toContain("hello")
+  expect(service.TavernRunDirector).not.toHaveBeenCalled()
+})
+
+it("discards delayed previews and never puts a raw storage error in the director", async () => {
+  read.mockResolvedValue(legacy)
+  let resolve!: (value: typeof oldQueue) => void
+  preview
+    .mockRejectedValueOnce(new Error("/private/archive"))
+    .mockReturnValueOnce(new Promise(done => (resolve = done)))
+  await open()
+  openLegacy().click()
+  await tick()
+  expect(q(".tavern-legacy-events [role=alert]").textContent).not.toContain("/private")
+  openLegacy().click()
+  dialog.close()
+  resolve(oldQueue)
+  await tick()
+  expect(dialog.textContent).not.toContain("hello")
+  expect(confirmLegacy()).toBeNull()
+})
+
+it("discards a stale grant and refreshes the queue without replaying the confirmation", async () => {
+  read.mockResolvedValueOnce(legacy).mockResolvedValueOnce(ready)
+  preview.mockResolvedValueOnce(oldQueue)
+  adopt.mockRejectedValueOnce(new Error("tavern/director-pack-prompts-stale"))
+  await open()
+  openLegacy().click()
+  await tick()
+  confirmLegacy().click()
+  await tick()
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(adopt).toHaveBeenCalledTimes(1)
+  expect(q(".tavern-legacy-events").hidden).toBe(true)
+  expect(dialog.textContent).not.toContain("hello")
 })
 
 it("requires explicit consent for the current registry only and retires previous suggestions", async () => {
