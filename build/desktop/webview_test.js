@@ -531,6 +531,23 @@
   ;(await wait(".tavern-library button:enabled", "新建对话")).click()
   await wait(".tavern-bubble", "At anchor")
   await step()
+  inputLine.value = "Check the log"
+  ;(await wait(".tool-page button:enabled", "只发台词")).click()
+  await wait(".tavern-bubble.mine", "Check the log")
+  ;(await wait(".tavern-scripts-open:enabled")).click()
+  ;(await wait('[data-source="character"] .tavern-script-sent')).click()
+  await wait(".tavern-script-reply", "Check the log")
+  if (document.querySelector(".tavern-script-result")) return
+  ;(await wait(".tavern-script-confirm:enabled")).click()
+  await wait(".tavern-script-echo", "log: Check the log")
+  ;(await wait(".tavern-script-body button", "返回列表")).click()
+  await wait('[data-source="character"] .tavern-script-button', "Board")
+  if (document.querySelector(".tavern-script-sent")) return
+  document.querySelector("dialog[open].tavern-scripts").close()
+  ;(await wait(".tavern-library button:enabled", "新建对话")).click()
+  while (document.querySelector(".tavern-bubble.mine")) await new Promise((resolve) => setTimeout(resolve, 50))
+  await wait(".tavern-bubble", "At anchor")
+  await step()
   ;(await wait(".tavern-scripts-open:enabled")).click()
   ;(await wait('[data-source="character"] .tavern-script-button', "Board")).click()
   await wait(".tavern-script-source", "eventOnButton")
