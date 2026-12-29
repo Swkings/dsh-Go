@@ -482,6 +482,14 @@ export function PreviewLegacyComputers(): $CancellablePromise<gateway$0.Computer
     return $Call.ByID(2357474642);
 }
 
+/**
+ * Flutter keyed chat_drafts_v1 by session alone. Never infer an owner,
+ * return the whole file, or write the selected text without a local preview.
+ */
+export function PreviewLegacyDraft(scope: string, id: string): $CancellablePromise<string> {
+    return $Call.ByID(1873746559, scope, id);
+}
+
 export function PreviewLegacyReplyVersions(scope: string): $CancellablePromise<$models.LegacyReplyVersions | null> {
     return $Call.ByID(850982581, scope);
 }
