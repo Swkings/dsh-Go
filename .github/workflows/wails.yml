@@ -244,7 +244,10 @@ jobs:
       - name: Build the native desktop archive
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
-          wails3 task desktop:package
+          wails3 task desktop:${{ runner.os == 'macOS' && 'dmg' || 'package' }}
+      - name: Compare the macOS drag-install copy with the signed ZIP
+        if: runner.os == 'macOS'
+        run: python3 -B build/desktop/dmg_test.py
       - name: Check login item ownership and state without changing system settings
         run: go test -count=1 -run 'LoginItem|MacClientBundle' ./internal/desktop
       - name: Check the installer against locked executables
