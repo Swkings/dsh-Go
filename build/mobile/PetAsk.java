@@ -58,7 +58,7 @@ public final class PetAsk extends ScrollView {
     private final LinearLayout replies;
     private final Button change, home;
     private final EditText input;
-    private final PetAskButton send;
+    private final PetAskButton send, voice;
     private final PetComputerPicker computers;
     private volatile boolean retired;
     private boolean busy, loaded, fresh;
@@ -117,6 +117,15 @@ public final class PetAsk extends ScrollView {
                 () -> ready() && !input.getText().toString().trim().isEmpty(),
                 () -> submit(input.getText().toString().trim(), "", "", -1));
         body.addView(row(change, send));
+        voice = new PetAskButton(getContext(), getResources().getString(R.string.pet_ask_voice_open),
+                () -> ready() && input.isEnabled(), () -> {
+                    // Transfer the offer before returnToApp closes this window.
+                    String ticket = offer;
+                    offer = "";
+                    PetSpeech.open(owner, ticket, input.getText().toString());
+                });
+        voice.setVisibility(GONE);
+        body.addView(voice);
         computers = new PetComputerPicker(getContext(), body, WORKER, this::ready, this::chooseComputer);
         sheet.addView(computers);
         home = button(R.string.pet_ask_home, owner::returnToApp);
@@ -229,6 +238,7 @@ public final class PetAsk extends ScrollView {
         try {
             JSONObject request = new JSONObject().put("action", action).put("offer", offer);
             if ("send".equals(action)) request.put("text", text);
+            if ("transcribe".equals(action)) request.put("audio", text);
             if ("chooseComputer".equals(action)) request.put("index", index);
             if ("respond".equals(action)) request.put("eventId", event).put("decision", decision).put("index", index);
             byte[] result = exchange(request.toString().getBytes(StandardCharsets.UTF_8));
@@ -239,7 +249,7 @@ public final class PetAsk extends ScrollView {
         return null;
     }
 
-    private static void release(String token) {
+    static void release(String token) {
         if (!token.isEmpty()) CLOSER.execute(() -> call("close", token, "", "", "", -1));
     }
 
@@ -263,6 +273,7 @@ public final class PetAsk extends ScrollView {
         offer = "";
         busy = true;
         computers.bind("");
+        voice.setVisibility(GONE);
         change.setEnabled(false);
         send.setEnabled(false);
         input.setEnabled(false);
@@ -295,6 +306,7 @@ public final class PetAsk extends ScrollView {
         boolean sending = decision.isEmpty();
         busy = true;
         computers.bind("");
+        voice.setVisibility(GONE);
         change.setEnabled(false);
         send.setEnabled(false);
         input.setEnabled(false);
@@ -350,6 +362,9 @@ public final class PetAsk extends ScrollView {
         input.setVisibility(pending == null && !answerFailed ? VISIBLE : GONE);
         previewHint.setVisibility(input.getVisibility());
         send.setVisibility(input.getVisibility());
+        voice.setVisibility(input.getVisibility() == VISIBLE && !offer.isEmpty() && result != null && result.optBoolean("dictation")
+                ? VISIBLE : GONE);
+        if (voice.getVisibility() == VISIBLE) voice.arm();
         if (answerFailed) return;
         if (pending != null) {
             if (!offer.isEmpty() && PetAskPolicy.actionable(pending)) showPrompt(pending);

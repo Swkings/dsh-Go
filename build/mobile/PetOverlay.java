@@ -172,6 +172,10 @@ public final class PetOverlay implements Application.ActivityLifecycleCallbacks 
         if (state.service == owner) state.render();
     }
 
+    static boolean foreground(Activity activity) {
+        return state.resumed == activity && requested() && !activity.isFinishing();
+    }
+
     static boolean inBackground(PetOverlayService owner) {
         return state.service == owner && state.background && requested();
     }
@@ -197,6 +201,7 @@ public final class PetOverlay implements Application.ActivityLifecycleCallbacks 
     }
 
     private void stop(String error) {
+        PetSpeech.cancel();
         issue = error;
         animation = null;
         if (service != null) {
@@ -216,6 +221,7 @@ public final class PetOverlay implements Application.ActivityLifecycleCallbacks 
 
     @Override public void onActivityStopped(Activity activity) {
         if (!(activity instanceof MainActivity)) return;
+        PetSpeech.cancel();
         if (--visible == 0 && !activity.isChangingConfigurations()) {
             background = true;
             if (activity.isFinishing()) stop("");
@@ -226,12 +232,15 @@ public final class PetOverlay implements Application.ActivityLifecycleCallbacks 
     @Override public void onActivityResumed(Activity activity) {
         if (activity instanceof MainActivity) {
             resumed = activity;
-            permission();
+            if (permission()) PetSpeech.resume(activity);
         }
     }
 
     @Override public void onActivityPaused(Activity activity) {
-        if (resumed == activity) resumed = null;
+        if (resumed == activity) {
+            resumed = null;
+            PetSpeech.pause();
+        }
     }
 
     @Override public void onActivityDestroyed(Activity activity) {

@@ -35,6 +35,16 @@ final class PetAskPolicy {
         return values;
     }
 
+    static boolean voiceWindow(boolean foreground, boolean overlay, boolean interactive, boolean locked, boolean injecting) {
+        return foreground && overlay && interactive && !locked && !injecting;
+    }
+
+    static String appendSpeech(String original, String current, String text) {
+        if (!original.equals(current)) return null;
+        String next = original.isEmpty() ? text : original + "\n" + text;
+        return text.trim().isEmpty() || next.length() > MAX_TEXT ? null : next;
+    }
+
     static boolean actionable(JSONObject pending) {
         String kind = pending.optString("kind");
         if (pending.optString("eventId").isEmpty() || !readable(pending.optString("text"), 120)) return false;

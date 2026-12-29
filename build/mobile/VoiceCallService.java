@@ -39,8 +39,10 @@ public final class VoiceCallService extends Service implements VoiceCallPolicy.H
                 && notificationsEnabled(context);
     }
 
+    static boolean busy() { return call.active(); }
+
     static boolean start(Context context, Listener listener) {
-        if (!allowed(context)) return false;
+        if (PetSpeech.pending() || !allowed(context)) return false;
         String id = call.begin(listener, System.currentTimeMillis());
         if (id == null) return false;
         try {

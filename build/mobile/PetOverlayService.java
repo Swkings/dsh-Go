@@ -88,7 +88,10 @@ public final class PetOverlayService extends Service {
         filter.addAction(Intent.ACTION_USER_PRESENT);
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
-                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) reply.dismiss();
+                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    reply.dismiss();
+                    PetSpeech.cancel();
+                }
                 PetOverlay.changed(PetOverlayService.this);
             }
         };
@@ -184,6 +187,7 @@ public final class PetOverlayService extends Service {
 
     private boolean ask() {
         if (!live(null) || PetAsk.injecting()) return true;
+        PetSpeech.cancel();
         reply.dismiss();
         try {
             ask = new PetAsk(this, pet.getContext(), windows);
