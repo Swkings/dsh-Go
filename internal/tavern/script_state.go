@@ -97,19 +97,13 @@ func (l *Library) selectedScript(key scriptSelection) (Script, tree, string, err
 	if err != nil {
 		return Script{}, nil, "", errShelfStorage
 	}
-	if key.reply != "" || key.sent != "" {
-		if !l.scriptOffer.matches(key) || l.scriptOffer.leaf != t.leaf() || t.protectedBranch(t.leaf()) {
-			return Script{}, nil, "", errScriptStale
-		}
-		var host hostGameplay
-		host, err = l.hostGameplay(path, t)
-		if err == nil && host.story != nil && host.story.protected {
-			return Script{}, nil, "", errScriptProtected
-		}
-	} else {
-		_, _, err = l.directorCard(path)
+	if (key.reply != "" || key.sent != "") &&
+		(!l.scriptOffer.matches(key) || l.scriptOffer.leaf != t.leaf() || t.protectedBranch(t.leaf())) {
+		return Script{}, nil, "", errScriptStale
 	}
-	if errors.Is(err, errDirectorProtected) {
+	// A binding can introduce secret slots without touching the chat tree.
+	host, err := l.hostGameplay(path, t)
+	if errors.Is(err, errDirectorProtected) || host.story != nil && host.story.protected {
 		return Script{}, nil, "", errScriptProtected
 	}
 	if err != nil {
