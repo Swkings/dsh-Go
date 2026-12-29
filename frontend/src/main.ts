@@ -457,4 +457,8 @@ if (mobile) {
   openCompanion()
 }
 if (!page) open("chat")
-if (mobile && !ohos) showReplay = watchReplayOpen(() => switching)
+if (mobile && !ohos)
+  showReplay = watchReplayOpen(
+    () => switching,
+    () => (canChat ? { host, generation } : undefined),
+  )
