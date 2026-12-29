@@ -14,16 +14,16 @@ import (
 )
 
 type Channel struct {
-	ws     *websocket.Conn
-	tunnel *agentTunnel
-	emit   func(map[string]any)
-	local  bool
-	next   atomic.Uint64
-	closed atomic.Bool
-	done   chan struct{}
-	calls  sync.Map // string request ID -> buffered reply
-	files  sync.Map // attached session key -> *agentFileScope
-	hive   hiveLink
+	ws          *websocket.Conn
+	tunnel      *agentTunnel
+	emit        func(map[string]any)
+	local       bool
+	next        atomic.Uint64
+	closed      atomic.Bool
+	done        chan struct{}
+	calls       sync.Map // string request ID -> func(fields)
+	attachments sync.Map // attached session key -> *agentAttachment
+	hive        hiveLink
 }
 
 func (c *Client) Agents(ctx context.Context, emit func(map[string]any)) (*Channel, error) {
@@ -84,12 +84,17 @@ func (ch *Channel) read() {
 		case map[string]any:
 			if id, ok := frame["id"].(string); ok {
 				if call, found := ch.calls.LoadAndDelete(id); found {
-					call.(chan map[string]any) <- frame
+					call.(func(fields))(frame)
 				}
 			} else if frame["op"] != nil {
-				if frame["op"] == "closed" {
-					key, _ := frame["key"].(string)
-					ch.files.Delete(key)
+				key, _ := frame["key"].(string)
+				switch frame["op"] {
+				case "closed":
+					ch.attachments.Delete(key)
+				case "events":
+					if value, ok := ch.attachments.Load(key); ok {
+						value.(*agentAttachment).observe(frame)
+					}
 				}
 				ch.emit(frame)
 			}
@@ -111,6 +116,8 @@ func (ch *Channel) Call(ctx context.Context, op string, args map[string]any) (ma
 		return ch.sessionContext(ctx, op, args)
 	case "agent-file-stage", "agent-file-submit", "agent-file-cancel":
 		return ch.agentFile(ctx, op, args)
+	case "subagent-history", "subagent-stop", "task-stop", "task-output":
+		return ch.agentTask(ctx, op, args)
 	case "cancel":
 		if args["target"] == nil {
 			return nil, errors.New("missing-turn-target")
@@ -122,7 +129,6 @@ func (ch *Channel) Call(ctx context.Context, op string, args map[string]any) (ma
 	case "list", "settings", "install", "sessions", "preview", "open", "attach", "detach",
 		"close", "close-all", "submit", "submission", "permission", "question", "rename",
 		"capabilities", "model", "mode", "effort", "context", "compact", "goal", "commands",
-		"subagent-history", "subagent-stop", "task-stop", "task-output",
 		"ask-answer", "room-open", "room-say", "room-add", "room-assign", "room-answer",
 		"room-stop", "room-delete", "room-seat-rename", "room-seat-add", "room-seat-remove":
 	default:
@@ -130,12 +136,9 @@ func (ch *Channel) Call(ctx context.Context, op string, args map[string]any) (ma
 	}
 	if op == "detach" || op == "close" {
 		key, _ := args["key"].(string)
-		ch.files.Delete(key)
+		ch.attachments.Delete(key)
 	}
 	result, err := ch.request(ctx, op, args)
-	if err == nil && (op == "attach" || op == "open") {
-		ch.attachFiles(result)
-	}
 	if err == nil && op == "cancel" {
 		switch result["outcome"] {
 		case "unknown":
@@ -169,7 +172,14 @@ func (ch *Channel) request(ctx context.Context, op string, args map[string]any) 
 		return nil, errors.New("agent-request-too-large")
 	}
 	reply := make(chan map[string]any, 1)
-	ch.calls.Store(id, reply)
+	ch.calls.Store(id, func(frame fields) {
+		// Install before the reader processes any events held behind this snapshot.
+		if (op == "attach" || op == "open") && frame["ok"] == true {
+			view, _ := frame["result"].(fields)
+			ch.attachSession(view)
+		}
+		reply <- frame
+	})
 	defer ch.calls.Delete(id)
 	if err := ch.ws.Write(ctx, websocket.MessageText, data); err == nil {
 		var frame map[string]any

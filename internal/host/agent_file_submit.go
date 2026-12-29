@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-func (s *agentFileScope) submit(ctx context.Context, ch *Channel, args fields) (fields, error) {
+func (s *agentAttachment) submit(ctx context.Context, ch *Channel, args fields) (fields, error) {
 	count := len(s.files)
 	text, ok := args["text"].(string)
 	placement, _ := args["placement"].(string)

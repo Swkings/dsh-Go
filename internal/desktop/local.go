@@ -89,6 +89,13 @@ func (s *Service) Agent(ctx context.Context, op string, args map[string]any) (ma
 	if op == "preview" {
 		return agentPreview(ctx, ch, args)
 	}
+	if op == "task-output" || op == "subagent-history" {
+		reply, err := ch.Call(ctx, op, args)
+		if err != nil {
+			return nil, err
+		}
+		return savedTaskDetails(op, reply)
+	}
 	if op == "auth-open" || op == "auth-copy" {
 		return agentChallenge(ctx, ch, op, args)
 	}

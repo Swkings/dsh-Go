@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf16"
 )
 
@@ -21,18 +20,6 @@ var (
 	errFileUnknown = errors.New("agent-file/unknown")
 )
 
-// One in-flight draft per attachment. Upload handles and published paths never
-// come from the request and cannot follow the same key into a new attachment.
-type agentFileScope struct {
-	mu                        sync.Mutex
-	key, instance, scope, dir string
-	id                        string
-	files                     []agentUpload
-	sent                      bool
-	input                     [sha256.Size]byte
-	placement                 string
-}
-
 type agentUpload struct {
 	name, upload, path string
 	size, offset       int
@@ -40,31 +27,18 @@ type agentUpload struct {
 	failed             bool
 }
 
-func (ch *Channel) attachFiles(view fields) {
-	key, _ := view["key"].(string)
-	instance, _ := view["instanceId"].(string)
-	scope, _ := view["fileScope"].(string)
-	cwd, _ := view["cwd"].(string)
-	caps, _ := view["capabilities"].(fields)
-	if !ch.local || ch.tunnel != nil || caps["fileUploads"] != float64(1) || key == "" || instance == "" || scope == "" || !filepath.IsAbs(cwd) || strings.ContainsAny(cwd, "\r\n\x00") {
-		delete(view, "fileScope")
-		return
-	}
-	ch.files.Store(key, &agentFileScope{key: key, instance: instance, scope: scope, dir: filepath.Join(cwd, ".dsh-go", "uploads")})
-}
-
-func (s *agentFileScope) command() fields {
-	return fields{"key": s.key, "fileScope": s.scope, "expectedInstanceId": s.instance}
+func (s *agentAttachment) command() fields {
+	return fields{"key": s.key, "fileScope": s.fileScope, "expectedInstanceId": s.instance}
 }
 
 func (ch *Channel) agentFile(ctx context.Context, op string, args fields) (fields, error) {
 	key, _ := args["key"].(string)
-	value, ok := ch.files.Load(key)
+	value, ok := ch.attachments.Load(key)
 	if !ch.local || ch.tunnel != nil || !ch.Alive() || !ok {
 		return nil, errFileStale
 	}
-	s := value.(*agentFileScope)
-	if s.scope != args["fileScope"] || s.instance != args["instanceId"] {
+	s := value.(*agentAttachment)
+	if s.fileScope == "" || s.fileScope != args["fileScope"] || s.instance != args["instanceId"] {
 		return nil, errFileStale
 	}
 	id, _ := args["clientMessageId"].(string)
@@ -96,7 +70,7 @@ func (ch *Channel) agentFile(ctx context.Context, op string, args fields) (field
 
 // Cancellation never removes a published file. The Host also releases any
 // unfinished upload when the attachment or WebSocket goes away.
-func (s *agentFileScope) discard(ctx context.Context, ch *Channel) error {
+func (s *agentAttachment) discard(ctx context.Context, ch *Channel) error {
 	n := len(s.files)
 	if n == 0 || s.files[n-1].path != "" {
 		return nil
@@ -125,7 +99,7 @@ func fileNumber(v any) int {
 	return -1
 }
 
-func (s *agentFileScope) stage(ctx context.Context, ch *Channel, args fields, id string) (fields, error) {
+func (s *agentAttachment) stage(ctx context.Context, ch *Channel, args fields, id string) (fields, error) {
 	index, size, offset := fileNumber(args["index"]), fileNumber(args["size"]), fileNumber(args["offset"])
 	name, _ := args["name"].(string)
 	name = strings.TrimSpace(name)
@@ -192,7 +166,7 @@ func (s *agentFileScope) stage(ctx context.Context, ch *Channel, args fields, id
 	if err != nil {
 		return nil, errFileStage
 	}
-	if current, _ := ch.files.Load(s.key); current != s {
+	if current, _ := ch.attachments.Load(s.key); current != s {
 		return nil, errFileStale
 	}
 	if more {
@@ -215,7 +189,7 @@ func (s *agentFileScope) stage(ctx context.Context, ch *Channel, args fields, id
 }
 
 // A collision is numbered by the Host before the extension, starting at 2.
-func (s *agentFileScope) validPath(path, name string) bool {
+func (s *agentAttachment) validPath(path, name string) bool {
 	leaf := filepath.Base(path)
 	if path != filepath.Join(s.dir, leaf) {
 		return false

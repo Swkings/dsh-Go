@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/Swkings/dsh-Go/internal/host"
 	"github.com/Swkings/dsh-Go/internal/privacy"
@@ -22,6 +23,29 @@ func agentPreview(ctx context.Context, ch *host.Channel, args map[string]any) (m
 }
 
 var previewNotes = regexp.MustCompile(`(?is)<dsh-note>.*?(?:</dsh-note>|$)|<think>.*?(?:</think>|$)`)
+
+func savedTaskDetails(op string, page map[string]any) (map[string]any, error) {
+	if op == "subagent-history" {
+		result, err := savedAgentMessages(page)
+		if err == nil && page["nextPage"] != nil {
+			result["nextPage"] = page["nextPage"]
+		}
+		return result, err
+	}
+	text, _ := page["text"].(string)
+	text = previewNotes.ReplaceAllString(text, "")
+	if privacy.Sensitive(text) {
+		return map[string]any{"omitted": true}, nil
+	}
+	// Match AgentTask.output's UTF-16 tail, after checking the complete text.
+	if len(text) > 65536 {
+		units := utf16.Encode([]rune(text))
+		if len(units) > 65536 {
+			text = string(utf16.Decode(units[len(units)-65536:]))
+		}
+	}
+	return map[string]any{"text": text}, nil
+}
 
 // A saved transcript has no live instance. Never pass request handles,
 // attachments, reasoning, tool arguments or command output to the webview.
