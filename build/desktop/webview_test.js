@@ -1209,10 +1209,16 @@
   const displayed = await wait(".history .dsh-plugin-view", "东京 · 今天")
   if ((await (await fetch("/test-hide-footer", { method: "POST" })).text()) !== "ok") return
   while (document.querySelector(".history .turn-footnote")) await new Promise((resolve) => setTimeout(resolve, 50))
+  const quick = await wait(".chat-quick-actions button", "核对")
+  if (!quick.getClientRects().length || document.querySelectorAll(".chat-quick-actions button").length !== 1) return
+  quick.click()
+  if (ask.value.trim() !== "请核对草稿") return
   await step()
   if ((await (await fetch("/test-restore-footer", { method: "POST" })).text()) !== "ok") return
   await wait(".history .turn-footnote")
-  if (!displayed.isConnected) return
+  if (!displayed.isConnected || quick.isConnected || ask.value.trim() !== "请核对草稿") return
+  ask.value = ""
+  ask.dispatchEvent(new Event("input"))
   await step()
   ;(await wait(".composer .usage-trigger:not([hidden])")).click()
   const usage = await wait(".usage-dialog[open]", "累计输入")

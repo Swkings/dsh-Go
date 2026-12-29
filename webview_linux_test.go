@@ -665,7 +665,11 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 						file := filepath.Join(workspace, ".dsh", "dsh-go", "ui.json")
 						var err error
 						if r.URL.Path == "/test-hide-footer" {
-							err = os.WriteFile(file, []byte(`{"version":1,"hide":["turnFooter"]}`), 0600)
+							const settings = `{"version":1,"hide":["turnFooter"],"composer":{"quickActions":[
+								{"label":"核对","action":{"type":"send","text":"请核对草稿"}},
+								{"label":"命令","action":{"type":"send","text":"/help"}}
+							]}}`
+							err = os.WriteFile(file, []byte(settings), 0600)
 						} else {
 							err = os.Remove(file)
 						}
