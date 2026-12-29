@@ -502,6 +502,8 @@ if (target?.ssh) {
       assert.rejects(call("Gateway", {action: "pair"}), /ohos\/unsupported/),
       assert.rejects(call("PreviewSSHProfiles"), /ohos\/unsupported/),
       assert.rejects(call("PreviewLegacyComputers"), /ohos\/unsupported/),
+      assert.rejects(call("PreviewLegacyReplyVersions", ""), /dsh\/disconnected/),
+      assert.rejects(call("ApplyLegacyReplyVersions", "", ""), /dsh\/disconnected/),
       assert.rejects(call("PreviewLegacySessionFolders", ""), /dsh\/disconnected/),
       assert.rejects(call("ApplyLegacySessionFolders", "", "", false), /dsh\/disconnected/),
       assert.rejects(call("ConnectManagedSSH", "", "", ""), /ohos\/unsupported/),
@@ -688,6 +690,13 @@ if (target?.ssh) {
     assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
     assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: ""})
     assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: [], sort: "activity", canImport: true})
+    const versions = () => local.call("PreviewLegacyReplyVersions", mobile.scope)
+    assert.equal(await versions(), null)
+    picked = JSON.stringify({"flutter.reply.versions.computer.this": JSON.stringify({forks: []})})
+    await assert.rejects(versions(), /reply-import\/invalid-file/)
+    assert.deepEqual(fs.readdirSync(cacheDir), [])
+    await assert.rejects(local.call("ApplyLegacyReplyVersions", mobile.scope, "stale"), /drawer\/expired/)
+    picked = ""
     const preview = () => local.call("PreviewLegacySessionFolders", mobile.scope)
     assert.equal(await preview(), null)
     picked = "{}"
