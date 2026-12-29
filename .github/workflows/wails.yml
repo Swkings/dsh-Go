@@ -35,6 +35,7 @@ on:
       - 'app/test/chat/fixtures/follow_file_changes.jsonl'
       - 'app/test/fixtures/social/fish_card_v2.json'
       - 'app/test/replay/fixtures/**'
+      - 'app/test/workspace/workspace_preferences.json'
       - 'app/test/share_hosted/fixtures/**'
       - 'app/android/app/src/**'
       - 'app/ios/Runner/Engine*.swift'
