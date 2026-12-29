@@ -173,6 +173,15 @@
   }
   await reviewMemory(true, "确认开启收集")
   await reviewMemory(false, "关闭并丢弃")
+  const rolls = ".tavern-rolls[open] .tavern-rolls-toggle:enabled"
+  ;(await wait(".tavern-rolls-open:enabled")).click()
+  ;(await wait(rolls + ":not(:checked)")).click()
+  await wait(".tavern-rolls-review", "最多追加 3 次模型请求")
+  ;(await wait(".tavern-rolls-confirm", "确认授权掷骰")).click()
+  ;(await wait(rolls + ":checked")).closest("dialog").close()
+  ;(await wait(".tavern-rolls-open:enabled")).click()
+  ;(await wait(rolls + ":checked")).click()
+  ;(await wait(rolls + ":not(:checked)")).closest("dialog").close()
   ;(await wait(".live2d button", "Live2D 舞台")).click()
   await wait(".live2d button", "导入素材包")
   ;(await wait(".live2d button", "收起")).click()

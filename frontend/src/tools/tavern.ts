@@ -23,6 +23,7 @@ import { showRecent } from "./tavernRecent"
 import { showUsage } from "./tavernUsage"
 import { showDirector } from "./tavernDirector"
 import { showRemember } from "./tavernRemember"
+import { showRolls } from "./tavernRolls"
 import { showState } from "./tavernState"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
@@ -294,6 +295,11 @@ export const tavern: Tool = {
         remember.textContent = rememberLabel(count)
       })
     }
+    const rolls = button(tr("掷骰"), undefined, "tavern-rolls-open")
+    rolls.onclick = () => {
+      if (!character || !chat || library.disabled || cancel || disposed) return
+      showRolls(dialog(tr("掷骰")), character.card.id, chat.id)
+    }
     const scripts = button(tr("脚本"), undefined, "tavern-scripts-open")
     scripts.onclick = () => {
       const owner = character
@@ -309,7 +315,7 @@ export const tavern: Tool = {
       showState(dialog(tr("状态")), owner.card.id, id, () => refreshSavedChat(owner, id))
     }
     const chatPacks = action(tr("对话玩法包"), () => bindings("chat"), "tavern-bindings-chat")
-    const more = row(local, narrate, suggest, state, director, remember, scripts, chatPacks, undo)
+    const more = row(local, narrate, suggest, state, director, remember, rolls, scripts, chatPacks, undo)
     controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts), more)
     const begin = action(
       tr("新建对话"),
