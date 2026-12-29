@@ -43,7 +43,9 @@ final class WailsEngine {
     changed: { [weak self] in self?.acknowledgePause() },
     lostServer: { [weak self] in
       guard let self, self.phase == "ready" else { return }
-      self.stop(restartBy: .distantFuture)
+      // A failed HTTP request can race the native engine's terminal event.
+      self.collect()
+      if self.phase == "ready" { self.stop(restartBy: .distantFuture) }
     })
 
   private let support: URL?
@@ -259,9 +261,12 @@ final class WailsEngine {
       // State() joins the old Node environment before another start is safe.
       timer?.cancel()
       timer = nil
-      if phase != "stopping" {
-        failure = state["exitCode"] as? Int == 70 ? "mobile/ios-memory" :
-          (phase == "starting" ? "mobile/start" : "mobile/exited")
+      if state["exitCode"] as? Int == 70 {
+        // Node reports heap pressure even if a stop raced its exit.
+        restartDeadline = nil
+        failure = "mobile/ios-memory"
+      } else if phase != "stopping" {
+        failure = phase == "starting" ? "mobile/start" : "mobile/exited"
       }
       ready = nil
       phase = "idle"
@@ -282,6 +287,8 @@ final class WailsEngine {
     queue.async { [self] in
       self.paused = paused
       lifecycle.observe(foreground: foreground)
+      // The listener may have started or exited since the last timer tick.
+      if timer != nil { collect() }
       acknowledgePause()
     }
   }
