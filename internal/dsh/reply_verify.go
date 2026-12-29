@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 )
 
 // Ordinary forks have no parentSessionId. A legacy preference can name a
@@ -31,41 +30,28 @@ func (c *Client) ReplyVerifier(ctx context.Context) (*ReplyVerifier, error) {
 			v.locations[row.SessionID] = replyLocation{cwd: row.Cwd}
 		}
 	}
-	done := errors.New("workspace baseline received")
-	err = c.stream(ctx, "workspace/follow", nil, nil, "", func(d delivery) error {
-		frame := obj(d.item)
-		workspaces, ok := obj(frame["value"])["items"].([]any)
-		if !ok || (frame["type"] != "baseline" && frame["type"] != "replace") {
+	err = c.workspaceBaseline(ctx, func(id string, row object) error {
+		members, ok := row["sessionIds"].([]any)
+		if !ok {
 			return errProtocol
 		}
-		for _, raw := range workspaces {
-			row := obj(raw)
-			id := str(row["workspaceId"])
-			members, ok := row["sessionIds"].([]any)
-			if id == "" || !ok {
+		for _, item := range members {
+			session := str(item)
+			if session == "" {
 				return errProtocol
 			}
-			for _, item := range members {
-				session := str(item)
-				if session == "" {
+			loc, known := v.locations[session]
+			if known {
+				if loc.workspace != "" {
 					return errProtocol
 				}
-				loc, known := v.locations[session]
-				if known {
-					if loc.workspace != "" {
-						return errProtocol
-					}
-					loc.workspace = id
-					v.locations[session] = loc
-				}
+				loc.workspace = id
+				v.locations[session] = loc
 			}
 		}
-		return done
+		return nil
 	})
-	if err == nil {
-		return nil, errProtocol
-	}
-	if err != done {
+	if err != nil {
 		return nil, err
 	}
 	return v, nil
