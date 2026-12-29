@@ -32,6 +32,10 @@ export class DraftStore {
     return this.loading
   }
 
+  get loaded() {
+    return this.scope !== undefined
+  }
+
   private async load() {
     try {
       const page = await api.loadDrafts()

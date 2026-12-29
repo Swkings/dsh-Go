@@ -2,6 +2,7 @@ import { Events } from "@wailsio/runtime"
 import { DiscardOpenedProfile } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { api } from "./api"
 import { tr } from "./i18n"
+import { reviewSharedText, type AppendSharedText } from "./shareText"
 import { mountProfile } from "./tools/profile"
 import { mountReplay } from "./tools/replay"
 import { button, el, modal, notify } from "./ui"
@@ -15,20 +16,22 @@ function openError(error: unknown) {
   return tr("无法读取此文件。请选择有效的 .dshgo 对话回放或主机设置文件。")
 }
 
-// A system file open is independent of the connected host and the active
-// conversation. Keep both a partially edited form and the current route intact.
+// A file can open offline. Shared text instead waits for a manually selected
+// host and a second confirmation before changing its local new-chat draft.
 export function watchReplayOpen(
   busy: () => boolean,
   target: () => { host: string; generation: number } | undefined,
+  append: AppendSharedText,
 ) {
   let check = 0
   let pending = ""
+  let postponed = ""
   let review: { id: string; dialog: HTMLDialogElement; generation?: number } | undefined
   const afterDialog = () => queueMicrotask(show)
 
   function show() {
     if (review?.generation !== undefined && review.generation !== target()?.generation) review.dialog.close()
-    if (!pending || busy() || document.hidden) return
+    if (!pending || busy() || document.hidden || (pending === postponed && !target())) return
     const other = document.querySelector("dialog[open]")
     if (other) {
       other.addEventListener("close", afterDialog, { once: true })
@@ -36,17 +39,22 @@ export function watchReplayOpen(
     }
     const id = pending
     pending = ""
-    const dialog = modal(tr("打开 .dshgo 文件"))
+    const text = id.startsWith("text:")
+    const wait = text && !target()
+    const title = text ? tr("分享的文字") : tr("打开 .dshgo 文件")
+    const dialog = modal(title)
     review = { id, dialog }
     const body = el("section")
     const actions = el("div", "tool-row")
     const cancel = button(tr("取消"))
-    const open = button(tr("打开 .dshgo 文件"), undefined, "primary")
+    const open = button(wait ? tr("连接后再预览") : text ? tr("预览文字") : title, undefined, "primary")
     actions.append(cancel, open)
-    body.append(
-      el("p", "", tr("在本机读取此文件？对话可直接回放。主机设置需另行预览和确认。不会上传文件或发送消息。")),
-      actions,
-    )
+    const message = wait
+      ? tr("请先手动连接目标主机。切到后台将丢弃本次分享。")
+      : text
+        ? tr("在本机预览分享的文字？确认后才会追加到新对话草稿，不会打开链接或发送消息。")
+        : tr("在本机读取此文件？对话可直接回放。主机设置需另行预览和确认。不会上传文件或发送消息。")
+    body.append(el("p", "", message), actions)
     dialog.append(body)
     let decided = false
     let profile = false
@@ -61,6 +69,11 @@ export function watchReplayOpen(
     open.onclick = async () => {
       if (decided || review?.dialog !== dialog || !dialog.open || document.hidden) return
       decided = true
+      if (wait) {
+        pending = postponed = id
+        dialog.close()
+        return
+      }
       body.textContent = tr("正在读取分享内容…")
       const owner = target()
       try {
@@ -69,7 +82,18 @@ export function watchReplayOpen(
           if (file?.profile) void DiscardOpenedProfile(id).catch(() => {})
           return
         }
-        if (file?.profile) {
+        if (file?.text && text) {
+          const current = () =>
+            dialog.open &&
+            review?.dialog === dialog &&
+            !busy() &&
+            !document.hidden &&
+            !!owner &&
+            owner.generation === target()?.generation
+          if (!owner || !current()) return dialog.close()
+          review.generation = owner.generation
+          reviewSharedText(body, owner.host, file.text, current, append, () => dialog.close())
+        } else if (file?.profile) {
           if (!owner || owner.generation !== target()?.generation || busy()) {
             void DiscardOpenedProfile(id).catch(() => {})
             body.textContent = tr("这是主机设置文件。请连接目标主机后重新打开。")
@@ -84,9 +108,14 @@ export function watchReplayOpen(
         }
       } catch (error) {
         if (!dialog.open || review?.dialog !== dialog) return
-        body.textContent = openError(error)
+        if (!text) body.textContent = openError(error)
+        else if (error instanceof Error && error.message === "share/private")
+          body.textContent = tr("草稿可能含有凭据或私密链接，已停止导入。")
+        else if (error instanceof Error && error.message === "share/too-large")
+          body.textContent = tr("分享的文字不能超过 20 万字符。")
+        else body.textContent = tr("无法添加分享的文字，请重新分享。")
       } finally {
-        if (!profile && review?.dialog === dialog) review = undefined
+        if (review?.dialog === dialog && review.generation === undefined) review = undefined
       }
     }
     dialog.showModal()

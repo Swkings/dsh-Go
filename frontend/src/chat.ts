@@ -9,6 +9,7 @@ import type { SlashChoice } from "./slash"
 import { Composer, Draft } from "./composer"
 import { withQuote } from "./quote"
 import { sendFiles } from "./promptFiles"
+import { mergeSharedText } from "./shareText"
 import { DraftStore } from "./draftStore"
 import { showDraftImport } from "./draftImport"
 import { chatSuggestions } from "./chatSuggestions"
@@ -310,6 +311,23 @@ export class Chat {
         return tr("请先处理当前输入框中的草稿。")
       return ""
     })
+  }
+
+  async appendSharedText(text: string, current: () => boolean) {
+    const store = this.store
+    await store?.ready
+    if (!current() || !store || store !== this.store || this.call) return tr("无法添加分享的文字，请重新分享。")
+    if (!store.loaded) return tr("无法访问安全存储，草稿可能无法在重启后恢复。")
+    const draft = this.drafts.get("") ?? new Draft()
+    const previous = draft.text
+    const problem = mergeSharedText(draft, text)
+    if (problem) return problem
+    this.drafts.set("", draft)
+    if (draft.text !== previous) store.change("", draft.text, draft.setup)
+    // Filling directly avoids interpreting external text as a slash command
+    // or a path completion request.
+    if (!this.active) this.composer.fill(draft, true)
+    return ""
   }
 
   async usePrompt(text: string) {

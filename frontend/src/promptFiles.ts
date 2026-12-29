@@ -38,6 +38,13 @@ function imageKind(bytes: string) {
   return ""
 }
 
+export function attachmentBytes(images: Image[], files: PendingFile[]) {
+  let size = files.reduce((sum, item) => sum + item.file.size, 0)
+  for (const img of images)
+    size += Math.floor((img.data.length * 3) / 4) - (img.data.endsWith("==") ? 2 : img.data.endsWith("=") ? 1 : 0)
+  return size
+}
+
 // Use the original picker's byte and count budgets. Do not trust a file
 // extension or browser MIME type when deciding what to render inline.
 export async function addFiles(
@@ -48,9 +55,7 @@ export async function addFiles(
   allowImages = true,
 ) {
   let problem = ""
-  let size = files.reduce((sum, item) => sum + item.file.size, 0)
-  for (const img of images)
-    size += Math.floor((img.data.length * 3) / 4) - (img.data.endsWith("==") ? 2 : img.data.endsWith("=") ? 1 : 0)
+  let size = attachmentBytes(images, files)
   for (const file of Array.from(input)) {
     try {
       if (images.length + files.length >= 9) throw new Error(tr("每条消息最多添加 9 个附件。"))
