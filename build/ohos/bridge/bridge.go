@@ -123,6 +123,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"LoadWorkspaceSelection", "SaveWorkspaceSelection", "LoadSessionFolders", "SaveSessionFolders", "SessionCreatedAt",
 		"PreviewLegacySessionFolders", "ApplyLegacySessionFolders", "PreviewLegacyDraft",
 		"PreviewLegacyReplyVersions", "ApplyLegacyReplyVersions",
+		"PreviewLegacyWorkspaceOrganization", "ApplyLegacyWorkspaceOrganization",
 		"ReadAgentPresets", "SetDefaultAgentPreset", "ReadAgentPreset",
 		"ReadPresetTemplate", "BuildPresetFiles",
 		"SessionInbox", "UpdateInbox", "History", "Send", "Respond", "Cancel", "WatchAutoResume",

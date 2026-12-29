@@ -627,6 +627,8 @@ if (target?.ssh) {
       assert.rejects(call("PreviewLegacyDraft", "", ""), /dsh\/disconnected/),
       assert.rejects(call("PreviewLegacyReplyVersions", ""), /dsh\/disconnected/),
       assert.rejects(call("ApplyLegacyReplyVersions", "", ""), /dsh\/disconnected/),
+      assert.rejects(call("PreviewLegacyWorkspaceOrganization", ""), /dsh\/disconnected/),
+      assert.rejects(call("ApplyLegacyWorkspaceOrganization", "", ""), /dsh\/disconnected/),
       assert.rejects(call("PreviewLegacySessionFolders", ""), /dsh\/disconnected/),
       assert.rejects(call("ApplyLegacySessionFolders", "", "", false), /dsh\/disconnected/),
       assert.rejects(call("ConnectManagedSSH", "", "", ""), /ohos\/unsupported/),
@@ -811,7 +813,7 @@ if (target?.ssh) {
     const mobile = await local.call("LoadDrafts")
     assert.deepEqual(mobile.texts, [])
     assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
-    assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: ""})
+    assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: "", canImport: true})
     assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: [], sort: "activity", canImport: true})
     const draftText = () => local.call("PreviewLegacyDraft", mobile.scope, "")
     assert.equal(await draftText(), "")
@@ -828,6 +830,21 @@ if (target?.ssh) {
     await assert.rejects(versions(), /reply-import\/invalid-file/)
     assert.deepEqual(fs.readdirSync(cacheDir), [])
     await assert.rejects(local.call("ApplyLegacyReplyVersions", mobile.scope, "stale"), /drawer\/expired/)
+    picked = ""
+    const layout = () => local.call("PreviewLegacyWorkspaceOrganization", mobile.scope)
+    assert.equal(await layout(), null)
+    const {workspace} = await local.call("Tool", "workspace/create", {request: {path: cacheDir}})
+    const {workspaceId} = workspace
+    const organization = {pinned: [workspaceId], groups: {[workspaceId]: "private-group"}}
+    picked = JSON.stringify({"flutter.workspaces.local.local": JSON.stringify({...organization, recent: ["/old"]})})
+    const summary = await layout()
+    assert.deepEqual(summary, {previewId: summary.previewId, pinned: 1, grouped: 1, skipped: 0})
+    assert.deepEqual(fs.readdirSync(cacheDir), [])
+    assert.equal((await local.call("LoadWorkspaceSelection")).organization, undefined)
+    assert.deepEqual(await local.call("ApplyLegacyWorkspaceOrganization", mobile.scope, summary.previewId), organization)
+    assert.deepEqual((await local.call("LoadWorkspaceSelection")).organization, organization)
+    assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from("private-group")), false)
+    await local.call("Tool", "workspace/delete", {request: {workspaceId}})
     picked = ""
     const preview = () => local.call("PreviewLegacySessionFolders", mobile.scope)
     assert.equal(await preview(), null)
