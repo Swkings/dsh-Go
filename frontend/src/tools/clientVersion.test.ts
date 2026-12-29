@@ -29,6 +29,7 @@ it.each([
   mountClientVersion(root)
   await vi.waitFor(() => expect(root.textContent).toContain("DSH Go (Wails) 2.9.0 · " + os + " · " + arch))
   for (const text of ["独立 Agent 主机", "独立渠道", "不能证明来源可信", a, b]) expect(root.textContent).toContain(text)
+  expect(root.textContent?.includes("DMG")).toBe(platform === "darwin")
   expect(root.textContent?.includes("AppImage")).toBe(platform === "linux")
   expect(root.querySelector("a")).toBeNull()
   expect(service.VerifyDesktopPackage).not.toHaveBeenCalled()

@@ -10,7 +10,9 @@ function updateSteps(platform: string) {
   if (platform === "windows")
     return tr("完全退出客户端。安装版运行新的 -setup.exe，便携版将 ZIP 解压到新文件夹并从那里启动。")
   if (platform === "darwin")
-    return tr("退出客户端，解压对应架构的 ZIP，用其中的 DSH Go (Wails).app 替换「应用程序」中的同名应用。")
+    return tr(
+      "退出客户端，打开对应架构的 DMG 或解压 ZIP。将 DSH Go (Wails).app 拖入「应用程序」，替换同名应用后再启动。",
+    )
   return tr(
     "完全退出 Wails 客户端。用系统软件包管理器更新 DEB。将 tar.gz 解压到新目录后启动。使用 AppImage 时，将新文件放在个人目录，允许执行后以普通用户启动。请勿覆盖旧版 Flutter 客户端。",
   )
