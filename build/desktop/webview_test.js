@@ -714,6 +714,7 @@
     ;(await wait("dialog[open] button.primary:enabled", "确定")).click()
     await wait(".tool-page strong", "主机默认值 · " + label)
   }
+  await step()
   ;(await wait(".provider-add:enabled")).click()
   const route = await wait(".provider-create[open]")
   const endpoint = route.querySelector("input[type=url]")
@@ -773,21 +774,34 @@
   ;(await wait(".agent-preset-confirm[open] .primary")).click()
   await wait(".agent-presets [data-preset=standard] h3", " · 默认")
   if (document.querySelector(".agent-presets-reset")) return
+  await step()
   await tool("主机运行参数")
-  const parallel = '.tool-page button[aria-label="编辑 · 每步并行工具调用上限"]'
-  ;(await wait(parallel)).click()
-  const limit = await wait('dialog[open] input[type="number"]')
-  const original = limit.value
-  limit.value = original === "3" ? "4" : "3"
-  limit.dispatchEvent(new Event("input"))
-  ;(await wait("dialog[open] button:enabled", "保存修改")).click()
-  await wait(".tool-page [role=status]", "写入后已核对")
-  const editLimit = await wait(parallel)
-  if (editLimit.parentElement.querySelector(".runtime-value").textContent !== limit.value) return
-  editLimit.click()
-  ;(await wait("dialog[open] button:not([hidden])", "恢复默认值")).click()
-  while (editLimit.isConnected) await new Promise((resolve) => setTimeout(resolve, 50))
-  if ((await wait(parallel)).parentElement.querySelector(".runtime-value").textContent !== original) return
+  await wait('.tool-page button[aria-label="编辑 · 同时运行上限"]')
+  const allowModels = await wait(".subagent-options input:enabled")
+  if (allowModels.checked) return
+  allowModels.click()
+  await wait(".subagent-options", "选一个模型后生效")
+  ;(await wait(".subagent-options input:checked")).click()
+  await wait(".subagent-options input:enabled:not(:checked)")
+  for (const setting of ["每步并行工具调用上限", "最大递归深度"]) {
+    await step()
+    const edit = '.tool-page button[aria-label="编辑 · ' + setting + '"]'
+    const before = await wait(edit)
+    before.click()
+    const limit = await wait('dialog[open] input[type="number"]')
+    const original = limit.value
+    limit.value = original === "3" ? "4" : "3"
+    limit.dispatchEvent(new Event("input"))
+    ;(await wait("dialog[open] button:enabled", "保存修改")).click()
+    while (before.isConnected) await new Promise((resolve) => setTimeout(resolve, 50))
+    await wait(".tool-page [role=status]", "写入后已核对")
+    const editLimit = await wait(edit)
+    if (editLimit.parentElement.querySelector(".runtime-value").textContent !== limit.value) return
+    editLimit.click()
+    ;(await wait("dialog[open] button:not([hidden])", "恢复默认值")).click()
+    while (editLimit.isConnected) await new Promise((resolve) => setTimeout(resolve, 50))
+    if ((await wait(edit)).parentElement.querySelector(".runtime-value").textContent !== original) return
+  }
   await step()
   await tool("伙伴小屋")
   ;(await wait(".tool-page button", "伙伴对话")).click()

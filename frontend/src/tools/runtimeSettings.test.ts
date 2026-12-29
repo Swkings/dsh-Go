@@ -3,7 +3,11 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import type { ToolContext } from "../shell"
 import { runtimeSettings } from "./runtimeSettings"
 
-const service = vi.hoisted(() => ({ ReadRuntimeSettings: vi.fn(), EditRuntimeSetting: vi.fn() }))
+const service = vi.hoisted(() => ({
+  ReadRuntimeSettings: vi.fn(),
+  EditRuntimeSetting: vi.fn(),
+  ReadSubagentModels: vi.fn(async () => ({ available: false })),
+}))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 vi.mock("../api", () => ({ api: {} }))
 

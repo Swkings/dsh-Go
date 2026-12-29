@@ -10,6 +10,7 @@ import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
 import { button, el, errorText, modal } from "../ui"
 import { action, card, row } from "./common"
+import { mountSubagentModels } from "./subagentModels"
 
 const labels = translatedLabels({
   maxDepth: "最大递归深度",
@@ -25,6 +26,8 @@ const labels = translatedLabels({
   graceMs: "终止宽限时间",
 })
 const errors = translatedLabels({
+  "dsh/disconnected": "连接已断开",
+  "settings/subagent-catalog": "没能读取模型",
   "profile/unavailable": "无法读取主机设置。",
   "profile/read-only": "只读",
   "profile/stale": "主机上的设置已变更，请刷新后重新核对。",
@@ -85,6 +88,7 @@ export const runtimeSettings: Tool = {
   requiresConnection: true,
   mount(root, ctx) {
     let closed = false
+    let models: HTMLElement | undefined
     let popup: HTMLDialogElement | undefined
     const refresh = action(tr("刷新"), load)
     const note = el("p", "muted")
@@ -113,11 +117,11 @@ export const runtimeSettings: Tool = {
         } else line.append(el("small", "muted", tr("只读")))
         section.append(line)
       }
-      if (!list.childElementCount) note.textContent = tr("此主机没有可显示的运行参数。")
     }
 
     async function load() {
       refresh.disabled = true
+      models?.remove()
       list.replaceChildren()
       note.textContent = tr("正在读取…")
       try {
@@ -125,6 +129,11 @@ export const runtimeSettings: Tool = {
         if (closed) return
         note.textContent = ""
         show(snapshot!)
+        models = card(tr("子代理模型"))
+        root.append(models)
+        await mountSubagentModels(models, snapshot!.connection, () => ctx.open("models"), errors)
+        if (!closed && !models.parentNode && !list.childElementCount)
+          note.textContent = tr("此主机没有可显示的运行参数。")
       } catch (e) {
         note.textContent = errors[errorText(e)] ?? tr("无法读取主机设置。")
       } finally {
@@ -241,6 +250,7 @@ export const runtimeSettings: Tool = {
     void load()
     return () => {
       closed = true
+      models?.remove()
       popup?.close()
     }
   },

@@ -1,0 +1,8 @@
+.subagent-options { min-width: 0; border: 0; padding: 0; margin-inline: 0 }
+.subagent-options > strong { display: block; margin-block: 14px 4px }
+.subagent-options .tool-row { min-height: 42px; padding-block: 5px }
+.subagent-options .tool-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent) }
+.subagent-options .tool-row small { display: block }
+.subagent-options label, .subagent-options small, .subagent-options strong { unicode-bidi: isolate }
+.subagent-options:not(:disabled) label { cursor: pointer }
+.subagent-options + p:empty { display: none }
