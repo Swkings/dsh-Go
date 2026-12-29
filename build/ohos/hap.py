@@ -171,6 +171,18 @@ def stage(out, public, engine=False, task_keeping=False):
             write_json(path, data)
         write_json(project / "AppScope/app.json5", manifest())
         original = ROOT / "app/ohos"
+        if not public:
+            # Only HarmonyOS ships Huawei Share Kit. Keep the OpenHarmony
+            # dependency graph and the public receiver list free of HMS.
+            shutil.copyfile(HERE / "share/ShareSource.ets", main / "ets/ShareSource.ets")
+            shutil.copyfile(original / "entry/src/main/ets/plugins/HmsShareKit.ets", main / "ets/HmsShareKit.ets")
+            path = main / "module.json5"
+            data = json.loads(path.read_bytes())
+            ability = next(a for a in data["module"]["abilities"] if a["name"] == "EntryAbility")
+            ability["skills"].append({"actions": ["ohos.want.action.sendData"], "uris": [
+                {"scheme": "file", "utd": "general.text", "maxFileSupported": 1}
+            ]})
+            write_json(path, data)
         # The vault and recorder are independent of the Flutter plugin channels.
         for name in PLUGINS:
             shutil.copyfile(original / f"entry/src/main/ets/plugins/{name}.ets", main / f"ets/{name}.ets")

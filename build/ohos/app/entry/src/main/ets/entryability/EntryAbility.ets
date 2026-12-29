@@ -1,3 +1,7 @@
+import type AbilityConstant from '@ohos.app.ability.AbilityConstant';
+import util from '@ohos.util';
+import { DocumentShare } from '../DocumentShare';
+import { readShare } from '../ShareSource';
 import UIAbility from '@ohos.app.ability.UIAbility';
 import type Want from '@ohos.app.ability.Want';
 import window from '@ohos.window';
@@ -6,12 +10,18 @@ import { DocumentBridge, RETIRE_WINDOW } from '../DocumentBridge';
 import { DocumentRecord } from '../DocumentRecord';
 
 export default class EntryAbility extends UIAbility {
-  onCreate(want: Want): void {
-    DocumentBridge.route(want.uri);
+  onCreate(want: Want, launch: AbilityConstant.LaunchParam): void {
+    this.route(want, launch);
   }
 
-  onNewWant(want: Want): void {
-    DocumentBridge.route(want.uri);
+  onNewWant(want: Want, launch: AbilityConstant.LaunchParam): void {
+    this.route(want, launch);
+  }
+
+  private route(want: Want, launch: AbilityConstant.LaunchParam): void {
+    if (!DocumentShare.receive(want, launch, readShare, (): string => util.generateRandomUUID())) {
+      DocumentBridge.route(want.uri);
+    }
   }
 
   onWindowStageCreate(stage: window.WindowStage): void {
@@ -21,20 +31,24 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageDestroy(): void {
+    DocumentShare.foreground(false);
     this.context.eventHub.emit(RETIRE_WINDOW);
   }
 
   onForeground(): void {
+    DocumentShare.foreground(true);
     DocumentRecord.foreground(this.context);
     engine?.onForeground(this);
   }
 
   onBackground(): void {
+    DocumentShare.foreground(false);
     DocumentRecord.background(this.context);
     engine?.onBackground(this);
   }
 
   onDestroy(): void {
+    DocumentShare.foreground(false);
     DocumentBridge.forgetRoute();
     DocumentRecord.background(this.context);
     engine?.onDestroy(this);

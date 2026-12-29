@@ -3,6 +3,7 @@ import { webview } from '@kit.ArkWeb';
 import dsh from 'libdsh_ark.so';
 import { engine } from '../Engine';
 import type { Channel, EngineChannel } from 'libdsh_ark.so';
+import { DocumentShare } from '../DocumentShare';
 import { DraftChannel } from '../DraftChannel';
 import { DocumentExport } from '../DocumentExport';
 import { DocumentRecord } from '../DocumentRecord';
@@ -21,7 +22,8 @@ struct Index {
       engine === null ? new DraftChannel(new SecretVault(this.context.getApplicationContext().filesDir),
         (receive: (raw: string) => void, hasEngine: boolean): EngineChannel =>
           dsh.open(listener, receive, hasEngine), null, new DocumentExport(this.context),
-        new DocumentRecord(this.context), new DocumentWidget(this.context.getApplicationContext())) :
+        new DocumentRecord(this.context), new DocumentWidget(this.context.getApplicationContext()),
+        new DocumentShare(listener)) :
         engine.open(this.context, listener),
     (): string => this.controller.getUrl(),
     (script: string): Promise<string> => this.controller.runJavaScript(script),

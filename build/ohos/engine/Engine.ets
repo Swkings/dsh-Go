@@ -4,6 +4,7 @@ import dsh from 'libdsh_ark.so';
 import type { Channel, EngineChannel } from 'libdsh_ark.so';
 import type { EngineOwner } from './EngineOwner';
 import { EngineDriver } from './EngineDriver';
+import { DocumentShare } from './DocumentShare';
 import { DraftChannel } from './DraftChannel';
 import { DocumentExport } from './DocumentExport';
 import { DocumentRecord } from './DocumentRecord';
@@ -19,7 +20,7 @@ class LocalEngine implements EngineOwner {
         new DraftChannel(new SecretVault(app.filesDir),
           (native: (raw: string) => void, hasEngine: boolean): EngineChannel =>
             dsh.open(listener, native, hasEngine), receive, new DocumentExport(context), new DocumentRecord(context),
-          new DocumentWidget(app)));
+          new DocumentWidget(app), new DocumentShare(listener)));
   }
 
   onForeground(ability: UIAbility): void {

@@ -1,6 +1,7 @@
 import type { EngineChannel } from 'libdsh_ark.so';
 import type { DocumentExport, ImportState } from './DocumentExport';
 import type { DocumentRecord, RecordState } from './DocumentRecord';
+import type { DocumentShare, ShareState } from './DocumentShare';
 import type { DocumentWidget } from './DocumentWidget';
 import type { SecretVault } from './SecretVault';
 
@@ -29,7 +30,7 @@ interface DraftState {
 
 interface DraftReceipt {
   id: string;
-  state: DraftState | RecordState | ImportState | string;
+  state: DraftState | RecordState | ImportState | ShareState | string;
 }
 
 type Receive = (raw: string) => void;
@@ -41,11 +42,13 @@ export class DraftChannel implements EngineChannel {
   private vault: SecretVault;
   private channel: EngineChannel | null = null;
   private recorder?: DocumentRecord;
+  private shares?: DocumentShare;
 
   constructor(vault: SecretVault, open: OpenNative, engine: Receive | null, documents?: DocumentExport,
-    recorder?: DocumentRecord, widget?: DocumentWidget) {
+    recorder?: DocumentRecord, widget?: DocumentWidget, shares?: DocumentShare) {
     this.vault = vault;
     this.recorder = recorder;
+    this.shares = shares;
     this.channel = open((raw: string): void => {
       if (this.channel === null) return;
       const command = JSON.parse(raw) as DraftCommand;
@@ -58,6 +61,8 @@ export class DraftChannel implements EngineChannel {
         this.record(command);
       } else if (command.action === 'widget.update') {
         this.updateWidget(command, widget);
+      } else if (command.action.startsWith('share.')) {
+        this.share(command);
       } else if (dot >= 0) {
         this.execute(command, fixedRecord(command.action.substring(0, dot)), command.action.substring(dot + 1));
       } else if (engine !== null) {
@@ -77,9 +82,19 @@ export class DraftChannel implements EngineChannel {
   close(): void {
     const old = this.channel;
     this.channel = null;
+    this.shares?.close();
+    this.shares = undefined;
     this.recorder?.close();
     this.recorder = undefined;
     old?.close();
+  }
+
+  private async share(command: DraftCommand): Promise<void> {
+    let state: ShareState = { id: '' };
+    if (this.shares) state = await this.shares.execute(command.action, command.value);
+    if (this.channel === null) return;
+    const reply: DraftReceipt = { id: command.id, state: state };
+    this.complete(JSON.stringify(reply));
   }
 
   private async record(command: DraftCommand): Promise<void> {

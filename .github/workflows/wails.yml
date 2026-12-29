@@ -66,6 +66,7 @@ on:
       - 'tooling/ohos/native_contract.py'
       - 'app/ohos/entry/src/main/ets/runtime/**'
       - 'app/ohos/entry/src/main/ets/plugins/SecretVault.ets'
+      - 'app/ohos/entry/src/main/ets/plugins/HmsShareKit.ets'
       - 'app/ohos/entry/src/main/ets/plugins/WebFilePolicy.ets'
       - 'app/ohos/entry/src/main/ets/plugins/OhosVoiceRecorder.ets'
       - 'app/ohos/entry/src/main/ets/plugins/Voice*.ets'
