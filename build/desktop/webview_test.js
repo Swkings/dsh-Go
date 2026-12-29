@@ -801,6 +801,17 @@
   ;(await wait(".new-chat-options", "minimal")).click()
   ;(await wait(".new-chat-settings[open] .setup-reset")).click()
   if ((await wait(".new-chat-options")).textContent.includes("minimal")) return
+  const suggestion = await wait(".chat-suggestions:not([hidden]) button:enabled", "看看工作区")
+  suggestion.click()
+  if (composer.value !== "所有工具 {0}\n" + suggestion.title || document.activeElement !== composer) return
+  await tool("聊天建议")
+  await wait(".chat-suggestions-switch[aria-checked=false]")
+  if (!suggestion.closest("fieldset").hidden) return
+  document.querySelector(".tool-dialog[open]").close()
+  await tool("聊天建议")
+  await wait(".chat-suggestions-switch[aria-checked=true]")
+  document.querySelector(".tool-dialog[open]").close()
+  if (suggestion.closest("fieldset").hidden || composer.value !== "所有工具 {0}\n" + suggestion.title) return
   composer.value = ""
   composer.dispatchEvent(new Event("input"))
   await step()
