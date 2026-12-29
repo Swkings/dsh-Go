@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -149,5 +150,61 @@ func TestReplayReplacementDuringRead(t *testing.T) {
 	page.Close()
 	if _, err := page.Resolve("c", true); !errors.Is(err, errReplayStale) {
 		t.Fatal("retired service accepted old grant", err)
+	}
+}
+
+func TestReplaySharedText(t *testing.T) {
+	var page ReplayPage
+	defer page.Close()
+	done := 0
+	wake := func() { done++ }
+	page.Pending(wake)
+	const ticket = "text:first"
+	offerReplay(ticket)
+	if page.Pending(wake) != ticket || done != 1 {
+		t.Fatal("share did not wake the foreground page")
+	}
+	payload := bytes.TrimSpace(replayFixture(t))
+	file, err := page.resolve(ticket, true, func(string, bool) ([]byte, error) { return payload, nil })
+	if err != nil || file.Replay != nil || file.Profile != nil || file.Text != string(payload) || !file.Current() {
+		t.Fatal("a text envelope was routed as a file", err)
+	}
+	if _, err := page.resolve(ticket, true, nil); !errors.Is(err, errReplayStale) {
+		t.Fatal("duplicate share")
+	}
+	offerReplay("document")
+	if file.Current() || page.Pending(wake) != "document" {
+		t.Fatal("superseded share still current")
+	}
+	const text = "Title\nhttps://example.invalid/item"
+	if _, err := page.resolve("document", true, func(string, bool) ([]byte, error) {
+		return []byte(text), nil
+	}); err == nil {
+		t.Fatal("invalid document treated as chat text")
+	}
+	offerReplay("text:second")
+	file, err = page.resolve("text:second", true, func(string, bool) ([]byte, error) {
+		return []byte(text), nil
+	})
+	if err != nil || file.Text != text || file.Profile != nil || file.Replay != nil {
+		t.Fatal("shared text changed", err)
+	}
+	withdrawReplay("text:second")
+	if file.Current() {
+		t.Fatal("share survived foreground exit")
+	}
+}
+
+func TestReplayUnsafeSharedText(t *testing.T) {
+	var page ReplayPage
+	defer page.Close()
+	page.Pending(nil)
+	for _, data := range []string{"", " \r\n", "nul\x00", "\xff", "密码：", "dshgo://pair?"} {
+		offerReplay("text:preview")
+		if file, err := page.resolve("text:preview", true, func(string, bool) ([]byte, error) {
+			return []byte(data), nil
+		}); err == nil || file != nil {
+			t.Fatal("unsafe share reached the bridge")
+		}
 	}
 }
