@@ -10,6 +10,7 @@ const presetNamespace = "agent-preset-registry"
 const defaultPresetKey = "selectedDefault"
 
 type AgentPreset struct {
+	Editable    bool   `json:"editable,omitempty"`
 	Internal    bool   `json:"internal"`
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -60,6 +61,7 @@ func (c *Client) presetCatalog(ctx context.Context) (*AgentPresets, object, erro
 			Default: v["isDefault"] == true, Broken: v["broken"] != nil,
 		})
 	}
+	c.editablePresets(ctx, catalog)
 	// Older Hosts expose the catalog without editable settings.
 	views, write, err := c.settingViews(ctx)
 	if err != nil {
