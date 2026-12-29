@@ -1,0 +1,126 @@
+package mobile
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"testing"
+)
+
+func replayFixture(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("../../app/test/replay/fixtures/timeline.json")
+	var data struct{ File string }
+	if err != nil || json.Unmarshal(raw, &data) != nil || data.File == "" {
+		t.Fatal("missing Flutter conversation", err)
+	}
+	return []byte(data.File)
+}
+
+func TestReplayLaunchAndDecision(t *testing.T) {
+	var page ReplayPage
+	defer page.Close()
+	offerReplay("cold")
+	wakes := 0
+	notify := func() { wakes++ }
+	if page.Pending(notify) != "cold" || wakes != 0 {
+		t.Fatal("lost early launch")
+	}
+	native := func(id string, accept bool) ([]byte, error) {
+		if id != "cold" || !accept {
+			t.Fatal("unexpected native read")
+		}
+		return replayFixture(t), nil
+	}
+	for _, id := range []string{"", "wrong"} {
+		if _, err := page.resolve(id, true, native); !errors.Is(err, errReplayStale) {
+			t.Fatal("invalid offer accepted")
+		}
+	}
+	view, err := page.resolve("cold", true, native)
+	if err != nil || view.Title != "修复登录重复提交" || len(view.Entries) != 14 {
+		t.Fatal("original Dart conversation", err)
+	}
+	if _, err = page.resolve("cold", true, native); !errors.Is(err, errReplayStale) {
+		t.Fatal("duplicate decision")
+	}
+	offerReplay("warm")
+	offerReplay("warm")
+	withdrawReplay("cold")
+	if page.Pending(notify) != "warm" || wakes != 1 {
+		t.Fatal("wrong hot delivery")
+	}
+	cancelled := false
+	view, err = page.resolve("warm", false, func(id string, accept bool) ([]byte, error) {
+		cancelled = id == "warm" && !accept
+		return replayFixture(t), nil
+	})
+	if view != nil || err != nil || !cancelled || page.Pending(notify) != "" {
+		t.Fatal("cancel failed", err)
+	}
+}
+
+func TestReplayRejectedContents(t *testing.T) {
+	profile, err := os.ReadFile("../desktop/testdata/profile.dshgo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page ReplayPage
+	defer page.Close()
+	page.Pending(nil)
+	for _, tc := range []struct {
+		raw  []byte
+		want string
+	}{
+		{profile, "share/kind"},
+		{[]byte("https://example.invalid/file.dshgo"), "share/invalid"},
+		{[]byte("<html></html>"), "share/invalid"},
+		{make([]byte, replayFileLimit+1), "share/too-large"},
+	} {
+		offerReplay("id")
+		view, err := page.resolve("id", true, func(string, bool) ([]byte, error) { return tc.raw, nil })
+		if view != nil || err == nil || err.Error() != tc.want || page.Pending(nil) != "" {
+			t.Fatal("unexpected import", err)
+		}
+	}
+}
+
+func TestReplayReplacementDuringRead(t *testing.T) {
+	raw := replayFixture(t)
+	var page ReplayPage
+	defer page.Close()
+	page.Pending(nil)
+	offerReplay("a")
+	started, finish := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := page.resolve("a", true, func(string, bool) ([]byte, error) {
+			close(started)
+			<-finish
+			return raw, nil
+		})
+		done <- err
+	}()
+	<-started
+	if page.Pending(nil) != "" {
+		t.Fatal("offered a read in progress")
+	}
+	if _, err := page.Resolve("a", true); !errors.Is(err, errReplayStale) {
+		t.Fatal("concurrent read accepted", err)
+	}
+	offerReplay("b")
+	withdrawReplay("a")
+	close(finish)
+	if err := <-done; !errors.Is(err, errReplayStale) || page.Pending(nil) != "b" {
+		t.Fatal("prior grant crossed documents", err)
+	}
+	withdrawReplay("b")
+	if page.Pending(nil) != "" {
+		t.Fatal("revocation ignored")
+	}
+	offerReplay("c")
+	page.Close()
+	if _, err := page.Resolve("c", true); !errors.Is(err, errReplayStale) {
+		t.Fatal("retired service accepted old grant", err)
+	}
+}
