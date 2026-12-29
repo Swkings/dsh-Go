@@ -750,6 +750,24 @@ if (target?.ssh) {
     assert.equal(fs.existsSync(fixture.vaultPath), false)
   })
 
+  test("agent preset defaults are bound to the connected registry", {timeout: 15000}, async t => {
+    const {call} = open(t)
+    await call("Connect", launch)
+    const generation = await call("PromptConnection")
+    const initial = await call("ReadAgentPresets", generation)
+    const active = state => state.presets.find(item => item.isDefault)?.id
+    assert.equal(initial.writable, true)
+    assert.equal(initial.custom, false)
+    const doc = await call("ReadAgentPreset", generation, "minimal")
+    assert.equal(typeof doc, "string")
+    assert.ok(doc.length)
+    const next = await call("SetDefaultAgentPreset", generation, initial.revision, "minimal", false)
+    assert.equal(active(next), "minimal")
+    const restored = await call("SetDefaultAgentPreset", generation, next.revision, "", true)
+    assert.equal(restored.custom, false)
+    assert.equal(active(restored), active(initial))
+  })
+
   test("custom model routes use separate profile and credential receipts", {timeout: 15000}, async t => {
     const server = require("node:http").createServer((req, res) => {
       if (req.url !== "/v1/models" || req.headers.authorization) {

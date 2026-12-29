@@ -474,6 +474,14 @@ export function PublishHosted(reviewed: share$0.Draft, ttl: string, confirmed: b
     return $Call.ByID(643385839, reviewed, ttl, confirmed);
 }
 
+export function ReadAgentPreset(connection: string, id: string): $CancellablePromise<string> {
+    return $Call.ByID(1577714241, connection, id);
+}
+
+export function ReadAgentPresets(connection: string): $CancellablePromise<dsh$0.AgentPresets> {
+    return $Call.ByID(1002534070, connection);
+}
+
 export function ReadProfileExport(): $CancellablePromise<$models.ProfileExport | null> {
     return $Call.ByID(2972456256);
 }
@@ -613,6 +621,10 @@ export function SessionInbox(id: string): $CancellablePromise<dsh$0.Inbox> {
 
 export function Sessions(): $CancellablePromise<dsh$0.Session[] | null> {
     return $Call.ByID(1857406304);
+}
+
+export function SetDefaultAgentPreset(connection: string, revision: number, id: string, reset: boolean): $CancellablePromise<dsh$0.AgentPresets> {
+    return $Call.ByID(3895602850, connection, revision, id, reset);
 }
 
 export function SetDesktopAutostart(on: boolean): $CancellablePromise<$models.LoginItem> {
