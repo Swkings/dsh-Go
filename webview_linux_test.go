@@ -366,8 +366,15 @@ func webviewPacks(t *testing.T) func() {
 		var target tavern.PackTarget
 		var pierGuide string
 		pilots, guides := 0, 0
+		var reviewed bool
 		for _, c := range shelf {
 			switch c.Card.Name {
+			case "Lighthouse":
+				drafts, err := reopened.CardDrafts(c.Card.ID)
+				if err != nil || len(drafts) != 1 || drafts[0].Name != "Unselected name" || c.Card.Description != "Coastal watch" {
+					t.Fatal("selected changes and saved draft diverged", err)
+				}
+				reviewed = true
 			case "Voyage":
 				if len(c.Chats) != 1 {
 					t.Fatal("expected the active Voyage chat")
@@ -392,6 +399,9 @@ func webviewPacks(t *testing.T) func() {
 					t.Fatal("cast original or empty chat list missing", err)
 				}
 			}
+		}
+		if !reviewed {
+			t.Fatal("missing selected draft owner")
 		}
 		if pilots != 1 || guides != 1 {
 			t.Fatalf("created %d pilots and %d guides, want one of each", pilots, guides)
@@ -666,7 +676,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 		return errors.New("WebView did not complete " + []string{
 			"language", "desktop settings", "login item registration", "login item removal", "tray preference",
 			"Agent history preview", "Agent resume and attach", "Agent image limit", "Agent file delivery", "Agent output and stop", "Agent paginated child history",
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "settings without losing draft", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "settings without losing draft", "Tavern card draft review", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
 			"Tavern pack draft preview", "Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
 			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "Tavern chat pack links", "Tavern alias edit",

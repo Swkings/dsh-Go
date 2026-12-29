@@ -279,6 +279,21 @@
   desktopDialog.close()
   if (!draftLine.isConnected || draftLine.value !== "Stay here") return
   await step()
+  const draftPanel = "dialog[open] .tavern-card-drafts:enabled "
+  ;(await wait(".tavern-card-drafts-open:enabled")).click()
+  ;(await wait(draftPanel + "button", "新建角色草稿")).click()
+  ;(await wait(draftPanel + 'input[aria-label="角色名称"]')).value = "Unselected name"
+  ;(await wait(draftPanel + 'textarea[aria-label="角色设定"]')).value = "Coastal watch"
+  ;(await wait(draftPanel + "button", "保存草稿并核对")).click()
+  ;(await wait(draftPanel + "strong", "Unselected name")).closest("dialog").close()
+  ;(await wait(".tavern-card-drafts-open:enabled")).click()
+  ;(await wait(draftPanel + "button", "Unselected name")).click()
+  ;(await wait(draftPanel + "label", "角色名称")).querySelector("input").click()
+  ;(await wait(draftPanel + "button.primary:enabled", "应用到原卡")).click()
+  ;(await wait(draftPanel + "button.danger:enabled", "应用到原卡")).click()
+  await wait("#notice", "已保存角色 Lighthouse")
+  if (draftLine.value !== "Stay here") return
+  await step()
   ;(await wait(".tavern-branches summary")).click()
   ;(await wait(".tavern-branches button", "新分支")).click()
   ;(await wait(".tavern-editor textarea")).value = "Across the bay"
