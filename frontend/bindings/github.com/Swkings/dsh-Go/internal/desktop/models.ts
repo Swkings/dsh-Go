@@ -74,6 +74,13 @@ export interface ChatSetup {
     "reasoningEffort"?: string;
 }
 
+export interface ClientVersion {
+    "version": string;
+    "platform": string;
+    "arch": string;
+    "supported": boolean;
+}
+
 export interface CloudConnection {
     "name": string;
     "dsh": boolean;
@@ -114,6 +121,13 @@ export interface DeepSeekSession {
     "messageCount": number;
     "updatedAt": string;
     "imported"?: tavern$0.DeepSeekImported | null;
+}
+
+export interface DesktopPackage {
+    "name": string;
+    "version": string;
+    "comparison": number;
+    "matched": boolean;
 }
 
 export interface DraftPage {

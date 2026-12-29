@@ -254,6 +254,10 @@ export function DesktopAutostart(): $CancellablePromise<$models.LoginItem> {
     return $Call.ByID(1878146072);
 }
 
+export function DesktopClientVersion(): $CancellablePromise<$models.ClientVersion> {
+    return $Call.ByID(2122636356);
+}
+
 /**
  * A missing tray has no setting. Do not turn a session without a tray
  * into a permanent opt-out when the user next starts on another desktop.
@@ -1276,6 +1280,14 @@ export function UnwatchAutoResume(id: string): $CancellablePromise<void> {
 
 export function UpdateInbox(id: string, scope: string, itemID: string, revision: string, action: string, text: string): $CancellablePromise<dsh$0.Inbox> {
     return $Call.ByID(855234352, id, scope, itemID, revision, action, text);
+}
+
+/**
+ * The webview cannot supply a path. Nothing is extracted, launched, sent to
+ * a connected Host or remembered, including the user-provided checksum.
+ */
+export function VerifyDesktopPackage(expectedSHA256: string): $CancellablePromise<$models.DesktopPackage | null> {
+    return $Call.ByID(3015840032, expectedSHA256);
 }
 
 export function Watch(id: string, cursor: number): $CancellablePromise<void> {
