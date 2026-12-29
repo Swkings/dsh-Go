@@ -30,7 +30,15 @@ const chatSource = {
   cardMedia: true,
   offers: [book, regex, image],
 }
-const preview = { previewId: "private-preview", definitions: 1, books: 0, entries: 0, regexes: 0, images: 0 }
+const preview = {
+  previewId: "private-preview",
+  definitions: 1,
+  books: 0,
+  entries: 0,
+  regexes: 0,
+  images: 0,
+  cast: 0,
+}
 const q = <T extends HTMLElement = HTMLButtonElement>(s: string) => document.querySelector<T>(s)!
 const dialog = () => q<HTMLDialogElement>(".tavern-pack-card")
 const choices = () => dialog().querySelectorAll<HTMLInputElement>(".tavern-pack-card-resource")
@@ -75,6 +83,42 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.useRealTimers()
   vi.resetAllMocks()
+})
+
+it("requires consent for the entire manifest cast and rechecks its size before saving", async () => {
+  const cast = { id: "private-cast", kind: "cast", scope: "character", entries: 2, required: true }
+  service.TavernPackCardSources.mockResolvedValue({ ...source, offers: [cast] })
+  await open()
+  expect(dialog().textContent).toContain("清单角色 · 2（必需）")
+  expect(dialog().textContent).toContain("不包含已创建角色的本地修改")
+  expect(check().disabled).toBe(true)
+  choices()[0].click()
+  service.TavernPreviewPackCard.mockResolvedValueOnce({ ...preview, cast: 1 })
+  check().click()
+  await tick()
+  expect(save().disabled).toBe(true)
+  expect(service.TavernExportPackCard).not.toHaveBeenCalled()
+  q(".tavern-pack-card-reload").click()
+  await tick()
+  expect(choices()[0].checked).toBe(false)
+  choices()[0].click()
+  service.TavernPreviewPackCard.mockResolvedValueOnce({ ...preview, cast: 2 })
+  check().click()
+  await tick()
+  expect(dialog().querySelector(".tool-list")?.textContent).toContain("清单角色 · 2")
+  expect(dialog().innerHTML).not.toContain("private-")
+  save().click()
+  await tick()
+  expect(service.TavernExportPackCard).toHaveBeenCalledExactlyOnceWith(
+    {
+      cardId: "private-card",
+      chatId: "",
+      sourceId: source.sourceId,
+      resourceIds: [cast.id],
+      copyCardMedia: false,
+    },
+    preview.previewId,
+  )
 })
 
 it("requires separate chat, required asset and card image consent, then saves exactly the reviewed resources", async () => {
