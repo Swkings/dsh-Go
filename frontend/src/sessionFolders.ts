@@ -96,8 +96,12 @@ export class SessionFolders {
     return this.loading
   }
 
+  get importScope() {
+    return this.supported && !this.failed && this.ready ? this.scope : ""
+  }
+
   get canImport() {
-    return this.supported && !this.failed && this.ready && !this.folders.length
+    return !!this.importScope && !this.folders.length
   }
 
   refreshImport() {

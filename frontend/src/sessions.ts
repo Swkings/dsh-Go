@@ -19,6 +19,7 @@ import { pendingGroups, type SessionAttention } from "./sessionAttention"
 import type { SessionArchive } from "./sessionArchive"
 import { folderMark, showFolderEditor } from "./sessionFolderEditor"
 import { showFolderImport } from "./sessionFolderImport"
+import { showReplyImport } from "./replyImport"
 import { SessionFolderMoves } from "./sessionFolderMoves"
 import { organizeRows, SessionFolders, type DrawerItem } from "./sessionFolders"
 import { orderChoice } from "./sessionOrder"
@@ -368,6 +369,16 @@ export class SessionList {
         if (!dialog.open || this.folders !== state || this.suspended) return
         dialog.close()
         this.trackEditor(showFolderImport(state))
+      }
+    }
+    const scope = state.importScope
+    if (scope && this.replies?.empty) {
+      const replies = button(tr("导入旧版回答版本"), undefined, "reply-import")
+      preferences.append(replies)
+      replies.onclick = () => {
+        if (!dialog.open || this.folders !== state || this.suspended) return
+        dialog.close()
+        this.trackEditor(showReplyImport(scope))
       }
     }
     bulk.onclick = () => {

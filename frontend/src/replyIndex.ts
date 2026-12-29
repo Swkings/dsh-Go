@@ -57,6 +57,10 @@ export class ReplyIndex {
     return id
   }
 
+  get empty() {
+    return this.forks.size === 0
+  }
+
   needsPrompt(id: string) {
     const fork = this.forks.get(id)
     return !!fork && fork.childPromptSeq == null

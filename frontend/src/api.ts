@@ -137,6 +137,8 @@ export const api = {
   rename: service.Rename,
   fork: service.Fork,
   forkPrompt: service.ForkPrompt,
+  previewLegacyReplyVersions: service.PreviewLegacyReplyVersions,
+  applyLegacyReplyVersions: service.ApplyLegacyReplyVersions,
   replyVersions: service.ReplyVersions,
   onReplyVersions: (changed: (connection: string) => void) =>
     Events.On("reply-versions", event => changed(event.data.connection)),

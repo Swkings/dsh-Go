@@ -3,6 +3,10 @@ import type { SessionFolders } from "./sessionFolders"
 import { button, el, modal, notify } from "./ui"
 
 const messages = translatedLabels({
+  "reply-import/invalid-file": "文件无效或没有当前主机的回答版本记录。",
+  "reply-import/check-failed": "无法核对主机上的版本关系，未导入。",
+  "reply-import/not-empty": "已有回答版本记录，无法导入。",
+  "reply-import/unconfirmed": "无法确认导入结果，请重新连接后查看回答版本。",
   "drawer/invalid-file": "文件无效或没有当前主机的会话文件夹设置。",
   "drawer/not-empty": "已有会话文件夹，无法导入。",
   "drawer/expired": "预览已失效，请重新选择偏好文件。",
@@ -13,15 +17,15 @@ const messages = translatedLabels({
   "preferences/import-cleanup": "无法清理偏好文件的临时副本，已停止导入。",
 })
 
-function failure(error: unknown) {
+export function preferenceFailure(error: unknown) {
   const text = error instanceof Error ? error.message : String(error)
   const code = Object.keys(messages).find(key => text.includes(key))
   return code ? messages[code] : tr("无法导入，请检查主机连接和本机安全存储。")
 }
 
-export function showFolderImport(state: SessionFolders) {
-  const dialog = modal(tr("导入旧版会话文件夹"))
-  dialog.classList.add("folder-selection", "folder-import-preview")
+export function preferencePicker(title: string, name: string, hint: string) {
+  const dialog = modal(title)
+  dialog.classList.add("folder-selection", name)
   const close = dialog.querySelector("header button") as HTMLButtonElement
   dialog.oncancel = event => {
     if (close.disabled) event.preventDefault()
@@ -32,17 +36,17 @@ export function showFolderImport(state: SessionFolders) {
   const actions = el("div", "actions")
   const choose = button(tr("选择偏好文件"))
   actions.append(choose)
-  dialog.append(
-    el(
-      "p",
-      "muted",
-      tr(
-        "请选择旧版偏好设置的 JSON 或 XML。只导入当前主机的文件夹和可核实的会话归属，不导入登录信息。本机记录不含硬件标识，请确认文件来自这台设备。",
-      ),
+  dialog.append(el("p", "muted", hint), summary, status, actions)
+  return { dialog, close, status, summary, actions, choose }
+}
+
+export function showFolderImport(state: SessionFolders) {
+  const { dialog, close, status, summary, actions, choose } = preferencePicker(
+    tr("导入旧版会话文件夹"),
+    "folder-import-preview",
+    tr(
+      "请选择旧版偏好设置的 JSON 或 XML。只导入当前主机的文件夹和可核实的会话归属，不导入登录信息。本机记录不含硬件标识，请确认文件来自这台设备。",
     ),
-    summary,
-    status,
-    actions,
   )
   choose.onclick = async () => {
     choose.disabled = true
@@ -94,14 +98,14 @@ export function showFolderImport(state: SessionFolders) {
           if (!dialog.open) return
           summary.replaceChildren()
           confirm.remove()
-          status.textContent = state.problem || failure(error)
+          status.textContent = state.problem || preferenceFailure(error)
           choose.disabled = !state.canImport
         } finally {
           close.disabled = false
         }
       }
     } catch (error) {
-      if (dialog.open) status.textContent = failure(error)
+      if (dialog.open) status.textContent = preferenceFailure(error)
     } finally {
       choose.disabled = false
     }
