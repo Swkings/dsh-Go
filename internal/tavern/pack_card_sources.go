@@ -157,6 +157,7 @@ func (l *Library) planPackCard(cardID, chatID string) (*cardExportPlan, error) {
 	}
 	winners := map[string]string{}
 	var declarations []packDefinitionSource
+	var castRef PackRef
 	versions := map[PackRef]map[string][]byte{}
 	for _, s := range scopes {
 		for _, b := range s.Bindings {
@@ -164,7 +165,7 @@ func (l *Library) planPackCard(cardID, chatID string) (*cardExportPlan, error) {
 				continue
 			}
 			row, ok := active[b.BindingID]
-			if !ok || !row.eligible || len(b.CastImports) > 0 || slices.ContainsFunc(row.issues, func(code string) bool { return code != "not_composed" }) {
+			if !ok || !row.eligible || slices.ContainsFunc(row.issues, func(code string) bool { return code != "not_composed" }) {
 				return nil, errPackCardUnsupported
 			}
 			v, err := compositionVersion(tx, b.PackRef)
@@ -180,11 +181,20 @@ func (l *Library) planPackCard(cardID, chatID string) (*cardExportPlan, error) {
 				versions[b.PackRef] = files
 			}
 			facts = append(facts, v.Digest, v.Availability, sha256.Sum256(encoded(v.Inspection)))
+			if len(row.cast) > 0 {
+				facts = append(facts, row.cast)
+			}
 			declarations = append(declarations, packDefinitionSource{row.bindingID, v.Manifest})
 			if err := p.applyPack(winners, row, v, files); err != nil {
 				return nil, err
 			}
+			if winners["cast"] == row.bindingID {
+				castRef = b.PackRef
+			}
 		}
+	}
+	if err := p.projectCast(active[winners["cast"]], castRef, active); err != nil {
+		return nil, err
 	}
 	distinct := map[string]bool{}
 	for _, id := range winners {
@@ -239,7 +249,7 @@ func (p *cardExportPlan) applyPack(winners map[string]string, row composedPack, 
 	for key, value := range decl {
 		switch key {
 		case "v", "tools", "state":
-		case "story", "theme":
+		case "story", "theme", "cast":
 			p.own[key] = value
 			winners[key] = row.bindingID
 		case "director":

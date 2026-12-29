@@ -160,6 +160,9 @@ func (p *cardExportPlan) mergeResources(chosen []cardExportResource, result *Pac
 	}
 	var before, after []any
 	for _, r := range chosen {
+		if r.Kind == "cast" {
+			result.Cast = r.Entries
+		}
 		if r.Kind != "regex" {
 			continue
 		}

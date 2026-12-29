@@ -40,6 +40,7 @@ type PackCardPreview struct {
 	Entries     int    `json:"entries"`
 	Regexes     int    `json:"regexes"`
 	Images      int    `json:"images"`
+	Cast        int    `json:"cast"`
 }
 
 var (

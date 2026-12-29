@@ -1,0 +1,111 @@
+package tavern
+
+import "strings"
+
+// Dart composes cast as one field. Local ids belong to that declaration,
+// never to the copies the user may have edited on their shelf.
+func (p *cardExportPlan) projectCast(owner composedPack, ref PackRef, active map[string]composedPack) error {
+	ids := map[string]bool{}
+	if owner.bindingID != "" {
+		members, ok := p.own["cast"].([]any)
+		if !ok {
+			return errPackCardUnsupported
+		}
+		for _, value := range members {
+			member, _ := value.(storyObject)
+			id, _ := member["id"].(string)
+			if id == "" || ids[id] {
+				return errPackCardUnsupported
+			}
+			if err := portableCast(member); err != nil {
+				return err
+			}
+			ids[id] = true
+		}
+	}
+	// composePacks checked the receipts in the same read transaction. A
+	// resource or another pack can reuse a member id without being its source.
+	for _, row := range active {
+		for id, adopted := range row.cast {
+			if !adopted.FromManifest || adopted.Ref != ref || !ids[id] {
+				return errPackCardUnsupported
+			}
+		}
+	}
+	if len(ids) != 0 {
+		p.resources = append(p.resources, cardExportResource{PackCardOffer: PackCardOffer{
+			ID: legacyID("pack-card-cast", owner.bindingID), Kind: "cast", Scope: owner.scope.Kind,
+			Required: true, Entries: len(ids),
+		}})
+	}
+	return nil
+}
+
+// Limit a nested card to portable CCv3 text. A member cannot borrow the
+// host's media folder or bypass selection of books and gameplay declarations.
+func portableCast(member storyObject) error {
+	for key, value := range member {
+		switch key {
+		case "id", "card":
+		case "name":
+			if _, ok := value.(string); !ok {
+				return errPackCardUnsupported
+			}
+		case "sprites":
+			if value != nil && value != "" {
+				return errPackCardMedia
+			}
+		default:
+			return errPackCardUnsupported
+		}
+	}
+	card, _ := member["card"].(storyObject)
+	name, _ := card["name"].(string)
+	if strings.TrimSpace(name) == "" {
+		return errPackCardUnsupported
+	}
+	for key, value := range card {
+		switch key {
+		case "name", "nickname", "description", "personality", "scenario", "first_mes", "mes_example",
+			"system_prompt", "post_history_instructions", "creator_notes", "creator", "character_version":
+			if _, ok := value.(string); !ok {
+				return errPackCardUnsupported
+			}
+		case "tags", "alternate_greetings", "group_only_greetings", "source":
+			list, ok := value.([]any)
+			if !ok {
+				return errPackCardUnsupported
+			}
+			for _, item := range list {
+				if _, ok := item.(string); !ok {
+					return errPackCardUnsupported
+				}
+			}
+		case "creation_date", "modification_date":
+			if !storyNumber(value) {
+				return errPackCardUnsupported
+			}
+		case "creator_notes_multilingual":
+			notes, ok := value.(storyObject)
+			if !ok {
+				return errPackCardUnsupported
+			}
+			for _, note := range notes {
+				if _, ok := note.(string); !ok {
+					return errPackCardUnsupported
+				}
+			}
+		case "extensions":
+			if ext, ok := value.(storyObject); !ok || len(ext) != 0 {
+				return errPackCardUnsupported
+			}
+		case "assets":
+			if assets, ok := value.([]any); !ok || len(assets) != 0 {
+				return errPackCardMedia
+			}
+		default:
+			return errPackCardUnsupported
+		}
+	}
+	return nil
+}

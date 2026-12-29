@@ -280,6 +280,7 @@ export interface PackCardPreview {
     "entries": number;
     "regexes": number;
     "images": number;
+    "cast": number;
 }
 
 export interface PackCardRequest {
