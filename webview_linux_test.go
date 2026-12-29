@@ -559,7 +559,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin and archive",
 			"workspace archive actions",
 			"timeline checkpoint", "apply project skill to draft", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "session usage", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
-			"confirm plugin removal", "verify plugin removal", "native usage panel",
+			"confirm plugin removal", "verify plugin removal", "native usage panel", "browse bundled market", "compare installed plugins",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
 		}[step.Load()])
 	}

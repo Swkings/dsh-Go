@@ -1141,7 +1141,24 @@
   await wait(".native-panel .dsh-ui-chart", "tokens")
   ;(await wait(".native-panel button:enabled", "刷新")).click()
   await wait(".native-panel .dsh-ui-metric", "缓存命中")
+  if (usagePanel.querySelector(".native-panel-copy")) return
   usagePanel.close()
+  await step()
+  await tool("插件市场")
+  ;(await wait("dialog[open] button.primary", "我已阅读，进入市场")).click()
+  const marketSearch = await wait('.tool-page input[aria-label="搜索插件"]')
+  marketSearch.value = "ccch1mneyyy dsh-media"
+  marketSearch.dispatchEvent(new Event("input"))
+  const mediaPackage = "@ccch1mneyyy/dsh-media"
+  ;(await wait(".market-entry", mediaPackage)).click()
+  const listing = await wait(".market-details[open]", "锁定版本")
+  if (!listing.querySelector("code").textContent.startsWith(mediaPackage + "@")) return
+  listing.close()
+  await step()
+  ;(await wait(".tool-page button:enabled", "核对主机版本")).click()
+  await wait(".tool-page [role=status]", "最近核对的主机")
+  ;(await wait(".market-entry", mediaPackage)).click()
+  ;(await wait(".market-details[open]", "当前主机")).close()
   const login = await (await fetch("/test-cloud")).json()
   if (login) {
     await step()
