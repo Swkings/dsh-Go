@@ -54,17 +54,20 @@ def embed(stage, bundle, sdk):
     shutil.copyfile(ENGINE / "runtime.zip", runtime / "runtime.zip")
 
 
-def link(source, stage, bundle, archive, sdk, sysroot, triple, libs):
+def link(source, stage, bundle, archive, sdk, sysroot, triple, libs, *, embedded):
     xcrun = ["xcrun", "--sdk", sdk]
     main = stage / "main.o"
     subprocess.run([*xcrun, "clang", "-isysroot", sysroot, "-target", triple, "-c", source / "replay_main.m",
                     "-o", main], check=True)
-    # Let the Swift driver link its own runtime. The only main() is Wails'
-    # Objective-C entry point, and the Go archive owns the Wails callbacks.
-    subprocess.run([*xcrun, "swiftc", "-swift-version", "5", "-parse-as-library", "-O", "-D", "DSH_WAILS_ENGINE",
-                    "-sdk", sysroot, "-target", triple, "-module-name", "DshGoEngine",
-                    RUNNER / "EngineRuntime.swift", RUNNER / "EngineChannel.swift",
-                    ROOT / "build/mobile/iosEngine.swift", main,
-                    "-Xlinker", "-force_load", "-Xlinker", archive, "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
-                    *libs, "-lcompression", "-lresolv", "-o", bundle / "dsh-go"], check=True)
-    embed(stage, bundle, sdk)
+    # Both hosts use WidgetCenter. The Objective-C entry point starts Go,
+    # and only the embedded host needs NodeMobile and its native libraries.
+    swift = ["-sdk", sysroot, "-target", triple, "-module-name", "DshGoEngine" if embedded else "DshGo"]
+    if embedded:
+        swift += ["-D", "DSH_WAILS_ENGINE", RUNNER / "EngineRuntime.swift", RUNNER / "EngineChannel.swift",
+                  ROOT / "build/mobile/iosEngine.swift", "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
+                  "-lcompression"]
+    subprocess.run([*xcrun, "swiftc", "-swift-version", "5", "-parse-as-library", "-O", *swift,
+                    ROOT / "build/mobile/iosWidget.swift", main, "-Xlinker", "-force_load", "-Xlinker", archive,
+                    *libs, "-framework", "WidgetKit", "-lresolv", "-o", bundle / "dsh-go"], check=True)
+    if embedded:
+        embed(stage, bundle, sdk)

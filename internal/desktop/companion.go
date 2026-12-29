@@ -33,7 +33,7 @@ func (s *Service) Companion(ctx context.Context, operation string, body map[stri
 	update := operation == "state" && body == nil && err == nil && s.widget != nil
 	if update {
 		// No Host I/O under switchMu. Keep the connection current through
-		// the synchronous Android widget write.
+		// the synchronous widget write.
 		s.switchMu.Lock()
 		defer s.switchMu.Unlock()
 	}

@@ -10,8 +10,10 @@ import (
 
 	"github.com/Swkings/dsh-Go/internal/desktop"
 	"github.com/Swkings/dsh-Go/internal/live2d"
+	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/Swkings/dsh-Go/internal/workshop"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 const appID = "io.github.swkings.dshgo"
@@ -58,6 +60,11 @@ func main() {
 		URL:              "/",
 	})
 	rememberWindowBounds(app, window)
+	if runtime.GOOS == "ios" {
+		window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+			mobile.WidgetReady(window.ExecJS)
+		})
+	}
 	if tray {
 		service.UpdateTray = installTray(app, window, service)
 	}

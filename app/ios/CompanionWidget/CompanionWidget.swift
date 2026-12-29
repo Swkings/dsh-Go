@@ -17,9 +17,15 @@ private struct CompanionProvider: TimelineProvider {
     let now = Date()
     let snapshot = CompanionSnapshotStore.load()
     var entries = [CompanionEntry(date: now, snapshot: snapshot)]
+    #if DSH_WAILS_WIDGET
+    for date in snapshot.changes(after: now) {
+      entries.append(CompanionEntry(date: date, snapshot: snapshot))
+    }
+    #else
     if let until = snapshot.untilMs.map({ Date(timeIntervalSince1970: $0 / 1000) }), until > now {
       entries.append(CompanionEntry(date: until, snapshot: snapshot))
     }
+    #endif
     completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(1800))))
   }
 }
@@ -53,14 +59,24 @@ private struct CompanionView: View {
     LinearGradient(colors: [Color(red: 0.05, green: 0.20, blue: 0.29), Color(red: 0.10, green: 0.36, blue: 0.40)],
       startPoint: .topLeading, endPoint: .bottomTrailing)
   }
+  private var title: String {
+    #if !DSH_WAILS_WIDGET
+    if !entry.snapshot.name.isEmpty { return entry.snapshot.name }
+    #endif
+    return words(en: "Companion", zh: "伙伴小屋", ja: "コンパニオン", ru: "Компаньон", es: "Compañera", ko: "컴패니언")
+  }
+  private var message: String {
+    #if !DSH_WAILS_WIDGET
+    if !entry.snapshot.line.isEmpty { return entry.snapshot.line }
+    #endif
+    return words(en: "Tap to visit your companion", zh: "点一下，回到伙伴的小屋", ja: "タップしてコンパニオンの部屋へ", ru: "Нажмите, чтобы зайти к компаньону", es: "Toca para visitar a tu compañera", ko: "탭하여 컴패니언 방으로 이동")
+  }
   private var content: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         Image(systemName: "sparkles").font(.title2).foregroundColor(.mint)
         VStack(alignment: .leading, spacing: 2) {
-          Text(entry.snapshot.name.isEmpty
-            ? words(en: "Companion", zh: "伙伴小屋", ja: "コンパニオン", ru: "Компаньон", es: "Compañera", ko: "컴패니언")
-            : entry.snapshot.name)
+          Text(title)
             .font(.headline).lineLimit(1)
           Text(entry.snapshot.displayStatus(at: entry.date).isEmpty
             ? words(en: "Come say hello", zh: "来陪我待一会儿", ja: "少し話そうよ", ru: "Загляни поздороваться", es: "Ven a saludar", ko: "잠깐 놀러 와요")
@@ -70,20 +86,24 @@ private struct CompanionView: View {
         Spacer(minLength: 0)
       }
       Spacer(minLength: 0)
-      Text(entry.snapshot.line.isEmpty
-        ? words(en: "Tap to visit your companion", zh: "点一下，回到伙伴的小屋", ja: "タップしてコンパニオンの部屋へ", ru: "Нажмите, чтобы зайти к компаньону", es: "Toca para visitar a tu compañera", ko: "탭하여 컴패니언 방으로 이동")
-        : entry.snapshot.line)
+      Text(message)
         .font(family == .systemSmall ? .caption : .subheadline)
         .lineLimit(family == .systemSmall ? 3 : 2).privacySensitive()
       HStack(spacing: 3) {
+        #if !DSH_WAILS_WIDGET
         ForEach(0..<3) { index in
           Image(systemName: index < entry.snapshot.bond ? "heart.fill" : "heart")
         }
+        #endif
         Spacer()
         Text("DSH Go").font(.caption2)
       }.font(.caption2).foregroundColor(.white.opacity(0.65))
     }.foregroundColor(.white).padding(4)
+      #if DSH_WAILS_WIDGET
+      .widgetURL(CompanionSnapshotStore.openURL)
+      #else
       .widgetURL(URL(string: "dshgo://open/companion"))
+      #endif
   }
   var body: some View {
     if #available(iOS 17.0, *) {
@@ -100,11 +120,15 @@ private struct CompanionView: View {
 enum DSHWidgets {
   @MainActor
   static func main() {
+    #if DSH_WAILS_WIDGET
+    DSHHomeWidgets.main()
+    #else
     if #available(iOS 16.2, *) {
       DSHWidgetsWithLiveActivity.main()
     } else {
       DSHHomeWidgets.main()
     }
+    #endif
   }
 }
 
@@ -114,6 +138,7 @@ struct DSHHomeWidgets: WidgetBundle {
   }
 }
 
+#if !DSH_WAILS_WIDGET
 @available(iOS 16.2, *)
 struct DSHWidgetsWithLiveActivity: WidgetBundle {
   var body: some Widget {
@@ -121,14 +146,20 @@ struct DSHWidgetsWithLiveActivity: WidgetBundle {
     DSHLiveActivityWidget()
   }
 }
+#endif
 
 struct DSHCompanionWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: CompanionSnapshotStore.kind, provider: CompanionProvider()) { entry in
       CompanionView(entry: entry)
     }
+    #if DSH_WAILS_WIDGET
+    .configurationDisplayName(Text("room"))
+    .description(Text("visit"))
+    #else
     .configurationDisplayName("Companion · 伙伴小屋")
     .description("Your companion’s latest words and activity. 查看伙伴的状态，点按回到小屋。")
+    #endif
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }

@@ -61,8 +61,11 @@ class IOSEngineTest(unittest.TestCase):
         self.assertEqual(role["LSItemContentTypes"], [doc["UTTypeIdentifier"]])
         self.assertEqual((role["CFBundleTypeRole"], role["LSHandlerRank"]), ("Viewer", "Alternate"))
         self.assertTrue(info["LSSupportsOpeningDocumentsInPlace"])
-        for key in ("UIFileSharingEnabled", "CFBundleURLTypes", "UTExportedTypeDeclarations"):
+        for key in ("UIFileSharingEnabled", "UTExportedTypeDeclarations"):
             self.assertNotIn(key, info)
+        registration, = info["CFBundleURLTypes"]
+        self.assertEqual(registration["CFBundleURLSchemes"], [info["CFBundleIdentifier"]])
+        self.assertEqual(info["DSHCompanionURL"], info["CFBundleIdentifier"] + "://open/companion")
         scene, = info["UIApplicationSceneManifest"]["UISceneConfigurations"]["UIWindowSceneSessionRoleApplication"]
         self.assertEqual(scene["UISceneDelegateClassName"], "DSHReplaySceneDelegate")
         entry = (app / "replay_main.m").read_text()
@@ -70,7 +73,12 @@ class IOSEngineTest(unittest.TestCase):
             '@"WailsAppDelegate"', '@"DSHReplayAppDelegate"')))
         self.assertIn("config.delegateClass = [DSHReplaySceneDelegate class]", entry)
         self.assertIn("[super scene:scene willConnectToSession:session options:options]", entry)
-        self.assertIn("dsh_replay_open(scene, options.URLContexts)", entry)
+        self.assertIn("openContext(scene, options.URLContexts)", entry)
+        self.assertIn("openContext(scene, contexts)", entry)
+        self.assertIn("if (contexts.count != 1) return", entry)
+        self.assertIn("if (url.isFileURL)", entry)
+        self.assertIn('url.absoluteString isEqualToString:[NSBundle.mainBundle objectForInfoDictionaryKey:@"DSHCompanionURL"]', entry)
+        self.assertIn("dsh_widget_open();", entry)
         self.assertIn("dsh_replay_open(scene, contexts)", entry)
         self.assertIn("dsh_replay_disconnect(scene)", entry)
         self.assertIn("dsh_share_scene(YES)", entry)
@@ -86,19 +94,23 @@ class IOSEngineTest(unittest.TestCase):
             info = {"MinimumOSVersion": "16.4", "CFBundleExecutable": "dsh-go",
                     "CFBundleIdentifier": "io.example.dsh", "CFBundleVersion": "1",
                     "CFBundleShortVersionString": "1.0"}
+            build.ios_widget.install(info)
             with (patch.object(build, "BIN", self.root),
                   patch.object(build, "ios_host", return_value=(stage, info, "overlay")),
                   patch.object(shutil, "which", return_value="xcrun"),
                   patch.object(subprocess, "check_output", return_value="sdk"),
                   patch.object(build, "run") as run,
-                  patch.object(engine, "require_prepared"), patch.object(engine, "link") as link):
+                  patch.object(engine, "require_prepared"), patch.object(engine, "embed") as embed,
+                  patch.object(subprocess, "run") as link):
                 build.ios(stage, "device", embedded)
-            args = link.call_args.args[-1] if embedded else next(
-                call.args for call in run.call_args_list if "clang" in call.args
-            )
+            clang, args = (call.args[0] for call in link.call_args_list)
+            self.assertIn(stage / "replay_main.m", clang)
+            self.assertIn("swiftc", args)
             self.assertIn(("-framework", "QuickLook"), zip(args, args[1:]))
-            if not embedded:
-                self.assertIn(stage / "replay_main.m", args)
+            self.assertIn(("-framework", "WidgetKit"), zip(args, args[1:]))
+            self.assertIn(HERE / "iosWidget.swift", args)
+            self.assertEqual("DSH_WAILS_ENGINE" in args, embedded)
+            self.assertEqual(embed.called, embedded)
             product = "dsh-go-engine" if embedded else "dsh-go"
             bundle = self.root / f"{product}-device.app"
             host = plistlib.loads((bundle / "Info.plist").read_bytes())
@@ -106,6 +118,7 @@ class IOSEngineTest(unittest.TestCase):
             self.assertEqual(host["DSHShareGroup"], group)
             self.assertEqual(plistlib.loads(bundle.with_suffix(".entitlements").read_bytes()),
                              {"com.apple.security.application-groups": [group]})
+            self.assertTrue((bundle / "PlugIns/CompanionWidget.appex/Info.plist").is_file())
             extension = bundle / "PlugIns/Share.appex"
             props = plistlib.loads((extension / "Info.plist").read_bytes())
             self.assertNotIn("$(", str(props))
@@ -165,7 +178,7 @@ class IOSEngineTest(unittest.TestCase):
                 framework.mkdir(parents=True)
                 (framework / name).write_text(name)
             with patch.object(engine, "ENGINE", directory), patch.object(subprocess, "run") as run:
-                engine.link(stage, stage, bundle, stage / "go.a", sdk, "sysroot", "triple", ["-framework", "UIKit"])
+                engine.link(stage, stage, bundle, stage / "go.a", sdk, "sysroot", "triple", ["-framework", "UIKit"], embedded=True)
             commands = [call.args[0] for call in run.call_args_list]
             self.assertIn(stage / "replay_main.m", commands[0])
             self.assertIn("DSH_WAILS_ENGINE", commands[1])

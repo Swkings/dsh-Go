@@ -15,6 +15,7 @@ from pathlib import Path
 import engine
 import ios_replay
 import ios_share
+import ios_widget
 import pet
 import voice
 import widget
@@ -200,13 +201,14 @@ def ios_host(stage):
                 NSMicrophoneUsageDescription="Used for voice input when you choose to record.",
                 NSPhotoLibraryUsageDescription="将你选中的图片发送给 DSH。")
     ios_replay.install(ROOT, app, info)
+    ios_widget.install(info)
     (app / "Info.plist").write_bytes(plistlib.dumps(info))
     return app, info, overlay(source, "ios")
 
 
 def ios(stage, target, embedded):
+    import ios_engine
     if embedded:
-        import ios_engine
         ios_engine.require_prepared()
     if not shutil.which("xcrun"):
         raise SystemExit("The iOS build requires macOS and Xcode.")
@@ -230,11 +232,7 @@ def ios(stage, target, embedded):
     frameworks = ("Foundation UIKit QuickLook WebKit Security CoreFoundation UniformTypeIdentifiers Network "
                   "LocalAuthentication UserNotifications AVFoundation CoreLocation CoreMotion SystemConfiguration")
     libs = [arg for framework in frameworks.split() for arg in ("-framework", framework)]
-    if embedded:
-        ios_engine.link(source, stage, bundle, archive, sdk, sysroot, triple, libs)
-    else:
-        run(*xcrun, "clang", *flags, *libs, "-lresolv", "-o", bundle / info["CFBundleExecutable"],
-            source / "replay_main.m", "-Wl,-force_load," + str(archive))
+    ios_engine.link(source, stage, bundle, archive, sdk, sysroot, triple, libs, embedded=embedded)
     icons = stage / "icons.plist"
     run(*xcrun, "actool", "--compile", bundle, "--app-icon", "AppIcon", "--platform", sdk,
         "--minimum-deployment-target", version, "--product-type", "com.apple.product-type.application",
@@ -243,6 +241,7 @@ def ios(stage, target, embedded):
     info.update(plistlib.loads(icons.read_bytes()))
     entitlements = ios_share.prepare(info, stage)
     ios_share.package(run, sdk, sysroot, triple, bundle, info, entitlements)
+    ios_widget.package(run, sdk, sysroot, triple, bundle, info, entitlements)
     (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
     run(*xcrun, "ibtool", "--minimum-deployment-target", version, "--target-device", "iphone",
         "--target-device", "ipad", "--compile", bundle / "LaunchScreen.storyboardc", source / "LaunchScreen.storyboard")
