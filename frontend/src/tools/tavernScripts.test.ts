@@ -9,6 +9,9 @@ const service = vi.hoisted(() => ({
   TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
   TavernSend: vi.fn(),
   TavernChatScripts: vi.fn(),
+  TavernStartScriptPanel: vi.fn(),
+  TavernPressScriptPanel: vi.fn(),
+  TavernCloseScriptPanel: vi.fn(async (_id: string) => {}),
   TavernRunScript: vi.fn(),
   TavernRunReplyScript: vi.fn(),
   TavernRunSentScript: vi.fn(),
@@ -400,4 +403,103 @@ it("consumes a sent receipt even if the reviewed script has no matching listener
   await press("刷新")
   expect(q(".tavern-script-sent")).toBeNull()
   expect(service.TavernRunScript).not.toHaveBeenCalled()
+})
+
+function instance(receipt: string, count: number, changed = false) {
+  return {
+    receipt,
+    buttons: receipt ? [script.buttons[0]] : [],
+    result: { echoes: ["<i>" + count], input: count ? "suggest " + count : undefined, changed },
+  }
+}
+
+async function startPanel() {
+  await mount()
+  draft().value = "original"
+  await click(".tavern-scripts-open")
+  await click(".tavern-script-panel-open")
+  expect(q(".tavern-script-source").textContent).toBe(script.content)
+  expect(dialog().textContent).toContain("面板保留脚本状态")
+  expect(service.TavernStartScriptPanel).not.toHaveBeenCalled()
+  await click(".tavern-script-confirm")
+  const [card, chat, digest, id] = service.TavernStartScriptPanel.mock.calls[0]
+  expect([card, chat, digest]).toEqual(["card", "room", "hash-1"])
+  expect(id).toBeTruthy()
+  return id as string
+}
+
+it("reviews each press separately and rotates the receipt without rerunning the script", async () => {
+  service.TavernStartScriptPanel.mockResolvedValue(instance("private-1", 0, true))
+  service.TavernPressScriptPanel.mockResolvedValueOnce(instance("private-2", 1)).mockResolvedValueOnce(
+    instance("private-3", 2),
+  )
+  const id = await startPanel()
+  expect(dialog().innerHTML).not.toContain("private-")
+  expect(dialog().innerHTML).not.toContain(id)
+  expect(q(".tavern-script-echo").textContent).toBe("<i>0")
+  expect(dialog().querySelector("i")).toBeNull()
+  await click(".tavern-script-panel-button")
+  await press("取消")
+  expect(service.TavernPressScriptPanel).not.toHaveBeenCalled()
+  for (const n of [1, 2]) {
+    await click(".tavern-script-panel-button")
+    const confirm = q(".tavern-script-panel-confirm")
+    confirm.click()
+    confirm.click()
+    await tick()
+    expect(service.TavernPressScriptPanel).toHaveBeenCalledTimes(n)
+    expect(service.TavernPressScriptPanel).toHaveBeenLastCalledWith(id, "private-" + n, "Read <i>")
+    expect(q(".tavern-script-echo").textContent).toBe("<i>" + n)
+    expect(draft().value).toBe("original")
+  }
+  expect(service.TavernStartScriptPanel).toHaveBeenCalledOnce()
+  expect(service.TavernRunScript).not.toHaveBeenCalled()
+  expect(service.TavernChat).toHaveBeenCalledTimes(1)
+  await click(".tavern-script-apply")
+  expect(draft().value).toBe("suggest 2")
+  expect(service.TavernCloseScriptPanel).toHaveBeenCalledExactlyOnceWith(id)
+  expect(service.TavernChat).toHaveBeenCalledTimes(2)
+})
+
+it("releases an in-flight panel when hidden, even if the delayed start later succeeds", async () => {
+  let resolve!: (value: unknown) => void
+  service.TavernStartScriptPanel.mockReturnValue(new Promise(r => (resolve = r)))
+  const id = await startPanel()
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+  document.dispatchEvent(new Event("visibilitychange"))
+  hidden.mockRestore()
+  expect(dialog()).toBeNull()
+  expect(service.TavernCloseScriptPanel).toHaveBeenCalledWith(id)
+  resolve(instance("late", 1))
+  await tick()
+  expect(service.TavernCloseScriptPanel).toHaveBeenCalledTimes(2)
+  expect(q(".tavern-script-apply")).toBeNull()
+  expect(draft().value).toBe("original")
+})
+
+it("removes stale controls after failure and never replays a button", async () => {
+  service.TavernStartScriptPanel.mockResolvedValue(instance("receipt", 0))
+  service.TavernPressScriptPanel.mockRejectedValue(new Error("tavern/script-stale"))
+  const id = await startPanel()
+  await click(".tavern-script-panel-button")
+  await click(".tavern-script-panel-confirm")
+  expect(dialog().textContent).toContain("脚本已变更")
+  expect(service.TavernCloseScriptPanel).toHaveBeenCalledExactlyOnceWith(id)
+  await press("刷新")
+  expect(service.TavernPressScriptPanel).toHaveBeenCalledOnce()
+  expect(q(".tavern-script-panel-button")).toBeNull()
+  expect(q(".tavern-script-panel-open")).toBeTruthy()
+})
+
+it("finishes on the final listener and discards the old controls", async () => {
+  service.TavernStartScriptPanel.mockResolvedValue(instance("receipt", 0))
+  service.TavernPressScriptPanel.mockResolvedValue(instance("", 1))
+  await startPanel()
+  await click(".tavern-script-panel-button")
+  await click(".tavern-script-panel-confirm")
+  expect(dialog().textContent).toContain("面板已关闭")
+  expect(q(".tavern-script-panel-button")).toBeNull()
+  await press("返回列表")
+  expect(service.TavernChatScripts).toHaveBeenCalledTimes(2)
+  expect(service.TavernCloseScriptPanel).not.toHaveBeenCalled()
 })
