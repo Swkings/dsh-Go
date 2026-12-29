@@ -14,6 +14,7 @@ type literalPrompt struct {
 }
 
 type stateTurn struct {
+	remember   bool
 	packEvents *packEventTurn
 	events     *eventTurn
 	config     *packStateConfig

@@ -199,16 +199,8 @@ func (run *modelTurn) request(ctx context.Context, actor, text, generation strin
 		return nil, err
 	}
 	turn.model, turn.generation = channel.Model, generation
-	turn.stateTurn, err = run.prepareState(generation)
-	if err != nil {
+	if err = run.prepareTools(&turn, actor, channel.Endpoint); err != nil {
 		return nil, err
-	}
-	if turn.stateTurn.hasSession() && !(generation == "continue" && turn.preset.actions().Prefill) {
-		target, err := endpoint(channel.Endpoint)
-		if err != nil {
-			return nil, err
-		}
-		turn.stateTurn.offerTool(deepSeekEndpoint(target))
 	}
 	books := run.books
 	if plan := run.replyPlan(); plan != nil {
@@ -309,6 +301,10 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 		normal := turn.finish == "stop" || turn.finish == "tool_calls"
 		if err = turn.stateTurn.settle(run.t, child, normal); err != nil {
 			return nil, err
+		}
+		if normal && turn.stateTurn.remember {
+			_, proposals := turn.stateTurn.calls.split()
+			run.t.stageRemember(child, proposals)
 		}
 	}
 	if err = turn.state.publishPack(&run.t[child], false); err != nil {

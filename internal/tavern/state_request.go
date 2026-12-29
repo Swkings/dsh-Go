@@ -9,10 +9,22 @@ func (p *stateTurn) offerTool(strict bool) {
 	}
 }
 
+func (p *stateTurn) tools(deepSeek bool) []any {
+	var tools []any
+	if p.hasSession() && p.session.plan.tool != nil {
+		tools = append(tools, p.session.plan.tool)
+	}
+	if p != nil && p.remember && deepSeek {
+		tools = append(tools, rememberTool())
+	}
+	return tools
+}
+
 // Only the final model request can authorize writes. DeepSeek's assistant
 // prefix and function calling cannot be active on the same request.
 func (p *stateTurn) authorize(request map[string]any, deepSeek bool, messages []Message) *stateToolCalls {
-	if !p.hasSession() || p.session.plan.tool == nil {
+	tools := p.tools(deepSeek)
+	if len(tools) == 0 {
 		return nil
 	}
 	if deepSeek {
@@ -21,16 +33,54 @@ func (p *stateTurn) authorize(request map[string]any, deepSeek bool, messages []
 		}
 		request["thinking"] = storyObject{"type": "disabled"}
 	}
-	request["tools"] = []any{p.session.plan.tool}
-	p.calls = &stateToolCalls{}
+	request["tools"] = tools
+	p.calls = &stateToolCalls{remember: p.remember && deepSeek, memoryOnly: !p.hasSession() || p.session.plan.tool == nil}
 	return p.calls
 }
 
 func (calls *stateToolCalls) hasOperations() bool {
-	for _, batch := range calls.batches() {
+	batches, proposals := calls.split()
+	if len(proposals) > 0 {
+		return true
+	}
+	for _, batch := range batches {
 		if len(batch.ops) > 0 {
 			return true
 		}
 	}
 	return false
+}
+
+func (run *modelTurn) prepareTools(turn *macroContext, actor, address string) error {
+	p, err := run.prepareState(turn.generation)
+	if err != nil {
+		return err
+	}
+	turn.stateTurn = p
+	if turn.generation == "impersonate" || turn.generation == "continue" && turn.preset.actions().Prefill {
+		return nil
+	}
+	if !p.hasSession() && !run.t.rememberEnabled() {
+		return nil
+	}
+	target, err := endpoint(address)
+	if err != nil {
+		return err
+	}
+	deepSeek := deepSeekEndpoint(target)
+	if p.hasSession() {
+		p.offerTool(deepSeek)
+	}
+	if !deepSeek || !run.t.rememberEnabled() {
+		return nil
+	}
+	allowed, err := run.canRemember(actor)
+	if err != nil || !allowed {
+		return err
+	}
+	if p == nil {
+		turn.stateTurn = &stateTurn{}
+	}
+	turn.stateTurn.remember = true
+	return nil
 }

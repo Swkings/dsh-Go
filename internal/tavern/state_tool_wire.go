@@ -21,6 +21,7 @@ type stateBatch struct {
 const stateToolArgumentLimit = 1 << 20
 
 type stateToolCalls struct {
+	remember, memoryOnly        bool
 	calls                       map[int64]*stateToolCall
 	finish, blocked, unassigned string
 	escaped, unassignedBytes    int
@@ -173,8 +174,15 @@ func (call *stateToolCall) metadata(dst *string, raw json.RawMessage) {
 }
 
 func (s *stateToolCalls) batches() []stateBatch {
+	batches, _ := s.split()
+	return batches
+}
+
+// The response has one identity and argument budget across all tools.
+// A memory proposal never becomes an operation in the state ledger.
+func (s *stateToolCalls) split() ([]stateBatch, []rememberCandidate) {
 	if s == nil || len(s.calls) == 0 && s.unassigned == "" {
-		return nil
+		return nil, nil
 	}
 	ids := map[string]int{}
 	arguments := map[int64]string{}
@@ -198,6 +206,7 @@ func (s *stateToolCalls) batches() []stateBatch {
 		blocked = cmp.Or(blocked, "terminal-not-normal")
 	}
 	var out []stateBatch
+	var proposals []rememberCandidate
 	if s.unassigned != "" {
 		out = append(out, rejectedStateTool("", cmp.Or(blocked, s.unassigned)))
 	}
@@ -211,7 +220,12 @@ func (s *stateToolCalls) batches() []stateBatch {
 			problem = "invalid-tool-identity"
 		case ids[call.id] > 1:
 			problem = "duplicate_id"
-		case call.name != "update_state":
+		case call.name == "remember" && s.remember:
+			if candidate, ok := parseRememberCandidate([]byte(arguments[index])); ok {
+				proposals = append(proposals, candidate)
+			}
+			continue
+		case call.name != "update_state" || s.memoryOnly:
 			problem = "unknown-state-tool"
 		case call.arguments == nil:
 			problem = "missing_arguments"
@@ -221,7 +235,7 @@ func (s *stateToolCalls) batches() []stateBatch {
 		}
 		out = append(out, rejectedStateTool(source, problem))
 	}
-	return out
+	return out, proposals
 }
 
 func rejectedStateTool(source, code string) stateBatch {
