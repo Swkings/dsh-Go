@@ -6,6 +6,7 @@ import android.content.Intent
 import io.github.ccch1mneyyy.dsh_app.phone.AppVisibility
 import io.github.ccch1mneyyy.dsh_app.phone.ForegroundPhone
 import io.github.ccch1mneyyy.dsh_app.runtime.*
+import java.io.File
 import java.io.FileNotFoundException
 import java.util.TimeZone
 import java.util.concurrent.Executors
@@ -25,7 +26,8 @@ object RuntimeBridge : DshProcess.Listener {
     private var progress = 0
     private var current = false
     private var canDirect = false
-    private var requestedDirect = false
+    private var canSafe = false
+    private var requested = ""
     @Volatile private var phone: ForegroundPhone? = null
     private var token = ""
 
@@ -56,19 +58,22 @@ object RuntimeBridge : DshProcess.Listener {
         synchronized(this) {
             current = installed
             canDirect = direct
+            canSafe = installed && SafeLaunch.supported(manifest.launchArgv)
             finish()
         }
     }
 
     @JvmStatic @Synchronized fun command(action: String): String {
         when (action) {
-            "start", "direct", "install" -> {
+            "start", "direct", "safe", "install" -> {
                 val install = action == "install"
-                if (phase == "idle" && install != current && (action != "direct" || canDirect)) {
+                if (phase == "idle" && action == "safe" && !canSafe) {
+                    error = SafeLaunch.UNAVAILABLE
+                } else if (phase == "idle" && install != current && (action != "direct" || canDirect)) {
                     phase = if (install) "installing" else "starting"
                     error = ""
                     progress = 0
-                    requestedDirect = action == "direct"
+                    requested = action
                     try {
                         app.startForegroundService(Intent(app, EngineService::class.java).setAction(action))
                     } catch (_: Exception) {
@@ -84,6 +89,7 @@ object RuntimeBridge : DshProcess.Listener {
             .put("phase", phase).put("error", error)
             .put("phone", if (phase == "ready" && process?.phoneMounted == true) phone?.state() ?: "unavailable" else "unavailable")
             .put("current", current).put("direct", canDirect)
+            .put("safeAvailable", canSafe).put("safe", requested == "safe")
             .put("progress", progress).put("method", process?.executionMode.orEmpty())
         if (::manifest.isInitialized) {
             status.put("dsh", manifest.dshVersion).put("node", manifest.nodeVersion)
@@ -111,20 +117,35 @@ object RuntimeBridge : DshProcess.Listener {
             "starting" -> {
                 val source = DshProcess(app, manifest, installer.rootfs, this)
                 process = source
-                worker.execute { start(source) }
+                val launch = requested
+                worker.execute { start(source, launch) }
             }
             else -> finish()
         }
     }
 
-    private fun start(source: DshProcess) {
+    private fun start(source: DshProcess, launch: String) {
         try {
             val root = installer.rootfs
+            val env = mapOf("TZ" to TimeZone.getDefault().id)
+            if (launch == "safe") {
+                val failure = SafeLaunch.prepare(root, File(app.filesDir, "runtime/lkg/lkg.json"))
+                synchronized(this) {
+                    if (source !== process) return
+                    // No process was spawned. A queued stop wins over preflight.
+                    if (phase != "starting" || failure != null) {
+                        finish(if (phase == "stopping") "" else failure.orEmpty())
+                        return
+                    }
+                }
+                GuestSetup.writeResolvConf(app, root)
+                source.start(env + SafeMode.GUEST_ENV, safe = true)
+                return
+            }
             GuestSetup.writeResolvConf(app, root)
             ProfilePatchMigration.migrate(root)
-            val env = mapOf("TZ" to TimeZone.getDefault().id)
             phone = ForegroundPhone.prepare(app, root)
-            source.start(env, phone = phone != null, directEngine = requestedDirect, searchOverlay = SessionSearchGuest.writeFiles(root)) {
+            source.start(env, phone = phone != null, directEngine = launch == "direct", searchOverlay = SessionSearchGuest.writeFiles(root)) {
                 GuestSetup.writeAgentsMd(root, phoneStorage = false, visualReplies = false, directEngine = it)
             }
         } catch (_: Exception) {
@@ -153,6 +174,7 @@ object RuntimeBridge : DshProcess.Listener {
         phone = null
         token = ""
         process = null
+        requested = ""
         phase = if (::installer.isInitialized) "idle" else "missing"
         error = failure
         service?.stopSelfResult(serviceID)
