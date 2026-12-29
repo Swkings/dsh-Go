@@ -6,6 +6,7 @@
  * the operation, never provider arguments, hidden state or generated text.
  */
 export interface AgentRun {
+    "audit"?: StateRunAudit | null;
     "kind": string;
     "at": number;
     "node": number;
@@ -634,6 +635,29 @@ export interface StateEdit {
     "snapshot": StateSnapshot;
     "issues": storyObject[] | null;
     "receipts": storyObject[] | null;
+}
+
+/**
+ * Only closed operation, status and diagnostic vocabularies survive. Even
+ * receipt.source, conflict and clamps may contain provider IDs or old values.
+ */
+export interface StateRunAudit {
+    "receipts"?: StateRunReceipt[] | null;
+    "codes"?: string[] | null;
+}
+
+export interface StateRunReceipt {
+    "actor": string;
+    "op": string;
+    "accepted": boolean;
+    "changed": boolean;
+    "conflict"?: boolean;
+    "clamps"?: number;
+    "skipped"?: number;
+    "status"?: string;
+    "actionAccepted"?: boolean | null;
+    "consumedOnce"?: boolean;
+    "codes"?: string[] | null;
 }
 
 export interface StateSnapshot {

@@ -9,6 +9,8 @@ import (
 // The per-chat tree is the transaction boundary. Keep only facts about
 // the operation, never provider arguments, hidden state or generated text.
 type AgentRun struct {
+	Audit *StateRunAudit `json:"audit,omitempty"`
+
 	Kind      string `json:"kind"`
 	At        int64  `json:"at"`
 	Node      int    `json:"node"`
@@ -37,16 +39,7 @@ func summarizeRun(kind string, at int64, node int, result storyObject) AgentRun 
 	if _, ok := result["path"].(string); kind == "state.user" && ok && result["changes"] == nil {
 		r.Changes = 1
 	}
-	receipts, _ := result["receipts"].([]any)
-	for _, v := range receipts {
-		item, _ := v.(storyObject)
-		switch item["accepted"] {
-		case true:
-			r.Accepted++
-		case false:
-			r.Rejected++
-		}
-	}
+	r.inspectStateRun(result)
 	return r
 }
 
@@ -85,6 +78,9 @@ func (l *Library) AgentRuns(cardID, id string) ([]AgentRun, error) {
 			r.Node = 0
 		}
 		r.Current = current[r.Node]
+	}
+	if err := l.filterStateAudits(path, t, runs); err != nil {
+		return nil, err
 	}
 	return append([]AgentRun{}, runs...), nil
 }

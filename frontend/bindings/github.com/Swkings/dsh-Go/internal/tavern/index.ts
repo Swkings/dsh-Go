@@ -74,6 +74,8 @@ export type {
     ScriptResult,
     SearchHit,
     StateEdit,
+    StateRunAudit,
+    StateRunReceipt,
     StateSnapshot,
     Summary,
     TreeNode
