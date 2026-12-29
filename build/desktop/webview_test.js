@@ -1246,6 +1246,18 @@
     return message
   }
   const quotedMessage = await wait(".history .message.user", "消息预览测试")
+  await tool("对话字号")
+  const size = await wait(".chat-size-dialog[open] input")
+  size.value = "18.5"
+  size.dispatchEvent(new Event("input"))
+  if (getComputedStyle(await wait(".chat-size-preview")).fontSize !== "18.5px") return
+  ;(await wait(".chat-size-dialog .primary:enabled")).click()
+  if (getComputedStyle(quotedMessage).fontSize !== "18.5px" || ask.value !== "本机未发送的文字") return
+  await tool("对话字号")
+  if ((await wait(".chat-size-dialog[open] input")).value !== "18.5") return
+  ;(await wait(".chat-size-dialog button", "恢复默认")).click()
+  ;(await wait(".chat-size-dialog .primary:enabled")).click()
+  if (getComputedStyle(quotedMessage).fontSize !== "16px") return
   quotedMessage.querySelector(".quote-message").click()
   await wait(".composer .quote-chip", "消息预览测试")
   const initial = await sendText("版本切换前")
