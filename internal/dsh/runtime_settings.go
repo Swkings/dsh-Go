@@ -3,6 +3,7 @@ package dsh
 import (
 	"context"
 	"errors"
+	"reflect"
 )
 
 type RuntimeField struct {
@@ -32,6 +33,33 @@ var (
 	errSettingUnverified = errors.New("settings/unverified")
 )
 
+// A home/CLI override above the profile locks the entire namespace. Both
+// subagent namespaces contain only scalar fields or whole-array replacements.
+func subagentWritable(view object, keys ...string) bool {
+	if view["writable"] == false {
+		return false
+	}
+	for _, key := range keys {
+		value, hasValue := obj(view["value"])[key]
+		if user, ok := obj(view["user"])[key]; ok {
+			if hasValue && !reflect.DeepEqual(user, value) {
+				return false
+			}
+		} else if base, ok := obj(view["base"])[key]; ok && !reflect.DeepEqual(base, value) {
+			return false
+		}
+	}
+	return true
+}
+
+func inheritedSetting(view object, key string) any {
+	if base := obj(view["base"])[key]; base != nil {
+		return base
+	}
+	_, node, _ := settingSchema(view, key)
+	return obj(node["meta"])["default"]
+}
+
 func (c *Client) RuntimeFields(ctx context.Context) ([]RuntimeField, error) {
 	views, writable, err := c.settingViews(ctx)
 	if err != nil {
@@ -59,9 +87,16 @@ func runtimeFields(views map[string]object, writable bool) []RuntimeField {
 		}
 		_, custom := obj(view["user"])[key]
 		meta := obj(node["meta"])
+		canWrite := writable && view["writable"] != false
+		if ns == "subagent" {
+			if rev > 1<<53-1 {
+				return
+			}
+			canWrite = canWrite && subagentWritable(view, "maxDepth", "maxActiveSubagents")
+		}
 		fields = append(fields, RuntimeField{
 			Namespace: ns, Key: key, Value: value, Revision: rev, Custom: custom,
-			Writable: writable && view["writable"] != false,
+			Writable: canWrite,
 			Min:      number(meta["min"]), Max: number(meta["max"]), Step: number(meta["step"]),
 		})
 	}
@@ -69,6 +104,8 @@ func runtimeFields(views map[string]object, writable bool) []RuntimeField {
 	add("system-prompt", "personaPrefix", "string")
 	add("system-prompt", "personaSuffix", "string")
 	add("action-cards", "enabled", "boolean")
+	add("subagent", "maxDepth", "number")
+	add("subagent", "maxActiveSubagents", "number")
 	shell := "bash-sandbox"
 	if views[shell] == nil {
 		shell = "pwsh-sandbox"
@@ -110,9 +147,32 @@ func (c *Client) EditRuntime(ctx context.Context, edit RuntimeEdit) ([]RuntimeFi
 		if !refs.accepts(node, edit.Value) {
 			return nil, errSettingRejected
 		}
-		op["op"], op["value"] = "set", edit.Value
+		if edit.Namespace == "subagent" && edit.Value == inheritedSetting(view, edit.Key) {
+			edit.Reset = true
+		} else {
+			op["op"], op["value"] = "set", edit.Value
+		}
 	}
-	_, err = c.Call(ctx, "settings/mutate", object{"ns": edit.Namespace, "expectedRevision": edit.Revision, "ops": []object{op}})
+	receipt, err := c.mutateRuntime(ctx, edit.Namespace, edit.Revision, []object{op})
+	if err != nil {
+		return nil, err
+	}
+	fields, err := c.RuntimeFields(ctx)
+	next := edit.find(fields)
+	if err != nil || next == nil || (edit.Reset && next.Custom) || (!edit.Reset && next.Value != edit.Value) {
+		return nil, errSettingUnverified
+	}
+	if edit.Namespace == "subagent" {
+		after, ok := integer(receipt["revision"])
+		if !ok || receipt["ns"] != edit.Namespace || after <= edit.Revision || next.Revision != after || edit.Reset && next.Value != inheritedSetting(view, edit.Key) {
+			return nil, errSettingUnverified
+		}
+	}
+	return fields, nil
+}
+
+func (c *Client) mutateRuntime(ctx context.Context, ns string, revision int64, ops []object) (object, error) {
+	receipt, err := c.Call(ctx, "settings/mutate", object{"ns": ns, "expectedRevision": revision, "ops": ops})
 	if err != nil {
 		if problem, ok := errors.AsType[*RemoteError](err); ok {
 			switch problem.Code {
@@ -124,10 +184,5 @@ func (c *Client) EditRuntime(ctx context.Context, edit RuntimeEdit) ([]RuntimeFi
 		}
 		return nil, errSettingUnknown
 	}
-	fields, err := c.RuntimeFields(ctx)
-	next := edit.find(fields)
-	if err != nil || next == nil || (edit.Reset && next.Custom) || (!edit.Reset && next.Value != edit.Value) {
-		return nil, errSettingUnverified
-	}
-	return fields, nil
+	return obj(receipt), nil
 }

@@ -46,6 +46,7 @@ func TestRuntimeSettingsEngine(t *testing.T) {
 		value any
 	}{
 		{"maxParallelToolCalls", float64(3)}, {"timeoutMs", float64(50000)}, {"personaPrefix", "two\nlines"}, {"enabled", false},
+		{"maxDepth", float64(0)}, {"maxActiveSubagents", float64(2)},
 	} {
 		first, second := read(s), read(other)
 		f := find(first, tc.key)
