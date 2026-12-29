@@ -174,12 +174,14 @@ func (p paths) incomplete(hash string) (bool, error) {
 	files := []string{filepath.Join(p.program, "run.mjs"), filepath.Join(base, entry),
 		filepath.Join(base, "lib/server.js"), filepath.Join(base, "package.json")}
 	if hash == packageHash() {
-		for _, name := range []string{"lib/web-owner.js", "lib/web-speech-plugin.js", "lib/web-companion-plugin.js", "lib/speech.js"} {
+		for _, name := range []string{"lib/web-owner.js", "lib/web-speech-plugin.js", "lib/web-companion-plugin.js", "lib/web-native-plugin.js", "lib/speech.js"} {
 			files = append(files, filepath.Join(base, name))
 		}
-		modules, _ := bridge.Managed.ReadDir("lib/companion")
-		for _, file := range modules {
-			files = append(files, filepath.Join(base, "lib/companion", file.Name()))
+		for _, dir := range []string{"lib/companion", "lib/native"} {
+			modules, _ := bridge.Managed.ReadDir(dir)
+			for _, file := range modules {
+				files = append(files, filepath.Join(base, dir, file.Name()))
+			}
 		}
 	}
 	for _, path := range files {

@@ -6,9 +6,9 @@ export function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-export function registerOwner(web, path, handle) {
+export function registerOwner(web, path, handle, kind = 'exact') {
   web.effect(() => web.webServer.register({
-    kind: 'exact', path, auth: 'required',
+    kind, path, auth: 'required',
     async handler(req, res, peer) {
       // No legacy unauthenticated handler on an unpatched desktop host.
       if (!peer) return send(res, 503);

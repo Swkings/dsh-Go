@@ -85,6 +85,10 @@ async function publish(id, dataRoot) {
     required.push('lib/web-owner.js', 'lib/web-speech-plugin.js', 'lib/web-companion-plugin.js',
       'lib/speech.js', ...modules.map(name => join('lib/companion', name)));
   }
+  if (await present(PACKAGE, 'lib/native/core.js')) {
+    const modules = await readdir(join(PACKAGE, 'lib/native'));
+    required.push('lib/web-native-plugin.js', ...modules.map(name => join('lib/native', name)));
+  }
   if (!(await Promise.all(required.map(name => present(target, name)))).every(Boolean)) {
     const copy = join(versions, `.${randomUUID()}`);
     try {

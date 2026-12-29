@@ -136,6 +136,7 @@ func TestHostRepair(t *testing.T) {
 	t.Run("launcher", func(t *testing.T) { verifyHostRepair(t, filepath.Join(base, entry), "run.mjs") })
 	t.Run("speech", func(t *testing.T) { verifyHostRepair(t, filepath.Join(base, "lib/speech.js")) })
 	t.Run("companion", func(t *testing.T) { verifyHostRepair(t, filepath.Join(base, "lib/companion/store.js")) })
+	t.Run("native", func(t *testing.T) { verifyHostRepair(t, filepath.Join(base, "lib/native/routes.js")) })
 }
 
 func verifyHostRepair(t *testing.T, missing ...string) {
