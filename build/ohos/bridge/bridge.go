@@ -97,6 +97,10 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 
 func permitted(name string, args []json.RawMessage) bool {
 	switch name {
+	case "PendingReplay":
+		return len(args) == 0
+	case "ResolveReplay":
+		return len(args) == 2
 	case "TavernPreviewMigration":
 		return len(args) == 1 && string(args[0]) == "true"
 	case "Agent":
@@ -222,6 +226,10 @@ func (b *bridge) invoke(ctx context.Context, r request) response {
 	method := b.bindings.GetByID(r.Method)
 	if method == nil || !permitted(method.Name, r.Args) {
 		reply.Error = "ohos/unsupported"
+		return reply
+	}
+	if method.Name == "PendingReplay" || method.Name == "ResolveReplay" {
+		reply.Result, reply.Error = b.textShare(ctx, r.Args)
 		return reply
 	}
 	isTavern := strings.HasPrefix(method.Name, "Tavern")

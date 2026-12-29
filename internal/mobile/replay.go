@@ -229,10 +229,18 @@ func (f *OpenedFile) readShare(raw []byte) error {
 		}
 	}
 	f.Text = strings.TrimSpace(string(raw))
-	if (f.batch == nil && f.Text == "") || !utf8.ValidString(f.Text) || strings.ContainsRune(f.Text, 0) {
+	if f.batch != nil && f.Text == "" {
+		return nil
+	}
+	return ValidateSharedText(f.Text)
+}
+
+// ValidateSharedText checks native share text before it can enter the WebView.
+func ValidateSharedText(text string) error {
+	if text == "" || !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
 		return errors.New("share/invalid")
 	}
-	if privacy.Sensitive(f.Text) || share.ContainsSocialInvite(f.Text) {
+	if privacy.Sensitive(text) || share.ContainsSocialInvite(text) {
 		return errors.New("share/private")
 	}
 	return nil
