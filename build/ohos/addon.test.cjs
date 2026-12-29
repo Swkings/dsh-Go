@@ -157,7 +157,16 @@ if (target?.ssh) {
     const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))
     const filesDir = fs.mkdtempSync(path.join(process.env.HOME, "files-"))
     const inputs = {
-      card: ["Bird.json", '{"name":"Bird","first_mes":"Hello"}'],
+      card: ["Bird.json", JSON.stringify({
+        spec: "chara_card_v3", spec_version: "3.0", data: {
+          name: "Bird", first_mes: "Hello", extensions: {
+            TavernHelper_scripts: [{
+              id: "signal", enabled: true, name: "Signal",
+              content: "eventOn('MESSAGE_RECEIVED', () => triggerSlash('/echo ' + getChatMessages(-1)[0].message))",
+            }],
+          },
+        },
+      })],
       chat: ["voyage.jsonl", '\ufeff{"user_name":"Traveler"}\n{"mes":"boarding"}\n'],
       book: ["Ocean.json", '{"name":"Ocean","entries":{"1":{"key":["sail"],"content":"ocean"}}}'],
       preset: ["Harbor.dsh-preset.json", '{"prompts":[{"identifier":"main","content":"prompt"}]}'],
@@ -230,8 +239,14 @@ if (target?.ssh) {
     const channel = {
       endpoint: "http://127.0.0.1:" + server.address().port + "/v1", model: "local", key: crypto.randomUUID(),
     }
-    await initial.call("TavernSend", id, chat.id, "sail", "trip", channel, {})
+    const answer = await initial.call("TavernSend", id, chat.id, "sail", "trip", channel, {})
     assert.equal(await delta, "出发")
+    assert.ok(answer.scriptReply)
+    const {scripts} = await initial.call("TavernChatScripts", id, chat.id)
+    assert.equal(scripts[0].replyAvailable, true)
+    const receive = () => initial.call("TavernRunReplyScript", id, chat.id, scripts[0].digest, answer.scriptReply)
+    assert.deepEqual((await receive()).echoes, ["出发"])
+    await assert.rejects(receive(), /tavern\/script-stale/)
     const directorSettings = await initial.call("TavernDirector", id, chat.id)
     assert.equal(directorSettings.enabled, false)
     assert.equal(directorSettings.memoryEnabled, false)
@@ -251,7 +266,9 @@ if (target?.ssh) {
 
     const {call} = document(null, picker)
     assert.equal((await call("TavernShelf"))[0].card.id, id)
-    assert.equal((await call("TavernChat", id, chat.id)).messages.at(-1).content, "出发")
+    const reopened = await call("TavernChat", id, chat.id)
+    assert.equal(reopened.messages.at(-1).content, "出发")
+    assert.equal(reopened.scriptReply, undefined)
     const director = await call("TavernDirector", id, chat.id)
     assert.equal(director.every, 3)
     assert.equal(director.output.suggestions[1].text, "moor")
