@@ -119,7 +119,7 @@ func TestReplayInvalidPhoto(t *testing.T) {
 			t.Fatal("unverified frame accepted")
 		}
 	}
-	photos := sharedAttachments{size: 20 << 20, media: "image/jpeg"}
+	photos := sharedAttachments{photoSize: 20 << 20, media: "image/jpeg"}
 	if c, err := photos.chunk([]byte{2, 0}); c != nil || err == nil || err.Error() != "share/too-large" {
 		t.Fatal("image budget ignored")
 	}

@@ -159,3 +159,64 @@ func TestSharedDocumentLegacySize(t *testing.T) {
 		t.Fatal("failed send lost the source")
 	}
 }
+
+func TestSharedDocumentPageOwnership(t *testing.T) {
+	s := New(nil)
+	defer s.ServiceShutdown()
+	conn := promptHost(t, s, func(http.ResponseWriter, *http.Request) { t.Error("unreviewed file uploaded") })
+	owner := &mobile.OpenedFile{DocumentCount: 2}
+	key, accepted := reviewSharedFixture(t, s, owner, []byte("keep"))
+	_, pending := reviewSharedFixture(t, s, owner, []byte("preview"))
+	if err := s.KeepSharedDocuments([]string{key}); err != nil {
+		t.Fatal(err)
+	}
+	s.dropSharedFilesLocked(owner)
+	if _, err := pending.Stat(); !errors.Is(err, os.ErrClosed) {
+		t.Fatal("abandoned preview retained")
+	}
+	if _, err := accepted.Stat(); err != nil {
+		t.Fatal("pause dropped accepted draft")
+	}
+	s.replay.OnUnload()
+	if _, err := accepted.Stat(); !errors.Is(err, os.ErrClosed) || len(s.sharedFiles) != 0 || s.sharedAttachments != nil {
+		t.Fatal("old page retained a file")
+	}
+	if _, err := s.StageSharedDocument(t.Context(), conn, "chat", key); !errors.Is(err, invalidPart) {
+		t.Fatal("old handle staged in new page")
+	}
+}
+
+func TestSharedDocumentUnloadDuringSend(t *testing.T) {
+	s := New(nil)
+	defer s.ServiceShutdown()
+	started, finish := make(chan struct{}), make(chan struct{})
+	conn := promptHost(t, s, func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		close(started)
+		<-finish
+		io.WriteString(w, `{"ok":true,"value":{"receiptId":"late"}}`)
+	})
+	owner := &mobile.OpenedFile{DocumentCount: 1}
+	handle, _ := reviewSharedFixture(t, s, owner, []byte("selected"))
+	if err := s.KeepSharedDocuments([]string{handle}); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		got, err := s.StageSharedDocument(t.Context(), conn, "chat", handle)
+		if got != "" {
+			t.Error("late receipt crossed page unload")
+		}
+		result <- err
+	}()
+	select {
+	case <-started:
+	case err := <-result:
+		t.Fatal("did not reach host", err)
+	}
+	s.replay.OnUnload()
+	close(finish)
+	if err := <-result; !errors.Is(err, errDisconnected) {
+		t.Fatal("accepted expired upload", err)
+	}
+}
