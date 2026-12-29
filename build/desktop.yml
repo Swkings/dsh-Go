@@ -5,6 +5,12 @@ tasks:
     deps: [':frontend']
     cmds:
       - '{{if eq OS "windows"}}python{{else}}python3{{end}} build/desktop/package.py {{.PLATFORM | default OS}} {{.ARCH | default ARCH}}'
+  dmg:
+    desc: Build the native macOS ZIP and drag-install disk image
+    platforms: [darwin]
+    deps: [':frontend']
+    cmds:
+      - python3 -B build/desktop/package.py darwin {{ARCH}} --dmg
   deb:
     desc: Build a Linux amd64 Debian package from the portable distribution
     cmds:

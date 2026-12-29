@@ -7,6 +7,7 @@ import os
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -14,6 +15,11 @@ import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
+
+if __package__:
+    from . import dmg as disk_image
+else:
+    import dmg as disk_image
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "dist/wails"
@@ -200,8 +206,11 @@ def finish_package(source, output):
     return artifact
 
 
-def package(platform, arch, installer=False):
+def package(platform, arch, installer=False, dmg=False):
     target = (platform, arch)
+    if dmg and (platform != "darwin" or sys.platform != "darwin" or
+                arch != subprocess.check_output(["go", "env", "GOHOSTARCH"], text=True).strip()):
+        raise SystemExit("The disk image requires a native macOS build.")
     if installer and target != ("windows", "amd64"):
         raise SystemExit("The NSIS setup targets windows/amd64.")
     if target not in RUNTIMES:
@@ -240,7 +249,11 @@ def package(platform, arch, installer=False):
 
         fmt = "gztar" if platform == "linux" else "zip"
         archive = Path(shutil.make_archive(str(stage / name), fmt, stage, bundle.name))
+        if dmg:
+            image = disk_image.build(bundle, stage / f"{name}.dmg")
         print(finish_package(archive, OUTPUT))
+        if dmg:
+            print(finish_package(image, OUTPUT))
         if installer:
             setup = windows_installer(stage, bundle, info)
             print(finish_package(setup, OUTPUT))
@@ -251,4 +264,9 @@ if __name__ == "__main__":
     parser.add_argument("platform")
     parser.add_argument("arch")
     parser.add_argument("--installer", action="store_true")
-    package(**vars(parser.parse_args()))
+    parser.add_argument("--dmg", action="store_true")
+    args = parser.parse_args()
+    if args.dmg:
+        # Let the mount and staging context managers run when the build is cancelled.
+        signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(128 + number))
+    package(**vars(args))
