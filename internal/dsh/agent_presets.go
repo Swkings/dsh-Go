@@ -99,9 +99,8 @@ func (c *Client) SetDefaultAgentPreset(ctx context.Context, revision int64, id s
 	if err != nil {
 		return nil, err
 	}
-	rev, ok := integer(receipt["revision"])
 	after, next, err := c.presetCatalog(ctx)
-	if err != nil || next == nil || !ok || receipt["ns"] != presetNamespace || rev <= revision || after.Revision != rev {
+	if err != nil || next == nil || !verifiedRevision(receipt, presetNamespace, revision, after.Revision) {
 		return nil, errSettingUnverified
 	}
 	if reset {

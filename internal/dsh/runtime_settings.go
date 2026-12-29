@@ -163,8 +163,8 @@ func (c *Client) EditRuntime(ctx context.Context, edit RuntimeEdit) ([]RuntimeFi
 		return nil, errSettingUnverified
 	}
 	if edit.Namespace == "subagent" {
-		after, ok := integer(receipt["revision"])
-		if !ok || receipt["ns"] != edit.Namespace || after <= edit.Revision || next.Revision != after || edit.Reset && next.Value != inheritedSetting(view, edit.Key) {
+		if !verifiedRevision(receipt, edit.Namespace, edit.Revision, next.Revision) ||
+			edit.Reset && next.Value != inheritedSetting(view, edit.Key) {
 			return nil, errSettingUnverified
 		}
 	}
@@ -178,11 +178,18 @@ func (c *Client) mutateRuntime(ctx context.Context, ns string, revision int64, o
 			switch problem.Code {
 			case "settings/conflict":
 				return nil, errSettingConflict
-			case "settings/rejected":
+			case "settings/rejected", "gateway/bad-request":
 				return nil, errSettingRejected
+			case "remote-access/denied", "gateway/forbidden":
+				return nil, errProfileReadOnly
 			}
 		}
 		return nil, errSettingUnknown
 	}
 	return obj(receipt), nil
+}
+
+func verifiedRevision(receipt object, namespace string, before, after int64) bool {
+	rev, ok := integer(receipt["revision"])
+	return ok && receipt["ns"] == namespace && rev > before && rev == after
 }
