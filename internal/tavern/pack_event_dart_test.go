@@ -19,7 +19,7 @@ func TestDartTavernPackEvents(t *testing.T) {
 	}
 	for _, mode := range []string{
 		"local", "ordinary state", "native", "mixed host", "mixed root", "split fields",
-		"override field", "override host", "combined", "story host", "story pack", "same story",
+		"override field", "override host", "combined", "story host", "story pack", "same story", "override story",
 	} {
 		t.Run(mode, func(t *testing.T) { compareDartPackEvents(t, root, mode) })
 	}
@@ -27,7 +27,7 @@ func TestDartTavernPackEvents(t *testing.T) {
 
 func compareDartPackEvents(t *testing.T, root, mode string) {
 	combined := mode == "combined" || mode == "story host"
-	sameStory := mode == "same story"
+	sameStory, overrideStory := mode == "same story", mode == "override story"
 	native := mode == "native"
 	patchField := mode == "split fields" || mode == "override field"
 	mixedRoot, mixedHost := mode == "mixed root" || patchField, mode == "mixed host" || mode == "override host"
@@ -54,6 +54,8 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 	const chapter = `{"acts":[{"id":"dock","maxTurns":1},{"id":"sea"}]}`
 	if sameStory {
 		ext["story"] = storyFixture(t, chapter)
+	} else if overrideStory {
+		ext["story"] = storyFixture(t, `{"outline":"old-outline","acts":[{"id":"old"}]}`)
 	}
 	manifest := storyObject{"formatVersion": 1, "packId": "bells", "packVersion": "1", "dshgo": ext}
 	var childPatch storyObject
@@ -105,8 +107,12 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 	cmd := exec.CommandContext(t.Context(), "dart", "run", "tool/wails_pack_events.dart", filepath.Join(dir, "dart"), pack, result)
 	var extra storyObject
 	bindings := 2
-	if mode == "story pack" {
+	if mode == "story pack" || overrideStory {
 		extra = storyObject{"formatVersion": 1, "packId": "voyage", "packVersion": "story", "dshgo": storyObject{"story": storyFixture(t, chapter)}}
+		if overrideStory {
+			// Both registries remain live even though the last story wins.
+			extra["dshgo"].(storyObject)["director"] = ext["director"]
+		}
 	} else if mixedRoot {
 		extra = storyCopy(manifest).(storyObject)
 		extra["packId"], extra["packVersion"] = "harbor", "rules"
@@ -127,7 +133,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		cmd.Args = append(cmd.Args, path)
 		bindings++
 	}
-	if native || mixedRoot || sameStory {
+	if native || mixedRoot || sameStory || overrideStory {
 		cmd.Args = append(cmd.Args, "native")
 		bindings--
 	} else if ordinary {
@@ -259,7 +265,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		if err := p.settleInvocation(doc, child, true, turn.Invocation); err != nil {
 			t.Fatal(err)
 		}
-		if mode == "story host" || mode == "story pack" || sameStory {
+		if mode == "story host" || mode == "story pack" || sameStory || overrideStory {
 			run := modelTurn{t: doc, packs: &packTurn{story: cfg.storyConfig()}}
 			if err := run.settleStory(child); err != nil {
 				t.Fatal(err)

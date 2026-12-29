@@ -117,10 +117,27 @@ func TestPackEventStoryIsolation(t *testing.T) {
 		}
 	}
 	a.manifest["dshgo"].(storyObject)["story"] = story["story"]
+	// Equal text still belongs to the last active declaration. A shadowed
+	// source without handlers need not be copied into the private snapshot.
 	for _, sources := range [][]packDefinitionSource{{a, b}, {b, a}} {
-		if c := composePackEvents(nil, stateConfigPacks("a", "b"), sources); len(c.handlers) != 0 {
-			t.Fatal("multiple story declarations acquired a handler")
+		packs := stateConfigPacks(sources[0].bindingID, sources[1].bindingID)
+		c := composePackEvents(nil, packs, sources)
+		rows := c.snapshot(packs, sources).Bindings
+		if len(c.handlers) != 2 || len(rows) == 0 || rows[len(rows)-1].BindingID != sources[1].bindingID ||
+			rows[len(rows)-1].Story == nil || len(rows) == 2 && rows[0].Story != nil {
+			t.Fatal("failed to retain just the winning story and active events")
 		}
+	}
+	for _, raw := range []any{nil, storyObject{}, storyFixture(t, `{"acts":[{"id":""}]}`)} {
+		story["story"] = raw
+		if c := composePackEvents(nil, stateConfigPacks("a", "b"), []packDefinitionSource{a, b}); len(c.handlers) != 0 {
+			t.Fatal("fell back to a shadowed story")
+		}
+	}
+	packs := stateConfigPacks("a", "b")
+	packs[0].Bindings[1].Enabled = false
+	if c := composePackEvents(nil, packs, []packDefinitionSource{a, b}); len(c.handlers) != 2 {
+		t.Fatal("an inactive story overrode the eligible declaration")
 	}
 }
 
@@ -212,5 +229,70 @@ func TestPackEventStorySameBinding(t *testing.T) {
 	editBound(t, reopened, target, PackEdit{Kind: "selectVersion", BindingID: binding, PackVersion: "other"})
 	if invalid := eventStep(t, reopened, card, chat, "stop", false); invalid.Events["executable"] != false || invalid.PackPromptsAvailable || !stateEqual(invalid.Story["actTurns"], 2) {
 		t.Fatal("incompatible version adopted earlier story or permissions")
+	}
+}
+
+func TestPackEventStoryOverride(t *testing.T) {
+	l, card, chat := directorLibrary(t, directorCardJSON, "")
+	target := PackTarget{Kind: "character", CardID: card}
+	earlier := storyFixture(t, promptPackEvents)
+	earlier["story"] = storyFixture(t, `{"outline":"private-shadow","acts":[{"id":"private-retired"}]}`)
+	rules := earlier["director"].(storyObject)["eventRules"].(storyObject)
+	packRows(rules["rules"])[1]["once"] = true
+	later := storyFixture(t, localPackEvents)
+	later["story"] = storyFixture(t, `{"acts":[{"id":"dock","maxTurns":2},{"id":"sea"}]}`)
+	a := addBound(t, l, target, turnStoryPack(t, l, "early", "1", string(encoded(earlier))))
+	b := addBound(t, l, target, turnStoryPack(t, l, "late", "1", string(encoded(later))))
+	if _, err := l.SetDirector(card, chat, true, 100); err != nil {
+		t.Fatal(err)
+	}
+	grant := allowPackPrompts(t, l, card, chat)
+	// The first binding still owns the targeted event and its pending prompt.
+	planPackEvent(t, l, card, chat, 2, proposeBell)
+	first := eventStep(t, l, card, chat, "stop", false)
+	if first.Story["currentActId"] != "dock" || first.Events["consumed"] != 2 || first.Events["pending"] != 1 || first.Events["fired"] != 1 {
+		t.Fatal("lost the effective chapter or a shadowed source's registry", first.Story, first.Events)
+	}
+	path, _ := l.path(card, chat)
+	doc, err := readTree(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := doc.storyState(doc.leaf())
+	id, _ := storyJSON(before[packConfigKey]).(string)
+	rows := doc[0].PackEvents[id].Bindings
+	if len(rows) != 2 || rows[0].BindingID != a || rows[0].EventRules == nil || rows[0].Story != nil ||
+		rows[1].BindingID != b || rows[1].EventRules == nil || rows[1].Story == nil || bytes.Contains(encoded(doc), []byte("private-shadow")) {
+		t.Fatal("archived a superseded story or omitted an active registry")
+	}
+	reopened := &Library{dir: l.dir}
+	t.Cleanup(reopened.Close)
+	planPackEvent(t, reopened, card, chat, 2, proposeBell)
+	editBound(t, reopened, target, PackEdit{Kind: "reorder", BindingIDs: []string{b, a}})
+	view, err := reopened.Director(card, chat)
+	if err != nil || !view.Stale || view.PackPromptsAvailable || view.Events["executable"] != false || view.Story["currentActId"] != "dock" {
+		t.Fatal("reorder reused a plan, prompt grant or incompatible chapter", err)
+	}
+	eventStep(t, reopened, card, chat, "stop", false)
+	after, _ := storyBranch(t, reopened, card, chat)
+	for _, key := range []string{packConfigKey, storyKey, packRuntimeKey} {
+		if !bytes.Equal(before[key], after[key]) {
+			t.Fatal("incompatible chapter mutated history", key)
+		}
+	}
+	editBound(t, reopened, target, PackEdit{Kind: "reorder", BindingIDs: []string{a, b}})
+	view, err = reopened.Director(card, chat)
+	if err != nil || !view.PackPromptsAvailable || view.PackPromptsEnabled || view.PackPromptsRegistry == grant.PackPromptsRegistry {
+		t.Fatal("rollback revived a previous permission", err)
+	}
+	allowPackPrompts(t, reopened, card, chat)
+	planPackEvent(t, reopened, card, chat, 2, proposeBell)
+	next := eventStep(t, reopened, card, chat, "stop", false)
+	if next.Story["currentActId"] != "sea" || next.Events["consumed"] != 3 || next.Events["pending"] != 1 || next.Events["fired"] != 1 {
+		t.Fatal("rollback lost progress, revived a prompt or repeated a once event", next.Story, next.Events)
+	}
+	editBound(t, reopened, target, PackEdit{Kind: "remove", BindingID: b})
+	if old := eventStep(t, reopened, card, chat, "stop", false); old.Story["currentActId"] != "sea" || old.Events["executable"] != false || old.PackPromptsAvailable {
+		t.Fatal("withdrawing the winner revived an incompatible story")
 	}
 }
