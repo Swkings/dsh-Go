@@ -3,20 +3,26 @@ import Foundation
 /// What the share extension leaves for the app, in the App Group's container: one
 /// folder per share, renamed into place once it's whole. Compiled into both targets.
 enum ShareInbox {
+  #if DSH_WAILS_SHARE
+  static let group = Bundle.main.object(forInfoDictionaryKey: "DSHShareGroup") as! String
+  #else
   static let group = "group.io.github.ccch1mneyyy.dshgo"
 
   /// Brings the app forward; what it opens with is the folder, not this address.
   static let wakeUp = URL(string: "dshgo://ios-share-inbox")!
+  #endif
 
   static let manifestName = "manifest.json"
 
   /// A folder still being written, which the app leaves alone.
   static let unfinishedPrefix = "."
 
+  #if canImport(Darwin)
   static var folder: URL? {
     FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
       .appendingPathComponent("share-inbox", isDirectory: true)
   }
+  #endif
 
   /// [name] in [folder], numbered if it's taken. The manifest's name is never free.
   static func unique(_ name: String, in folder: URL) -> URL {

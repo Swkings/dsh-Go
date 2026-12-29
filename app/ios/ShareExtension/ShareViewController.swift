@@ -38,6 +38,9 @@ final class ShareViewController: UIViewController {
         return done(false)
       }
       manifest.subject = Self.trimmed(items.first?.attributedTitle?.string)
+      #if DSH_WAILS_SHARE
+      if let subject = manifest.subject, subject.utf16.count > 4096 { manifest.subject = nil }
+      #endif
       items.compactMap { Self.trimmed($0.attributedContentText?.string) }.forEach(addText)
       read(items.flatMap { $0.attachments ?? [] }[...], into: unfinished) { [self] in
         seal(unfinished, in: inbox, then: done)
@@ -56,6 +59,13 @@ final class ShareViewController: UIViewController {
       manifest.skipped.append(.init(name: provider.suggestedName, reason: "too_many"))
       return next()
     }
+    #if DSH_WAILS_SHARE
+    if let name = provider.suggestedName, ShareTransfer.namedText(name),
+      let type = Self.fileType(provider), UTType(type)?.conforms(to: .text) == true
+    {
+      return readFile(provider, type: type, into: folder, then: next)
+    }
+    #endif
     if let type = Self.textType(provider) {
       provider.loadItem(forTypeIdentifier: type, options: nil) { [self] value, _ in
         work.async {
@@ -119,6 +129,15 @@ final class ShareViewController: UIViewController {
     guard size <= Self.maxFileBytes, total + size <= Self.maxTotalBytes else {
       return manifest.skipped.append(.init(name: name, reason: "too_large"))
     }
+    #if DSH_WAILS_SHARE
+    do {
+      let item = try ShareTransfer.stage(url, name: name, type: type, in: folder, index: manifest.files.count)
+      total += size
+      manifest.files.append(item)
+    } catch {
+      manifest.skipped.append(.init(name: nil, reason: "unreadable"))
+    }
+    #else
     let target = ShareInbox.unique(name, in: folder)
     do {
       try manager.copyItem(at: url, to: target)
@@ -128,6 +147,7 @@ final class ShareViewController: UIViewController {
     } catch {
       manifest.skipped.append(.init(name: name, reason: "unreadable"))
     }
+    #endif
   }
 
   private func addText(_ text: String) {
@@ -136,10 +156,22 @@ final class ShareViewController: UIViewController {
   }
 
   private func seal(_ unfinished: URL, in inbox: URL, then done: (Bool) -> Void) {
+    #if DSH_WAILS_SHARE
+    manifest.text = texts.isEmpty ? nil : texts.joined(separator: "\n\n")
+    guard let kind = ShareTransfer.kind(manifest) else {
+      try? FileManager.default.removeItem(at: unfinished)
+      return done(false)
+    }
+    let finished = inbox.appendingPathComponent(kind + "-" + UUID().uuidString, isDirectory: true)
+    #else
     manifest.text = texts.isEmpty ? nil : String(texts.joined(separator: "\n\n").prefix(Self.maxTextCharacters))
     let finished = inbox.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    #endif
     do {
       let data = try JSONEncoder().encode(manifest)
+      #if DSH_WAILS_SHARE
+      guard data.count <= 4 << 20 else { throw CocoaError(.fileWriteUnknown) }
+      #endif
       try data.write(to: unfinished.appendingPathComponent(ShareInbox.manifestName), options: .atomic)
       try FileManager.default.moveItem(at: unfinished, to: finished)
       done(true)
@@ -151,11 +183,22 @@ final class ShareViewController: UIViewController {
 
   private func finish(open: Bool) {
     DispatchQueue.main.async { [self] in
+      #if DSH_WAILS_SHARE
+      // Only the user opens the containing app. No custom scheme or responder lookup.
+      let message = NSLocalizedString(open ? "share.saved" : "share.failed", comment: "")
+      let alert = UIAlertController(title: "DSH Go", message: message, preferredStyle: .alert)
+      alert.addAction(UIAlertAction(title: NSLocalizedString("share.done", comment: ""), style: .default) { _ in
+        self.complete()
+      })
+      present(alert, animated: true)
+      #else
       guard open else { return complete() }
       bringAppForward { self.complete() }
+      #endif
     }
   }
 
+  #if !DSH_WAILS_SHARE
   /// A share extension has no API for this and must build with extension-safe APIs
   /// only, so UIApplication's method is found on the responder chain at run time. If
   /// it isn't there or does nothing, the share still waits in the inbox.
@@ -170,6 +213,7 @@ final class ShareViewController: UIViewController {
     let open = unsafeBitCast(application.method(for: selector), to: Open.self)
     open(application, selector, ShareInbox.wakeUp as NSURL, NSDictionary()) { _ in done() }
   }
+  #endif
 
   private func complete() {
     extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
