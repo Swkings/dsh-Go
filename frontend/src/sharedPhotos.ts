@@ -1,4 +1,4 @@
-import { ReadSharedPhoto } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { ReadSharedAttachment } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { Image } from "./api"
 import { el } from "./ui"
 
@@ -7,7 +7,7 @@ export async function readSharedPhotos(id: string, count: number, current: () =>
   for (let i = 1; i <= count; i++) {
     const chunks: string[] = []
     while (current()) {
-      const part = await ReadSharedPhoto(id)
+      const part = await ReadSharedAttachment(id)
       if (!part || !current()) throw new Error("share/stale")
       chunks.push(part.data)
       if (part.end) {

@@ -313,14 +313,14 @@ export class Chat {
     })
   }
 
-  async appendSharedText(text: string, current: () => boolean, photos?: Image[]) {
+  async appendSharedText(text: string, current: () => boolean, photos?: Image[], documents?: File[]) {
     const store = this.store
     await store?.ready
     if (!current() || !store || store !== this.store || this.call) return tr("无法添加分享的文字，请重新分享。")
     if (!store.loaded) return tr("无法访问安全存储，草稿可能无法在重启后恢复。")
     const draft = this.drafts.get("") ?? new Draft()
     const previous = draft.text
-    const problem = mergeSharedText(draft, text, photos)
+    const problem = mergeSharedText(draft, text, photos, documents)
     if (problem) return problem
     this.drafts.set("", draft)
     if (draft.text !== previous) store.change("", draft.text, draft.setup)
