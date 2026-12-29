@@ -61,6 +61,7 @@ type Service struct {
 	connectionGeneration uint64
 	promptFiles          map[string]*pendingFile
 	profile              *pendingProfile
+	replay               mobile.ReplayPage
 	workshop             workshop.Library
 	overlayMu            sync.Mutex
 	petAsks              petAskState
@@ -246,6 +247,7 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
+	s.replay.Close()
 	s.hosted.Close()
 	if s.unbindPet != nil {
 		s.unbindPet()

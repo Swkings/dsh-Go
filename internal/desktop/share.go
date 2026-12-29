@@ -49,3 +49,15 @@ func (s *Service) SaveReplay(reviewed share.Draft) (bool, error) {
 	err = share.Save(path, reviewed)
 	return err == nil, err
 }
+
+// PendingReplay exposes only the native offer, never a file URL or path.
+func (s *Service) PendingReplay() string {
+	if !mobilePlatform {
+		return ""
+	}
+	return s.replay.Pending(func() { s.emit("mobile:replay", nil) })
+}
+
+func (s *Service) ResolveReplay(id string, accept bool) (*share.Replay, error) {
+	return s.replay.Resolve(id, accept)
+}

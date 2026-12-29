@@ -462,6 +462,13 @@ export function OpenReplay(): $CancellablePromise<share$0.Replay | null> {
     return $Call.ByID(1541187530);
 }
 
+/**
+ * PendingReplay exposes only the native offer, never a file URL or path.
+ */
+export function PendingReplay(): $CancellablePromise<string> {
+    return $Call.ByID(317106759);
+}
+
 export function PendingSSHKey(address: string, user: string): $CancellablePromise<string> {
     return $Call.ByID(1747468753, address, user);
 }
@@ -635,6 +642,10 @@ export function Rename(id: string, title: string): $CancellablePromise<void> {
 
 export function ReplyVersions(connection: string): $CancellablePromise<$models.ReplyIndex> {
     return $Call.ByID(1321655922, connection);
+}
+
+export function ResolveReplay(id: string, accept: boolean): $CancellablePromise<share$0.Replay | null> {
+    return $Call.ByID(1031700264, id, accept);
 }
 
 export function Respond(eventID: string, decision: string, answers: dsh$0.Answer[] | null): $CancellablePromise<void> {
