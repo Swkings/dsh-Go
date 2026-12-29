@@ -266,7 +266,6 @@ function open(id: string, sessionID?: string, relabel = false) {
     toolPage = undefined
   }
   page = id
-  navigation.select(id)
 
   const owner = generation
   const context: ToolContext = {
@@ -313,6 +312,7 @@ function open(id: string, sessionID?: string, relabel = false) {
       ),
     disconnect: () => switchConnection(),
   }
+  navigation.select(id, context)
   const tool = tools.find(candidate => candidate.id === id)
   chat.root.hidden = !canChat || !!tool
   if (chat.root.hidden) chat.leaveForeground()

@@ -1,6 +1,6 @@
 import { tr } from "./i18n"
 import { ChevronsUpDown, Keyboard, LayoutGrid, MessageCircle, Moon, PanelLeft, Plus, Sun } from "lucide"
-import type { Tool } from "./shell"
+import type { Tool, ToolContext } from "./shell"
 import { button, el, icon, iconButton, modal } from "./ui"
 
 function themeSwitch(signal: AbortSignal) {
@@ -25,7 +25,7 @@ function themeSwitch(signal: AbortSignal) {
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const mod = isMac ? "⌘" : "Ctrl"
-function shortcuts() {
+function shortcuts(settings?: Tool) {
   const dialog = modal(tr("键盘快捷键"))
   for (const [label, code] of [
     [tr("新建对话"), "N"],
@@ -33,6 +33,7 @@ function shortcuts() {
     [tr("切换侧栏"), "B"],
     [tr("切换页面"), "1 – 4"],
     [tr("所有工具"), "P"],
+    ...(settings ? [[settings.label, ","]] : []),
     [tr("快捷键"), "/"],
   ]) {
     const row = el("div", "shortcut", label)
@@ -60,6 +61,8 @@ export class Navigation {
   private connected = false
   private folded = false
   private showing = false
+  private settingsDialog?: HTMLDialogElement
+  private settingsContext?: ToolContext
 
   constructor(
     private tools: Tool[],
@@ -91,9 +94,10 @@ export class Navigation {
     this.shade.onclick = this.close.onclick = this.expand.onclick = () => this.toggle()
     const context = el("div", "page-title")
     context.append(this.title, this.cwd)
+    const settings = mobile ? undefined : tools.find(tool => tool.id === "desktop-settings")
     const help = iconButton(tr("键盘快捷键"), Keyboard)
     help.hidden = mobile
-    help.onclick = shortcuts
+    help.onclick = () => shortcuts(settings)
     this.newButton.onclick = newChat
     this.header.append(this.expand, context, this.newButton, help, themeSwitch(this.lifetime.signal))
 
@@ -102,7 +106,8 @@ export class Navigation {
     document.addEventListener(
       "keydown",
       e => {
-        if (e.isComposing || this.sidebar.closest("[inert]") || document.querySelector("dialog[open]")) return
+        if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
+        if (this.sidebar.closest("[inert]") || document.querySelector("dialog[open]")) return
         if (e.key === "Escape" && this.showing) this.toggle()
         if ((!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey) return
         const key = e.key.toLowerCase()
@@ -113,7 +118,9 @@ export class Navigation {
           this.showing = this.narrow.matches
           this.syncSidebar()
           search()
-        } else if (key === "/") shortcuts()
+        } else if (key === "," && settings && e.ctrlKey !== e.metaKey && e.metaKey === isMac) {
+          if (!e.repeat && this.settingsContext) this.showSettings(settings, this.settingsContext)
+        } else if (key === "/") shortcuts(settings)
         else if (key === "p") this.allTools()
         else if (/^[1-4]$/.test(key)) this.open(Number(key) === 1 ? "chat" : this.tools[Number(key) - 2].id)
         else return
@@ -123,7 +130,26 @@ export class Navigation {
     )
   }
 
+  // A shortcut overlays the current tool so its draft and subscriptions stay intact.
+  private showSettings(settings: Tool, context: ToolContext) {
+    const dialog = modal(settings.label)
+    const content = el("section", "tool-list")
+    dialog.append(content)
+    this.settingsDialog = dialog
+    const dispose = settings.mount(content, context)
+    dialog.addEventListener(
+      "close",
+      () => {
+        if (this.settingsDialog === dialog) this.settingsDialog = undefined
+        dispose?.()
+      },
+      { once: true },
+    )
+    dialog.showModal()
+  }
+
   destroy() {
+    this.settingsDialog?.close()
     this.narrow.onchange = null
     this.lifetime.abort()
   }
@@ -148,7 +174,9 @@ export class Navigation {
     this.updateNewButton()
   }
 
-  select(id: string) {
+  select(id: string, context?: ToolContext) {
+    this.settingsDialog?.close()
+    this.settingsContext = id === "desktop-settings" ? undefined : context
     this.showing = false
     this.syncSidebar()
     for (const entry of this.nav.querySelectorAll("button")) {
