@@ -24,6 +24,7 @@ type Message struct {
 
 type Input struct {
 	ID, Name, Content, Button string
+	MessageReceived           bool `json:",omitempty"`
 	Messages                  []Message
 	Variables                 map[string]any
 }
@@ -40,9 +41,10 @@ const (
 )
 
 var (
-	errLimit   = errors.New("tavern/script-limit")
-	errTimeout = errors.New("tavern/script-timeout")
-	errFailed  = errors.New("tavern/script-failed")
+	errLimit      = errors.New("tavern/script-limit")
+	errTimeout    = errors.New("tavern/script-timeout")
+	errFailed     = errors.New("tavern/script-failed")
+	errNoListener = errors.New("tavern/script-no-listener")
 )
 
 //go:embed helper.js
@@ -51,6 +53,9 @@ var helper string
 func Run(ctx context.Context, in Input) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
+	}
+	if in.MessageReceived && in.Button != "" {
+		return Result{}, errFailed
 	}
 	if len(in.Content) > maxInput {
 		return Result{}, errLimit
@@ -144,11 +149,17 @@ func execute(ctx context.Context, source string) (Result, error) {
 		return Result{}, errLimit
 	}
 	raw, ok := mem.Read(uint32(ptr), size)
-	var out Result
+	var out struct {
+		Result
+		NoListener bool
+	}
 	if !ok || json.Unmarshal(raw, &out) != nil {
 		return Result{}, errFailed
 	}
-	return out, nil
+	if out.NoListener {
+		return Result{}, errNoListener
+	}
+	return out.Result, nil
 }
 
 // A trap invalidates the instance. The entire guest heap is released on

@@ -1,6 +1,6 @@
 (async input => {
   "use strict"
-  const { ID, Name, Button, Content, Messages, Variables } = input
+  const { ID, Name, Button, MessageReceived, Content, Messages, Variables } = input
   const rows = Messages || []
   function clone(value) {
     if (value === undefined || value === null || typeof value === "string" || typeof value === "boolean") return value
@@ -185,7 +185,13 @@
   await new AsyncFunction(Content)()
   for (const fn of ready) await fn()
   await settle()
-  if (Button) {
+  if (MessageReceived) {
+    // Native afterMessage passes no arguments. The selected floor is visible
+    // through the snapshot, never a raw node id or an extra script argument.
+    if (!handlers.get("MESSAGE_RECEIVED")?.length) return '{"NoListener":true}'
+    await eventEmit("MESSAGE_RECEIVED")
+    await settle()
+  } else if (Button) {
     const group = handlers.get(getButtonEvent(Button))
     if (!group?.length) throw new Error()
     for (const { fn } of [...group]) await fn()
