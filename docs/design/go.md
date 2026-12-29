@@ -93,6 +93,7 @@ wails3 task run
 | `wails3 task dev` | 开发窗口和 Vite 热更新，端口 9245 |
 | `wails3 task bindings` | 从 Go 服务重新生成 `frontend/bindings/`，接口变更后核对差异 |
 | `wails3 task desktop:package PLATFORM=linux ARCH=amd64` | `dist/wails/` 下的便携包。还支持 `windows/amd64`、`darwin/arm64` 和 `darwin/amd64`。打包时按摘要核对 Node，Linux 包内含桌面入口安装脚本 |
+| `wails3 task desktop:appimage` | 用 `mksquashfs` 和校验过的 Type 2 运行时生成 `dist/wails/dsh-go-<版本>-linux-amd64.AppImage`。运行需要 GTK 4 和 WebKitGTK 6，缺少 FUSE 时可传入 `--appimage-extract-and-run` |
 | `wails3 task desktop:deb` | 用 Linux amd64 便携包生成 `dist/wails/dsh-go_<版本>_amd64.deb`。需要 dpkg、GTK 4 和 WebKitGTK 6，使用 Ubuntu 24.04 的系统库作为依赖基线 |
 | `wails3 task desktop:installer` | 需要 NSIS 3.09 及以上的 `makensis`。同时输出 Windows amd64 ZIP 和 `dist/wails/dsh-go-<版本>-windows-amd64-setup.exe` |
 | `wails3 task mobile:prepare` | 在 `bin/.mobile/` 生成独立 Android、iOS 原生宿主与 Go overlay |
@@ -107,6 +108,8 @@ wails3 task run
 | `wails3 task ohos:engine-task-keeping` | 仅用于具备连续任务授权的内置版分发，输出 `bin/.ohos/engine-task-keeping-hap/entry/build/default/outputs/default/entry-default-unsigned.hap`。安装前仍需匹配的 ACL 和签名 |
 
 每个桌面安装包和便携包旁都有同名的 `.sha256` 文件，包含一行 `sha256sum` 记录。在产物目录执行 `sha256sum --check <包名>.sha256` 可核对内容。分发时请另行提供可信的摘要。同一来源的包和摘要不能证明发布者身份。
+
+Linux 的 AppImage 放在固定的个人目录并赋予执行权限。首次启动会把内置 Node 和 npm 放到 `~/.dsh-go/runtime/wails-node-<Node 版本>/`。如已配置 `DSH_GO_HOST_HOME`，则使用主机目录旁的 `runtime/`。这样退出客户端、卸载镜像后，独立主机仍可使用运行时。登录启动指向镜像文件，需系统支持直接挂载。改名、移动或更换镜像前先关闭登录启动，再用新文件重新开启。
 
 在「所有工具 → 桌面设置」可以离线调整关闭窗口的行为。Windows 和 Linux 按 `Ctrl+,`，macOS 按 `⌘,`，可以直接在当前页面打开设置，关闭后回到原有草稿。有托盘时默认收进托盘，关闭开关后关窗退出客户端。Linux 在关窗时重新检查面板。托盘不可用或配置无法读取时直接退出。退出客户端不会停止独立主机。
 
