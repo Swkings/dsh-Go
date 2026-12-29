@@ -27,6 +27,10 @@
 .agent-message.notice { font-size: 13px; color: var(--muted); }
 .agent-ask fieldset { display: grid; gap: 8px; border: 0; min-width: 0; padding-inline: 0; }
 .agent-ask label.tool-row > input { flex: none; }
+.agent-history { width: min(620px, calc(100vw - 26px)); max-height: 90vh; }
+.agent-history .agent-log { max-height: 46vh; }
+.agent-history .tool-row { justify-content: space-between; }
+.agent-history p { margin: 0; }
 .agent-saved { max-height: 56vh; overflow: auto; }
 .agent-saved button { flex-direction: column; align-items: flex-start; text-align: start; overflow-wrap: anywhere; }
 .agent-config { width: min(540px, calc(100vw - 26px)); max-height: 88vh; }

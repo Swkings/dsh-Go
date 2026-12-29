@@ -6,6 +6,7 @@ import { el, errorText, modal } from "../ui"
 import type { Tool, ToolContext } from "../shell"
 import { action, card, confirmAction, field, row } from "./common"
 import { agentChat } from "./agentChat"
+import { agentHistory } from "./agentPreview"
 import { customAgents, keysFor } from "./agentConfig"
 import { loginFor } from "./agentLogin"
 import { channels } from "./channels"
@@ -157,6 +158,7 @@ export function mountAgents(root: HTMLElement, ctx: ToolContext, target: AgentTa
   let closed = false
   let chat: ReturnType<typeof agentChat> | undefined
   let opening: Frame[] | undefined
+  let history: HTMLDialogElement | undefined
   let available: Frame[] = []
   const progress = new Map<string, HTMLElement>()
   const grid = el("div", "tool-grid")
@@ -199,6 +201,7 @@ export function mountAgents(root: HTMLElement, ctx: ToolContext, target: AgentTa
       return
     }
     if (data.op === "disconnected") {
+      history?.close()
       opening = undefined
       list.inert = false
       ctx.notify(tr("Agent 主机连接中断，重新打开会话可查看最新进度"))
@@ -221,7 +224,7 @@ export function mountAgents(root: HTMLElement, ctx: ToolContext, target: AgentTa
   }
   const off = onAgent(receive)
 
-  async function open(op: "attach" | "open", args: Frame, draft = "") {
+  async function open(op: "attach" | "open", args: Frame, draft = "", origin?: HTMLDialogElement) {
     if (opening || closed) return
     // The webview may receive a push before the Wails promise for the
     // snapshot resolves. Apply those batches after the matching instance.
@@ -229,11 +232,11 @@ export function mountAgents(root: HTMLElement, ctx: ToolContext, target: AgentTa
     opening = queued
     const previous = chat
     list.inert = true
-    status.textContent = tr("正在打开会话…")
+    if (!origin) status.textContent = tr("正在打开会话…")
     try {
       const snapshot = await agent(op, args)
       if (opening !== queued) return
-      if (closed || previous !== chat) {
+      if (closed || previous !== chat || (origin && !origin.open)) {
         await agent("detach", { key: snapshot.key })
         return
       }
@@ -243,13 +246,14 @@ export function mountAgents(root: HTMLElement, ctx: ToolContext, target: AgentTa
       }
       const handoff = (backend: string, text: string) =>
         open("open", { backend, target: { kind: "create", cwd: snapshot.cwd } }, text)
+      origin?.close()
       previous?.dispose()
       chat = agentChat(root, snapshot, leave, target, { backends: available, handoff, draft })
       if (previous) {
         void agent("detach", { key: previous.key }).catch(error => ctx.notify(errorText(error)))
       }
     } catch (error) {
-      status.textContent = errorText(error)
+      if (!origin) status.textContent = errorText(error)
       throw error
     } finally {
       if (opening === queued) {
@@ -276,26 +280,12 @@ export function mountAgents(root: HTMLElement, ctx: ToolContext, target: AgentTa
     cwd.focus()
   }
 
-  async function resume(backend: string) {
-    const dialog = modal(tr("恢复会话"))
-    const sessions = el("div", "tool-list agent-saved")
-    const subtitle = el("p", "muted", tr("正在读取历史会话…"))
-    dialog.append(subtitle, sessions)
-    dialog.showModal()
-    try {
-      const data = await agent("sessions", { backend })
-      subtitle.textContent = data.sessions.length ? tr("选择要恢复的会话") : tr("暂无可恢复的会话")
-      for (const entry of data.sessions) {
-        const b = action(entry.title || entry.id, async () => {
-          dialog.close()
-          await open("open", { backend, target: { kind: "resume", sessionId: entry.id, cwd: entry.cwd } })
-        })
-        if (entry.cwd) b.append(el("small", "muted", entry.cwd))
-        sessions.append(b)
-      }
-    } catch (error) {
-      subtitle.textContent = errorText(error)
-    }
+  function resume(backend: string) {
+    const dialog = agentHistory(target, backend, (op, args, origin) => open(op, args, "", origin))
+    history = dialog
+    dialog.addEventListener("close", () => {
+      if (history === dialog) history = undefined
+    })
   }
 
   function install(backend: Frame) {
@@ -335,7 +325,7 @@ export function mountAgents(root: HTMLElement, ctx: ToolContext, target: AgentTa
     const actions = row()
     if (backend.installed) {
       actions.append(action(tr("新建会话"), () => start(backend), "primary"))
-      if (backend.resumable) actions.append(action(tr("恢复历史"), () => resume(backend.id)))
+      if (backend.resumable) actions.append(action(peer ? tr("恢复历史") : tr("查看历史"), () => resume(backend.id)))
     }
     if (!peer && backend.install) actions.append(action(tr("安装"), () => install(backend)))
     if (!peer && ["claude", "codex", "acp:agy", "acp:pi"].includes(backend.id)) {
@@ -395,6 +385,7 @@ export function mountAgents(root: HTMLElement, ctx: ToolContext, target: AgentTa
   void scan(false)
   return () => {
     closed = true
+    history?.close()
     off()
     chat?.dispose()
     if (chat) void agent("detach", { key: chat.key }).catch(error => ctx.notify(errorText(error)))
