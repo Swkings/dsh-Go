@@ -7,7 +7,7 @@ import { detailTable } from "./dshUIDetailTable"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
 import { dialectCard } from "./dshUIDialect"
-import { displayBlock, tone } from "./dshUIDisplay"
+import { displayBlock, emptyBlock, tone } from "./dshUIDisplay"
 import { richText, styleLayout, styleText } from "./dshUIStyle"
 import { plot } from "./dshUIPlot"
 import { cardTemplate, resolveCard } from "./dshUILive"
@@ -60,7 +60,10 @@ function steps(raw: Data) {
   return list
 }
 
+const numericCell = /^\s*[¥$€£+\-−]?\s*\d[\d,]*(\.\d+)?\s*(%|‰|[A-Za-z]{1,3}|[一-鿿]{1,2})?\s*$/
+
 function table(raw: Data) {
+  if (Array.isArray(raw.rows) && !raw.rows.length) return emptyBlock()
   const table = el("table", "dsh-ui-table")
   const columns = items(raw.columns, 8).map(value =>
     typeof value === "string" ? { label: value } : object(value),
@@ -78,7 +81,10 @@ function table(raw: Data) {
     const end =
       align === "end" ||
       align === "right" ||
-      (align == null && rows.every(row => !row[i] || /^[-+−]?[\d,]+(\.\d+)?%?$/.test(row[i])))
+      (align !== "start" &&
+        align !== "left" &&
+        rows.some(row => row[i]) &&
+        rows.every(row => !row[i] || numericCell.test(row[i])))
     const th = el("th", end ? "numeric" : "", labels[i])
     th.scope = "col"
     head.append(th)

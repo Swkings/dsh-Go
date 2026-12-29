@@ -111,6 +111,16 @@
   await wait(".replay-body .dsh-ui-dialect .dsh-ui-metric strong", "78")
   const inertNote = await wait(".replay-body .dsh-ui-dialect .dsh-ui-web", "可交互内容")
   if (inertNote.closest(".dsh-ui-card").querySelector(".dsh-ui-reply, input, a")) return
+  await wait(".replay-body .dsh-ui-item-icon svg")
+  const routeTab = await wait(".replay-body .dsh-ui-tab", "Route")
+  routeTab.click()
+  if (routeTab.getAttribute("aria-selected") !== "true") return
+  const stages = await wait(".replay-body .dsh-ui-cell-grid .dsh-ui-fold", "Stages")
+  stages.click()
+  if ((await wait(".replay-body .dsh-ui-section-timeline li", "Checked in")).closest("[hidden]")) return
+  ;(await wait(".replay-body .dsh-ui-pager button:last-child:enabled")).click()
+  await wait(".replay-body .dsh-ui-carousel > section:not([hidden])", "Arrive")
+  if (!document.querySelector(".replay-body .dsh-ui-pager button:last-child:disabled")) return
   await wait(".replay-body .dsh-ui-badge", "Transit")
   await wait(".replay-body .dsh-ui-pairs dd", "Harbor")
   await wait(".replay-body .dsh-ui-form-status", "已过期")

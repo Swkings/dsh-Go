@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest"
 import { assistantMarkdown } from "./dshUI"
+import { applyLanguage, languages, tr } from "./i18n"
 
 function draw(...children: unknown[]) {
   const card = {
@@ -36,6 +37,94 @@ it("shows native v2 list, keyValue, labels, dividers and inert code without trea
   expect(view.querySelector(".dsh-ui-badge[data-tone=warn]")?.textContent).toBe("特价")
   expect(view.querySelector("pre code")?.textContent).toBe("<img src=x onerror=alert(1)>")
   expect(view.querySelector("img")).toBeNull()
+})
+
+it("reserves icon slots per list, resolves native aliases and keeps plugin actions inert", () => {
+  const untrusted = ["shield", "__proto__", "constructor", "https://example.invalid/foo.svg", "<script>", {}]
+  const view = draw(
+    {
+      type: "list",
+      items: [
+        { title: "A", icon: "check", action: { name: "send" } },
+        { title: "B", icon: "done" },
+        { title: "C", icon: "star" },
+        { title: "D" },
+        { title: "E", icon: "bolt" },
+        ...untrusted.map(icon => ({ title: "F", icon })),
+      ],
+    },
+    { type: "list", items: [{ title: "G" }] },
+  )
+  const slots = Array.from(view.querySelectorAll(".dsh-ui-item-icon"), s => s.innerHTML)
+  expect(slots).toHaveLength(5 + untrusted.length)
+  expect(slots[0]).toContain('aria-hidden="true"')
+  expect(slots[0]).toBe(slots[1])
+  expect(slots[2]).not.toBe(slots[0])
+  expect(slots[3]).toBe("")
+  expect(slots[4]).not.toBe(slots[0])
+  expect(slots[4]).toContain('width="20"')
+  expect(slots.slice(5)).toEqual(untrusted.map(() => slots[4]))
+  expect(view.querySelector("img,a,script,button,iframe,[href],[src]")).toBeNull()
+  expect(view.outerHTML).not.toContain("example.invalid")
+})
+
+it("preserves valid empty collections without losing siblings, including bound rows", async () => {
+  try {
+    for (const language of Object.keys(languages)) {
+      await applyLanguage(language)
+      const view = draw(
+        { type: "list", items: [] },
+        { type: "keyValue", items: [] },
+        { type: "keyValue", items: {} },
+        { type: "table", rows: [] },
+        { type: "text", text: "End" },
+      )
+      expect(Array.from(view.querySelectorAll(".dsh-ui-empty"), n => n.textContent)).toEqual(
+        Array(4).fill(tr("暂无数据")),
+      )
+      expect(view.textContent).toContain("End")
+      expect(view.querySelector("table,button")).toBeNull()
+    }
+    const card = { v: 2, type: "table", data: { history: [] }, rows: { $: "data.history" } }
+    const body = assistantMarkdown("~~~dsh-ui\n" + JSON.stringify(card) + "\n~~~")
+    expect(body.querySelector(".dsh-ui-empty")?.textContent).toBe(tr("暂无数据"))
+    expect(body.querySelector(".dsh-ui-source")).not.toBeNull()
+  } finally {
+    await applyLanguage("zh")
+  }
+})
+
+it("infers numeric columns from currency and unit strings without changing the original values", () => {
+  const columns = [
+    "Money",
+    "Units",
+    "Rate",
+    "Missing",
+    "Mixed",
+    { label: "Code", align: "start" },
+    { label: "Tag", align: "end" },
+    { label: "Quantity", align: "other" },
+  ]
+  const rows = [
+    ["¥1,234", "3.5 万", "12%", "", 45, 20, "A", "−1"],
+    ["£ 3.1", "3 ms", "0.8‰", null, "USD", 40, "B", ""],
+  ]
+  const view = draw({ type: "table", columns, rows })
+  for (const row of view.querySelectorAll("tr")) {
+    expect(Array.from(row.cells, c => c.classList.contains("numeric"))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ])
+  }
+  expect(Array.from(view.querySelectorAll("tbody td"), c => c.textContent)).toEqual(
+    rows.flat().map(v => String(v ?? "")),
+  )
 })
 
 it("renders sparse metrics and clamped progress without joining gaps or fabricating missing values", () => {

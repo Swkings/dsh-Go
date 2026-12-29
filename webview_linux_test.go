@@ -495,6 +495,11 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 								`{"type":"options","title":"Dock","options":["Harbor","Pier"]}` + "\n~~~\n\n~~~dsh-ui\n" +
 								`{"v":2,"type":"form","title":"Travel","children":[{"type":"stepper","label":"Days","bind":"days","value":3,"min":1,"max":9}]}` + "\n~~~\n\n~~~dsh-ui\n" +
 								`{"title":"Trip","items":[{"type":"stat","label":"Miles","value":"78"},{"type":"button","label":"Plan","action":"plan"}]}` + "\n~~~\n\n~~~dsh-ui\n" +
+								`{"v":2,"type":"tabs","items":[{"label":"Map","children":[{"type":"list","items":[{"title":"Harbor","icon":"star"}]}]},` +
+								`{"label":"Route","children":[{"type":"grid","columns":2,"children":[` +
+								`{"type":"collapsible","label":"Stages","children":[{"type":"timeline","items":[{"label":"Start","children":[{"type":"text","text":"Checked in"}]}]}]},` +
+								`{"type":"carousel","items":[{"label":"Day","children":[{"type":"text","text":"Depart"}]},{"label":"Night","children":[{"type":"text","text":"Arrive"}]}]}` +
+								`] }]}]}` + "\n~~~\n\n~~~dsh-ui\n" +
 								`{"v":2,"type":"stack","children":[{"type":"badge","text":"Transit"},{"type":"keyValue","items":[["Station","Harbor"]]}]}` + "\n~~~"},
 								{Type: "user", T: 500, Text: "[dsh-ui reply] Dock\nSelect: Harbor"}}})
 						if err != nil {

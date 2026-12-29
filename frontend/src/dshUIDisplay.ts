@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from dsh_ui_plugin_model.dart and dsh_ui_plugin_figures.dart. See THIRD_PARTY_NOTICES.md.
 import { tr } from "./i18n"
-import { copyButton, el } from "./ui"
+import { copyButton, el, icon } from "./ui"
+import { listIcon } from "./dshUIListIcons"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { point, svg } from "./dshUIChartCore"
 import { record } from "./dshUILive"
@@ -109,12 +110,23 @@ function progress(node: Data) {
   return row
 }
 
+export function emptyBlock() {
+  return el("small", "dsh-ui-empty muted", tr("暂无数据"))
+}
+
 function list(node: Data) {
+  if (Array.isArray(node.items) && !node.items.length) return emptyBlock()
   const lines = el("ul", "dsh-ui-list")
-  for (const raw of items(node.items, 50)) {
-    const item = object(raw)
+  const entries = items(node.items, 50).map(object)
+  const withIcons = entries.some(item => item.icon != null)
+  for (const item of entries) {
     const line = el("li")
-    const label = el("span", "", text(item.title))
+    if (withIcons) {
+      const slot = el("span", "dsh-ui-item-icon")
+      if (item.icon != null) slot.append(icon(listIcon(item.icon), 20))
+      line.append(slot)
+    }
+    const label = el("span", "dsh-ui-item-title", text(item.title))
     if (item.subtitle != null) label.append(el("small", "muted", text(item.subtitle)))
     if (item.tone) line.dataset.tone = tone(item.tone)
     line.append(label)
@@ -125,8 +137,9 @@ function list(node: Data) {
 }
 
 function keyValue(node: Data) {
-  const dl = el("dl", "dsh-ui-pairs")
   const rows = record(node.items) ? Object.entries(node.items) : node.items
+  if (Array.isArray(rows) && !rows.length) return emptyBlock()
+  const dl = el("dl", "dsh-ui-pairs")
   for (const raw of items(rows, 24)) {
     const entry: Data = Array.isArray(raw) ? { label: raw[0], value: raw[1] } : object(raw)
     const value = el("dd", "", text(entry.value ?? ""))

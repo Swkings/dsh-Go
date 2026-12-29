@@ -10,6 +10,9 @@
 .dsh-ui-list small { display: block }
 .dsh-ui-list > li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 4px }
 .dsh-ui-list > li + li { border-block-start: 1px solid var(--line) }
+.dsh-ui-item-icon { display: inline-flex; align-self: center; flex: 0 0 20px }
+.dsh-ui-item-title { flex: 1; min-width: 0 }
+.dsh-ui-empty { display: block; text-align: center; padding: 12px }
 .dsh-ui-pairs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 6px }
 .dsh-ui-pairs dd { text-align: end; margin: 0 }
 .dsh-ui-progress, .dsh-ui-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0 }
