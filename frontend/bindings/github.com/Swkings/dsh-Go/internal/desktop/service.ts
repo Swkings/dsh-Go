@@ -45,6 +45,10 @@ export function ApplyChatOption(connection: string, id: string, option: $models.
     return $Call.ByID(900898808, connection, id, option);
 }
 
+export function ApplyLegacyReplyVersions(scope: string, previewID: string): $CancellablePromise<void> {
+    return $Call.ByID(562874849, scope, previewID);
+}
+
 export function ApplyLegacySessionFolders(scope: string, previewID: string, includeSort: boolean): $CancellablePromise<void> {
     return $Call.ByID(3707747777, scope, previewID, includeSort);
 }
@@ -472,6 +476,10 @@ export function PreviewImage(scope: string, path: string): $CancellablePromise<s
 
 export function PreviewLegacyComputers(): $CancellablePromise<gateway$0.ComputerHint[] | null> {
     return $Call.ByID(2357474642);
+}
+
+export function PreviewLegacyReplyVersions(scope: string): $CancellablePromise<$models.LegacyReplyVersions | null> {
+    return $Call.ByID(850982581, scope);
 }
 
 export function PreviewLegacySessionFolders(scope: string): $CancellablePromise<$models.LegacySessionFolders | null> {

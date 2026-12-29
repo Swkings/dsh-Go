@@ -132,6 +132,12 @@ export interface IssuerState {
     "state": string;
 }
 
+export interface LegacyReplyVersions {
+    "previewId": string;
+    "forks": number;
+    "skipped": number;
+}
+
 export interface LegacySessionFolders {
     "previewId": string;
     "folders": number;

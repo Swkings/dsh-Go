@@ -22,6 +22,7 @@ type ReplyIndex struct {
 type replySession struct {
 	owner, connection   string
 	index               ReplyIndex
+	preview             *legacyReplyPlan
 	known               map[string]bool
 	readFailed, unsaved bool
 }
