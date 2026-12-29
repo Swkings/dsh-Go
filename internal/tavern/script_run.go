@@ -28,6 +28,7 @@ func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptv
 	if err != nil {
 		return scriptvm.Input{}, err
 	}
+	l.stopScriptListener()
 	return t.scriptSnapshot(s, key)
 }
 

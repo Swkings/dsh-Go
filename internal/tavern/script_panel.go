@@ -30,6 +30,7 @@ type activeScriptPanel struct {
 
 func (l *Library) clearScriptContext() {
 	l.scriptOffer = nil
+	l.stopScriptListener()
 	l.stopScriptPanel()
 }
 
@@ -83,6 +84,7 @@ func (l *Library) beginScriptPanel(panelID, receipt string, key scriptSelection,
 			return nil, scriptvm.Input{}, nil, errScriptStale
 		}
 		l.stopScriptPanel()
+		l.stopScriptListener()
 		p = &activeScriptPanel{id: panelID, key: key}
 	} else {
 		if p == nil || p.id != panelID || p.receipt != receipt || !p.allowed[key.button] {

@@ -60,6 +60,9 @@ func (run *modelTurn) offerScriptEvent(ctx context.Context, chat *Chat, placemen
 		r.sent = rand.Text()
 		chat.ScriptSent = r.sent
 	}
+	if p := l.listener; p != nil {
+		chat.ScriptContinuation = p.advance(r, catalog.Scripts)
+	}
 }
 
 func (r *scriptOffer) matches(key scriptSelection) bool {

@@ -22,6 +22,7 @@ type Library struct {
 	directorSaveErrors map[string]bool
 	scriptOffer        *scriptOffer
 	panel              *activeScriptPanel
+	listener           *activeScriptListener
 	closed             bool
 	continuing         map[string]int
 	deletions          map[string]deletedBranch
@@ -41,6 +42,9 @@ type Character struct {
 }
 
 type Chat struct {
+	// Only the next reviewed event may inherit a foreground listener.
+	ScriptContinuation string `json:"scriptContinuation,omitempty"`
+
 	ScriptReply     string    `json:"scriptReply,omitempty"`
 	ScriptSent      string    `json:"scriptSent,omitempty"`
 	RememberPending int       `json:"rememberPending,omitempty"`

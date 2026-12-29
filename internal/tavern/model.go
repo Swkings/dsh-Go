@@ -127,9 +127,10 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	}
 	l.busy[id] = true
 	// A new turn takes precedence even if the earlier model answers later.
-	l.clearScriptContext()
 	if group == nil && host.card != nil && (host.story == nil || !host.story.protected) {
-		l.scriptOffer = &scriptOffer{card: cardID, chat: id}
+		l.nextScriptTurn(cardID, id, t)
+	} else {
+		l.clearScriptContext()
 	}
 	parent := 0
 	for t[parent].Next != 0 {
@@ -140,6 +141,10 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 
 func (run *modelTurn) end() {
 	run.lib.mu.Lock()
+	// Only a successfully published, consecutive event can keep the guest.
+	if run.receipt != nil && run.lib.scriptOffer == run.receipt && run.lib.listener != nil && !run.receipt.matches(run.lib.listener.key) {
+		run.lib.stopScriptListener()
+	}
 	delete(run.lib.busy, run.id)
 	run.lib.mu.Unlock()
 }
