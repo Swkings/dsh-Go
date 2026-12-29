@@ -187,6 +187,7 @@ export interface MCPSettings {
 }
 
 export interface Message {
+    "finalAnswer"?: boolean;
     "role": string;
     "commandId"?: string;
     "commandKind"?: string;
@@ -235,6 +236,7 @@ export interface NativePanels {
 }
 
 export interface Page {
+    "turns"?: TurnBoundary[] | null;
     "artifacts"?: TurnArtifacts[] | null;
     "messages": Message[] | null;
     "beforeSeq": number;
@@ -547,4 +549,15 @@ export interface TurnArtifacts {
     "turn": number;
     "endSeq": number;
     "files": Artifact[] | null;
+}
+
+/**
+ * Keep both edges. A history page can end halfway through a turn, and the
+ * live stream can complete a turn that began in an earlier snapshot.
+ */
+export interface TurnBoundary {
+    "seq": number;
+    "turn": number;
+    "start": boolean;
+    "completed": boolean;
 }

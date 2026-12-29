@@ -8,6 +8,7 @@ import (
 )
 
 type Event struct {
+	Turns            []TurnBoundary    `json:"turns,omitempty"`
 	ArtifactBase     string            `json:"-"`
 	Artifacts        []TurnArtifacts   `json:"artifacts,omitempty"`
 	ToolActive       bool              `json:"toolActive,omitempty"`
@@ -40,6 +41,7 @@ type Event struct {
 }
 
 type Message struct {
+	FinalAnswer bool           `json:"finalAnswer,omitempty"`
 	Role        string         `json:"role"`
 	CommandID   string         `json:"commandId,omitempty"`
 	CommandKind string         `json:"commandKind,omitempty"`
@@ -98,7 +100,9 @@ func durableMessage(e object, seq int64) *Message {
 		parts = list(data["content"])
 	case "assistant/message":
 		m.Role = "assistant"
-		parts = list(obj(data["message"])["content"])
+		msg := obj(data["message"])
+		parts = list(msg["content"])
+		m.FinalAnswer = explicitAnswer(msg, parts)
 	case "tool/call":
 		m.Role = "tool"
 		m.Text = str(data["name"])
@@ -224,7 +228,10 @@ func (t *transcript) apply(d delivery) error {
 					outcome = "stopped"
 				}
 			}
-			t.emit(Event{Type: "status", Todos: t.todos.items, Running: t.turnRunning, TurnEnd: outcome, Message: finished, Artifacts: artifacts})
+			t.emit(Event{
+				Type: "status", Todos: t.todos.items, Running: t.turnRunning, TurnEnd: outcome, Message: finished,
+				Artifacts: artifacts, Turns: []TurnBoundary{boundary(e, seq)},
+			})
 		}
 		var own *int64
 		if forkBoundary(e) {
@@ -247,6 +254,7 @@ func (t *transcript) apply(d delivery) error {
 }
 
 type Page struct {
+	Turns     []TurnBoundary  `json:"turns,omitempty"`
 	Artifacts []TurnArtifacts `json:"artifacts,omitempty"`
 	Messages  []Message       `json:"messages"`
 	BeforeSeq int64           `json:"beforeSeq"`
@@ -298,6 +306,7 @@ func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
 		}
 		if e["type"] == "turn/start" || e["type"] == "turn/end" {
 			running = e["type"] == "turn/start"
+			page.Turns = append(page.Turns, boundary(e, seq))
 		}
 		m, artifacts := t.project(e, seq)
 		page.Artifacts = append(page.Artifacts, artifacts...)
@@ -340,7 +349,7 @@ func (t *transcript) snapshot(item object) error {
 	}
 	t.emit(Event{
 		Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items, ArtifactBase: t.artifacts.cwd,
-		Messages: page.Messages, Artifacts: page.Artifacts, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
+		Messages: page.Messages, Artifacts: page.Artifacts, Turns: page.Turns, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
 		Running: t.turnRunning, OwnForkPrompt: own, ToolActive: len(t.approvals.calls) > 0,
 	})
 	t.approvals.refresh(t.emit)

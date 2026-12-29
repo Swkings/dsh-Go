@@ -68,5 +68,6 @@ export type {
     TimelineResult,
     TimelineTarget,
     TranslationLimits,
-    TurnArtifacts
+    TurnArtifacts,
+    TurnBoundary
 } from "./models.js";
