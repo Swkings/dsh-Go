@@ -29,6 +29,7 @@ import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
 import { packLibrary } from "./tavernPacks"
 import { packCard } from "./tavernPackCard"
+import { cardDrafts } from "./tavernCardDraft"
 import { packDraft } from "./tavernPackDraft"
 import { showBindings } from "./tavernBindings"
 import { showTree } from "./tavernTree"
@@ -586,6 +587,11 @@ export const tavern: Tool = {
         stage = character && import.meta.env.MODE !== "ohos" ? live2d(character.card.id) : undefined
         if (stage) library.after(stage.element)
       }
+      showCard(chatID)
+      return open(sessions.value, typeof target === "object" ? target : undefined)
+    }
+
+    function showCard(chatID?: string) {
       settings.hidden = details.hidden = !character
       if (!character) details.replaceChildren()
       sessions.replaceChildren()
@@ -608,6 +614,23 @@ export const tavern: Tool = {
           row(
             action(tr("编辑角色卡"), () =>
               editCard(dialog(tr("编辑角色卡")), () => void loadShelf(card.id, chat?.id), card),
+            ),
+            action(
+              tr("角色草稿"),
+              () => {
+                if (disposed || library.disabled || cancel || character?.card.id !== card.id) return
+                const view = dialog(tr("角色草稿"))
+                cardDrafts(view, card.id, shelf => {
+                  if (disposed || popup !== view || character?.card.id !== card.id) return
+                  const updated = shelf.find(entry => entry.card.id === card.id)
+                  if (!updated) return
+                  listCharacters(shelf, card.id)
+                  character = updated
+                  showCard(chat?.id)
+                  if (chat) void refreshSavedChat(updated, chat.id)
+                })
+              },
+              "tavern-card-drafts-open",
             ),
             exportCard(false),
             exportCard(true),
@@ -635,12 +658,15 @@ export const tavern: Tool = {
         if (character.chats?.length) {
           details.append(
             row(exportChat(false), exportChat(true), deleteChat),
-            el("div", "muted", tr("初始记录和当前分支都可能包含原始模型请求、提示词和隐藏值。分享前请检查原文件。")),
+            el(
+              "div",
+              "muted",
+              tr("初始记录和当前分支都可能包含原始模型请求、提示词和隐藏值。分享前请检查原文件。"),
+            ),
             el("small", "muted", tr("当前分支导出为 JSONL，包含候选消息。其他分支的后续记录需要切换后另行导出。")),
           )
         }
       }
-      return open(sessions.value, typeof target === "object" ? target : undefined)
     }
 
     function listCharacters(shelf: Character[], cardID?: string) {

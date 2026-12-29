@@ -10,6 +10,7 @@ const knownErrors = translatedLabels({
   "tavern/pack-card-stale": "角色卡或玩法包已变更，请重新读取并预览。",
   "tavern/pack-card-empty": "此范围没有可合并的玩法声明或资源。",
   "tavern/pack-draft-empty": "没有玩法声明时，请至少选择一本世界书或一张图片。",
+  "tavern/card-draft-stale": "草稿或原卡已变更，请重新打开草稿核对。",
   "tavern/pack-draft-stale": "导出的来源或选项已更改，请重新预览。",
   "tavern/pack-draft-selection": "无法核对所选变更。请重新打开草稿并检查修订。",
   "tavern/pack-draft-dependency": "请勾选所需的前置变更，或取消依赖它的变更。",

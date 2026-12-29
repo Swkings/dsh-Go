@@ -32,7 +32,7 @@ export function confirmShelfDeletion(
   dialog.append(
     el("p", "", target),
     el("p", "muted", room?.id ?? cardID),
-    el("p", "", warning),
+    el("p", "", room || host ? warning : warning + " " + tr("该角色的本机草稿也会删除。")),
     problem,
     row(cancel, confirm),
   )
