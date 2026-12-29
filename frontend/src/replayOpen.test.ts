@@ -5,6 +5,8 @@ import { watchReplayOpen } from "./replayOpen"
 const api = vi.hoisted(() => ({ pendingReplay: vi.fn(), resolveReplay: vi.fn(), openHosted: vi.fn() }))
 const service = vi.hoisted(() => ({
   PreviewOpenedProfile: vi.fn(),
+  ReadSharedPhoto: vi.fn(),
+  DiscardSharedPhotos: vi.fn(),
   ApplyProfile: vi.fn(),
   DiscardOpenedProfile: vi.fn(),
 }))
@@ -32,6 +34,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   owner = undefined
   service.DiscardOpenedProfile.mockResolvedValue(undefined)
+  service.DiscardSharedPhotos.mockResolvedValue(undefined)
   Object.defineProperty(document, "hidden", { value: false, configurable: true })
   document.body.innerHTML = '<div id="notice"></div><textarea>draft</textarea>'
   HTMLDialogElement.prototype.showModal = function () {
@@ -266,4 +269,88 @@ it("does not show private Android text or accept a stale deferred offer", async 
   await vi.waitFor(() => expect(prompt().textContent).toContain("凭据或私密链接"))
   expect(api.resolveReplay.mock.calls).toEqual([["text:after", true]])
   expect(append).not.toHaveBeenCalled()
+})
+
+async function photoOffer(count = 2, text = "") {
+  owner = { host: "Target", generation: 1 }
+  api.pendingReplay.mockResolvedValue("photos:a")
+  api.resolveReplay.mockResolvedValue({ photoCount: count, text })
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit().textContent).toBe("预览图片"))
+  expect(service.ReadSharedPhoto).not.toHaveBeenCalled()
+  expect(api.resolveReplay).not.toHaveBeenCalled()
+}
+
+it("reads photos only after acceptance and merges only selected pictures after review", async () => {
+  await photoOffer(2, "caption")
+  service.ReadSharedPhoto.mockResolvedValueOnce({ mediaType: "image/png", data: "iVBO", end: false })
+    .mockResolvedValueOnce({ mediaType: "image/png", data: "Rw==", end: true })
+    .mockResolvedValueOnce({ mediaType: "image/jpeg", data: "/9j/", end: true })
+  append.mockResolvedValue("")
+  submit().click()
+  await vi.waitFor(() => expect(prompt().querySelectorAll("img")).toHaveLength(2))
+  expect(prompt().querySelector("img")?.src).toBe("data:image/png;base64,iVBORw==")
+  expect(prompt().querySelector("textarea")?.value).toBe("caption")
+  expect(service.ReadSharedPhoto.mock.calls).toEqual([["photos:a"], ["photos:a"], ["photos:a"]])
+  expect(append).not.toHaveBeenCalled()
+  const first = prompt().querySelector<HTMLInputElement>("input")!
+  first.click()
+  submit().click()
+  expect(first.disabled).toBe(true)
+  first.click()
+  submit().click()
+  await vi.waitFor(() => expect(prompt()).toBeNull())
+  expect(append.mock.calls).toEqual([
+    ["caption", expect.any(Function), [{ mediaType: "image/jpeg", name: "image-2.jpg", data: "/9j/" }]],
+  ])
+  expect(service.DiscardSharedPhotos.mock.calls).toEqual([["photos:a"]])
+})
+
+it("requires a photo when no caption was shared and never appends a partial load", async () => {
+  await photoOffer(1)
+  service.ReadSharedPhoto.mockResolvedValueOnce({ mediaType: "image/jpeg", data: "/9j/", end: true })
+  submit().click()
+  await vi.waitFor(() => expect(prompt().querySelector("img")).toBeTruthy())
+  prompt().querySelector<HTMLInputElement>("input")!.click()
+  expect(submit().disabled).toBe(true)
+  prompt().close()
+  api.pendingReplay.mockResolvedValue("photos:b")
+  api.resolveReplay.mockResolvedValue({ photoCount: 2 })
+  await wake()
+  service.ReadSharedPhoto.mockResolvedValueOnce({
+    mediaType: "image/jpeg",
+    data: "/9j/",
+    end: true,
+  }).mockRejectedValueOnce(new Error("untrusted"))
+  submit().click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain("图片读取失败"))
+  expect(prompt().textContent).not.toContain("untrusted")
+  expect(prompt().querySelector("img, button.primary")).toBeNull()
+  expect(append).not.toHaveBeenCalled()
+})
+
+it.each(["cancel", "switch", "replace"])("stops reading pictures on %s", async reason => {
+  await photoOffer()
+  let finish!: () => void
+  const reading = new Promise(resolve => {
+    finish = () => resolve({ mediaType: "image/jpeg", data: "/9j/", end: false })
+  })
+  service.ReadSharedPhoto.mockReturnValueOnce(reading)
+  submit().click()
+  await vi.waitFor(() => expect(service.ReadSharedPhoto).toHaveBeenCalledOnce())
+  if (reason === "cancel") prompt().close()
+  if (reason === "switch") {
+    owner = { host: "Target", generation: 2 }
+    show()
+  }
+  if (reason === "replace") {
+    api.pendingReplay.mockResolvedValue("text:next")
+    await wake()
+  }
+  expect(service.DiscardSharedPhotos.mock.calls).toEqual([["photos:a"]])
+  finish()
+  await reading
+  expect(service.ReadSharedPhoto).toHaveBeenCalledOnce()
+  expect(append).not.toHaveBeenCalled()
+  expect(prompt()?.querySelector("img")).toBeFalsy()
 })

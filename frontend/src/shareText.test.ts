@@ -43,3 +43,21 @@ it("rejects changes to an in-flight or unconfirmed send, and preserves existing 
   expect(draft.files).toHaveLength(1)
   expect(draft.text).toBe("keep")
 })
+
+it("enforces shared budgets before merging a caption and photos as one draft change", () => {
+  const draft = new Draft()
+  draft.text = "saved"
+  const photo = { mediaType: "image/png", name: "image-1.png", data: "iVBORw==" }
+  const nine = Array.from({ length: 9 }, () => photo)
+  expect(mergeSharedText(draft, "X".repeat(20001), nine)).toContain("9")
+  expect(draft.images).toEqual([])
+  expect(draft.files).toEqual([])
+  draft.files = [{ file: { size: 400 * 1024 * 1024 - 3 } as File }]
+  expect(mergeSharedText(draft, "caption", [photo])).toContain("400")
+  expect(draft.images).toEqual([])
+  expect(draft.text).toBe("saved")
+  draft.files = []
+  expect(mergeSharedText(draft, "caption", nine)).toBe("")
+  expect(draft.text).toBe("saved\n\ncaption")
+  expect(draft.images).toHaveLength(9)
+})
