@@ -103,6 +103,7 @@ export interface Character {
 }
 
 export interface Chat {
+    "scriptReply"?: string;
     "rememberPending"?: number;
     "directorEnabled": boolean;
     "updatedAt": number;
@@ -567,6 +568,7 @@ export interface Script {
     "buttonsEnabled": boolean;
     "buttons": ScriptButton[] | null;
     "digest": string;
+    "replyAvailable"?: boolean;
 }
 
 export interface ScriptButton {

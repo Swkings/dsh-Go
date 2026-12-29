@@ -47,3 +47,7 @@ func (s *Service) TavernChatScripts(cardID, id string) (tavern.ScriptCatalog, er
 func (s *Service) TavernRunScript(ctx context.Context, cardID, id, digest, button string) (tavern.ScriptResult, error) {
 	return s.tavern.RunScript(ctx, cardID, id, digest, button)
 }
+
+func (s *Service) TavernRunReplyScript(ctx context.Context, cardID, id, digest, receipt string) (tavern.ScriptResult, error) {
+	return s.tavern.RunReplyScript(ctx, cardID, id, digest, receipt)
+}
