@@ -1,6 +1,6 @@
 .market-disclaimer { white-space: pre-line; line-height: 1.65 }
 .market-details p { line-height: 1.6 }
-.market-details code { overflow-wrap: anywhere; user-select: text }
+.market-details code, .market-archive code { overflow-wrap: anywhere; user-select: text }
 .market-details button { max-width: 100% }
 .market-filters > summary { cursor: pointer; padding-block: 8px }
 .market-tag { font-size: 13px; border-radius: 18px; padding: 6px 12px }

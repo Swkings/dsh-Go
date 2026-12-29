@@ -7,6 +7,7 @@ import type { Tool, ToolContext } from "../shell"
 import { button, el } from "../ui"
 import { field, row } from "./common"
 import { askPluginGuide } from "./guide"
+import { archiveCheck } from "./pluginArchive"
 import { catalog, categories, label, matches, tags, withdrawn } from "./pluginCatalog"
 import { enterMarket, features, hostStatus, marketDetails, type Inventory } from "./pluginMarketDetails"
 
@@ -15,6 +16,7 @@ function browse(root: HTMLElement, ctx: ToolContext) {
   let dialog: HTMLDialogElement | undefined
   let inventory: Inventory | undefined
   const heading = row(el("h2", "", tr("插件市场")), el("small", "muted", tr("应用内置")))
+  const archive = archiveCheck()
   const search = field(tr("搜索插件"), "search")
   const clear = button(tr("清除筛选"))
   const scope = el("select")
@@ -105,6 +107,7 @@ function browse(root: HTMLElement, ctx: ToolContext) {
     check.onclick = async () => {
       grid.inert = check.disabled = true
       inventory = undefined
+      archive.compare(inventory)
       render()
       host.replaceChildren(el("p", "muted", tr("正在读取插件…")))
       try {
@@ -135,13 +138,17 @@ function browse(root: HTMLElement, ctx: ToolContext) {
         host.replaceChildren(el("p", "problem", tr("没能读取插件")))
       } finally {
         grid.inert = check.disabled = false
-        if (!closed) render()
+        if (!closed) {
+          archive.compare(inventory)
+          render()
+        }
       }
     }
   }
   root.replaceChildren(
     heading,
-    el("p", "muted", tr("仅浏览内置目录，不会安装插件。核对版本只读取当前主机的插件列表。")),
+    el("p", "muted", tr("可离线浏览目录和检查插件包，不会安装插件。核对版本只读取当前主机的插件列表。")),
+    archive.panel,
     row(search, scope, category, clear),
     filters,
     host,

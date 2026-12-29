@@ -8,7 +8,12 @@ import { pluginMarket } from "./pluginMarket"
 import { marketDetails } from "./pluginMarketDetails"
 
 const { service, connection, clipboard } = vi.hoisted(() => ({
-  service: { ReadHostPlugins: vi.fn(), OpenCommunityLink: vi.fn(), SetHostPlugin: vi.fn() },
+  service: {
+    ReadHostPlugins: vi.fn(),
+    OpenCommunityLink: vi.fn(),
+    SetHostPlugin: vi.fn(),
+    PreviewPluginArchive: vi.fn(),
+  },
   connection: vi.fn(),
   clipboard: vi.fn(),
 }))
@@ -205,6 +210,7 @@ it.each(["zh", "en", "es", "ja", "ko", "ru"])("风险提示沿用对应语言，
   const source = JSON.parse(notices["../../../app/lib/l10n/parts/market_" + lang + ".arb"])
   expect(dialog().textContent).toContain(source.marketDisclaimerBody)
   choose(source.marketDisclaimerAccept).click()
+  expect(root.querySelector(".market-archive summary")!.textContent).toBe(tr("检查本地插件包"))
   lookup(mod.name)
   expect(entries()[0].textContent).toContain(label(mod.title))
   expect(entries()[0].textContent).toContain(lang === "zh" ? mod.title.zh : mod.title.en)
@@ -240,4 +246,88 @@ it("离开市场时关闭弹窗并丢弃迟到的核对结果", async () => {
   expect(dialog().open).toBe(true)
   dispose?.()
   expect(dialog()).toBeNull()
+})
+
+function inspectFile() {
+  const panel = root.querySelector<HTMLDetailsElement>(".market-archive")!
+  panel.open = true
+  const pick = panel.querySelector("button")!
+  expect(pick.textContent).toBe("选择 .tgz 文件")
+  pick.click()
+  return { panel, pick }
+}
+
+it("离线预检不联系主机，识别已下架版本，取消选择和收起清空上次结果", async () => {
+  const file = service.PreviewPluginArchive
+  file.mockResolvedValue({ name: "dsh-go-purge", version: "0.4.18", installScripts: true, source: "private" })
+  enter()
+  expect(file).not.toHaveBeenCalled()
+  const { panel, pick } = inspectFile()
+  expect(pick.disabled).toBe(true)
+  await tick()
+  expect(file).toHaveBeenCalledExactlyOnceWith()
+  expect(panel.textContent).toContain("dsh-go-purge@0.4.18")
+  expect(panel.textContent).toContain("此版本已下架，请勿安装")
+  expect(panel.textContent).toContain("根清单声明了安装脚本")
+  expect(panel.textContent).not.toContain("private")
+  file.mockResolvedValueOnce(null)
+  pick.click()
+  await tick()
+  expect(panel.querySelector('[role="status"]')!.textContent).toBe("")
+  pick.click()
+  await tick()
+  panel.open = false
+  await tick()
+  expect(panel.textContent).not.toContain("dsh-go-purge")
+  expect(connection).not.toHaveBeenCalled()
+  expect(service.ReadHostPlugins).not.toHaveBeenCalled()
+  expect(service.OpenCommunityLink).not.toHaveBeenCalled()
+  expect(usePrompt).not.toHaveBeenCalled()
+})
+
+it("仅在用户核对时读取整个主机列表，识别本地同名冲突和缺失，连接变化后不保留旧判断", async () => {
+  const name = "local-package"
+  service.PreviewPluginArchive.mockResolvedValue({ name, version: "2.1.0", installScripts: false })
+  const read = service.ReadHostPlugins
+  const listed = { name, installed: false, enabled: false, archiveConflict: true }
+  read.mockResolvedValueOnce({ items: [listed] })
+    .mockResolvedValueOnce({ items: [{ ...listed, archiveConflict: false }] })
+    .mockResolvedValueOnce({ items: [listed, listed] })
+    .mockResolvedValueOnce({ items: [] })
+  enter(true)
+  const { panel } = inspectFile()
+  await tick()
+  expect(panel.textContent).toContain("根清单未声明安装脚本")
+  expect(panel.textContent).toContain("尚未核对主机")
+  expect(read).not.toHaveBeenCalled()
+  for (const message of ["主机已占用此包名", "插件包缺失", "多个同名插件包", "主机未列出"]) {
+    choose("核对主机版本").click()
+    await tick()
+    expect(panel.textContent).toContain(message)
+  }
+  connection.mockResolvedValue("another host")
+  choose("核对主机版本").click()
+  await tick()
+  expect(panel.textContent).toContain("尚未核对主机")
+  expect(read.mock.calls).toEqual(Array(4).fill(["generation", true]))
+})
+
+it("预检失败仅显示稳定提示，切页忽略晚到的选择结果", async () => {
+  const file = service.PreviewPluginArchive
+  file.mockRejectedValueOnce(new Error("plugin-archive/too-large"))
+    .mockRejectedValueOnce(new Error("private path"))
+    .mockResolvedValueOnce({ name: "late", version: "1.2.3" })
+  enter()
+  const { panel, pick } = inspectFile()
+  await tick()
+  expect(panel.textContent).toContain("128 KiB")
+  pick.click()
+  await tick()
+  expect(panel.textContent).toContain("无法预览此文件")
+  expect(panel.textContent).not.toContain("private")
+  pick.click()
+  mount(true)
+  await tick()
+  expect(panel.textContent).not.toContain("late@")
+  expect(root.textContent).not.toContain("late@")
 })
