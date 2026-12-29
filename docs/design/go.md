@@ -94,6 +94,7 @@ wails3 task run
 | `wails3 task bindings` | 从 Go 服务重新生成 `frontend/bindings/`，接口变更后核对差异 |
 | `wails3 task desktop:package PLATFORM=linux ARCH=amd64` | `dist/wails/` 下的便携包。还支持 `windows/amd64`、`darwin/arm64` 和 `darwin/amd64`。打包时按摘要核对 Node，Linux 包内含桌面入口安装脚本 |
 | `wails3 task desktop:appimage` | 用 `mksquashfs` 和校验过的 Type 2 运行时生成 `dist/wails/dsh-go-<版本>-linux-amd64.AppImage`。运行需要 GTK 4 和 WebKitGTK 6，缺少 FUSE 时可传入 `--appimage-extract-and-run` |
+| `wails3 task desktop:dmg` | 在 macOS 本机生成同架构 ZIP、`dist/wails/dsh-go-<版本>-darwin-<架构>.dmg` 和各自的摘要。仅使用临时签名。构建时用 `hdiutil` 挂载只读副本，核对签名和可执行权限 |
 | `wails3 task desktop:deb` | 用 Linux amd64 便携包生成 `dist/wails/dsh-go_<版本>_amd64.deb`。需要 dpkg、GTK 4 和 WebKitGTK 6，使用 Ubuntu 24.04 的系统库作为依赖基线 |
 | `wails3 task desktop:installer` | 需要 NSIS 3.09 及以上的 `makensis`。同时输出 Windows amd64 ZIP 和 `dist/wails/dsh-go-<版本>-windows-amd64-setup.exe` |
 | `wails3 task mobile:prepare` | 在 `bin/.mobile/` 生成独立 Android、iOS 原生宿主与 Go overlay |
@@ -123,7 +124,7 @@ Linux 的 AppImage 放在固定的个人目录并赋予执行权限。首次启�
 
 在「这台电脑」可单独设置 Agent 主机开机或登录后自启。更新或卸载前，先保存所有设备上的工作，点「停止主机」并确认，等待主机停止后再退出客户端。这会中断本机 Agent、主机托管的 DSH 和相关连接。停止不改变自启设置。卸载后不再使用该主机时，先关闭自启。重新打开「这台电脑」会启动独立主机。
 
-macOS 测试包解压为 `DSH Go (Wails).app`，可与原版 `DSH Go.app` 并存。两者的应用标识不同，保留原版应用以便回退。
+macOS 测试包可解压 ZIP，也可打开 DMG 将 `DSH Go (Wails).app` 拖到 Applications，推出镜像后从「应用程序」启动。测试包未用 Developer ID 签名或公证，可与原版 `DSH Go.app` 并存。两者的应用标识不同，保留原版应用以便回退。
 
 Linux 便携包解压到固定目录后运行 `./install-linux.sh`，安装当前用户的桌面入口。用户目录中的同名入口会优先于系统入口，更新旧便携包或换用 DEB 时，先在旧目录运行 `./install-linux.sh --uninstall`，再安装新版。若原主机使用登录自启，先停止旧主机，从新位置打开「这台电脑」并重新核对自启设置，再删除旧目录。
 
