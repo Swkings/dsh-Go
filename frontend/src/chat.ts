@@ -23,6 +23,7 @@ import { TodoDock } from "./todos"
 import { GoalDock } from "./goalDock"
 import { ChatHistory } from "./chatHistory"
 import { ChatActivity } from "./chatActivity"
+import { ChatQuickActions } from "./chatQuickActions"
 import { ChatUI } from "./chatUI"
 import { streamMarkdown } from "./streamMarkdown"
 import { Usage } from "./usage"
@@ -69,14 +70,21 @@ export class Chat {
   private pending = el("div", "requests")
   private status = el("div", "chat-status")
   private runningStatus = new ChatActivity(this.status)
-  private chatUI = new ChatUI(hidden => {
-    this.history.setHidden(hidden)
-    this.runningStatus.setHidden(!!hidden.activityStrip, !!hidden.whaleTail, hidden.tokenCount)
-    this.todos.setHidden(!!hidden.todoPill)
-    this.goal.setHidden(!!hidden.goalBar)
-    this.panels.setHidden(!!hidden.pluginCapsule)
-    this.bottom()
+  private quickActions = new ChatQuickActions(text => {
+    if (this.root.hidden || this.call) return false
+    return this.composer.insertQuickAction(text)
   })
+  private chatUI = new ChatUI(
+    hidden => {
+      this.history.setHidden(hidden)
+      this.runningStatus.setHidden(!!hidden.activityStrip, !!hidden.whaleTail, hidden.tokenCount)
+      this.todos.setHidden(!!hidden.todoPill)
+      this.goal.setHidden(!!hidden.goalBar)
+      this.panels.setHidden(!!hidden.pluginCapsule)
+      this.bottom()
+    },
+    this.quickActions,
+  )
   private jump = iconButton(tr("回到底部"), ArrowDown)
   private requests = new Map<string, HTMLElement>()
   private updateQuestions = () => this.composer.setQuestions(pendingQuestions(this.requests))
@@ -150,6 +158,7 @@ export class Chat {
       this.inbox.root,
       this.compaction.root,
       this.history.reading.root,
+      this.quickActions.root,
       this.composer.root,
     )
     this.root.append(this.scroll, dock)
@@ -275,6 +284,7 @@ export class Chat {
     this.goal.relabel()
     this.inbox.relabel()
     this.runningStatus.relabel()
+    this.quickActions.relabel()
   }
 
   async useSkill(name: string) {

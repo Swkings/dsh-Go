@@ -1,0 +1,33 @@
+.chat-quick-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.chat-quick-actions small {
+  flex: none;
+  max-width: 34%;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.chat-quick-actions > div {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.chat-quick-actions button {
+  flex: none;
+  border-radius: 16px;
+  font-size: 13px;
+  min-height: 36px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .chat-quick-actions button { min-height: 40px; }
+}
+.chat.calling .chat-quick-actions { display: none; }

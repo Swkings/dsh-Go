@@ -9,7 +9,7 @@ import { SlashPicker, type SlashChoice } from "./slash"
 import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
 import { requestID } from "./requestID"
 import type { PendingQuestions } from "./requests"
-import { insertSkillToken, skillPosition } from "./composerSkill"
+import { insertComposerToken, insertSkillToken, skillPosition } from "./composerSkill"
 import { ComposerEditor } from "./composerEditor"
 import { enterHint, enterSends } from "./composerKeys"
 import { TurnDelivery } from "./turnDelivery"
@@ -359,6 +359,18 @@ export class Composer {
 
   get answer() {
     return this.delivery?.mode === "answer" ? this.questions?.answer : undefined
+  }
+
+  insertQuickAction(text: string) {
+    const draft = this.draft
+    if (this.synchronizing || this.composing || this.editor.active || draft.sending || draft.loading)
+      return false
+    // A snippet must not supply arguments for a pending slash command.
+    if (this.slash && !draft.skills.length && this.message.value.trimStart().startsWith("/")) return false
+    insertComposerToken(this.message, text)
+    this.closeSuggestions()
+    this.focus()
+    return true
   }
 
   insertSkill(name: string) {

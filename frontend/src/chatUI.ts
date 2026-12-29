@@ -1,4 +1,5 @@
 import { subscribe } from "./api"
+import type { ChatQuickActions, QuickText } from "./chatQuickActions"
 
 const optional = [
   "reasoningDetails",
@@ -13,6 +14,7 @@ export type HiddenChatUI = { turnFooter: boolean; tokenCount: boolean } & Partia
   Record<(typeof optional)[number], boolean>
 >
 
+type ChatUIState = HiddenChatUI & { quickActions?: QuickText[] }
 const visible: HiddenChatUI = { turnFooter: false, tokenCount: false }
 
 export class ChatUI {
@@ -21,7 +23,10 @@ export class ChatUI {
   private hidden = visible
   private stop?: () => void
 
-  constructor(private apply: (hidden: HiddenChatUI) => void) {}
+  constructor(
+    private apply: (hidden: HiddenChatUI) => void,
+    private quickActions?: ChatQuickActions,
+  ) {}
 
   bind(sessionId: string, scope: string) {
     if (sessionId === this.session && scope === this.scope) return
@@ -41,7 +46,8 @@ export class ChatUI {
     this.update(visible)
   }
 
-  private update(hidden: HiddenChatUI) {
+  private update(hidden: ChatUIState) {
+    this.quickActions?.update(hidden.quickActions ?? [])
     const next: HiddenChatUI = {
       turnFooter: hidden.turnFooter === true,
       tokenCount: hidden.tokenCount === true,
@@ -61,13 +67,16 @@ export class ChatUI {
   private refresh = () => {
     this.stop?.()
     this.stop = undefined
-    if (document.hidden) return
+    if (document.hidden) {
+      this.quickActions?.update([])
+      return
+    }
     let active = true
     const finish = () => {
       if (active) this.update(visible)
       active = false
     }
-    const off = subscribe<HiddenChatUI>(
+    const off = subscribe<ChatUIState>(
       "chatUI",
       { sessionId: this.session, scope: this.scope },
       value => {
