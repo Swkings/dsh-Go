@@ -29,6 +29,22 @@ Future<void> main(List<String> args) async {
         final adopted = await engine.importDshgoCastMember(source, entry.key, operationId: 'standalone-${entry.key}');
         final child = await engine.exportCard(adopted.mapping!.characterId, format: TavernCardFormat.json);
         final data = jsonDecode(utf8.decode(child))['data'];
+        if (entry.key == 'pilot') {
+          final depth = data['extensions']['depth_prompt'];
+          final book = data['character_book'];
+          final rule = book['entries'].single;
+          if (data['extensions']['talkativeness'] != 0.7 ||
+              depth['prompt'] != 'Look to port' ||
+              depth['depth'] != 2 ||
+              depth['role'] != 'system' ||
+              book['name'] != 'Log' ||
+              rule['id'] != 11 ||
+              rule['content'] != 'Turn east' ||
+              rule['keys'].single != 'lighthouse' ||
+              rule['extensions']['sticky'] != 1) {
+            throw StateError('The cast member lost its own lorebook or depth prompt.');
+          }
+        }
         final uri = data['assets'][0]['uri'] as String;
         final format = entry.key == 'pilot' ? 'jpeg' : 'png';
         if (adopted.receipt.committed != true ||

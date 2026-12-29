@@ -41,7 +41,10 @@ func TestDartTavernPackCardExport(t *testing.T) {
 	}
 	delete(pack.files, packRoot)
 	pack.manifest["dshgo"].(storyObject)["cast"] = []any{
-		authorObject(`{"id":"pilot","sprites":"scene-slot","card":{"name":"Pilot","description":"Steers the ship","extensions":{},
+		authorObject(`{"id":"pilot","sprites":"scene-slot","card":{"name":"Pilot","description":"Steers the ship",
+         "extensions":{"talkativeness":0.7,"depth_prompt":{"prompt":"Look to port","depth":2,"role":"system"}},
+         "character_book":{"name":"Log","entries":[{"id":11,"keys":["lighthouse"],"content":"Turn east","enabled":true,
+            "insertion_order":130,"position":"before_char","use_regex":false,"extensions":{"depth":2,"sticky":1}}]},
 		 "assets":[{"uri":"portrait-slot","type":"icon","name":"main","ext":"jpg"}]}}`),
 		authorObject(`{"id":"mate","card":{"name":"First mate","alternate_greetings":["Welcome aboard"],
 		 "assets":[{"uri":"copy-slot","type":"emotion","name":"wave","ext":"png"}]}}`),
