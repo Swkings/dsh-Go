@@ -17,6 +17,7 @@ type sharedAttachments struct {
 	pulling     sync.Mutex
 	closed      atomic.Bool
 	index, size int
+	photoSize   int
 	preview     int
 	cache       string
 	media       string
@@ -63,7 +64,7 @@ func (f *OpenedFile) NextAttachment() (*SharedChunk, error) {
 	}
 	var chunk *SharedChunk
 	var err error
-	if f.DocumentCount > 0 {
+	if p.index >= f.PhotoCount {
 		chunk, err = f.documentPart()
 	} else {
 		var raw []byte
@@ -104,18 +105,19 @@ func (p *sharedAttachments) chunk(raw []byte) (*SharedChunk, error) {
 	if !end && len(data) != size {
 		return nil, invalid
 	}
-	if p.size == 0 {
+	if p.photoSize == 0 {
 		p.media = http.DetectContentType(data)
 	}
 	if media != p.media {
 		return nil, invalid
 	}
+	p.photoSize += len(data)
 	p.size += len(data)
-	if p.size > 20<<20 {
+	if p.photoSize > 20<<20 || p.size > sharedBatchMax {
 		return nil, errors.New("share/too-large")
 	}
 	if end {
-		p.size = 0
+		p.photoSize = 0
 		p.index++
 	}
 	return &SharedChunk{Data: base64.StdEncoding.EncodeToString(data), MediaType: media, End: end}, nil

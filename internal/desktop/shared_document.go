@@ -41,6 +41,13 @@ func (s *Service) dropSharedFilesLocked(owner *mobile.OpenedFile) {
 	}
 }
 
+func (s *Service) unloadSharePage() {
+	s.mu.Lock()
+	s.sharedAttachments = nil
+	s.dropSharedFilesLocked(nil)
+	s.mu.Unlock()
+}
+
 // KeepSharedDocuments is a local, atomic promotion. It cannot read a URI,
 // select files from another review, or send anything to a Host.
 func (s *Service) KeepSharedDocuments(handles []string) error {

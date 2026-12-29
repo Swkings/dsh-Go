@@ -136,6 +136,7 @@ func (s *Service) DiscardSharedAttachments(id string) {
 	source := s.sharedAttachments
 	if !source.OwnsAttachments(id) {
 		s.mu.Unlock()
+		s.replay.CancelAttachments(id)
 		return
 	}
 	s.sharedAttachments = nil

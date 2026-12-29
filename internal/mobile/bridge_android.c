@@ -177,6 +177,11 @@ char *dsh_pet_control(const char *action, const char *layout, const unsigned cha
 }
 
 extern void dsh_replay_notice(const char *id, int withdraw);
+extern void dsh_replay_leave(void);
+
+JNIEXPORT void JNICALL Java_com_wails_app_ReplayIntake_pageGone(JNIEnv *env, jclass clazz) {
+    dsh_replay_leave();
+}
 
 JNIEXPORT void JNICALL Java_com_wails_app_ReplayIntake_notice(JNIEnv *env, jclass clazz,
                                                               jstring id, jboolean withdraw) {

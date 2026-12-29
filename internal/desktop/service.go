@@ -121,6 +121,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		phoneSSH:   platform.PhoneSSH,
 		streams:    make(map[string]*stream),
 	}
+	s.replay.OnUnload = s.unloadSharePage
 	if runtime.GOOS == "android" {
 		s.unbindPet = mobile.BindPetAsk(s.petAsk)
 	}

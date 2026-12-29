@@ -53,8 +53,9 @@ func clearReplay() {
 }
 
 type ReplayPage struct {
-	notify func()
-	closed bool
+	OnUnload func()
+	notify   func()
+	closed   bool
 }
 
 var errReplayStale = errors.New("share/stale")
@@ -94,6 +95,19 @@ func (p *ReplayPage) Pending(notify func()) string {
 	return replayInbox.id
 }
 
+// A WebView navigation ends ownership of the drafts kept in that page.
+// A background transition only withdraws the current unaccepted offer.
+func leaveReplayPage() {
+	replayInbox.Lock()
+	page := replayInbox.page
+	replayInbox.page = nil
+	clearReplay()
+	replayInbox.Unlock()
+	if page != nil && page.OnUnload != nil {
+		page.OnUnload()
+	}
+}
+
 func (p *ReplayPage) Close() {
 	replayInbox.Lock()
 	p.closed = true
@@ -111,6 +125,27 @@ func (p *ReplayPage) Close() {
 	}
 }
 
+func attachmentOffer(id string) bool {
+	return strings.HasPrefix(id, "photos:") || strings.HasPrefix(id, "documents:") || strings.HasPrefix(id, "mixed:")
+}
+
+// A provider can still be returning the mixed batch's MIME types when the
+// dialog closes. At that point the service has no OpenedFile to close yet.
+func (p *ReplayPage) CancelAttachments(id string) {
+	if !attachmentOffer(id) {
+		return
+	}
+	replayInbox.Lock()
+	current := replayInbox.page == p && replayInbox.id == id
+	if current {
+		clearReplay()
+	}
+	replayInbox.Unlock()
+	if current {
+		_, _ = resolveReplay(id, false)
+	}
+}
+
 func (p *ReplayPage) Resolve(id string, accept bool) (*OpenedFile, error) {
 	return p.resolve(id, accept, resolveReplay)
 }
@@ -123,7 +158,7 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 	}
 	replayInbox.claimed = true
 	replayInbox.Unlock()
-	attachments := strings.HasPrefix(id, "photos:") || strings.HasPrefix(id, "documents:")
+	attachments := attachmentOffer(id)
 	keep := false
 	if accept && attachments {
 		defer func() {
@@ -168,19 +203,30 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 
 func (f *OpenedFile) readShare(raw []byte) error {
 	if f.batch != nil {
-		if len(raw) == 0 || raw[0] == 0 {
-			return errors.New("share/read")
+		switch {
+		case strings.HasPrefix(f.batch.id, "mixed:"):
+			if len(raw) < 2 || int(raw[0])+int(raw[1]) < 2 {
+				return errors.New("share/read")
+			}
+			f.PhotoCount, f.DocumentCount = int(raw[0]), int(raw[1])
+			raw = raw[2:]
+		default:
+			if len(raw) == 0 || raw[0] == 0 {
+				return errors.New("share/read")
+			}
+			if strings.HasPrefix(f.batch.id, "documents:") {
+				f.DocumentCount = int(raw[0])
+			} else {
+				f.PhotoCount = int(raw[0])
+			}
+			raw = raw[1:]
 		}
-		if raw[0] > 9 {
+		if f.PhotoCount+f.DocumentCount > 9 {
 			return errors.New("share/too-many")
 		}
-		if strings.HasPrefix(f.batch.id, "documents:") {
-			f.DocumentCount = int(raw[0])
+		if f.DocumentCount != 0 {
 			f.batch.cache = exportCache()
-		} else {
-			f.PhotoCount = int(raw[0])
 		}
-		raw = raw[1:]
 	}
 	f.Text = strings.TrimSpace(string(raw))
 	if (f.batch == nil && f.Text == "") || !utf8.ValidString(f.Text) || strings.ContainsRune(f.Text, 0) {

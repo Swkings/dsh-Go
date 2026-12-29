@@ -13,6 +13,9 @@ import (
 	"unsafe"
 )
 
+//export dsh_replay_leave
+func dsh_replay_leave() { leaveReplayPage() }
+
 //export dsh_replay_notice
 func dsh_replay_notice(id *C.char, withdraw C.int) {
 	if withdraw != 0 {
