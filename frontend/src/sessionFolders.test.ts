@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { SessionArchive } from "./sessionArchive"
 import { SessionList } from "./sessions"
 import { ReplyIndex } from "./replyIndex"
 import { membership, SessionFolders } from "./sessionFolders"
@@ -9,10 +10,17 @@ const api = vi.hoisted(() => ({
   saveSessionFolders: vi.fn(),
   loadWorkspaceSelection: vi.fn(),
   sessions: vi.fn(),
+  promptConnection: async () => "primary",
   canDelete: vi.fn(),
   delete: vi.fn(),
 }))
-vi.mock("./api", () => ({ api, subscribe: () => () => {} }))
+vi.mock("./api", () => ({
+  api,
+  subscribe: (_method: string, _args: unknown, next: (event: object) => void) => {
+    queueMicrotask(() => next({ type: "ready" }))
+    return () => {}
+  },
+}))
 
 const folder = (id: string, ...sessionIds: string[]) => ({
   id,
@@ -182,20 +190,28 @@ it("removes only the deleted version after Host confirmation, never on a rejecte
     this.open = false
     this.dispatchEvent(new Event("close"))
   }
+  document.body.append(Object.assign(document.createElement("div"), { id: "notice" }))
   api.canDelete.mockResolvedValue(true)
-  api.delete.mockRejectedValueOnce(new Error("host/refused")).mockResolvedValueOnce(undefined)
+  api.delete.mockResolvedValueOnce("writer-held").mockResolvedValueOnce("deleted")
+  api.sessions.mockResolvedValue([row("root"), { ...row("branch"), running: false }])
+  list.reset(true, new SessionArchive(() => true))
+  list.setReplyIndex(versions)
+  await list.refresh()
   click('.session-row button[aria-label="管理对话 · branch"]')
-  await vi.waitFor(() => expect(document.querySelector(".session-form .danger")).not.toBeNull())
-  click(".session-form .danger")
-  click(".session-form .danger")
+  await vi.waitFor(() => expect(document.querySelector(".session-form .session-delete:enabled")).not.toBeNull())
+  click(".session-delete")
+  click(".session-delete-review .danger")
   await vi.waitFor(() =>
-    expect(document.querySelector(".session-form .problem")?.textContent).toBe("host/refused"),
+    expect(document.querySelector(".session-delete-review .problem")?.textContent).toContain("writer-held"),
   )
   expect(api.saveSessionFolders).not.toHaveBeenCalled()
-  click(".session-form .danger")
+  click(".session-delete-review .primary")
+  click(".session-delete")
+  click(".session-delete-review .danger")
   await vi.waitFor(() => expect(api.saveSessionFolders).toHaveBeenCalledOnce())
-  expect(api.delete).toHaveBeenLastCalledWith("branch")
+  expect(api.delete).toHaveBeenLastCalledWith("primary", "branch")
   const update = api.saveSessionFolders.mock.lastCall![0]
   expect(update.folders[0].sessionIds).toEqual(["quiet"])
   expect(update.folders[1].sessionIds).toEqual(["root", "later"])
+  expect([...list.sessionIDs]).toEqual(["root"])
 })

@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest"
 import { Laptop } from "lucide"
 import { connectPage } from "./connect"
 import { Navigation } from "./navigation"
+import { SessionArchive } from "./sessionArchive"
 import { SessionList } from "./sessions"
 
 // jsdom declares HTMLDialogElement but has no modal lifecycle.
@@ -18,6 +19,8 @@ HTMLDialogElement.prototype.close = function () {
 const api = vi.hoisted(() => ({
   sessions: vi.fn(),
   loadSessionSeen: async () => ({ scope: "", baseline: null, seen: {} }),
+  promptConnection: async () => "owner",
+  searchSessions: async () => ({ items: [] }),
   canDelete: vi.fn(),
   delete: vi.fn(),
 }))
@@ -125,31 +128,35 @@ it("搜索支持路径，主机拒绝删除时不提前移除会话", async () =
   const sessions = new SessionList(vi.fn(), removed, vi.fn())
   document.body.replaceChildren(sessions.root)
   api.sessions.mockResolvedValue([
-    { sessionId: "1", title: "列表甲", cwd: "/path/abc", running: true, updatedAt: Date.now() },
+    { sessionId: "1", title: "列表甲", cwd: "/path/abc", running: false, updatedAt: Date.now() },
     { sessionId: "2", title: "列表乙", cwd: "/path/def", updatedAt: 0 },
   ])
   api.canDelete.mockResolvedValue(true)
-  api.delete.mockRejectedValue(new Error("host/refused"))
-  sessions.reset(true)
+  api.delete.mockResolvedValue("writer-held")
+  sessions.reset(true, new SessionArchive(() => true))
   await vi.waitFor(() => expect(document.querySelectorAll(".session-row")).toHaveLength(2))
   const search = sessions.root.querySelector("input")!
   search.value = "ABC"
   search.dispatchEvent(new Event("input"))
   expect(document.querySelectorAll(".session-row")).toHaveLength(1)
   sessions.root.querySelector<HTMLButtonElement>(".session-row .icon-button")!.click()
-  await vi.waitFor(() => expect(document.querySelector("dialog .danger")).toBeTruthy())
-  const remove = () => document.querySelector<HTMLButtonElement>("dialog .danger")!.click()
-  remove()
+  await vi.waitFor(() => expect(document.querySelector(".session-delete:enabled")).toBeTruthy())
+  const remove = document.querySelector<HTMLButtonElement>(".session-delete")!
+  remove.click()
   expect(api.delete).not.toHaveBeenCalled()
-  remove()
-  await vi.waitFor(() => expect(document.querySelector("dialog .problem")?.textContent).toBe("host/refused"))
+  document.querySelector<HTMLButtonElement>(".session-delete-review .danger")!.click()
+  await vi.waitFor(() =>
+    expect(document.querySelector(".session-delete-review")?.textContent).toContain("writer-held"),
+  )
   expect(removed).not.toHaveBeenCalled()
   expect(document.querySelector(".session-row")?.textContent).toContain("列表甲")
-  const previous = document.querySelector<HTMLButtonElement>("dialog .danger")!
+  document.querySelector<HTMLButtonElement>(".session-delete-review .primary")!.click()
+  remove.click()
+  const previous = document.querySelector<HTMLButtonElement>(".session-delete-review .danger")!
   sessions.reset(true)
   expect(document.querySelector("dialog[open]")).toBeNull()
   previous.click()
-  expect(api.delete).toHaveBeenCalledTimes(1)
+  expect(api.delete).toHaveBeenCalledExactlyOnceWith("owner", "1")
 })
 
 it("独立引擎版可以直接从连接页进入手机引擎", () => {
