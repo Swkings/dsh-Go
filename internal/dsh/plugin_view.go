@@ -20,8 +20,10 @@ func readOnlyPluginView(raw, data any, profile string) object {
 	switch profile {
 	case "toolCard":
 		limit, p.remaining, p.depth, p.children, p.pictures = 8192, 40, 6, 16, 8
+		p.spans = 64
 	case "panel":
 		limit, p.remaining, p.depth, p.children, p.pictures = 32768, 120, 8, 32, 24
+		p.spans = 256
 		p.data = data
 	default:
 		return nil
@@ -45,6 +47,9 @@ func readOnlyPluginView(raw, data any, profile string) object {
 	}
 	if p.invalidFormula {
 		result["invalidFormula"] = true
+	}
+	if p.richTruncated {
+		result["richTruncated"] = true
 	}
 	return result
 }
@@ -88,9 +93,9 @@ func pluginSize(raw any, limit int) bool {
 }
 
 type pluginProjection struct {
-	data                                       any
-	v2, invalidFormula                         bool
-	remaining, depth, children, pictures, room int
+	data                                              any
+	v2, invalidFormula, richTruncated                 bool
+	remaining, depth, children, pictures, spans, room int
 }
 
 var pluginDisplay = map[string]string{
@@ -135,9 +140,16 @@ func (p *pluginProjection) node(raw object, depth int) object {
 		}
 	}
 	if p.v2 {
+		// A view may display inert content but must not pose as host UI.
+		if raw["role"] != nil {
+			switch str(p.value(raw["role"], "role", false, 0)) {
+			case "system", "approval", "authorization", "dialog", "permission":
+				return nil
+			}
+		}
 		switch kind {
 		case "text":
-			fields += " spans style"
+			fields += " style"
 		case "metric":
 			fields += " trend style"
 		case "progress":
@@ -155,8 +167,11 @@ func (p *pluginProjection) node(raw object, depth int) object {
 			}
 		}
 	case "text", "callout":
-		if out["text"] == nil && out["spans"] == nil {
+		if out["text"] == nil {
 			return nil
+		}
+		if p.v2 && kind == "text" && raw["spans"] != nil {
+			p.pick(out, raw, kind, "spans", false)
 		}
 	case "gallery":
 		if len(list(out["items"])) > p.pictures {

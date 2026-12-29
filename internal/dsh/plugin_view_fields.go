@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/Swkings/dsh-Go/internal/privacy"
 )
@@ -23,8 +24,11 @@ func (p *pluginProjection) pick(out, raw object, kind, fields string, bound bool
 			continue
 		}
 		shape := kind + "." + key
-		if key == "style" || key == "spans" {
-			shape = "style"
+		if key == "style" {
+			shape = "text.style"
+			if kind == "row" || kind == "stack" {
+				shape = "layout.style"
+			}
 		}
 		out[key] = p.value(v, shape, bound, 0)
 	}
@@ -38,7 +42,9 @@ var pluginRecord = map[string]string{
 	"compare.items":      "title badge rows",
 	"compare.items.rows": "label name value",
 	"table.columns":      "label align",
-	"style":              "text size color weight italic mono underline strike background card padding gap columns dividers align",
+	"text.style":         "size color weight italic underline strike align maxLines",
+	"text.spans":         "text color weight mono background",
+	"layout.style":       "background card padding gap columns dividers",
 	"chart.series":       "name values",
 }
 
@@ -96,7 +102,7 @@ func (p *pluginProjection) value(raw any, shape string, bound bool, level int) a
 			return p.value(rows, shape, bound, level)
 		}
 		fields, ok := pluginRecord[shape]
-		if !ok || shape == "chart.series" && level > 1 {
+		if !ok || shape == "chart.series" && level > 1 || shape == "text.spans" && level == 0 {
 			return nil
 		}
 		out := object{}
@@ -107,13 +113,18 @@ func (p *pluginProjection) value(raw any, shape string, bound bool, level int) a
 		return out
 	case []any:
 		switch shape {
+		case "text.spans":
+			if level != 0 {
+				return nil
+			}
+			return p.richSpans(v, bound)
 		case "keyValue.items", "compare.items.rows", "table.rows":
 		case "chart.series":
 			// The SDK also accepts an array of plain numeric arrays.
 			if level > 1 {
 				return nil
 			}
-		case "style", "metric.trend", "table.columns", "list.items", "steps.items", "compare.items", "gallery.items", "style.columns",
+		case "metric.trend", "table.columns", "list.items", "steps.items", "compare.items", "gallery.items", "layout.style.columns",
 			"chart.categories", "chart.values", "chart.series.values":
 			if level != 0 {
 				return nil
@@ -151,6 +162,37 @@ func (p *pluginProjection) value(raw any, shape string, bound bool, level int) a
 	default:
 		return v
 	}
+}
+
+// The SDK budgets source positions per text and valid spans per view.
+// Resolve each binding before counting UTF-16 units, without splitting a rune.
+func (p *pluginProjection) richSpans(raw []any, bound bool) []any {
+	out := make([]any, 0, min(len(raw), 32))
+	left := 2000
+	for i, item := range raw {
+		if i >= 32 || p.spans == 0 || left == 0 {
+			p.richTruncated = true
+			break
+		}
+		span := obj(p.value(item, "text.spans", bound, 1))
+		if span["text"] == nil {
+			continue
+		}
+		s := str(span["text"])
+		for at, r := range s {
+			n := utf16.RuneLen(r)
+			if n > left {
+				span["text"] = s[:at] + "…"
+				p.richTruncated = true
+				left = 0
+				break
+			}
+			left -= n
+		}
+		out = append(out, span)
+		p.spans--
+	}
+	return out
 }
 
 func privatePluginLabel(label any) bool {
