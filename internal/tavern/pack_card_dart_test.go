@@ -32,7 +32,7 @@ func TestDartTavernPackCardExport(t *testing.T) {
 		}
 		return path
 	}
-	_, picture := draftMediaFixture(t, exportRuleHost)
+	media, picture := draftMediaFixture(t, exportRuleHost)
 	source := filepath.Join(dir, "source")
 	wantFile := filepath.Join(dir, "dart.json")
 	pack, err := decodePack(exportRulesFixture(t, picture))
@@ -41,9 +41,18 @@ func TestDartTavernPackCardExport(t *testing.T) {
 	}
 	delete(pack.files, packRoot)
 	pack.manifest["dshgo"].(storyObject)["cast"] = []any{
-		authorObject(`{"id":"pilot","card":{"name":"Pilot","description":"Steers the ship","extensions":{}}}`),
-		authorObject(`{"id":"mate","card":{"name":"First mate","alternate_greetings":["Welcome aboard"]}}`),
+		authorObject(`{"id":"pilot","sprites":"scene-slot","card":{"name":"Pilot","description":"Steers the ship","extensions":{},
+		 "assets":[{"uri":"portrait-slot","type":"icon","name":"main","ext":"jpg"}]}}`),
+		authorObject(`{"id":"mate","card":{"name":"First mate","alternate_greetings":["Welcome aboard"],
+		 "assets":[{"uri":"copy-slot","type":"emotion","name":"wave","ext":"png"}]}}`),
 	}
+	pack.manifest["resources"] = append(pack.manifest["resources"].([]any),
+		authorObject(`{"localId":"portrait","kind":"asset","path":"face.jpg"}`))
+	pack.files["face.jpg"] = assets(t, media)["other.jpg"]
+	pack.manifest["references"] = append(pack.manifest["references"].([]any),
+		authorObject(`{"kind":"asset","source":"self","pointer":"/cast/0/sprites","localId":"scene"}`),
+		authorObject(`{"kind":"asset","source":"self","pointer":"/cast/0/card/assets/0/uri","localId":"portrait"}`),
+		authorObject(`{"kind":"asset","source":"self","pointer":"/cast/1/card/assets/0/uri","localId":"scene"}`))
 	archive, err := encodePack(pack.manifest, pack.files)
 	if err != nil {
 		t.Fatal(err)
@@ -87,15 +96,16 @@ func TestDartTavernPackCardExport(t *testing.T) {
 	editBound(t, l, scope, PackEdit{Kind: "setCastImports", BindingID: b.BindingID,
 		Imports: map[string]PackCastRef{"pilot": {pilot.DomainID, pilot.OperationID}}})
 	options, err := l.PackCardSources(host, "")
-	if err != nil || len(options.Offers) != 5 || options.Offers[4].Kind != "cast" {
+	if err != nil || len(options.Offers) != 6 || options.Offers[2].ImageUse != "shared" ||
+		options.Offers[4].ImageUse != "cast" || options.Offers[5].Kind != "cast" {
 		t.Fatal("missing cast selection", err)
 	}
 	req := PackCardRequest{CardID: host, SourceID: options.SourceID}
-	for _, index := range []int{0, 1, 2, 4} {
+	for _, index := range []int{0, 1, 2, 4, 5} {
 		req.ResourceIDs = append(req.ResourceIDs, options.Offers[index].ID)
 	}
 	preview, err := l.PreviewPackCard(req)
-	if err != nil || preview.Images != 1 || preview.Entries != 1 || preview.Regexes != 1 || preview.Cast != 2 {
+	if err != nil || preview.Images != 2 || preview.Entries != 1 || preview.Regexes != 1 || preview.Cast != 2 {
 		t.Fatal("incorrect merged preview", err)
 	}
 	raw, err := l.ExportPackCard(req, preview.PreviewID)

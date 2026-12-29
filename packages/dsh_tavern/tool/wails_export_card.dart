@@ -28,7 +28,12 @@ Future<void> main(List<String> args) async {
       for (final entry in const {'pilot': 'Pilot', 'mate': 'First mate'}.entries) {
         final adopted = await engine.importDshgoCastMember(source, entry.key, operationId: 'standalone-${entry.key}');
         final child = await engine.exportCard(adopted.mapping!.characterId, format: TavernCardFormat.json);
-        if (adopted.receipt.committed != true || jsonDecode(utf8.decode(child))['data']['name'] != entry.value) {
+        final data = jsonDecode(utf8.decode(child))['data'];
+        final uri = data['assets'][0]['uri'] as String;
+        final format = entry.key == 'pilot' ? 'jpeg' : 'png';
+        if (adopted.receipt.committed != true ||
+            data['name'] != entry.value ||
+            !uri.startsWith('data:image/$format;base64,')) {
           throw StateError('Could not adopt an exported cast member.');
         }
       }
@@ -59,7 +64,7 @@ Future<void> main(List<String> args) async {
       format: TavernCardFormat.json,
       at: DateTime.utc(2026, 11, 14),
       packResources: [
-        for (final local in ['world', 'rule', 'scene'])
+        for (final local in ['world', 'rule', 'scene', 'portrait'])
           TavernGameplayPackResourceRef(bindingId: result.createdBindings['pack']!, localId: local),
       ],
       copyCardMedia: false,
