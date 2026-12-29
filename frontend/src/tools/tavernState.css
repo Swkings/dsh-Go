@@ -21,6 +21,10 @@
 .tavern-runs-list > li { display: grid; gap: 5px; padding: 12px 0; overflow-wrap: anywhere }
 .tavern-runs-list > li + li { border-top: 1px solid var(--line) }
 .tavern-runs-list time { font-size: 13px; font-variant-numeric: tabular-nums }
+.tavern-run-audit summary { color: var(--accent); cursor: pointer; padding: 4px 0 }
+.tavern-run-audit ol { margin: 0; padding-inline-start: 1.6em }
+.tavern-run-audit li { padding-block: 4px }
+.tavern-run-audit small { display: block }
 @media (max-width: 480px) {
   .tavern-state { padding: 14px }
   .tavern-state button { min-height: 38px }

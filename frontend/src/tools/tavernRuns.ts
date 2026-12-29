@@ -3,6 +3,7 @@ import type { AgentRun } from "../../bindings/github.com/Swkings/dsh-Go/internal
 import { locale, tr, translatedLabels } from "../i18n"
 import { button, el } from "../ui"
 import { row } from "./common"
+import { runAudit } from "./tavernRunAudit"
 
 const labels = translatedLabels({
   "state.user": "你改的",
@@ -40,6 +41,8 @@ function entry(run: AgentRun, format: Intl.DateTimeFormat) {
   if (run.accepted) summary.push(tr("接受 {0} 项", run.accepted))
   if (run.rejected) summary.push(tr("拒绝 {0} 项", run.rejected))
   item.append(heading, el("p", "", summary.join(" · ")))
+  const audit = runAudit(run)
+  if (audit) item.append(audit)
   return item
 }
 
