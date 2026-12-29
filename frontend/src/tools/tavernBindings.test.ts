@@ -169,11 +169,11 @@ it("lets the user return to the pack list while a global scope read is in flight
 })
 
 it.each([
-  ["en", "prompts from active sources", "event handlers"],
-  ["es", "indicaciones de las fuentes activas", "controladores de eventos"],
-  ["ja", "現在有効な提供元のプロンプト", "イベントハンドラー"],
-  ["ko", "현재 활성화된 출처의 프롬프트", "이벤트 처리기"],
-  ["ru", "подсказки из активных источников", "обработчиками событий"],
+  ["en", "prompts from active sources", "separate permission"],
+  ["es", "indicaciones de las fuentes activas", "un permiso aparte"],
+  ["ja", "現在有効な提供元のプロンプト", "個別の許可"],
+  ["ko", "현재 활성화된 출처의 프롬프트", "별도로 허용"],
+  ["ru", "подсказки из активных источников", "отдельного разрешения"],
 ])("explains active prompts and state limits in %s using the existing setting", async (lang, prompt, limit) => {
   try {
     await applyLanguage(lang)
@@ -207,7 +207,8 @@ it("previews only the pending chat scope and saves the same batch against the or
   expect(dialog().textContent).toContain("状态定义沿用「角色卡状态」的自动更新设置")
   expect(dialog().textContent).toContain("模型可能收到公开状态摘要和当前生效来源的提示")
   expect(dialog().textContent).toContain("规则可修改对话状态并发出通知")
-  expect(dialog().textContent).toContain("暂不支持将状态与秘密槽或事件处理器混用")
+  expect(dialog().textContent).toContain("使用公开状态的玩法包事件需在导演面板单独授权，可能影响剧情")
+  expect(dialog().textContent).toContain("此组合不支持秘密槽、隐藏状态或跨来源事件引用")
   expect(dialog().textContent).toContain("已有对话不会自动补填缺失值")
   expect(dialog().textContent).toContain("存档无效或版本不兼容时，无法编辑状态")
   expect(dialog().textContent).toContain("开启自动导演后，完整回复可推进玩法包剧情。剧情条件使用本轮结算后的状态。关闭自动更新时使用已存值")

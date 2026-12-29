@@ -298,6 +298,7 @@ it("grants state events before prompt delivery and never turns on auto director 
     "状态自动更新",
     "含提示",
     "当前状态定义的权限",
+    "状态变化可能推进章节或解锁结局",
     "公开状态摘要",
     "主模型",
     "JSONL",
@@ -456,6 +457,11 @@ it("localizes the state permission and directs users to State only for paused up
       expect(eventStatus()).toBe(tr("状态事件未授权"))
       stateToggle().click()
       expect(allowState().textContent).toBe(tr("确认允许事件修改状态"))
+      expect(q(".tavern-pack-state-events").textContent).toContain(
+        tr(
+          "回复正常完成后，酒馆先处理工具调用和普通规则，再由玩法包事件按当前状态定义的权限修改状态。状态变化可能推进章节或解锁结局。主模型可能收到更新后的公开状态摘要。状态和提示原文可能随对话导出到 JSONL，分享前请检查。",
+        ),
+      )
       allowState().click()
       await tick()
       expect(stateToggle()).toBeNull()
