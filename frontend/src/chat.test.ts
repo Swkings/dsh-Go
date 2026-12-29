@@ -16,7 +16,8 @@ const api = vi.hoisted(() => ({
   history: vi.fn(),
   onChat: vi.fn(),
 }))
-vi.mock("./api", () => ({ api }))
+const subscribe = vi.hoisted(() => vi.fn())
+vi.mock("./api", () => ({ api, subscribe }))
 const translation = vi.hoisted(() => ({ TranslationLimits: vi.fn(), TranslateReasoning: vi.fn() }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => translation)
 
@@ -36,6 +37,7 @@ function type(text: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  subscribe.mockImplementation(() => vi.fn())
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -50,6 +52,49 @@ beforeEach(() => {
 })
 
 describe("会话同步", () => {
+  it("按当前主机只隐藏回合摘要或其中的用量，旧订阅不能修改新对话", () => {
+    chat.open("a")
+    const snapshot = {
+      type: "snapshot" as const,
+      messages: [{ seq: 2, role: "assistant" as const, text: "answer" }],
+      turns: [
+        { start: true, completed: false, turn: 1, seq: 1, time: 100 },
+        { start: false, completed: true, turn: 1, seq: 3, time: 1200 },
+      ],
+      marks: [
+        {
+          seq: 2,
+          time: 1050,
+          kind: "assistant/message",
+          first: 550,
+          usage: { input: 10, read: 0, write: 0, output: 20, reasoning: 0 },
+        },
+      ],
+    }
+    const target = { sessionId: "a", scope: "first" }
+    emit({ ...snapshot, ...target })
+    const note = () => find(".turn-footnote")
+    const message = find(".message")
+    expect(note().textContent).toContain("30 tokens")
+    const [topic, args, update] = subscribe.mock.calls[0]
+    expect(topic).toBe("chatUI")
+    expect(args).toEqual(target)
+    update({ tokenCount: true })
+    expect(note().textContent).toBe("1.1 秒 · 1 步")
+    expect(note().getAttribute("aria-label")).not.toContain("tokens")
+    update({ turnFooter: true })
+    expect(note()).toBeNull()
+    expect(find(".message")).toBe(message)
+    const cancel = subscribe.mock.results[0].value
+    chat.open("b")
+    expect(cancel).toHaveBeenCalledOnce()
+    emit({ ...snapshot, sessionId: "b", scope: "second" })
+    update({ turnFooter: true })
+    expect(note().textContent).toContain("30 tokens")
+    emit({ type: "reset", sessionId: "b" })
+    expect(subscribe.mock.results[1].value).toHaveBeenCalledOnce()
+  })
+
   it("仅当前订阅的完整回合追加一次交付文件，切换会话后清空", () => {
     chat.open("a")
     const target = { sessionId: "a", scope: "current" }
