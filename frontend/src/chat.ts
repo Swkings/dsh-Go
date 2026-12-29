@@ -48,6 +48,7 @@ export class Chat {
     },
     (id, scope, text, key) => this.replyToCard(id, scope, text, key),
   )
+  readonly artifactsButton = this.history.artifacts.button
   private timeline = new Timeline()
   private todos = new TodoDock()
   private usage = new Usage()
@@ -714,6 +715,8 @@ export class Chat {
         break
       case "status":
         if (event.scope && event.scope !== this.scope) return
+        if (!event.running && event.scope === this.scope && event.artifacts?.length)
+          this.history.artifacts.finish(this.history.root, event.artifacts)
         this.todos.update(event.todos, !!event.running)
         if (event.message?.forkSeq != null) this.history.finish(event.message)
         this.inbox.refresh(!!event.running)

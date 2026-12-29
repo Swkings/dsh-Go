@@ -310,11 +310,12 @@ function open(id: string, sessionID?: string, relabel = false) {
   else updateTitle()
 
   if (!chat.root.hidden) {
-    navigation.header.querySelector(".page-title")!.after(chat.exportButton)
+    navigation.header.querySelector(".page-title")!.after(chat.artifactsButton, chat.exportButton)
     chat.focus()
     return
   }
   chat.exportButton.remove()
+  chat.artifactsButton.remove()
   if (!tool || (tool.requiresConnection && !canChat)) {
     if (connecting) return
     toolPage = connectPage(

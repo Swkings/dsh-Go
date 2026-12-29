@@ -3,6 +3,7 @@ import { Events } from "@wailsio/runtime"
 import * as service from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type {
   Session,
+  TurnArtifacts,
   Image,
   Message,
   Answer as WireAnswer,
@@ -63,6 +64,7 @@ export interface TodoItem {
 }
 export interface ChatEvent {
   sessionId: string
+  artifacts?: TurnArtifacts[] | null
   type:
     | "reset"
     | "snapshot"
@@ -140,6 +142,8 @@ export const api = {
     Events.On("reply-versions", event => changed(event.data.connection)),
   continueConversation: service.ContinueConversation,
   previewAttachment: service.PreviewAttachment,
+  previewArtifact: service.PreviewArtifact,
+  downloadArtifact: service.DownloadArtifact,
   searchSessions: service.SearchSessions,
   delete: service.Delete,
   canDelete: service.CanDelete,

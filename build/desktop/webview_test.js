@@ -931,6 +931,13 @@
   if (image.naturalWidth !== 4 || image.naturalHeight !== 4) return
   image.closest("dialog").close()
   await step()
+  ;(await wait(".artifact-card .artifact-file", "webview.txt")).click()
+  const reviewFile = await wait(".artifact-review[open]")
+  if (reviewFile.querySelector(".artifact-stage pre")) return
+  ;(await wait(".artifact-review[open] .artifact-preview")).click()
+  await wait(".artifact-review[open] .artifact-stage pre", "native file read")
+  reviewFile.close()
+  await step()
   ;(await wait(".composer .usage-trigger:not([hidden])")).click()
   const usage = await wait(".usage-dialog[open]", "累计输入")
   await wait(".usage-dialog[open] dt", "对话轮数")

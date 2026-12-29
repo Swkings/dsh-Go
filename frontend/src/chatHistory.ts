@@ -4,6 +4,7 @@ import { tr } from "./i18n"
 import { ThinkingBlock } from "./translation"
 import { CommandLog } from "./commandLog"
 import { FileChanges } from "./fileChanges"
+import { Artifacts } from "./artifacts"
 import { Continuation } from "./continuation"
 import { reportFork } from "./fork"
 import { closeAttachment, renderAttachments } from "./attachment"
@@ -74,6 +75,7 @@ export class ChatHistory {
   readonly root = el("div", "history")
   readonly commands = new CommandLog()
   readonly changes = new FileChanges()
+  readonly artifacts = new Artifacts()
   private records: Message[] = []
 
   get messages() {
@@ -151,6 +153,7 @@ export class ChatHistory {
     this.reading.stop()
     this.continuation.reset()
     this.changes.reset()
+    this.artifacts.suspend()
     closeAttachment()
     this.root.inert = true
     this.idle = false
@@ -166,6 +169,7 @@ export class ChatHistory {
     this.exportButton.hidden = true
     this.commands.clear()
     this.records = []
+    this.artifacts.groups = []
     this.cursor = -1
     this.hasMore = false
   }
@@ -194,11 +198,14 @@ export class ChatHistory {
     // already loaded prefix, replacing the overlapping suffix with host data.
     if (this.cursor >= 0 && event.hasMore && first > this.before && (event.cursor ?? -1) >= this.cursor) {
       this.records = this.records.filter(row => row.seq < first).concat(rows)
+      this.artifacts.groups = this.artifacts.groups.filter(group => group.endSeq < first)
     } else {
       this.records = rows.slice()
+      this.artifacts.groups = []
       this.before = first
       this.hasMore = !!event.hasMore
     }
+    this.artifacts.groups.push(...(event.artifacts ?? []))
     this.cursor = event.cursor ?? -1
     this.root.inert = false
     this.paint(!!event.running, sameScope)
@@ -232,6 +239,7 @@ export class ChatHistory {
       }),
     )
     this.changes.rebuild(this.root, this.records, this.hasMore, running)
+    this.paintArtifacts()
     this.updateVersions()
     this.setIdle(this.idle)
     if (this.hasMore) this.olderButton(this.before)
@@ -240,6 +248,10 @@ export class ChatHistory {
       const current = this.root.querySelector('[data-seq="' + anchor.dataset.seq + '"]')
       if (current) this.scroll.scrollTop += current.getBoundingClientRect().top - top
     }
+  }
+
+  private paintArtifacts() {
+    this.artifacts.rebuild(this.root, this.active, this.subagent ? "" : this.scope, this.hasMore)
   }
 
   append(message: Message) {
@@ -364,6 +376,7 @@ export class ChatHistory {
       const top = anchor?.getBoundingClientRect().top
       const older = page.messages ?? []
       this.records.unshift(...older)
+      this.artifacts.groups.unshift(...(page.artifacts ?? []))
       more.replaceWith(
         ...older.flatMap(message =>
           message.role === "command" ? (this.commands.record(message) ?? []) : this.render(message),
@@ -373,6 +386,7 @@ export class ChatHistory {
       this.before = page.beforeSeq
       this.hasMore = page.hasMore
       this.changes.rebuild(this.root, this.records, this.hasMore)
+      this.paintArtifacts()
       this.updateVersions()
       this.setIdle(this.idle)
       if (this.hasMore) this.olderButton(page.beforeSeq)

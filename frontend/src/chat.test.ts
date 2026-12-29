@@ -50,6 +50,24 @@ beforeEach(() => {
 })
 
 describe("会话同步", () => {
+  it("仅当前订阅的完整回合追加一次交付文件，切换会话后清空", () => {
+    chat.open("a")
+    const target = { sessionId: "a", scope: "current" }
+    const artifacts = [{ turn: 1, endSeq: 6, files: [{ path: "report.pdf", origin: "delivered" }] }]
+    emit({ ...target, type: "snapshot", running: true, messages: [{ role: "assistant", text: "done", seq: 5 }] })
+    emit({ ...target, type: "status", scope: "expired", running: false, artifacts })
+    emit({ ...target, type: "status", running: true, artifacts })
+    expect(find(".artifact-card")).toBeNull()
+    emit({ ...target, type: "status", running: false, artifacts })
+    emit({ ...target, type: "status", running: false, artifacts })
+    expect(chat.root.querySelectorAll(".artifact-card")).toHaveLength(1)
+    expect(find(".artifact-file").textContent).toContain("report.pdf")
+    expect(chat.artifactsButton.hidden).toBe(false)
+    chat.open("b")
+    expect(find(".artifact-card")).toBeNull()
+    expect(chat.artifactsButton.hidden).toBe(true)
+  })
+
   it("待办与用量和时间线共存，切换订阅后忽略旧清单", () => {
     chat.open("a")
     const target = { sessionId: "a", scope: "current" }
