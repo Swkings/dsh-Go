@@ -8,6 +8,7 @@ import {
   Lightbulb,
   MessageSquareText,
   Terminal,
+  TextCursorInput,
   type IconNode,
 } from "lucide"
 import { tr } from "./i18n"
@@ -28,7 +29,10 @@ export function chatSuggestionsSwitch(dialog: HTMLDialogElement) {
     tr("显示起始页的聊天建议"),
     tr("无法确认聊天建议设置已保存，请重试。"),
     on => {
-      for (const list of document.querySelectorAll<HTMLElement>(".chat-suggestions")) list.hidden = !on
+      for (const list of document.querySelectorAll<HTMLElement>(".chat-suggestions")) {
+        list.hidden = !on
+        list.dispatchEvent(new Event("change"))
+      }
     },
   )
 }
@@ -88,20 +92,33 @@ function suggestions(kind: ChatKind): Suggestion[] {
   ]
 }
 
-export function chatSuggestions(kind: ChatKind, insert: (prompt: string) => boolean | void) {
+export type ChatStarter = { title: string; subtitle?: string; text: string }
+
+export function chatSuggestions(
+  kind: ChatKind,
+  insert: (prompt: string) => boolean | void,
+  starters?: readonly ChatStarter[],
+) {
   const cards = el("fieldset", "chat-suggestions")
   cards.hidden = !enabled()
-  cards.setAttribute("aria-label", tr("聊天建议"))
-  for (const [icon, title, detail, prompt] of suggestions(kind)) {
+  if (starters) cards.append(el("legend", "", tr("主机快捷文本")))
+  else cards.setAttribute("aria-label", tr("聊天建议"))
+  const choices = starters
+    ? starters.map<Suggestion>(({ title, subtitle, text }) => [TextCursorInput, title, subtitle ?? "", text])
+    : suggestions(kind)
+  for (const [icon, title, detail, prompt] of choices) {
     const pick = button("", icon)
-    pick.title = prompt
-    pick.setAttribute("aria-label", title + " · " + detail)
+    pick.title = starters ? tr("将“{0}”插入草稿，不会发送", title) : prompt
+    const name = starters ? pick.title : title
+    pick.setAttribute("aria-label", detail ? name + " · " + detail : name)
     const label = el("span")
-    label.append(el("strong", "", title), el("small", "", detail))
+    label.append(el("strong", "", title))
+    if (detail) label.append(el("small", "", detail))
     pick.append(label)
     pick.onclick = () => {
-      if (!cards.isConnected || cards.hidden || cards.disabled) return
-      if (insert(prompt) === false) notify(tr("草稿正在发送，请稍后重试。"))
+      if (!cards.isConnected || cards.hidden || cards.disabled || document.hidden) return
+      if (insert(prompt) === false)
+        notify(starters ? tr("输入框正忙或正在编辑命令，无法插入快捷文本。") : tr("草稿正在发送，请稍后重试。"))
     }
     cards.append(pick)
   }

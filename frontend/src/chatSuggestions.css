@@ -8,6 +8,7 @@
   padding: 0;
   border: 0;
 }
+.chat-suggestions legend { color: var(--muted); font-size: .85em; margin-bottom: 6px; }
 .chat-suggestions button {
   justify-content: start;
   padding: 12px;

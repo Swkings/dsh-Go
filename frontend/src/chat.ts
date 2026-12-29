@@ -12,7 +12,7 @@ import { sendFiles } from "./promptFiles"
 import { mergeSharedText } from "./shareText"
 import { DraftStore } from "./draftStore"
 import { showDraftImport } from "./draftImport"
-import { chatSuggestions } from "./chatSuggestions"
+import { ChatStarters } from "./chatStarters"
 import { NewChatOptions } from "./newChatOptions"
 import type { ReplyTarget } from "./replyVersions"
 import type { ReplyIndex } from "./replyIndex"
@@ -90,6 +90,10 @@ export class Chat {
   private updateQuestions = () => this.composer.setQuestions(pendingQuestions(this.requests))
   private drafts = new Map<string, Draft>()
   private welcome = el("div", "new-chat")
+  private starters = new ChatStarters(this.welcome, (text, custom) => {
+    if (this.root.hidden || this.call) return
+    return custom ? this.composer.insertQuickAction(text) : this.composer.restoreText(text)
+  })
   private options = new NewChatOptions(draft => {
     this.store?.change(this.active, draft.text, draft.setup)
     void this.flushDrafts()
@@ -386,19 +390,7 @@ export class Chat {
   }
 
   private showSuggestions() {
-    this.welcome.querySelector(".chat-suggestions")?.remove()
-    if (this.active) return
-    const cards = chatSuggestions("dsh", text => {
-      if (!this.root.hidden && !this.call) return this.composer.restoreText(text)
-    })
-    this.welcome.append(cards)
-    if (this.store) {
-      // Insert only after a restored draft can no longer be displaced.
-      cards.disabled = true
-      void this.store.ready.then(() => {
-        cards.disabled = false
-      })
-    }
+    this.starters.bind(this.active, this.store?.ready)
   }
 
   reset() {
