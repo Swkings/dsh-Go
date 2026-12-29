@@ -954,6 +954,10 @@ export function TavernRemovePack(ref: tavern$0.PackRef, expected: tavern$0.PackR
     return $Call.ByID(646829590, ref, expected, operationID);
 }
 
+export function TavernRolls(cardID: string, id: string): $CancellablePromise<tavern$0.RollPanel> {
+    return $Call.ByID(1784421585, cardID, id);
+}
+
 export function TavernRunDirector(cardID: string, id: string, channel: tavern$0.Channel): $CancellablePromise<tavern$0.DirectorState> {
     return $Call.ByID(3737581384, cardID, id, channel);
 }
@@ -1036,6 +1040,10 @@ export function TavernSetPrompts(cardID: string, id: string, choice: tavern$0.Pr
 
 export function TavernSetRemember(cardID: string, id: string, enabled: boolean, expectedRevision: string): $CancellablePromise<void> {
     return $Call.ByID(3540391322, cardID, id, enabled, expectedRevision);
+}
+
+export function TavernSetRolls(cardID: string, id: string, enabled: boolean, expectedRevision: string): $CancellablePromise<void> {
+    return $Call.ByID(861141263, cardID, id, enabled, expectedRevision);
 }
 
 export function TavernSetStateEnabled(cardID: string, id: string, revision: string, enabled: boolean): $CancellablePromise<tavern$0.StateSnapshot> {

@@ -60,6 +60,8 @@ export type {
     Recent,
     RememberPanel,
     RememberProposal,
+    RollEntry,
+    RollPanel,
     Script,
     ScriptButton,
     ScriptCatalog,

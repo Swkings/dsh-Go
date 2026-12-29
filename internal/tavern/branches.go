@@ -29,6 +29,7 @@ type node struct {
 	Memories       *directorMemories            `json:",omitempty"`
 	Remember       *rememberCollection          `json:",omitempty"`
 	RollEnabled    bool                         `json:",omitempty"`
+	RollRevision   uint64                       `json:",omitempty"`
 	RollTurns      []string                     `json:",omitempty"`
 	DirectorEvent  string                       `json:",omitempty"`
 	Usage          *ReportedUsage               `json:",omitempty"`

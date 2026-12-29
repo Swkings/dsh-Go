@@ -513,6 +513,27 @@ export interface RememberProposal {
     "keywords": string[] | null;
 }
 
+export interface RollEntry {
+    "source": number;
+    "status": string;
+    "code": string;
+    "dice": string;
+    "label": string;
+    "values": number[] | null;
+    "modifier": number;
+    "total": number;
+    "target": number | null;
+    "pass": boolean | null;
+}
+
+export interface RollPanel {
+    "enabled": boolean;
+    "protected": boolean;
+    "receiptsUnavailable": boolean;
+    "revision": string;
+    "receipts": RollEntry[] | null;
+}
+
 export interface Script {
     "source": string;
     "assetId": string;

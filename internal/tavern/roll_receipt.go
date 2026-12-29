@@ -75,6 +75,31 @@ func readRolls(path string) (*rollLedger, error) {
 	return &b, nil
 }
 
+// A missing file is only an empty history if the tree has no evidence of
+// previous rolls. Never start again from an older or incomplete ledger.
+func (t tree) rollLedger(path string) (*rollLedger, error) {
+	b, err := readRolls(path)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, v := range b.Records {
+		seen[v.TurnID] = true
+		r := v.Receipt
+		if r.Status == "committed" && (r.Committed == nil || !*r.Committed || r.Result == nil || r.Result.Label != nil && privacy.Sensitive(*r.Result.Label)) {
+			return nil, errShelfStorage
+		}
+	}
+	for i := range t {
+		for _, turn := range t[i].RollTurns {
+			if !seen[turn] {
+				return nil, errShelfStorage
+			}
+		}
+	}
+	return b, nil
+}
+
 func (r rollReceipt) unresolved() rollReceipt {
 	r.Status, r.Committed, r.Result = "unresolved", nil, nil
 	r.Error = storyObject{"code": "result_unconfirmed"}
@@ -114,7 +139,7 @@ func (run *modelTurn) recordRoll(ctx context.Context, key rollKey, raw []byte, n
 		return rollReceipt{}, err
 	}
 	path := strings.TrimSuffix(run.path, ".tree")
-	b, err := readRolls(path)
+	b, err := run.t.rollLedger(path)
 	if err != nil {
 		return rollReceipt{}, err
 	}
@@ -182,27 +207,36 @@ func (run *modelTurn) bindRolls(child int, turnID string) {
 // Caller holds the library lock. Only an explicitly opened manager reads
 // receipts. Chat, JSONL and prompt projection need no access to this file.
 func (t tree) nodeRolls(path string, child int) ([]rollReceipt, error) {
-	if !t[0].RollEnabled || child <= 0 || child >= len(t) || len(t[child].RollTurns) == 0 || !t[child].visible() || t[child].role() != "assistant" || t[child].isNarrator() {
+	if !t[0].RollEnabled || t.protectedBranch(t.leaf()) {
 		return nil, nil
 	}
-	leaf := t.leaf()
-	current := leaf
-	for current > child {
-		current = t[current].Parent
+	rows, err := t.branchRolls(path)
+	return rows[child], err
+}
+
+func (t tree) branchRolls(path string) (map[int][]rollReceipt, error) {
+	source := map[string]int{}
+	for i := t[0].Next; i != 0; i = t[i].Next {
+		n := t[i]
+		if !n.visible() || n.role() != "assistant" || n.isNarrator() {
+			continue
+		}
+		for _, turn := range n.RollTurns {
+			source[turn] = i
+		}
 	}
-	if current != child || t.protectedBranch(leaf) {
+	if len(source) == 0 {
 		return nil, nil
 	}
-	b, err := readRolls(path)
+	b, err := t.rollLedger(path)
 	if err != nil {
 		return nil, err
 	}
-	var out []rollReceipt
+	rows := map[int][]rollReceipt{}
 	for _, v := range b.Records {
-		if slices.Contains(t[child].RollTurns, v.TurnID) {
-			r, _ := v.Receipt.replay()
-			out = append(out, r)
+		if child := source[v.TurnID]; child > 0 {
+			rows[child] = append(rows[child], v.Receipt)
 		}
 	}
-	return out, nil
+	return rows, nil
 }
