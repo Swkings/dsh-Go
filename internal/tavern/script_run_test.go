@@ -119,6 +119,40 @@ func TestScriptProtectedSources(t *testing.T) {
 	}
 }
 
+func TestScriptPackProtection(t *testing.T) {
+	l, card, id := directorLibrary(t, `{"name":"Guide","first_mes":"Welcome"}`, "")
+	room := PackTarget{Kind: "chat", CardID: card, ChatID: id}
+	addBound(t, l, room, directorEveryPack(t, l, "ordinary", `{"director":{"secretSlots":null}}`))
+	key := addScript(t, l, card, id, `
+		await triggerSlash("/echo " + getChatMessages(-1)[0].message)
+		eventOnButton("Save", () => triggerSlash("/setinput draft"))
+	`)
+	in, err := l.scriptInput(t.Context(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Bindings can change without changing either the tree or script digest.
+	global := PackTarget{Kind: "global"}
+	guard := addBound(t, l, global, directorEveryPack(t, l, "protected", `{"director":{"secretSlots":{}}}`))
+	for _, button := range []string{"", "Save"} {
+		got, err := l.RunScript(t.Context(), card, id, key.digest, button)
+		if !errors.Is(err, errScriptProtected) || got.Input != nil || len(got.Echoes) != 0 {
+			t.Errorf("protected pack allowed action %q: %v", button, err)
+		}
+	}
+	draft := "discard"
+	out := scriptvm.Result{Variables: map[string]any{"flag": true}, Input: &draft}
+	got, err := l.publishScript(t.Context(), key, in.Variables, out)
+	if !errors.Is(err, errScriptProtected) || got.Input != nil || got.Changed || savedLocal(t, l, card, id)["flag"] != nil {
+		t.Error("published after a protected binding became active", err)
+	}
+	editBound(t, l, global, PackEdit{Kind: "setEnabled", BindingID: guard, Enabled: new(false)})
+	got, err = l.RunScript(t.Context(), card, id, key.digest, "Save")
+	if err != nil || got.Input == nil || *got.Input != "draft" || len(got.Echoes) != 1 || got.Echoes[0] != "Welcome" {
+		t.Fatal("inactive guard blocked an ordinary binding", err)
+	}
+}
+
 func TestScriptRecheckBeforePublish(t *testing.T) {
 	l, card, id := directorLibrary(t, `{"name":"Guide","first_mes":"first"}`, "")
 	key := addScript(t, l, card, id, `await replaceVariables({flag:true})`)
