@@ -18,10 +18,10 @@ import (
 )
 
 // Real AgentHub, commands, inventory vendor, upgrade and instruction file I/O.
-// The backend only replays local history and offers two paths in the test HOME.
+// The fixture only reads and writes in the test HOME and never runs a CLI.
 const contextServer = `
 import {createServer} from 'node:http'
-import {existsSync} from 'node:fs'
+import {existsSync,appendFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {AgentHub} from './lib/agents/hub.js'
 import {createAgentRoutes} from './lib/agents/routes.js'
@@ -34,6 +34,10 @@ const listing = () => ({
 const backend = {id:'codex',descriptor:{label:'Fixture'}, async open(target){
   return {ref:{backendId:'codex',sessionId:target.sessionId}, cwd, status:'idle',
     capabilities:{native:{},inventory:listing},subscribe:()=>()=>{},async dispose(){},
+    async submit(input,placement){
+      appendFileSync(join(cwd,'deliveries'),JSON.stringify({input,placement})+'\n')
+      return {accepted:true}
+    },
     async history(){return [
       {type:'goal.change', operation:'set',goal:{id:'g',objective:'target',phase:'active'}},
       {type:'todo.write',items:[{content:'done',status:'completed'}, {content:'next',status:'pending'}]},
@@ -51,15 +55,12 @@ const server=createServer().on('upgrade',(req,socket,head)=>routes.upgrade(req,s
 server.listen(0,'127.0.0.1',()=>console.log(server.address().port))
 `
 
-func TestSessionContextHost(t *testing.T) {
+func agentFixture(t *testing.T) (context.Context, *Client, string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	node, root := isolatedHost(t, ctx)
 	home := filepath.Dir(root)
-	path := filepath.Join(home, "AGENTS.md")
-	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	cmd := exec.CommandContext(ctx, node, "--input-type=module", "-e", contextServer)
 	cmd.Dir = "../../runtime/agent-host"
 	cmd.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=" + home, "DSH_HOME=" + filepath.Join(home, ".dsh"), "DSH_GO_NO_HOST_ENV_PROBE=1"}
@@ -70,12 +71,20 @@ func TestSessionContextHost(t *testing.T) {
 	if err = cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { cancel(); _ = cmd.Wait() }()
+	t.Cleanup(func() { cancel(); _ = cmd.Wait() })
 	port, err := bufio.NewReader(output).ReadString('\n')
 	if err != nil {
 		t.Fatal("isolated AgentHub did not start")
 	}
-	client := &Client{endpoint: "http://127.0.0.1:" + strings.TrimSpace(port), http: &http.Client{}}
+	return ctx, &Client{endpoint: "http://127.0.0.1:" + strings.TrimSpace(port), http: &http.Client{}}, home
+}
+
+func TestSessionContextHost(t *testing.T) {
+	ctx, client, home := agentFixture(t)
+	path := filepath.Join(home, "AGENTS.md")
+	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	ch, err := client.Agents(ctx, func(fields) {})
 	if err != nil {
 		t.Fatal(err)
