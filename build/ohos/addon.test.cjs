@@ -162,7 +162,8 @@ if (target?.ssh) {
           name: "Bird", first_mes: "Hello", extensions: {
             TavernHelper_scripts: [{
               id: "signal", enabled: true, name: "Signal",
-              content: "eventOn('MESSAGE_RECEIVED', () => triggerSlash('/echo ' + getChatMessages(-1)[0].message))",
+              content: "const echo = () => triggerSlash('/echo ' + getChatMessages(-1)[0].message); " +
+                "eventOn('MESSAGE_RECEIVED', echo); eventOn('MESSAGE_SENT', echo)",
             }],
           },
         },
@@ -192,6 +193,16 @@ if (target?.ssh) {
     const initial = document(null, picker)
     await assert.rejects(initial.call("TavernPreviewMigration", false), /ohos\/unsupported/)
     const {id} = await initial.call("TavernImportCard")
+    const manual = await initial.call("TavernNewChat", id, "Sailor")
+    const sent = await initial.call("TavernSendOnly", id, manual.id, "manual line")
+    assert.ok(sent.scriptSent)
+    assert.equal(sent.scriptReply, undefined)
+    const [candidate] = (await initial.call("TavernChatScripts", id, manual.id)).scripts
+    assert.equal(candidate.sentAvailable, true)
+    const dispatch = method => initial.call(method, id, manual.id, candidate.digest, sent.scriptSent)
+    await assert.rejects(dispatch("TavernRunReplyScript"), /tavern\/script-stale/)
+    assert.deepEqual((await dispatch("TavernRunSentScript")).echoes, ["manual line"])
+    await assert.rejects(dispatch("TavernRunSentScript"), /tavern\/script-stale/)
     const chat = await initial.call("TavernImportChat", id)
     const book = await initial.call("TavernImportBook")
     await initial.call("TavernUseBook", id, chat.id, book, true)
