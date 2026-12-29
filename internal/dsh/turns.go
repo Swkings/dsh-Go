@@ -8,20 +8,32 @@ import (
 // Keep both edges. A history page can end halfway through a turn, and the
 // live stream can complete a turn that began in an earlier snapshot.
 type TurnBoundary struct {
-	Seq       int64 `json:"seq"`
-	Turn      int64 `json:"turn"`
-	Start     bool  `json:"start"`
-	Completed bool  `json:"completed"`
+	Time      int64  `json:"time,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Seq       int64  `json:"seq"`
+	Turn      int64  `json:"turn"`
+	Start     bool   `json:"start"`
+	Completed bool   `json:"completed"`
 }
 
 func boundary(e object, seq int64) TurnBoundary {
 	data := obj(e["data"])
 	turn, _ := integer(data["turn"])
+	at, _ := integer(e["time"])
+	var reason string
+	if e["type"] == "turn/end" {
+		kind := str(obj(data["reason"])["kind"])
+		switch kind {
+		case "completed", "aborted", "max-tokens", "error", "blocked", "interrupted":
+			reason = kind
+		}
+	}
 	return TurnBoundary{
+		Time: at, Reason: reason,
 		Seq:       seq,
 		Turn:      turn,
 		Start:     e["type"] == "turn/start",
-		Completed: e["type"] == "turn/end" && obj(data["reason"])["kind"] == "completed",
+		Completed: reason == "completed",
 	}
 }
 

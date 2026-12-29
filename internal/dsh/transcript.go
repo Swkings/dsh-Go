@@ -8,6 +8,7 @@ import (
 )
 
 type Event struct {
+	Marks            []TurnMark        `json:"marks,omitempty"`
 	Turns            []TurnBoundary    `json:"turns,omitempty"`
 	ArtifactBase     string            `json:"-"`
 	Artifacts        []TurnArtifacts   `json:"artifacts,omitempty"`
@@ -149,6 +150,7 @@ func durableMessage(e object, seq int64) *Message {
 var errGap = errors.New("dsh/follow-discontinuity")
 
 type transcript struct {
+	marks           []TurnMark
 	awaitForkPrompt bool
 	emit            func(Event)
 	opened          bool
@@ -197,6 +199,7 @@ func (t *transcript) apply(d delivery) error {
 			return errGap
 		}
 		t.seq = seq
+		t.marks = turnMark(t.marks, e, seq)
 		if t.approvals.observe(e, seq) {
 			t.approvals.refresh(t.emit)
 			if e["type"] == "turn/end" {
@@ -230,8 +233,9 @@ func (t *transcript) apply(d delivery) error {
 			}
 			t.emit(Event{
 				Type: "status", Todos: t.todos.items, Running: t.turnRunning, TurnEnd: outcome, Message: finished,
-				Artifacts: artifacts, Turns: []TurnBoundary{boundary(e, seq)},
+				Artifacts: artifacts, Turns: []TurnBoundary{boundary(e, seq)}, Marks: t.marks,
 			})
+			t.marks = nil
 		}
 		var own *int64
 		if forkBoundary(e) {
@@ -254,6 +258,7 @@ func (t *transcript) apply(d delivery) error {
 }
 
 type Page struct {
+	Marks     []TurnMark      `json:"marks,omitempty"`
 	Turns     []TurnBoundary  `json:"turns,omitempty"`
 	Artifacts []TurnArtifacts `json:"artifacts,omitempty"`
 	Messages  []Message       `json:"messages"`
@@ -300,6 +305,7 @@ func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
 		if i == 0 {
 			page.BeforeSeq = seq
 		}
+		page.Marks = turnMark(page.Marks, e, seq)
 		if t.emit != nil {
 			t.approvals.observe(e, seq)
 			t.todos.observe(e, seq)
@@ -349,7 +355,7 @@ func (t *transcript) snapshot(item object) error {
 	}
 	t.emit(Event{
 		Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items, ArtifactBase: t.artifacts.cwd,
-		Messages: page.Messages, Artifacts: page.Artifacts, Turns: page.Turns, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
+		Messages: page.Messages, Artifacts: page.Artifacts, Turns: page.Turns, Marks: page.Marks, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
 		Running: t.turnRunning, OwnForkPrompt: own, ToolActive: len(t.approvals.calls) > 0,
 	})
 	t.approvals.refresh(t.emit)

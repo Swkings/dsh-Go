@@ -53,6 +53,7 @@ export type {
     SpeechPreparation,
     SpeechProvider,
     SpeechSelection,
+    StepUsage,
     SubagentCandidate,
     SubagentModels,
     SubagentRoute,
@@ -69,5 +70,6 @@ export type {
     TimelineTarget,
     TranslationLimits,
     TurnArtifacts,
-    TurnBoundary
+    TurnBoundary,
+    TurnMark
 } from "./models.js";

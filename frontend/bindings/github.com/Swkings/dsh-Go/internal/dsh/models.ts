@@ -236,6 +236,7 @@ export interface NativePanels {
 }
 
 export interface Page {
+    "marks"?: TurnMark[] | null;
     "turns"?: TurnBoundary[] | null;
     "artifacts"?: TurnArtifacts[] | null;
     "messages": Message[] | null;
@@ -428,6 +429,14 @@ export interface SpeechSelection {
     "language": string;
 }
 
+export interface StepUsage {
+    "input": number;
+    "read": number;
+    "write": number;
+    "output": number;
+    "reasoning": number;
+}
+
 export interface SubagentCandidate {
     "route": SubagentRoute;
     "providerName": string;
@@ -556,8 +565,27 @@ export interface TurnArtifacts {
  * live stream can complete a turn that began in an earlier snapshot.
  */
 export interface TurnBoundary {
+    "time"?: number;
+    "reason"?: string;
     "seq": number;
     "turn": number;
     "start": boolean;
     "completed": boolean;
+}
+
+/**
+ * History pages split anywhere, including between approval and dispatch.
+ * Project only timing, counts and join keys, never arguments or stream chunks.
+ */
+export interface TurnMark {
+    "seq": number;
+    "time": number;
+    "kind": string;
+    "step"?: number;
+    "first"?: number;
+    "usage"?: StepUsage | null;
+    "call"?: string;
+    "approval"?: string;
+    "question"?: boolean;
+    "failed"?: boolean;
 }
