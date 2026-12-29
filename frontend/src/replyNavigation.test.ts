@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
   send: vi.fn(),
   forkPrompt: vi.fn(),
 }))
-vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn(), rpc: async () => null }))
 
 let chat: Chat
 let emit: (event: ChatEvent) => void

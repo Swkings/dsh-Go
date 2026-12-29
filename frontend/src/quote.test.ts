@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
   applyChatOption: vi.fn(),
   promptConnection: vi.fn(),
 }))
-vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn(), rpc: async () => null }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
 const navigate = vi.fn()

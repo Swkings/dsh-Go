@@ -20,6 +20,7 @@ import { reviewExport } from "./export"
 import { Compaction } from "./compaction"
 import { Timeline } from "./timeline"
 import { TodoDock } from "./todos"
+import { GoalDock } from "./goalDock"
 import { ChatHistory } from "./chatHistory"
 import { ChatActivity, ChatUI } from "./chatUI"
 import { streamMarkdown } from "./streamMarkdown"
@@ -57,6 +58,7 @@ export class Chat {
   readonly panels = new SessionPanels()
   private timeline = new Timeline()
   private todos = new TodoDock()
+  private goal = new GoalDock()
   private usage = new Usage()
   private inbox = new Inbox(
     text => this.composer.restoreText(text),
@@ -70,6 +72,7 @@ export class Chat {
     this.history.setHidden(hidden)
     this.runningStatus.setHidden(!!hidden.activityStrip)
     this.todos.setHidden(!!hidden.todoPill)
+    this.goal.setHidden(!!hidden.goalBar)
     this.panels.setHidden(!!hidden.pluginCapsule)
     this.bottom()
   })
@@ -142,6 +145,7 @@ export class Chat {
       this.pending,
       this.timeline.root,
       this.todos.root,
+      this.goal.root,
       this.inbox.root,
       this.compaction.root,
       this.history.reading.root,
@@ -265,6 +269,7 @@ export class Chat {
     this.panels.relabel()
     this.timeline.relabel()
     this.todos.relabel()
+    this.goal.relabel()
     this.inbox.relabel()
     this.runningStatus.relabel()
   }
@@ -424,6 +429,7 @@ export class Chat {
     this.active = id
     this.root.classList.toggle("is-new", !id)
     this.history.clear(id)
+    this.goal.close()
     this.chatUI.close()
     this.usage.update()
     this.pending.inert = false
@@ -712,6 +718,7 @@ export class Chat {
     this.clearRequests()
     this.draft.replaceChildren()
     this.history.suspend()
+    this.goal.close()
     this.chatUI.close()
     this.pending.inert = true
     this.composer.syncing(true)
@@ -753,6 +760,7 @@ export class Chat {
         this.composer.syncing(false)
         this.history.snapshot(event)
         this.chatUI.bind(this.active, this.scope)
+        this.goal.bind(this.active, this.scope)
         this.todos.update(event.todos, !!event.running)
         this.inbox.open(this.active, !!event.running)
         this.draft.replaceChildren()

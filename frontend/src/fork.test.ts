@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock("./api", () => ({
   api,
+  rpc: async () => null,
   subscribe: (_: string, __: unknown, next: (event: unknown) => void) => {
     queueMicrotask(() => next({ type: "ready" }))
     return vi.fn()

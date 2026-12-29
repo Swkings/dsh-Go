@@ -1,0 +1,18 @@
+.goal-dock {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.goal-dock .truncate { flex: 1; min-width: 0; text-align: start; color: var(--ink); }
+.goal-dock strong { white-space: nowrap; }
+.goal-dock[data-state="paused"] :not(strong:first-of-type) { color: var(--muted); }
+.goal-dock[data-state="blocked"] :is(svg:first-child, strong:last-of-type) { color: var(--danger); }
+.goal-sheet { max-height: 85vh; overflow: auto; overscroll-behavior: contain; }
+.goal-sheet .task-controls .tool-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.goal-sheet .task-controls button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }

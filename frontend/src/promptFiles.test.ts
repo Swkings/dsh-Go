@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
   inbox: vi.fn(async () => ({ items: [] })),
   create: vi.fn(),
 }))
-vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn(), rpc: async () => null }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
 const MiB = 1024 * 1024

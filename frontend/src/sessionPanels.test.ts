@@ -17,7 +17,7 @@ const service = vi.hoisted(() => ({
   ReadNativePanel: vi.fn(),
   InvokeNativePanelCopy: vi.fn(),
 }))
-vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn(), rpc: async () => null }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 
 let chat: Chat

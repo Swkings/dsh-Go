@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
   send: vi.fn(),
   sendWithFiles: vi.fn(),
 }))
-vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn(), rpc: async () => null }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
 const text = "请检查变更"
