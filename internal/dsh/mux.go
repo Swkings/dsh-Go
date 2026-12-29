@@ -17,14 +17,15 @@ var errDisconnected = errors.New("dsh/mux-disconnected")
 // Each generation has exactly one $events stream. Opening separate sockets
 // for tools would let a tool receive a chat approval instead of the chat.
 type mux struct {
-	tunnel   *remote.Session
-	socket   *websocket.Conn
-	clientID string
-	home     string
-	eventsID string
-	ready    chan struct{}
-	done     chan struct{}
-	err      error
+	tunnel    *remote.Session
+	socket    *websocket.Conn
+	clientID  string
+	home      string
+	eventsID  string
+	listScope string
+	ready     chan struct{}
+	done      chan struct{}
+	err       error
 
 	mu             sync.Mutex
 	streams        map[string]*subscription
@@ -116,6 +117,7 @@ func (m *mux) serve(c *Client) error {
 	}
 	m.clientID = str(value["clientId"])
 	m.home = str(obj(value["host"])["home"])
+	m.listScope = uuid()
 	close(m.ready)
 	cancel()
 	for {

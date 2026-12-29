@@ -56,7 +56,7 @@ func (m *mux) watchSessions(ctx context.Context, emit func(Event)) error {
 		delete(m.streams, id)
 		m.mu.Unlock()
 	}()
-	emit(Event{Type: "ready"})
+	emit(Event{Type: "ready", Scope: m.listScope})
 	pending, changed, due := m.sessionAttention()
 	if len(pending) > 0 {
 		emit(Event{Type: "attention", Pending: pending})
