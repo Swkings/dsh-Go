@@ -57,6 +57,7 @@ func main() {
 		BackgroundColour: application.NewRGB(248, 249, 252),
 		URL:              "/",
 	})
+	rememberWindowBounds(app, window)
 	if tray {
 		service.UpdateTray = installTray(app, window, service)
 	}
