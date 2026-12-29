@@ -6,6 +6,7 @@ import { action, confirmAction, field, rename, row } from "./common"
 import { AgentTranscript, type Frame } from "./agentTranscript"
 import { agentTransfer, type Transfer } from "./agentTransfer"
 import { agentFiles, agentInput } from "./agentFiles"
+import { agentImageLimits, fitAgentImages, type AgentImage } from "./agentImages"
 
 function approval(key: string, event: Frame, agent: AgentTarget["agent"]) {
   const req = event.request
@@ -108,24 +109,33 @@ export function agentChat(
   const top = row(action(tr("返回列表"), leave), title, close)
   if (peer) top.prepend(el("span", "muted", tr("远端 · {0}", peer)))
   const files = agentFiles(snapshot, target)
+  const limits = agentImageLimits(caps.images)
+  let disposed = false
+  let prepared: { id: string; images: AgentImage[]; placement: string } | undefined
   const composer = new Composer(
     async draft => {
-      const images = draft.images.map(({ name, mediaType, data }) => ({ name, mediaType, base64: data }))
-      const input = {
-        text: draft.text,
-        clientMessageId: draft.requestID,
-        images: images.length ? images : undefined,
+      const id = draft.requestID
+      // Both placement and the exact encoded bytes enter the host fingerprint.
+      if (prepared?.id !== id) prepared = undefined
+      if (draft.images.length && !prepared) {
+        const images = await fitAgentImages(draft.images, limits)
+        if (disposed || draft.requestID !== id)
+          throw new Error(tr("Agent 会话连接已变更，请重新打开会话并核对消息。"))
+        prepared = { id, images, placement: state.target ? "followup" : "turn" }
       }
-      const placement = state.target ? "followup" : "turn"
+      const placement = prepared?.placement ?? (state.target ? "followup" : "turn")
+      const input = { text: draft.text, clientMessageId: id, images: prepared?.images }
       if (draft.files.length) {
         if (!files) throw new Error(tr("当前会话不支持发送普通文件。"))
-        return files.send(draft, placement, input.images)
+        await files.send(draft, placement, input.images)
+      } else {
+        const result = await agent("submit", { key, input, placement })
+        if (!result?.accepted) {
+          if (result?.dropped === true) draft.requestID = ""
+          throw new Error(result?.reason || tr("主机未确认接收消息"))
+        }
       }
-      const result = await agent("submit", { key, input, placement })
-      if (!result?.accepted) {
-        if (result?.dropped === true) draft.requestID = ""
-        throw new Error(result?.reason || tr("主机未确认接收消息"))
-      }
+      prepared = undefined
     },
     async () => {
       if (!state.target) return
@@ -133,7 +143,7 @@ export function agentChat(
       notify(result.outcome === "skipped" ? tr("原回合已结束") : tr("等待回合结束…"))
     },
     {
-      images: !!caps.images,
+      images: !!limits,
       fileActions: files?.actions,
       placeholder: tr("给 {0} 发送消息…", snapshot.backendId),
     },
@@ -180,6 +190,8 @@ export function agentChat(
   draft.text = transfer.draft
   const stopTransfer = agentTransfer(controls, snapshot, target, transfer, draft)
   const dispose = () => {
+    disposed = true
+    prepared = undefined
     files?.dispose()
     stopTransfer()
   }
