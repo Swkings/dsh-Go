@@ -17,7 +17,10 @@ func TestDartTavernPackEvents(t *testing.T) {
 	if root == "" {
 		t.Skip("DSH_DART_TAVERN unset, Dart tavern not run")
 	}
-	for _, mode := range []string{"local", "ordinary state", "native", "mixed host", "mixed root", "split fields", "combined", "story host", "story pack", "same story"} {
+	for _, mode := range []string{
+		"local", "ordinary state", "native", "mixed host", "mixed root", "split fields",
+		"override field", "override host", "combined", "story host", "story pack", "same story",
+	} {
 		t.Run(mode, func(t *testing.T) { compareDartPackEvents(t, root, mode) })
 	}
 }
@@ -26,8 +29,8 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 	combined := mode == "combined" || mode == "story host"
 	sameStory := mode == "same story"
 	native := mode == "native"
-	splitFields := mode == "split fields"
-	mixedRoot, mixedHost := mode == "mixed root" || splitFields, mode == "mixed host"
+	patchField := mode == "split fields" || mode == "override field"
+	mixedRoot, mixedHost := mode == "mixed root" || patchField, mode == "mixed host" || mode == "override host"
 	packState := native || mixedRoot || mixedHost
 	ordinary := mode == "ordinary state" || combined || packState
 	ext := storyFixture(t, localPackEvents)
@@ -53,20 +56,33 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		ext["story"] = storyFixture(t, chapter)
 	}
 	manifest := storyObject{"formatVersion": 1, "packId": "bells", "packVersion": "1", "dshgo": ext}
+	var childPatch storyObject
 	if packState {
 		manifest = nativeEventManifest(t, "1")
 		ext = manifest["dshgo"].(storyObject)
+		if patchField || mode == "override host" {
+			childPatch = splitEventField(manifest)
+		}
 		if mixedHost {
 			removeEventRoot(manifest)
+			if mode == "override host" {
+				// The same pack is bound twice. Dart records both the first
+				// binding and the host as predecessors of the winning patch.
+				manifest["schemaPatches"] = []any{childPatch}
+			}
 		} else {
 			host = nil
 		}
 	}
-	var childPatch storyObject
-	if splitFields {
-		// Both registries read /locked and try a write restricted to the user.
-		// The second binding owns that field, while the first owns /cargo.
-		childPatch = splitEventField(manifest)
+	if mode == "override field" || mode == "override host" {
+		// Without the override, the guard fails and the field is
+		// writable by rules. Both the initial value and policy must win.
+		base := ext
+		if mixedHost {
+			base = host
+		}
+		schema := base["state"].(storyObject)["schema"].(storyObject)
+		schema["properties"].(storyObject)["locked"] = storyObject{"type": "integer", "default": 4}
 	}
 	registry := ext["director"].(storyObject)["eventRules"].(storyObject)
 	first := packRows(registry["rules"])[0]
@@ -95,7 +111,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		extra = storyCopy(manifest).(storyObject)
 		extra["packId"], extra["packVersion"] = "harbor", "rules"
 		removeEventRoot(extra)
-		if splitFields {
+		if patchField {
 			extra["schemaPatches"] = []any{childPatch}
 		}
 	}

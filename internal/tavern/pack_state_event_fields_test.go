@@ -39,8 +39,9 @@ func TestPackStateEventFieldOwners(t *testing.T) {
 		t.Fatal("another installation acquired the same field binding")
 	}
 	packs[0].Bindings[1].PackRef.InstalledPackID = "installed"
-	if repeated := compose(addon, addon); repeated.id != "" {
-		t.Fatal("field replacement eligible")
+	if repeated := compose(addon, addon); repeated.events == nil || !repeated.permits(repeated, saved, false) ||
+		repeated.permits(cfg, saved, false) || repeated.permits(moved, saved, false) {
+		t.Fatal("field override must retain its own winner and shadowed sources")
 	}
 	renamed := storyCopy(addon).(storyObject)
 	packRows(renamed["schemaPatches"])[0]["path"] = "/new"
@@ -49,7 +50,12 @@ func TestPackStateEventFieldOwners(t *testing.T) {
 	if !cfg.permits(cfg, saved, false) || compose(renamed, nil).permits(cfg, saved, false) || compose(nil, nil).permits(cfg, saved, false) {
 		t.Fatal("ownership changed for an absent field")
 	}
-	for _, bad := range []string{"hidden", "init", "root child"} {
+	child := storyCopy(addon).(storyObject)
+	packRows(child["schemaPatches"])[0]["path"] = "/cargo"
+	if compose(child, nil).events == nil {
+		t.Fatal("public child of the root cannot be overridden")
+	}
+	for _, bad := range []string{"hidden", "init", "root"} {
 		candidate := storyCopy(addon).(storyObject)
 		slot := packRows(candidate["schemaPatches"])[0]
 		switch bad {
@@ -57,8 +63,8 @@ func TestPackStateEventFieldOwners(t *testing.T) {
 			slot["node"].(storyObject)["x-dsh-hidden"] = true
 		case "init":
 			candidate["dshgo"] = storyObject{"state": storyObject{"init": storyObject{"cargo": 4}}}
-		case "root child":
-			slot["path"] = "/cargo"
+		case "root":
+			slot["path"] = ""
 		}
 		if compose(candidate, nil).id != "" {
 			t.Fatal("unsafe schema amendment", bad)
