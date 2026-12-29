@@ -78,7 +78,7 @@ func TestReplaySharedDocumentRejectsBeforePreview(t *testing.T) {
 		{"empty.md", [][]byte{nil}, "share/document", 0},
 		{"fake.txt", [][]byte{{'a', 0, 'b'}, nil}, "share/document", 0},
 		{"invalid.txt", [][]byte{{0xff}, nil}, "share/document", 0},
-		{"limit.csv", [][]byte{[]byte("ab")}, "share/too-large", replayFileLimit - 1},
+		{"limit.csv", [][]byte{[]byte("ab")}, "share/too-large", sharedBatchMax - 1},
 		{"private.md", [][]byte{append(bytes.Repeat([]byte("x"), sharedChunkSize-3), []byte("密")...), []byte("码："), nil}, "share/private", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
