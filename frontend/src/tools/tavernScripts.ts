@@ -4,6 +4,7 @@ import { tr, translatedLabels } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { row } from "./common"
+import type { scriptListener } from "./tavernScriptListener"
 import { openScriptPanel } from "./tavernScriptPanel"
 import { tavernError } from "./tavernError"
 import "./tavernScripts.css"
@@ -20,6 +21,7 @@ export function showScripts(
   cardID: string,
   chat: Chat,
   draft: HTMLTextAreaElement,
+  listener: ReturnType<typeof scriptListener>,
   saved: () => Promise<void>,
 ) {
   const { id } = chat
@@ -119,18 +121,16 @@ export function showScripts(
             ),
       ),
     )
+    let state: ReturnType<typeof listener.review> | undefined
     if ("delivery" in action) {
       const { original, delivery } = action
       const sent = delivery === "scriptSent"
       const text = maskSecrets(original)
+      state = listener.review(dialog, cardID, chat, script.digest, source + " · " + title, sent)
       check.append(
-        el(
-          "p",
-          "",
-          sent
-            ? tr("执行脚本和就绪回调后，将触发一次 MESSAGE_SENT。此消息仅可交给一个脚本，失败后也不能重试。")
-            : tr("执行脚本和就绪回调后，将触发一次 MESSAGE_RECEIVED。此回复仅可交给一个脚本，失败后也不能重试。"),
-        ),
+        state.option,
+        state.detail,
+        state.note,
         el("strong", "", sent ? tr("刚写入的消息原文") : tr("刚收到的回复原文")),
       )
       if (text !== original)
@@ -150,7 +150,8 @@ export function showScripts(
       check.append(el("p", "problem", tr("预览已遮挡疑似敏感信息。确认后将运行原始脚本。")))
     check.append(el("pre", "tavern-script-source", sourceText), row(cancel, confirm))
     confirm.onclick = async () => {
-      if (!dialog.open || !body.contains(confirm)) return
+      if (!dialog.open || !body.contains(confirm) || document.hidden) return
+      if (!state?.keep.checked) listener.stop()
       show()
       status.textContent = tr("正在运行…")
       if ("panel" in action)
@@ -170,6 +171,14 @@ export function showScripts(
           const receipt = chat[delivery]
           if (!receipt) return read()
           delete chat[delivery]
+          if (state?.keep.checked) {
+            const response = await state.run(receipt)
+            if (dialog.open) {
+              result(response.result, true)
+              status.textContent += " " + (response.retained ? tr("已保留监听，下次仍需确认。") : tr("没有后续消息监听，已释放脚本。"))
+            }
+            return
+          }
           const run = delivery === "scriptSent" ? service.TavernRunSentScript : service.TavernRunReplyScript
           next = await run(cardID, id, script.digest, receipt)
         }

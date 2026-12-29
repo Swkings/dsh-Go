@@ -14,3 +14,5 @@
   .tavern-scripts { padding: 14px }
   .tavern-scripts button { min-height: 38px }
 }
+.tavern-listener small { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere }
+.tavern-scripts .tavern-listener-keep { flex: none; width: auto }

@@ -25,6 +25,7 @@ import { showDirector } from "./tavernDirector"
 import { showRemember } from "./tavernRemember"
 import { showRolls } from "./tavernRolls"
 import { showState } from "./tavernState"
+import { scriptListener } from "./tavernScriptListener"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
 import { packLibrary } from "./tavernPacks"
@@ -301,12 +302,21 @@ export const tavern: Tool = {
       if (!character || !chat || library.disabled || cancel || disposed) return
       showRolls(dialog(tr("掷骰")), character.card.id, chat.id)
     }
+    const listener = scriptListener((previous, next) => {
+      if (disposed || chat !== previous) return
+      const offset = transcript.scrollTop
+      chat = next
+      draw()
+      transcript.scrollTop = offset
+    })
     const scripts = button(tr("脚本"), undefined, "tavern-scripts-open")
     scripts.onclick = () => {
       const owner = character
       const selected = chat
       if (!owner || !selected || library.disabled || cancel || disposed) return
-      showScripts(dialog(tr("脚本")), owner.card.id, selected, message, () => refreshSavedChat(owner, selected.id))
+      showScripts(dialog(tr("脚本")), owner.card.id, selected, message, listener, () =>
+        refreshSavedChat(owner, selected.id),
+      )
     }
     const state = button(tr("状态"), undefined, "tavern-state-open")
     state.onclick = () => {
@@ -317,7 +327,7 @@ export const tavern: Tool = {
     }
     const chatPacks = action(tr("对话玩法包"), () => bindings("chat"), "tavern-bindings-chat")
     const more = row(local, narrate, suggest, state, director, remember, rolls, scripts, chatPacks, undo)
-    controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts), more)
+    controls.append(rules, groupBar, listener.banner, message, row(sender, nextTurn, stop, books, prompts), more)
     const begin = action(
       tr("新建对话"),
       async () => {
@@ -388,7 +398,10 @@ export const tavern: Tool = {
           "tavern-deepseek-launch",
         ),
         action(tr("迁移旧版酒馆"), () => migrateTavern(dialog(tr("迁移旧版酒馆")), () => loadShelf())),
-        action(tr("全局脚本库"), () => scriptLibrary(dialog(tr("全局脚本库"))), "tavern-script-library-open"),
+        action(tr("全局脚本库"), () => {
+          listener.stop()
+          scriptLibrary(dialog(tr("全局脚本库")))
+        }, "tavern-script-library-open"),
         action(
           tr("玩法包"),
           () => {
@@ -438,6 +451,7 @@ export const tavern: Tool = {
     }
 
     function draw() {
+      listener.sync(chat)
       deleteChat.hidden = usage.hidden = tree.hidden = search.hidden = controls.hidden = !chat
       channels.root.hidden = !chat
       undo.hidden = !undoToken
@@ -501,6 +515,9 @@ export const tavern: Tool = {
         draw()
         if (follow) message.value = ""
         else transcript.scrollTop = offset
+      } catch (error) {
+        if (follow) listener.stop()
+        throw error
       } finally {
         library.disabled = controls.inert = transcript.inert = false
       }
@@ -758,6 +775,7 @@ export const tavern: Tool = {
               : tr("本轮没有角色接话，可点名后点击「下一轮」。")
         }
       } catch (e) {
+        listener.stop()
         const reason = errorText(e)
         error.textContent = stopped
           ? tr("已停止生成")
@@ -821,6 +839,7 @@ export const tavern: Tool = {
     void loadShelf()
     return () => {
       disposed = true
+      listener.dispose()
       stage?.dispose()
       popup?.close()
       cancel?.()
