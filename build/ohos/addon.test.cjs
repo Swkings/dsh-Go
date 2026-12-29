@@ -629,6 +629,8 @@ if (target?.ssh) {
       assert.rejects(call("ApplyLegacyReplyVersions", "", ""), /dsh\/disconnected/),
       assert.rejects(call("PreviewLegacyWorkspaceOrganization", ""), /dsh\/disconnected/),
       assert.rejects(call("ApplyLegacyWorkspaceOrganization", "", ""), /dsh\/disconnected/),
+      assert.rejects(call("PreviewLegacyUnread", ""), /dsh\/disconnected/),
+      assert.rejects(call("ApplyLegacyUnread", "", ""), /dsh\/disconnected/),
       assert.rejects(call("PreviewLegacySessionFolders", ""), /dsh\/disconnected/),
       assert.rejects(call("ApplyLegacySessionFolders", "", "", false), /dsh\/disconnected/),
       assert.rejects(call("ConnectManagedSSH", "", "", ""), /ohos\/unsupported/),
@@ -845,6 +847,15 @@ if (target?.ssh) {
     assert.deepEqual((await local.call("LoadWorkspaceSelection")).organization, organization)
     assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from("private-group")), false)
     await local.call("Tool", "workspace/delete", {request: {workspaceId}})
+    picked = ""
+    const unread = () => local.call("PreviewLegacyUnread", mobile.scope)
+    assert.equal(await unread(), null)
+    picked = JSON.stringify({"flutter.drawer.seen.computer.this": JSON.stringify({baseline: 10, seen: {}})})
+    await assert.rejects(unread(), /unread-import\/invalid-file/)
+    picked = JSON.stringify({"flutter.drawer.seen.local.local": JSON.stringify({baseline: 10, seen: {}})})
+    assert.deepEqual(await unread(), {previewId: "", unread: 0})
+    assert.deepEqual(fs.readdirSync(cacheDir), [])
+    await assert.rejects(local.call("ApplyLegacyUnread", mobile.scope, "stale"), /drawer\/expired/)
     picked = ""
     const preview = () => local.call("PreviewLegacySessionFolders", mobile.scope)
     assert.equal(await preview(), null)
