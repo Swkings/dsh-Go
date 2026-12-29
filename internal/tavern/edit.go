@@ -48,31 +48,45 @@ func (l *Library) UpdateCard(card Card) error {
 	if err != nil {
 		return err
 	}
-	var outer, data, changes fields
+	changes := cardFields(card)
+	if card.Alternates == nil {
+		delete(changes, "alternate_greetings")
+	}
+	current, err := applyCardFields(raw, changes)
+	if err != nil {
+		return err
+	}
+	return save(filepath.Join(dir, "card.json"), current)
+}
+
+func cardFields(card Card) fields {
+	return fields{
+		"name": encoded(card.Name), "nickname": encoded(card.Nickname),
+		"description": encoded(card.Description), "personality": encoded(card.Personality),
+		"scenario": encoded(card.Scenario), "first_mes": encoded(card.Greeting),
+		"mes_example": encoded(card.Examples), "alternate_greetings": encoded(card.Alternates),
+		"system_prompt": encoded(card.System), "post_history_instructions": encoded(card.After),
+	}
+}
+
+func applyCardFields(raw []byte, changes fields) ([]byte, error) {
+	var outer, data fields
 	if json.Unmarshal(raw, &outer) != nil {
-		return errCard
+		return nil, errCard
 	}
 	if outer["spec"] == nil {
 		data = maps.Clone(outer)
 	} else if json.Unmarshal(outer["data"], &data) != nil || data == nil {
-		return errCard
+		return nil, errCard
 	}
 	if string(outer["spec"]) != `"chara_card_v3"` {
 		outer["spec"] = encoded("chara_card_v3")
 		outer["spec_version"] = encoded("3.0")
 	}
-	if err = json.Unmarshal(encoded(card), &changes); err != nil {
-		return err
-	}
-	delete(changes, "id")
-	delete(changes, "talkativeness")
-	if card.Alternates == nil {
-		delete(changes, "alternate_greetings")
-	}
 	maps.Copy(data, changes)
 	data["modification_date"] = encoded(time.Now().Unix())
 	outer["data"] = encoded(data)
-	return save(filepath.Join(dir, "card.json"), encoded(outer))
+	return encoded(outer), nil
 }
 
 func (l *Library) currentCard(dir string) ([]byte, error) {
@@ -107,13 +121,18 @@ func (l *Library) ExportCard(id string, original bool) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	switch ext {
-	case "png":
-		current, err = pngCard(raw, current)
-	case "charx":
-		current, err = charx(raw, current)
-	}
+	current, err = cardContainer(raw, current)
 	return current, ext, err
+}
+
+func cardContainer(raw, current []byte) ([]byte, error) {
+	switch format(raw) {
+	case "png":
+		return pngCard(raw, current)
+	case "charx":
+		return charx(raw, current)
+	}
+	return current, nil
 }
 
 // ModelDirectory scopes local assets to an existing card. They never become

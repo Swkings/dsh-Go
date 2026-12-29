@@ -108,6 +108,12 @@ func save(path string, data []byte) error {
 }
 
 func (l *Library) Import(raw []byte) (Card, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.importCard(raw)
+}
+
+func (l *Library) importCard(raw []byte) (Card, error) {
 	id := rand.Text()
 	card, err := decodeCard(id, raw)
 	if err != nil {
@@ -117,8 +123,6 @@ func (l *Library) Import(raw []byte) (Card, error) {
 	if err != nil {
 		return Card{}, err
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return Card{}, err
 	}
