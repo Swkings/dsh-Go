@@ -633,7 +633,7 @@
   "手动更新客户端": "Update the client manually",
   "完全退出客户端。安装版运行新的 -setup.exe，便携版将 ZIP 解压到新文件夹并从那里启动。": "Quit the client completely. For an installed copy, run the new -setup.exe. For a portable copy, extract the ZIP to a new folder and launch it from there.",
   "退出客户端，解压对应架构的 ZIP，用其中的 DSH Go (Wails).app 替换「应用程序」中的同名应用。": "Quit the client and extract the ZIP for your architecture. Replace DSH Go (Wails).app in Applications with the copy from the ZIP.",
-  "完全退出客户端。用系统软件包管理器更新 DEB，或将 tar.gz 解压到新目录，从那里启动便携版。": "Quit the client completely. Update the DEB using the system package manager, or extract the tar.gz to a new directory and start the portable client from there.",
+  "完全退出 Wails 客户端。用系统软件包管理器更新 DEB。将 tar.gz 解压到新目录后启动。使用 AppImage 时，将新文件放在个人目录，允许执行后以普通用户启动。请勿覆盖旧版 Flutter 客户端。": "Quit the Wails client completely. Update the DEB with the system package manager. For tar.gz, extract to a new directory and launch from there. For AppImage, save the new file in your home directory, make it executable and run it as a regular user. Do not overwrite the old Flutter client.",
   "桌面设置": "Desktop settings",
   "登录时自动启动 DSH Go": "Start DSH Go automatically when you sign in",
   "只管理此客户端的登录项，不改变独立 Agent 主机的启动设置。": "This controls only whether this client starts at sign-in. Startup settings for the standalone agent host stay unchanged.",

@@ -29,8 +29,25 @@ it.each([
   mountClientVersion(root)
   await vi.waitFor(() => expect(root.textContent).toContain("DSH Go (Wails) 2.9.0 · " + os + " · " + arch))
   for (const text of ["独立 Agent 主机", "独立渠道", "不能证明来源可信", a, b]) expect(root.textContent).toContain(text)
+  expect(root.textContent?.includes("AppImage")).toBe(platform === "linux")
   expect(root.querySelector("a")).toBeNull()
   expect(service.VerifyDesktopPackage).not.toHaveBeenCalled()
+})
+
+it("checks a Linux AppImage in place and explains how to run it without replacing Flutter", async () => {
+  mountClientVersion(root)
+  await vi.waitFor(() => expect(input()).toBeTruthy())
+  const guide = root.querySelector("details")!
+  expect(guide.textContent).toContain("普通用户")
+  expect(guide.textContent).toContain("请勿覆盖旧版 Flutter 客户端")
+  const image = "dsh-go-2.10.0-linux-amd64.AppImage"
+  service.VerifyDesktopPackage.mockResolvedValueOnce({ matched: true, comparison: 1, name: image, version: "2.10.0" })
+  input().value = sha + "  " + image
+  choose().click()
+  await vi.waitFor(() => expect(output()).toContain("SHA-256 匹配。"))
+  expect(service.VerifyDesktopPackage).toHaveBeenCalledExactlyOnceWith(sha + "  " + image)
+  expect(output()).toContain(image)
+  expect(root.querySelectorAll("button")).toHaveLength(1)
 })
 
 it("requires a single digest or checksum line, clears old results on edits and handles cancellation", async () => {
