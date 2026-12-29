@@ -8,6 +8,7 @@ import { pluginView } from "../dshUIPlugin"
 import { locale, tr, translatedLabels } from "../i18n"
 import { button, el, modal } from "../ui"
 import { card, row } from "./common"
+import { mountNativePanelCopy } from "./nativePanelCopy"
 import "./nativePanels.css"
 
 const errors = translatedLabels({
@@ -45,14 +46,18 @@ export function mountNativePanels(root: HTMLElement, search: HTMLInputElement) {
       body,
     )
     let pending: ReturnType<typeof ReadNativePanel> | undefined
+    let clearCopy: (() => void) | undefined
     active.addEventListener("close", () => {
       if (pending) void pending.cancel()
+      clearCopy?.()
       body.replaceChildren()
     })
 
     async function read() {
       if (closed || !active.open || refresh.disabled) return
       refresh.disabled = true
+      clearCopy?.()
+      clearCopy = undefined
       body.replaceChildren(el("p", "muted", tr("正在读取…")))
       try {
         const key = await api.promptConnection()
@@ -64,6 +69,13 @@ export function mountNativePanels(root: HTMLElement, search: HTMLInputElement) {
         const view = pluginView(result.view, "panel")
         if (!view) throw new Error("panels/unsupported-view")
         body.replaceChildren(view)
+        if (result.copyAction) {
+          clearCopy = mountNativePanelCopy(body, refresh, key, item, result.copyAction, () => {
+            items = undefined
+            active.close()
+            root.replaceChildren(problem("dsh/disconnected"))
+          })
+        }
       } catch (error) {
         if (closed || !active.open) return
         const code = error instanceof Error ? error.message : String(error)
@@ -91,7 +103,7 @@ export function mountNativePanels(root: HTMLElement, search: HTMLInputElement) {
     for (const item of items) {
       if (!item.title.toLowerCase().includes(query) && !item.package.toLowerCase().includes(query)) continue
       const panel = card(item.title, item.package)
-      const open = button(tr("查看只读面板"))
+      const open = button(tr("查看面板"))
       open.onclick = () => show(item)
       panel.append(open)
       root.append(panel)

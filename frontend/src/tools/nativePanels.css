@@ -7,3 +7,8 @@ dialog.native-panel {
 .native-panel > .tool-row { justify-content: space-between; }
 .native-panel > .tool-row > strong { min-width: 0; direction: ltr; unicode-bidi: isolate; }
 .native-panel > p { margin-block: 8px 0; font-size: 13px; }
+.native-panel-copy { border-block-start: 1px solid var(--line); padding-top: 14px; }
+.native-panel-copy :is(strong,code) { min-width: 0; unicode-bidi: isolate; }
+.native-panel-copy code { direction: ltr; white-space: pre-wrap; }
+.native-panel-copy p { margin: 0; line-height: 1.6; }
+.native-panel-copy textarea { width: 100%; min-height: 7em; resize: vertical; font-size: 16px; }
