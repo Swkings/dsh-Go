@@ -1,5 +1,6 @@
 package com.wails.app
 
+import java.io.ByteArrayInputStream
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,6 +26,26 @@ class ShareInputTest {
         assertEquals(text, String(data, 1, data.size - 1, Charsets.UTF_8))
         assertSame(ReplayFile.TOO_LARGE, ShareInput.read(text + "!"))
         assertSame(ReplayFile.TOO_LARGE, ShareInput.read(ShareInput.text(listOf(text, "extra"), emptyList(), null)))
+    }
+
+    @Test fun onlyBoundedTextDocuments() {
+        for (type in listOf("text/plain", "text/csv", "text/markdown", "text/*", "application/json"))
+            assertTrue(ShareInput.documentType(type))
+        for (type in listOf(null, "*/*", "text/html", "application/octet-stream", "image/png", ReplayFile.TYPE))
+            assertFalse(ShareInput.documentType(type))
+        val size = 3 shl 17
+        val data = ByteArray(size + 2) { it.toByte() }
+        val stream = object : ByteArrayInputStream(data) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, minOf(len, 113))
+        }
+        val first = ShareInput.documentChunk(stream, data.size)
+        val last = ShareInput.documentChunk(stream, 2)
+        assertEquals(size + 1, first.size)
+        assertEquals(0, first[0].toInt())
+        assertArrayEquals(data, first.copyOfRange(1, first.size) + last.copyOfRange(1, last.size))
+        assertArrayEquals(byteArrayOf(0), ShareInput.documentChunk(stream, 0))
+        assertSame(ReplayFile.TOO_LARGE, ShareInput.documentChunk(data.inputStream(), 0))
+        assertSame(ReplayFile.TOO_LARGE, ShareInput.documentChunk(data.inputStream(), 15))
     }
 
     @Test fun streamMustBeSingleAndMatchClipGrant() {

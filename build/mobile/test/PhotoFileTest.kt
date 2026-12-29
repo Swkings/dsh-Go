@@ -12,7 +12,7 @@ class PhotoFileTest {
 
     @Test fun formatsStreamOrderAndDuplicateGrants() {
         fun photos(extra: Any?, vararg clip: String) =
-            ShareInput.photos(extra, clip.toList(), String::class.java)
+            ShareInput.attachments(extra, clip.toList(), String::class.java)
         val items = listOf("photo-a", "photo-b")
         assertEquals(items, photos(items, "photo-b", "photo-a"))
         assertEquals(items, photos(null, "photo-a", "photo-b", "photo-a"))
