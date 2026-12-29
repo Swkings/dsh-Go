@@ -8,6 +8,7 @@ export function replayError(error: unknown) {
   const code = errorText(error)
   if (error instanceof Error && error.message.startsWith("ohos/")) return code
   if (code.includes("share/too-large")) return tr("文件或消息超过回放格式的大小限制。")
+  if (code.includes("share/kind")) return tr("此文件不是对话回放。请在对应的导入页面打开。")
   if (code.includes("share/newer")) return tr("请更新应用后再打开此回放。")
   if (code.includes("share/dialog")) return tr("无法打开文件选择器。")
   if (code.includes("share/write")) return tr("保存回放失败。")

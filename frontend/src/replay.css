@@ -14,5 +14,5 @@
 .replay-row img { max-width: 100%; max-height: 320px; object-fit: contain; }
 .replay-row.user strong { color: var(--accent); }
 .replay-controls output { font-variant-numeric: tabular-nums; font-size: 13px; }
-.tool-page .replay-controls input { flex: 1 1 90px; width: 0; }
-.tool-page .replay-controls select { flex: 0 0 auto; }
+:is(.tool-page, dialog) .replay-controls input { flex: 1 1 90px; width: 0; }
+:is(.tool-page, dialog) .replay-controls select { flex: 0 0 auto; }

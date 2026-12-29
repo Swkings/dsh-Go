@@ -223,6 +223,8 @@ export const api = {
   undoDeleteHosted: service.UndoDeleteHosted,
   decodeReplay: service.DecodeReplay,
   openReplay: service.OpenReplay,
+  pendingReplay: service.PendingReplay,
+  resolveReplay: service.ResolveReplay,
   remote: async (command: Params = {}) => (await service.Remote(command)) as Record<string, any>,
   gateway: service.Gateway,
   terminalInput: service.TerminalInput,

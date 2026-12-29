@@ -7,6 +7,7 @@ import { Events, System } from "@wailsio/runtime"
 import { RefreshCw, Unplug } from "lucide"
 import { SetNativeLabels } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { api } from "./api"
+import { watchReplayOpen } from "./replayOpen"
 import { AutoResume } from "./autoResume"
 import { Chat } from "./chat"
 import { preparePetComputer, showPetComputer, type PetComputer } from "./petComputer"
@@ -43,6 +44,7 @@ let page = ""
 let dispose: void | (() => void)
 let toolPage: HTMLElement | undefined
 let switching = false
+let showReplay: (() => void) | undefined
 
 const history = new SessionList(
   openSession,
@@ -250,6 +252,7 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
     history.resumeSearch()
     switching = false
     if (mobile) openCompanion()
+    showReplay?.()
   }
 }
 
@@ -454,3 +457,4 @@ if (mobile) {
   openCompanion()
 }
 if (!page) open("chat")
+if (mobile && !ohos) showReplay = watchReplayOpen(() => switching)
