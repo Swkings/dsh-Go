@@ -111,7 +111,14 @@ func TestPackEventStoryIsolation(t *testing.T) {
 	story := storyFixture(t, `{"story":{"acts":[{"id":"dock"}]}}`)
 	a := eventPackSource(t, "a")
 	b := packDefinitionSource{"b", storyObject{"dshgo": story}}
-	for _, host := range []storyObject{story, storyFixture(t, localPackEvents), storyFixture(t, ordinaryEventHost)["extensions"].(storyObject)["dshgo"].(storyObject)} {
+	public := storyFixture(t, ordinaryEventHost)["extensions"].(storyObject)["dshgo"].(storyObject)
+	c := composePackEvents(public, stateConfigPacks("a", "b"), []packDefinitionSource{a, b})
+	if c.native == nil || c.native.story == nil || len(c.handlers) != 2 {
+		t.Fatal("public state and a bound story must use the state permission")
+	}
+	hidden := storyCopy(public).(storyObject)
+	hidden["state"].(storyObject)["schema"].(storyObject)["x-dsh-hidden"] = true
+	for _, host := range []storyObject{story, storyFixture(t, localPackEvents), hidden} {
 		if c := composePackEvents(host, stateConfigPacks("a", "b"), []packDefinitionSource{a, b}); len(c.handlers) != 0 {
 			t.Fatal("unsupported story override")
 		}
