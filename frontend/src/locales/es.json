@@ -2525,6 +2525,8 @@
   "目标已更新，未提交的修改仍在下方。请核对主机上的最新目标。": "El objetivo ha cambiado. Tus cambios siguen abajo. Revisa el objetivo actual del servidor.",
   "目标已清除，未提交的修改仍在下方。": "Se ha eliminado el objetivo. Tus cambios siguen abajo.",
   "保留修改并继续编辑": "Conservar cambios y seguir editando",
+  "最大递归深度": "Profundidad máxima de recursión",
+  "同时运行上限": "Máximo de subagentes simultáneos",
   "主机运行参数": "Parámetros de ejecución del host",
   "恢复默认值": "Restaurar valor predeterminado",
   "主机上的设置已变更，请刷新后重新核对。": "La configuración del host ha cambiado. Actualiza y vuelve a revisarla.",

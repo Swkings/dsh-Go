@@ -12,6 +12,8 @@ import { button, el, errorText, modal } from "../ui"
 import { action, card, row } from "./common"
 
 const labels = translatedLabels({
+  maxDepth: "最大递归深度",
+  maxActiveSubagents: "同时运行上限",
   maxParallelToolCalls: "每步并行工具调用上限",
   personaPrefix: "人设前缀",
   personaSuffix: "人设后缀",
@@ -42,15 +44,19 @@ function display(value: unknown) {
   return value === "" ? tr("未设置") : maskSecrets(String(value))
 }
 
+function bounds(input: HTMLInputElement, f: RuntimeField) {
+  input.min = f.min == null ? "" : String(f.min)
+  input.max = f.max == null ? "" : String(f.max)
+  input.step = String(f.step ?? "any")
+}
+
 function editor(f: RuntimeField) {
   const value = f.value
   if (typeof value === "number") {
     const input = el("input")
     input.type = "number"
     input.required = true
-    if (f.min != null) input.min = String(f.min)
-    if (f.max != null) input.max = String(f.max)
-    input.step = String(f.step ?? "any")
+    bounds(input, f)
     input.value = String(value)
     return { input, read: () => input.valueAsNumber }
   }
@@ -90,8 +96,9 @@ export const runtimeSettings: Tool = {
       list.replaceChildren()
       const loop = card(tr("Agent 循环"))
       const shell = card(tr("命令执行"))
+      const agents = card(tr("子代理"))
       for (const f of snapshot.fields ?? []) {
-        const section = f.namespace.endsWith("-sandbox") ? shell : loop
+        const section = f.namespace === "subagent" ? agents : f.namespace.endsWith("-sandbox") ? shell : loop
         if (!section.parentElement) list.append(section)
         const line = row(el("strong", "", label(f)), el("small", "muted", f.custom ? tr("自定义") : tr("默认")))
         if (typeof f.value === "string" && f.value) {
@@ -153,6 +160,7 @@ export const runtimeSettings: Tool = {
           if (snapshot?.connection !== connection || !field) throw new Error("profile/stale")
           show(snapshot)
           f = field
+          if (input instanceof HTMLInputElement && input.type === "number") bounds(input, f)
           warning.hidden = !masked()
           latest.replaceChildren(el("strong", "", tr("主机当前值")), el("pre", "", display(f.value)))
           reload.hidden = true

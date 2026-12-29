@@ -179,3 +179,54 @@ it("rechecks masking if a reloaded host value is now sensitive", async () => {
   expect(get("核对后保存").disabled).toBe(false)
   dispose?.()
 })
+
+it("accepts zero subagent depth, keeps the shared revision and rechecks changed limits after a conflict", async () => {
+  const depth = { ...initial, namespace: "subagent", key: "maxDepth", value: 1, min: 0, max: 10 }
+  const active = { ...depth, key: "maxActiveSubagents", value: 8, min: 1, max: 20 }
+  const dispose = await open(depth, active)
+  expect(root.querySelector("h3")?.textContent).toBe("子代理")
+  get("编辑").click()
+  const input = dialog().querySelector("input")!
+  expect(input.min).toBe("0")
+  input.value = "0"
+  input.dispatchEvent(new Event("input"))
+  service.EditRuntimeSetting.mockResolvedValueOnce(
+    state({ ...depth, value: 0, custom: true, revision: 7 }, { ...active, revision: 7 }),
+  )
+  get("保存修改").click()
+  await settle()
+  expect(service.EditRuntimeSetting).toHaveBeenCalledExactlyOnceWith("a", {
+    namespace: "subagent",
+    key: "maxDepth",
+    value: 0,
+    revision: 6,
+    reset: false,
+  })
+  root.querySelector<HTMLButtonElement>('[aria-label="编辑 · 同时运行上限"]')!.click()
+  const limit = dialog().querySelector("input")!
+  const save = get("保存修改")
+  for (const value of ["0", "12.5", "21"]) {
+    limit.value = value
+    limit.dispatchEvent(new Event("input"))
+    expect(save.disabled).toBe(true)
+  }
+  limit.value = "12"
+  limit.dispatchEvent(new Event("input"))
+  service.EditRuntimeSetting.mockRejectedValueOnce(new Error("settings/conflict"))
+  save.click()
+  await settle()
+  expect(service.EditRuntimeSetting).toHaveBeenLastCalledWith("a", {
+    namespace: "subagent",
+    key: "maxActiveSubagents",
+    value: 12,
+    revision: 7,
+    reset: false,
+  })
+  service.ReadRuntimeSettings.mockResolvedValueOnce(state({ ...active, value: 2, max: 6, revision: 8 }))
+  get("重新读取").click()
+  await settle()
+  expect(limit.value).toBe("12")
+  expect(limit.max).toBe("6")
+  expect(save.disabled).toBe(true)
+  dispose?.()
+})

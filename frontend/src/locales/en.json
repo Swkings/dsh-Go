@@ -2525,6 +2525,8 @@
   "目标已更新，未提交的修改仍在下方。请核对主机上的最新目标。": "The goal changed. Your edits are below. Review the latest goal on the host.",
   "目标已清除，未提交的修改仍在下方。": "The goal was cleared. Your edits are still below.",
   "保留修改并继续编辑": "Keep changes and continue editing",
+  "最大递归深度": "Maximum recursion depth",
+  "同时运行上限": "Max active subagents",
   "主机运行参数": "Host runtime settings",
   "恢复默认值": "Restore default",
   "主机上的设置已变更，请刷新后重新核对。": "The host settings changed. Refresh and review them again.",
