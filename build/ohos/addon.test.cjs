@@ -1063,6 +1063,7 @@ if (target?.ssh) {
     const frame = (await baseline).value
     assert.equal(frame.type, "baseline")
     assert.ok(!frame.value.archivedSessionIds.includes(id))
+    await assert.rejects(call("ArchiveSessions", "stale", "old", [id]), /dsh\/disconnected/)
     await assert.rejects(call("SetSessionsPinned", "stale", [id], true), /dsh\/disconnected/)
     for (const pin of [true, false]) {
       assert.equal(await call("SetSessionsPinned", generation, [id], pin), 1)

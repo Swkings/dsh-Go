@@ -99,6 +99,7 @@ func checkImportedArchive(t *testing.T, base, token string, indexed bool) {
 	verifyArchivedSessionSearch(t, ctx, client, rows[0], indexed)
 	verifyArchiveSearch(t, ctx, client, rows[0].SessionID, indexed)
 	if !indexed {
+		verifyDelayedArchive(t, ctx, client, rows[0].SessionID)
 		verifyForks(t, ctx, client, rows[0].SessionID)
 	}
 }
