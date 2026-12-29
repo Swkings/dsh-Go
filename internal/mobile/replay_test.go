@@ -38,7 +38,7 @@ func TestReplayLaunchAndDecision(t *testing.T) {
 		}
 	}
 	view, err := page.resolve("cold", true, native)
-	if err != nil || view.Title != "修复登录重复提交" || len(view.Entries) != 14 {
+	if err != nil || view.Profile != nil || view.Replay.Title != "修复登录重复提交" || len(view.Replay.Entries) != 14 {
 		t.Fatal("original Dart conversation", err)
 	}
 	if _, err = page.resolve("cold", true, native); !errors.Is(err, errReplayStale) {
@@ -60,7 +60,7 @@ func TestReplayLaunchAndDecision(t *testing.T) {
 	}
 }
 
-func TestReplayRejectedContents(t *testing.T) {
+func TestReplayProfileGrant(t *testing.T) {
 	profile, err := os.ReadFile("../desktop/testdata/profile.dshgo")
 	if err != nil {
 		t.Fatal(err)
@@ -68,11 +68,38 @@ func TestReplayRejectedContents(t *testing.T) {
 	var page ReplayPage
 	defer page.Close()
 	page.Pending(nil)
+	read := func(id string) *OpenedFile {
+		t.Helper()
+		offerReplay(id)
+		file, err := page.resolve(id, true, func(string, bool) ([]byte, error) { return profile, nil })
+		if err != nil || file.Profile == nil || file.Replay != nil || !file.Current() || page.Pending(nil) != "" {
+			t.Fatal("profile mistaken for a replay or offered twice", err)
+		}
+		return file
+	}
+	first := read("a")
+	second := read("b")
+	if first.Current() || !second.Current() {
+		t.Fatal("review crossed a replacement")
+	}
+	withdrawReplay("a")
+	if !second.Current() {
+		t.Fatal("previous revocation discarded another file")
+	}
+	withdrawReplay("b")
+	if second.Current() {
+		t.Fatal("withdrawn file remained eligible")
+	}
+}
+
+func TestReplayRejectedContents(t *testing.T) {
+	var page ReplayPage
+	defer page.Close()
+	page.Pending(nil)
 	for _, tc := range []struct {
 		raw  []byte
 		want string
 	}{
-		{profile, "share/kind"},
 		{[]byte("https://example.invalid/file.dshgo"), "share/invalid"},
 		{[]byte("<html></html>"), "share/invalid"},
 		{make([]byte, replayFileLimit+1), "share/too-large"},
