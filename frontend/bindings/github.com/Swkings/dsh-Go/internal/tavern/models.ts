@@ -158,6 +158,7 @@ export interface DirectorReference {
 }
 
 export interface DirectorState {
+    "legacyEventPrompts": number;
     "packStateEventsAvailable": boolean;
     "packStateEventsEnabled": boolean;
     "packStateEventsRegistry": string;
@@ -207,6 +208,14 @@ export interface GroupMember {
     "talkativeness": number;
     "muted": boolean;
     "modelRole": string;
+}
+
+/**
+ * Only an explicit preview returns text. The director panel gets a count.
+ */
+export interface LegacyEventQueue {
+    "revision": string;
+    "prompts": string[] | null;
 }
 
 export interface Message {

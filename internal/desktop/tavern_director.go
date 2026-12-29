@@ -37,3 +37,11 @@ func (s *Service) TavernSetDirectorPackStateEvents(
 ) (tavern.DirectorState, error) {
 	return s.tavern.SetDirectorPackStateEvents(cardID, id, enabled, expectedRegistry)
 }
+
+func (s *Service) TavernLegacyEventPrompts(cardID, id string) (tavern.LegacyEventQueue, error) {
+	return s.tavern.LegacyEventPrompts(cardID, id)
+}
+
+func (s *Service) TavernAdoptLegacyEventPrompts(cardID, id, expectedRevision string) (tavern.DirectorState, error) {
+	return s.tavern.AdoptLegacyEventPrompts(cardID, id, expectedRevision)
+}

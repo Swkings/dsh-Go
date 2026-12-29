@@ -20,8 +20,16 @@ func (c packEventComposition) promptProof(row storyObject) string {
 }
 
 func (cfg *packEventConfig) pendingPrompts(c packEventComposition, t tree, leaf int, saved fields) []packEventPrompt {
-	if c.promptGrant == "" || storyJSON(saved[packConfigKey]) != cfg.configID() {
+	if c.promptGrant == "" {
 		return nil
+	}
+	if id, _ := storyJSON(saved[packConfigKey]).(string); id != cfg.configID() {
+		// The selected legacy branch keeps its original ID until a state
+		// operation commits. It still needs this grant's private proof below.
+		s := t[0].PackStates[id]
+		if c.native == nil || s.LegacyCheck == "" || !t.verifiedLegacyQueue(leaf, s.LegacyCheck, saved[packRuntimeKey]) {
+			return nil
+		}
 	}
 	issued := map[string]bool{}
 	for i := leaf; i != 0; i = t[i].Parent {

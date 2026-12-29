@@ -42,7 +42,7 @@ func (cfg *packStateConfig) validLegacyEvents(rows storyObject, source packExecu
 	row := rows[source.bindingID].(storyObject)
 	events := row["events"].(storyObject)
 	for key := range events {
-		if key != "consumed" && key != "once" && (key != "pendingPrompts" || !stateEqual(events[key], []any{})) {
+		if key != "consumed" && key != "once" && key != "pendingPrompts" {
 			return false
 		}
 	}

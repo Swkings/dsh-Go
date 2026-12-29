@@ -15,6 +15,7 @@ type node struct {
 	PackStateGrant       *packEventGrant `json:",omitempty"`
 	PackPromptGrant      *packEventGrant `json:",omitempty"`
 	PackPromptProof      []string        `json:",omitempty"`
+	LegacyPromptCheck    string          `json:",omitempty"`
 	LegacyPackEventAudit bool            `json:",omitempty"`
 	LegacyStoryAudit     bool            `json:",omitempty"`
 

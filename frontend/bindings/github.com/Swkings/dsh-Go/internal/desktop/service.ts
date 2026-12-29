@@ -861,6 +861,10 @@ export function Subscribe(id: string, method: string, args: { [_ in string]?: an
     return $Call.ByID(1872626423, id, method, args);
 }
 
+export function TavernAdoptLegacyEventPrompts(cardID: string, id: string, expectedRevision: string): $CancellablePromise<tavern$0.DirectorState> {
+    return $Call.ByID(2357472731, cardID, id, expectedRevision);
+}
+
 export function TavernAgentRuns(cardID: string, id: string): $CancellablePromise<tavern$0.AgentRun[] | null> {
     return $Call.ByID(4044449038, cardID, id);
 }
@@ -1047,6 +1051,10 @@ export function TavernImportPackMember(ref: tavern$0.PackRef, localCastID: strin
 
 export function TavernImportPreset(): $CancellablePromise<tavern$0.Preset | null> {
     return $Call.ByID(1022833781);
+}
+
+export function TavernLegacyEventPrompts(cardID: string, id: string): $CancellablePromise<tavern$0.LegacyEventQueue> {
+    return $Call.ByID(3100262231, cardID, id);
 }
 
 export function TavernNarrate(cardID: string, id: string, text: string, speaker: string | null): $CancellablePromise<tavern$0.Chat> {

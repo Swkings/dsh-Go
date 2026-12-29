@@ -218,7 +218,7 @@ func (t tree) savedPackState(leaf int) (*packStateConfig, bool) {
 		return nil, false
 	}
 	cfg := snapshot.compile(id)
-	if cfg.id == "" || legacy && !cfg.validLegacyLedgers(saved) {
+	if cfg.id == "" || legacy && !cfg.validLegacyLedgers(t, leaf, saved) {
 		return nil, false
 	}
 	return cfg, true

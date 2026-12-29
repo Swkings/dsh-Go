@@ -23,6 +23,7 @@ export type {
     GenerationParams,
     Group,
     GroupMember,
+    LegacyEventQueue,
     Message,
     MigrationPreview,
     PackAliasTarget,

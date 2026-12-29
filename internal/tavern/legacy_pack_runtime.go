@@ -17,6 +17,18 @@ func (m *migration) remapPackRuntime(ctx context.Context, t tree, meta fields) e
 			state = n.macroState()
 		}
 		updated := m.remapPackCarrier(state[packRuntimeKey])
+		if i != 0 && n.LegacyPackEventAudit {
+			runtime := updated
+			if runtime == nil {
+				runtime = state[packRuntimeKey]
+			}
+			id, _ := storyJSON(state[packConfigKey]).(string)
+			s := t[0].PackStates[id]
+			if queue := m.remapLegacyQueue(n, s, runtime); queue != nil {
+				updated = queue
+				t[i].LegacyPromptCheck = queueCheck(s.LegacyCheck, queue)
+			}
+		}
 		if updated == nil {
 			continue
 		}

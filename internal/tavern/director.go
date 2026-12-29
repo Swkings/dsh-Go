@@ -9,6 +9,7 @@ import (
 )
 
 type DirectorState struct {
+	LegacyEventPrompts       int    `json:"legacyEventPrompts"`
 	PackStateEventsAvailable bool   `json:"packStateEventsAvailable"`
 	PackStateEventsEnabled   bool   `json:"packStateEventsEnabled"`
 	PackStateEventsRegistry  string `json:"packStateEventsRegistry"`
@@ -116,6 +117,9 @@ func (l *Library) directorState(path string, t tree) (DirectorState, error) {
 	s.Events = t.eventPanel(host)
 	s.PackStateEventsRegistry = host.events.stateRegistry(t, t.leaf())
 	s.PackStateEventsAvailable = s.PackStateEventsRegistry != ""
+	if s.PackStateEventsAvailable && host.events.composition.native != nil {
+		s.LegacyEventPrompts = len(t.legacyEventRows(t.leaf()))
+	}
 	if grant := t[0].PackStateGrant; grant != nil {
 		s.PackStateEventsEnabled = !s.PackStateEventsAvailable || grant.Registry == s.PackStateEventsRegistry
 	}

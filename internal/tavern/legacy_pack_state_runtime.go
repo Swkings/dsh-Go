@@ -3,7 +3,7 @@ package tavern
 // Validate each physical branch after the installation IDs have been remapped.
 // A sibling with the same configuration cannot attest to this branch's once
 // records. In particular no saved prompt or other effect is adopted here.
-func (cfg *packStateConfig) validLegacyLedgers(saved fields) bool {
+func (cfg *packStateConfig) validLegacyLedgers(t tree, leaf int, saved fields) bool {
 	c := packEventComposition{hostState: cfg.definition(), root: cfg.composition.root, story: cfg.story}
 	if !c.validHostValue(saved) {
 		return false
@@ -43,6 +43,7 @@ func (cfg *packStateConfig) validLegacyLedgers(saved fields) bool {
 		if len(ledger) != 2 || !storyVersionOne(ledger["v"]) || len(rows) == 0 {
 			return false
 		}
+		hasQueue := false
 		for id, raw := range rows {
 			source, ok := cfg.active[id]
 			row, _ := raw.(storyObject)
@@ -57,15 +58,20 @@ func (cfg *packStateConfig) validLegacyLedgers(saved fields) bool {
 					return false
 				}
 			}
-			if _, present := row["events"]; present {
+			if events, present := row["events"]; present {
 				keys++
 				if !cfg.validLegacyEvents(rows, source) {
 					return false
 				}
+				pending, _ := events.(storyObject)["pendingPrompts"].([]any)
+				hasQueue = hasQueue || len(pending) != 0
 			}
 			if keys == 2 || len(row) != keys {
 				return false
 			}
+		}
+		if hasQueue && !t.verifiedLegacyQueue(leaf, cfg.snapshot.LegacyCheck, raw) {
+			return false
 		}
 	}
 	return true
