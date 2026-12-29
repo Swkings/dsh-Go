@@ -73,12 +73,7 @@ func (s *Service) PreviewLegacyReplyVersions(ctx context.Context, scope string) 
 	if err != nil {
 		return nil, err
 	}
-	var data []byte
-	if s.readPrefs != nil {
-		data, err = s.readPrefs(ctx)
-	} else {
-		data, err = openPreferences(errReplyFile)
-	}
+	data, err := s.pickPreferences(ctx, errReplyFile)
 	if err != nil || data == nil {
 		return nil, err
 	}

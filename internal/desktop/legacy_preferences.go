@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -13,15 +14,22 @@ import (
 
 // Only an authenticated, remembered pairing has the same public key hash
 // on both clients. Names, addresses and a Relay ID cannot identify a Host.
-func legacyHostPreference(owner, prefix string) string {
+func legacyHostSuffix(owner string) string {
 	switch owner {
 	case "local":
-		return prefix + ".computer.this"
+		return ".computer.this"
 	case "mobile":
-		return prefix + ".local.local"
+		return ".local.local"
 	}
 	if id, ok := strings.CutPrefix(owner, "pair:"); ok && id != "" {
-		return prefix + ".computer." + id
+		return ".computer." + id
+	}
+	return ""
+}
+
+func legacyHostPreference(owner, prefix string) string {
+	if suffix := legacyHostSuffix(owner); suffix != "" {
+		return prefix + suffix
 	}
 	return ""
 }
@@ -71,6 +79,13 @@ func preferenceRows(data []byte, key string, invalid error) ([]json.RawMessage, 
 		return nil, invalid
 	}
 	return rows, nil
+}
+
+func (s *Service) pickPreferences(ctx context.Context, invalid error) ([]byte, error) {
+	if s.readPrefs != nil {
+		return s.readPrefs(ctx)
+	}
+	return openPreferences(invalid)
 }
 
 func openPreferences(invalid error) ([]byte, error) {
