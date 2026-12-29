@@ -47,7 +47,7 @@ func bringForward(window application.Window) {
 	window.Focus()
 }
 
-func installTray(app *application.App, window *application.WebviewWindow) func(desktop.NativeLabels) {
+func installTray(app *application.App, window *application.WebviewWindow, service *desktop.Service) func(desktop.NativeLabels) {
 	show := func() { bringForward(window) }
 	menu := app.NewMenu()
 	open := menu.Add("打开 DSH Go").OnClick(func(*application.Context) { show() })
@@ -65,6 +65,11 @@ func installTray(app *application.App, window *application.WebviewWindow) func(d
 	}
 	tray.SetTooltip("DSH Go")
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		// A panel can disappear after launch. Never hide an unreachable window.
+		on, err := service.DesktopCloseToTray()
+		if err != nil || on == nil || !*on || !hasTray() {
+			return
+		}
 		window.Hide()
 		e.Cancel()
 	})

@@ -58,7 +58,7 @@ func main() {
 		URL:              "/",
 	})
 	if tray {
-		service.UpdateTray = installTray(app, window)
+		service.UpdateTray = installTray(app, window, service)
 	}
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

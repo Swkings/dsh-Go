@@ -250,6 +250,14 @@ export function DesktopAutostart(): $CancellablePromise<$models.LoginItem> {
     return $Call.ByID(1878146072);
 }
 
+/**
+ * A missing tray has no setting. Do not turn a session without a tray
+ * into a permanent opt-out when the user next starts on another desktop.
+ */
+export function DesktopCloseToTray(): $CancellablePromise<boolean | null> {
+    return $Call.ByID(1753483676);
+}
+
 export function DiscardPromptFile(upload: string): $CancellablePromise<void> {
     return $Call.ByID(2406037813, upload);
 }
@@ -697,6 +705,10 @@ export function SetDefaultAgentPreset(connection: string, revision: number, id: 
 
 export function SetDesktopAutostart(on: boolean): $CancellablePromise<$models.LoginItem> {
     return $Call.ByID(1249591086, on);
+}
+
+export function SetDesktopCloseToTray(on: boolean): $CancellablePromise<boolean> {
+    return $Call.ByID(3470641994, on);
 }
 
 export function SetHostPlugin(connection: string, bundles: boolean, revision: string, enabled: boolean): $CancellablePromise<dsh$0.HostPlugins> {
