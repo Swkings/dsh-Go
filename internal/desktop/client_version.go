@@ -39,8 +39,7 @@ var (
 	clientPackageVersion = regexp.MustCompile(`^dsh-go[-_]([0-9]+\.[0-9]+\.[0-9]+)`)
 )
 
-// Only build/desktop/package.py and deb.py targets. In particular, the
-// Flutter Windows and macOS installers use different names and formats.
+// Only Wails targets from build/desktop. Flutter packages have different names.
 func (v ClientVersion) filter() string {
 	switch v.Platform + "/" + v.Arch {
 	case "windows/amd64":
@@ -48,7 +47,7 @@ func (v ClientVersion) filter() string {
 	case "darwin/arm64", "darwin/amd64":
 		return "*.zip"
 	case "linux/amd64":
-		return "*.deb;*.tar.gz"
+		return "*.deb;*.tar.gz;*.AppImage"
 	}
 	return ""
 }
@@ -76,7 +75,7 @@ func (v ClientVersion) packageVersion(name string) string {
 			return release
 		}
 	case "linux":
-		if name == base+".tar.gz" || name == "dsh-go_"+release+"_"+v.Arch+".deb" {
+		if name == base+".tar.gz" || name == base+".AppImage" || name == "dsh-go_"+release+"_"+v.Arch+".deb" {
 			return release
 		}
 	}

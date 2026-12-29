@@ -30,14 +30,15 @@ func TestDesktopClientVersion(t *testing.T) {
 		current.Platform != runtime.GOOS || current.Arch != runtime.GOARCH || current.Supported != (current.filter() != "") {
 		t.Fatalf("desktop version %+v, package version %q", current, build.Info.Version)
 	}
-	// All release artifacts from build/desktop/package.py and deb.py.
+	// Wails release artifacts from build/desktop.
 	for _, tt := range []struct{ platform, arch, pattern, name string }{
 		{"windows", "amd64", "*.exe;*.zip", "dsh-go-%s-windows-amd64.zip"},
 		{"windows", "amd64", "*.exe;*.zip", "dsh-go-%s-windows-amd64-setup.exe"},
 		{"darwin", "arm64", "*.zip", "dsh-go-%s-darwin-arm64.zip"},
 		{"darwin", "amd64", "*.zip", "dsh-go-%s-darwin-amd64.zip"},
-		{"linux", "amd64", "*.deb;*.tar.gz", "dsh-go-%s-linux-amd64.tar.gz"},
-		{"linux", "amd64", "*.deb;*.tar.gz", "dsh-go_%s_amd64.deb"},
+		{"linux", "amd64", "*.deb;*.tar.gz;*.AppImage", "dsh-go-%s-linux-amd64.tar.gz"},
+		{"linux", "amd64", "*.deb;*.tar.gz;*.AppImage", "dsh-go_%s_amd64.deb"},
+		{"linux", "amd64", "*.deb;*.tar.gz;*.AppImage", "dsh-go-%s-linux-amd64.AppImage"},
 	} {
 		client := ClientVersion{Platform: tt.platform, Arch: tt.arch}
 		name := fmt.Sprintf(tt.name, build.Info.Version)
@@ -53,19 +54,21 @@ func TestDesktopPackageDigest(t *testing.T) {
 	digest := fmt.Sprintf("%x", sha256.Sum256(payload))
 	dir := t.TempDir()
 	for _, tc := range []struct {
-		release    string
-		comparison int
-		separator  string
+		pattern, release string
+		comparison       int
+		separator        string
 	}{
-		{"2.10.0", 1, "  "}, {"2.9.0", 0, " *"}, {"1.10.1", -1, ""},
+		{"dsh-go-%s-linux-amd64.AppImage", "2.10.0", 1, "  "},
+		{"dsh-go-%s-linux-amd64.tar.gz", "2.9.0", 0, " *"},
+		{"dsh-go_%s_amd64.deb", "1.10.1", -1, ""},
 	} {
-		name := "dsh-go_" + tc.release + "_amd64.deb"
+		name := fmt.Sprintf(tc.pattern, tc.release)
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, payload, 0600); err != nil {
 			t.Fatal(err)
 		}
 		choose := func(filter string) (string, error) {
-			if filter != "*.deb;*.tar.gz" {
+			if filter != "*.deb;*.tar.gz;*.AppImage" {
 				t.Fatalf("wrong picker %q", filter)
 			}
 			return path, nil
@@ -82,6 +85,18 @@ func TestDesktopPackageDigest(t *testing.T) {
 		got, err = verifyDesktopPackage(t.Context(), client, strings.Repeat("0", 64), choose)
 		if err != nil || got == nil || got.Matched {
 			t.Fatalf("wrong digest: %+v, %v", got, err)
+		}
+	}
+}
+
+func TestDesktopPackageAppImageName(t *testing.T) {
+	client := ClientVersion{Platform: "linux", Arch: "amd64"}
+	for _, name := range []string{
+		"dsh-go-linux-x64-2.3.3.AppImage", "dsh-go-2.3.3-linux-arm64.AppImage",
+		"dsh-go-2.3.3-linux-amd64.AppImage.sha256", "dsh-go-2.3.3-linux-amd64.appimage",
+	} {
+		if client.packageVersion(name) != "" {
+			t.Errorf("unexpected AppImage name %q", name)
 		}
 	}
 }
