@@ -19,7 +19,8 @@ const api = vi.hoisted(() => ({
   onChat: vi.fn(),
 }))
 const subscribe = vi.hoisted(() => vi.fn())
-vi.mock("./api", () => ({ api, subscribe }))
+const rpc = vi.hoisted(() => vi.fn(async () => null as unknown))
+vi.mock("./api", () => ({ api, subscribe, rpc }))
 const translation = vi.hoisted(() => ({ TranslationLimits: vi.fn(), TranslateReasoning: vi.fn() }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => translation)
 
@@ -94,7 +95,41 @@ describe("会话同步", () => {
     update({ turnFooter: true })
     expect(note().textContent).toContain("30 tokens")
     emit({ type: "reset", sessionId: "b" })
-    expect(subscribe.mock.results[1].value).toHaveBeenCalledOnce()
+    const index = subscribe.mock.calls.findIndex(
+      ([name, options]) => name === "chatUI" && options.sessionId === "b",
+    )
+    expect(subscribe.mock.results[index].value).toHaveBeenCalledOnce()
+  })
+
+  it("按当前会话加载目标，隐藏时取消订阅，恢复后重新核对", async () => {
+    chat.open("a")
+    const target = { sessionId: "a", scope: "current" }
+    const goal = {
+      id: "g",
+      revision: 3,
+      phase: "active",
+      objective: "检查窗口",
+      roundsStarted: 1,
+      maxGoalRounds: 9,
+    }
+    rpc.mockResolvedValueOnce(goal)
+    emit({ ...target, type: "snapshot", todos: [{ content: "翻页", status: "pending" }] })
+    const dock = find(".goal-dock")
+    await vi.waitFor(() => expect(dock.hidden).toBe(false))
+    expect(dock.textContent).toContain("检查窗口")
+    expect(find(".todo-dock").hidden).toBe(false)
+    expect(rpc).toHaveBeenCalledWith("goals/get", { agentId: "a", scope: "current" })
+    const index = subscribe.mock.calls.findIndex(([name]) => name === "goal")
+    const update = subscribe.mock.calls.find(([name]) => name === "chatUI")![2]
+    update({ goalBar: true })
+    expect(subscribe.mock.results[index].value).toHaveBeenCalledOnce()
+    expect(dock.hidden).toBe(true)
+    rpc.mockResolvedValueOnce({ ...goal, revision: 4, phase: "paused" })
+    update({})
+    await vi.waitFor(() => expect(dock.textContent).toContain("已暂停"))
+    chat.open("b")
+    expect(dock.hidden).toBe(true)
+    expect(dock.textContent).toBe("")
   })
 
   it("仅当前订阅的完整回合追加一次交付文件，切换会话后清空", () => {
