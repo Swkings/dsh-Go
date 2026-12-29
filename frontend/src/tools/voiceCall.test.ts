@@ -218,6 +218,8 @@ it("classifies acknowledgements, echo and standalone stop words only within over
 
 it("stops late permission grants without attaching a microphone", async () => {
   const original = await vi.importActual<typeof import("./voiceCapture")>("./voiceCapture")
+  const postMessage = vi.fn()
+  vi.stubGlobal("dshVoiceScreen", { postMessage })
   const grant = pending<MediaStream>()
   const track = { stop: vi.fn() }
   vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValue(grant.promise)
@@ -227,7 +229,63 @@ it("stops late permission grants without attaching a microphone", async () => {
   grant.resolve({ getTracks: () => [track] } as unknown as MediaStream)
   await expect(connected).rejects.toMatchObject({ name: "AbortError" })
   expect(track.stop).toHaveBeenCalledOnce()
+  expect(postMessage).not.toHaveBeenCalled()
 })
+
+it.each(["hangup", "switch", "hidden", "ended"] as const)(
+  "keeps the Android screen on only after a live call frame, then releases it on %s",
+  async reason => {
+    const original = await vi.importActual<typeof import("./voiceCapture")>("./voiceCapture")
+    const track = Object.assign(new EventTarget(), {
+      kind: "audio",
+      enabled: false,
+      readyState: "live",
+      muted: true,
+      stop: vi.fn(),
+    })
+    const node = { connect: vi.fn(), disconnect: vi.fn() }
+    const tap = { ...node, onaudioprocess: null as ((event: unknown) => void) | null }
+    class Capture extends Audio {
+      state = "running"
+      sampleRate = 16000
+      createMediaStreamSource = () => node
+      createScriptProcessor = () => tap
+    }
+    const postMessage = vi.fn()
+    vi.stubGlobal("dshVoiceScreen", { postMessage })
+    vi.stubGlobal("AudioContext", Capture)
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue({
+      getTracks: () => [track],
+    } as unknown as MediaStream)
+    mic.mockImplementationOnce(original.microphone)
+    await confirm()
+    await vi.waitFor(() => expect(track.enabled).toBe(true))
+    const receive = tap.onaudioprocess!
+    const frame = () => receive({ inputBuffer: { getChannelData: () => new Float32Array(1024) } })
+    frame()
+    expect(postMessage).not.toHaveBeenCalled()
+    track.muted = false
+    frame()
+    frame()
+    const held = postMessage.mock.calls[0][0]
+    expect(held).toMatch(/^hold:[1-9]\d*$/)
+    get(".voice-call button[aria-label=静音]").click()
+    frame()
+    expect(postMessage).toHaveBeenCalledOnce()
+    if (reason === "hangup") get(".voice-call button[aria-label=挂断]").click()
+    if (reason === "switch") chat.open("other")
+    if (reason === "ended") track.dispatchEvent(new Event("ended"))
+    if (reason === "hidden") {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+      document.dispatchEvent(new Event("visibilitychange"))
+      hidden.mockRestore()
+    }
+    frame()
+    expect(postMessage.mock.calls).toEqual([[held], [held.replace("hold:", "release:")]])
+    expect(track.stop).toHaveBeenCalledOnce()
+    expect(service.SpeechTranscribe).not.toHaveBeenCalled()
+  },
+)
 
 it("requires consent for both services and never sends the draft", async () => {
   const draft = document.querySelector("textarea")!
