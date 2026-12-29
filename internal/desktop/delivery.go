@@ -40,7 +40,7 @@ func (s *Service) SendDuringTurn(ctx context.Context, id, scope, mode, text, req
 	if err != nil || target.key != scope {
 		return "", errDisconnected
 	}
-	if mode != "steer" && mode != "queue" && mode != "interrupt" {
+	if mode != "steer" && mode != "queue" && mode != "interrupt" && mode != "idle" {
 		return "", errors.New("session/invalid-send-mode")
 	}
 	if !target.write.TryLock() {
@@ -56,9 +56,28 @@ func (s *Service) SendDuringTurn(ctx context.Context, id, scope, mode, text, req
 	if err := staleCommand(ctx, target); err != nil {
 		return "", err
 	}
+	// A card reply is tied to the last answer. A turn or queued prompt
+	// arriving while its preview was open makes that answer stale.
+	if mode == "idle" {
+		if target.running.Load() {
+			return "", errors.New("session/inbox-busy")
+		}
+		inbox, readErr := c.SessionInbox(ctx, id)
+		if err := staleCommand(ctx, target); err != nil {
+			return "", err
+		}
+		if readErr != nil {
+			return "", publicFailure(readErr)
+		}
+		if !inbox.Supported || len(inbox.Items) != 0 {
+			return "", errors.New("session/inbox-busy")
+		}
+	}
 	end := target.running.done()
 	if end == nil {
 		mode = "queue"
+	} else if mode == "idle" {
+		return "", errors.New("session/inbox-busy")
 	} else if mode == "interrupt" {
 		mode = interruptDelivery(ctx, end, func() error { return c.Cancel(ctx, id) })
 		if err := staleCommand(ctx, target); err != nil {

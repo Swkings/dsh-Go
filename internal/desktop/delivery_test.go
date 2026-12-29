@@ -204,6 +204,7 @@ func TestDeliveryInvalid(t *testing.T) {
 	}{
 		{"old", "interrupt", "ok", "id", "dsh/disconnected", nil},
 		{scope, "other", "ok", "id", "session/invalid-send-mode", nil},
+		{scope, "idle", "ok", "id", "session/inbox-busy", nil},
 		{scope, "interrupt", "  ", "id", "dsh/empty-prompt", nil},
 		{scope, "interrupt", "ok", "", "dsh/missing-request-id", nil},
 		{scope, "interrupt", "ok", "id", "dsh/file-invalid", []string{""}},
@@ -234,5 +235,65 @@ func TestDeliveryNoReplay(t *testing.T) {
 	}
 	if mode, err := send(); err == nil || mode != "" || err.Error() != "session/agent-busy" || sent.Load() != 2 {
 		t.Fatal("manual retry lost rejection or exposed details")
+	}
+}
+
+func TestDeliveryIdle(t *testing.T) {
+	type obj = commandObject
+	for _, state := range []string{"idle", "queued", "unsupported", "started", "retired"} {
+		t.Run(state, func(t *testing.T) {
+			var sent atomic.Int32
+			var onRead func()
+			s, st := commandHost(t, func(_ context.Context, method string, args obj) obj {
+				req := args["request"].(obj)
+				if req["sessionId"] != "main" {
+					t.Error("wrong session")
+				}
+				switch method {
+				case "session/projections":
+					onRead()
+					next := []obj{}
+					if state == "queued" {
+						next = append(next, obj{"id": "new", "role": "user", "source": obj{"kind": "user"}})
+					}
+					values := obj{}
+					if state != "unsupported" {
+						values["inbox"] = obj{"next-step": []obj{}, "next-turn": next}
+					}
+					return obj{"ok": true, "value": obj{"values": values}}
+				case "session/prompt":
+					sent.Add(1)
+					if req["mode"] != "queue" || req["requestId"] != "stable" {
+						t.Error("sent a client-only mode or lost request id")
+					}
+					return obj{"ok": true, "value": obj{"accepted": true}}
+				default:
+					t.Error("unexpected command")
+					return nil
+				}
+			})
+			onRead = func() {
+				switch state {
+				case "started":
+					st.chat.running.Store(true)
+				case "retired":
+					st.chat.cancel()
+				}
+			}
+			mode, err := s.SendDuringTurn(t.Context(), "main", st.chat.key, "idle", "answer", "stable", nil, nil)
+			if state == "idle" {
+				if err != nil || mode != "queue" || sent.Load() != 1 {
+					t.Fatal("idle prompt", mode, err)
+				}
+				return
+			}
+			want := "session/inbox-busy"
+			if state == "retired" {
+				want = "dsh/disconnected"
+			}
+			if err == nil || err.Error() != want || sent.Load() != 0 {
+				t.Fatal("stale card", mode, err)
+			}
+		})
 	}
 }
