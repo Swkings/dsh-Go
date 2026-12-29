@@ -767,6 +767,16 @@
   await step()
   await tool("技能与预设")
   await wait(".agent-presets [data-preset=standard] h3", " · 默认")
+  ;(await wait(".agent-presets [data-preset=minimal] .agent-preset-copy")).click()
+  const author = await wait(".preset-author[open]")
+  ;(await wait(".preset-author[open] .preset-preview:enabled")).click()
+  const proposal = await wait(".preset-review pre", "dsh-preset-minimal-copy/package.json")
+  if (!proposal.textContent.includes("dsh-preset-minimal-copy/cordis.patch.yml")) return
+  if (!author.querySelector(".preset-send:enabled")) return
+  ;(await wait(".preset-review button", "返回编辑")).click()
+  if (author.querySelector(".preset-id").value !== "minimal-copy") return
+  author.querySelector("header button").click()
+  if (author.open) return
   ;(await wait(".agent-presets [data-preset=minimal] .agent-preset-set")).click()
   ;(await wait(".agent-preset-confirm[open] .primary")).click()
   await wait(".agent-presets [data-preset=minimal] h3", " · 默认")

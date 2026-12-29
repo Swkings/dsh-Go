@@ -155,6 +155,6 @@ export const skills: Tool = {
     })
       .then(select => header.append(select))
       .catch(e => notify(errorText(e)))
-    return mountAgentPresets(root, ctx.host ?? "")
+    return mountAgentPresets(root, ctx.host ?? "", ctx)
   },
 }

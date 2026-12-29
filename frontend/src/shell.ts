@@ -5,6 +5,7 @@ export interface ToolContext {
   workspaces: WorkspaceFeed
   host?: string
   sessionID?: string
+  selectedWorkspace?: () => { id: string; label: string } | undefined
   connected: boolean
   connectedMobile: boolean
   connectedCloud: boolean

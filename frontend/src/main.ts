@@ -273,6 +273,11 @@ function open(id: string, sessionID?: string, relabel = false) {
     workspaces,
     host,
     sessionID,
+    selectedWorkspace: () => {
+      const { root, pending } = history.workspace
+      if (pending || switching || owner !== generation) return
+      return { id: root.value, label: root.value ? root.selectedOptions[0].text : "" }
+    },
     open,
     openSession,
     usePrompt: text => {

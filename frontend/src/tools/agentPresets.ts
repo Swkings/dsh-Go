@@ -9,6 +9,7 @@ import { tr, translatedLabels } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { button, el, modal } from "../ui"
 import { card, row } from "./common"
+import { presetAuthor, type CreatorContext } from "./presetAuthor"
 
 const issues = translatedLabels({
   "profile/read-only": "只读",
@@ -18,14 +19,16 @@ const issues = translatedLabels({
   "settings/unverified": "已写入，未能核对。请检查主机设置。",
 })
 
-export function mountAgentPresets(root: HTMLElement, host: string) {
+export function mountAgentPresets(root: HTMLElement, host: string, ctx?: CreatorContext) {
   const refresh = button(tr("刷新"), undefined, "agent-presets-refresh")
   const status = el("p", "muted")
   status.setAttribute("role", "status")
   const problem = el("p", "problem")
   problem.setAttribute("role", "alert")
   const list = el("div", "tool-grid agent-presets")
-  const controls = row(el("h2", "", tr("Agent 预设")), refresh)
+  const create = button(tr("新建 Agent 预设"), undefined, "agent-preset-new")
+  create.hidden = true
+  const controls = row(el("h2", "", tr("Agent 预设")), refresh, create)
   root.append(controls, status, problem, list)
   let closed = false
   let connection: string | undefined
@@ -48,6 +51,7 @@ export function mountAgentPresets(root: HTMLElement, host: string) {
       if (closed) return
       const code = e instanceof Error ? e.message : String(e)
       status.textContent = ""
+      create.hidden = true
       list.replaceChildren()
       controls.querySelector(".agent-presets-reset")?.remove()
       problem.textContent =
@@ -87,8 +91,7 @@ export function mountAgentPresets(root: HTMLElement, host: string) {
       if (!d.open) return
       d.close()
       void run(
-        async key =>
-          render(await SetDefaultAgentPreset(key, current.revision, preset?.id ?? "", !preset), true),
+        async key => render(await SetDefaultAgentPreset(key, current.revision, preset?.id ?? "", !preset), true),
         true,
       )
     }
@@ -104,7 +107,15 @@ export function mountAgentPresets(root: HTMLElement, host: string) {
       controls.append(reset)
     }
     status.textContent = saved ? tr("已核对主机上的默认预设。") : snapshot.writable ? hint : tr("只读")
-    for (const preset of snapshot.presets ?? []) {
+    const presets = snapshot.presets ?? []
+    const creator = ctx && presets.some(p => p.id === "cordis" && !p.broken)
+    function author(source?: AgentPreset, edit = false) {
+      if (!ctx || !connection || !creator || closed || active?.open || refresh.disabled) return
+      active = presetAuthor(ctx, host, connection, presets, source, edit)
+    }
+    create.hidden = !creator
+    create.onclick = () => author()
+    for (const preset of presets) {
       const item = card(name(preset) + (preset.isDefault ? tr(" · 默认") : ""), preset.description)
       item.dataset.preset = preset.id
       if (name(preset) !== preset.id) item.append(el("code", "", preset.id))
@@ -117,6 +128,16 @@ export function mountAgentPresets(root: HTMLElement, host: string) {
           const change = button(tr("设为新对话默认预设"), undefined, "agent-preset-set")
           change.onclick = () => choose(snapshot, preset)
           actions.append(change)
+        }
+        if (creator && !preset.internal) {
+          const copy = button(tr("复制为新预设"), undefined, "agent-preset-copy")
+          copy.onclick = () => author(preset)
+          actions.append(copy)
+          if (preset.editable) {
+            const edit = button(tr("编辑"), undefined, "agent-preset-edit")
+            edit.onclick = () => author(preset, true)
+            actions.append(edit)
+          }
         }
         item.append(actions)
       }

@@ -1,0 +1,17 @@
+.preset-author { width: min(600px, calc(100vw - 26px)); max-height: 90vh; }
+.preset-author fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.preset-author fieldset fieldset { margin-block: 16px; }
+.preset-author legend { font-weight: 600; }
+.preset-author label:not(.preset-option) { display: grid; gap: 4px; margin-bottom: 12px; }
+.preset-author textarea, .preset-author select { width: 100%; }
+.preset-author textarea { resize: vertical; }
+.preset-option { display: flex; align-items: center; gap: 8px; padding-block: 7px; cursor: pointer; }
+.preset-option input { flex: none; }
+.preset-option code { margin-left: auto; font-size: 12px; text-align: end; }
+.preset-author pre { max-height: 40vh; overflow: auto; padding: 10px; background: var(--panel); white-space: pre-wrap; user-select: text; }
+.preset-author .tool-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.preset-author .problem:empty { display: none; }
+@media (pointer: coarse) {
+  .preset-author :is(input, textarea, select) { font-size: 16px; }
+  .preset-option { min-height: 44px; }
+}
