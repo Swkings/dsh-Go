@@ -93,16 +93,19 @@ def android_host(stage):
     activity = source / "java/com/wails/app/MainActivity.java"
     parse = "results = FileChooserParams.parseResult(resultCode, data);"
     chrome = "webView.setWebChromeClient(new WebChromeClient() {"
+    started = "super.onPageStarted(view, url, favicon);"
     text = widget.wire_activity(picker_lifecycle(source, activity.read_text()))
     init = "bridge.initialize();"
     copy = "String path = copyUriToCache(uri);"
-    if chrome not in text or parse not in text or text.count(init) != 1 or text.count(copy) != 1:
+    if any(text.count(anchor) != 1 for anchor in (chrome, started, parse, init, copy)):
         raise SystemExit("Wails WebView template changed. Review microphone and document callbacks.")
     shutil.copyfile(ROOT / "build/mobile/VoiceChromeClient.java", activity.with_name("VoiceChromeClient.java"))
+    shutil.copyfile(ROOT / "build/mobile/VoiceScreenPolicy.java", activity.with_name("VoiceScreenPolicy.java"))
     shutil.copyfile(ROOT / "build/mobile/DocumentExport.java", activity.with_name("DocumentExport.java"))
     text = text.replace(init, "PetOverlay.attach(this);\n        DocumentExport.attach(this);\n        " + init)
     text = text.replace(copy, "if (!isFileChooserUriSafe(uri)) continue;\n                " + copy)
-    text = text.replace(chrome, "webView.setWebChromeClient(new VoiceChromeClient(this) {")
+    text = text.replace(chrome, "webView.setWebChromeClient(new VoiceChromeClient(this, webView) {")
+    text = text.replace(started, started + "\n                VoiceChromeClient.newDocument(view);")
     activity.write_text(text.replace(parse, parse + """
                 if (results != null) {
                     results = java.util.Arrays.stream(results)
