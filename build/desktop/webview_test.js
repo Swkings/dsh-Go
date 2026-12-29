@@ -970,14 +970,20 @@
   await step()
   await tool("技能与预设")
   const projectSession = await wait('.tool-page select[aria-label="选择会话"] option', "WebView session")
+  await step()
   const projectChoices = projectSession.parentElement
-  projectChoices.value = projectSession.value
-  projectChoices.dispatchEvent(new Event("change"))
+  if (projectChoices.value !== projectSession.value) {
+    projectChoices.value = projectSession.value
+    projectChoices.dispatchEvent(new Event("change"))
+  }
   ;(await wait('button[aria-label="/project-guide · 详情"]')).click()
+  await step()
   const skill = await wait("dialog[open]", "Local skill fixture")
   if (skill.textContent.includes("Private skill contents.")) return
   ;(await wait("dialog[open] button:enabled", "在对话里用")).click()
+  await step()
   const ask = await wait('.composer textarea[aria-autocomplete="list"]')
+  await step()
   while (ask.value.trim() !== "/project-guide") await new Promise((resolve) => setTimeout(resolve, 50))
   if (document.querySelector(".history").textContent.includes("/project-guide")) return
   await step()
@@ -985,6 +991,8 @@
   ask.value = "@webv"
   ask.setSelectionRange(5, 5)
   ask.dispatchEvent(new Event("input"))
+  await wait(".references:not([hidden])")
+  await step()
   ;(await wait(".references [role=option]", "webview.txt")).click()
   if (ask.value.trim() !== "@webview.txt") return
   await step()

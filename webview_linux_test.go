@@ -64,6 +64,10 @@ func TestWebView(t *testing.T) {
 	base, secret := testengine.Start(t, "--patch", webviewPatch(t))
 	checkAgent := webviewAgent(t)
 	workspace := t.TempDir()
+	// Skills are resolved relative to the nearest repository, including ancestors of TMPDIR.
+	if err := os.Mkdir(filepath.Join(workspace, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	skills := filepath.Join(workspace, ".dsh", "skills")
 	if err := os.MkdirAll(skills, 0700); err != nil {
 		t.Fatal(err)
@@ -657,7 +661,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"guide draft", "profile preview", "profile readback", "profile code roundtrip", "default permission roundtrip", "discover and save provider", "remove provider key and route", "create disabled MCP", "find disabled MCP", "probe disabled MCP", "enable and remove MCP", "restore Agent preset",
 			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin and archive",
 			"workspace archive actions",
-			"timeline checkpoint", "apply project skill to draft", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "session usage", "native panel scoped to the current chat", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
+			"timeline checkpoint", "list skill sessions", "load project skills", "read skill details", "open skill target", "apply project skill to draft", "open workspace references", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "session usage", "native panel scoped to the current chat", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
 			"confirm plugin removal", "verify plugin removal", "native usage panel", "browse bundled market", "inspect local plugin archive", "compare installed plugins",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
 		}[step.Load()])
