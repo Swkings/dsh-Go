@@ -289,7 +289,7 @@ it("does not turn untrusted bindings into writable properties, passwords, forms 
     { ...field, obscureText: true },
     { ...field, action: { id: "send" } },
     { ...field, pattern: "(.*)" },
-    { type: "form", children: [field] },
+    { type: "form", children: [{ type: "form", children: [field] }] },
     [field, { ...field, bind: "data.x" }],
     [field, { ...field, bind: "x.y" }],
     { ...field, type: "slider", max: 1001 },

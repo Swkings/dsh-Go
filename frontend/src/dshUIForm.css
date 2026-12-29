@@ -1,0 +1,9 @@
+.dsh-ui-form { display: grid; min-width: 0; gap: 10px }
+.dsh-ui-form-actions, .dsh-ui-form-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.dsh-ui-form-preview { padding: 12px; min-width: 0; width: 100%; background: var(--panel); border-radius: 12px }
+.dsh-ui-form-preview > div, .dsh-ui-form-preview > strong { width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext }
+.dsh-ui-form-preview > div { margin-bottom: 5px; font-size: 14px }
+.dsh-ui-form-actions button { min-height: 40px; white-space: normal; overflow-wrap: anywhere }
+.dsh-ui-form [hidden], .dsh-ui-form-status:empty { display: none }
+.dsh-ui-form [aria-invalid=true] { border-color: var(--danger) }
+.dsh-ui-form-error { display: block; margin-top: 5px; color: var(--danger) }

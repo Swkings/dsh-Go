@@ -36,7 +36,7 @@ function numericValue(value: unknown) {
   return n
 }
 
-function numeric(raw: Data) {
+export function numeric(raw: Data) {
   function number(key: string, fallback: number) {
     const n = raw[key]
     if (n == null) return fallback
@@ -51,13 +51,17 @@ function numeric(raw: Data) {
   return { min, max, step }
 }
 
+export function inputShown(raw: Data, value: string) {
+  const prefix = text(raw.prefix ?? "", 8),
+    unit = text(raw.unit ?? "", 8)
+  return prefix + value + (/^[a-zA-Z\u4e00-\u9fff]/.test(unit) ? " " : "") + unit
+}
+
 function scale(raw: Data, field: HTMLElement, label: string, edit: Change) {
   const { min, max, step } = numeric(raw)
   const clean = (v: number) => Math.min(max, Math.max(min, Number(v.toPrecision(15))))
-  const prefix = text(raw.prefix ?? "", 8),
-    unit = text(raw.unit ?? "", 8)
   const decimals = new Intl.NumberFormat("en", { maximumFractionDigits: 15 })
-  const shown = (v: number) => prefix + decimals.format(v) + (/^[a-zA-Z]/.test(unit) ? " " : "") + unit
+  const shown = (v: number[]) => inputShown(raw, v.map(n => decimals.format(n)).join(" – "))
   const output = el("output")
   field.append(output)
   if (raw.type === "stepper") {
@@ -69,7 +73,7 @@ function scale(raw: Data, field: HTMLElement, label: string, edit: Change) {
     field.append(plus)
     let value = clean(numericValue(raw.value ?? 0))
     function paint() {
-      output.value = shown(value)
+      output.value = shown([value])
       minus.disabled = clean(value - step) === value
       plus.disabled = clean(value + step) === value
     }
@@ -107,17 +111,17 @@ function scale(raw: Data, field: HTMLElement, label: string, edit: Change) {
     return slider
   })
   function paint() {
-    output.value = current.map(shown).join(" – ")
+    output.value = shown(current)
     sliders.forEach((slider, i) => {
       slider.value = String(current[i])
-      slider.setAttribute("aria-valuetext", shown(current[i]))
+      slider.setAttribute("aria-valuetext", shown([current[i]]))
     })
   }
   field.append(...sliders)
   paint()
 }
 
-function choices(raw: Data, field: HTMLElement, label: string, edit: Change) {
+export function inputOptions(raw: Data) {
   const seen = new Set<string>()
   const rating = raw.type === "rating"
   const options = rating
@@ -141,6 +145,12 @@ function choices(raw: Data, field: HTMLElement, label: string, edit: Change) {
         return { label: text(info.label, 80), value: String(value) }
       })
   if (!options.length) throw invalid
+  return options
+}
+
+function choices(raw: Data, field: HTMLElement, label: string, edit: Change) {
+  const rating = raw.type === "rating"
+  const options = inputOptions(raw)
   const multi = raw.type === "chips" && raw.multi === true
   const initial = multi && Array.isArray(raw.value) ? raw.value : [raw.value ?? ""]
   if (initial.length > 24 || initial.some(v => typeof v !== "number" && typeof v !== "string")) throw invalid
@@ -182,7 +192,7 @@ function choices(raw: Data, field: HTMLElement, label: string, edit: Change) {
   paint()
 }
 
-function dateBound(value: unknown) {
+export function dateBound(value: unknown) {
   if (typeof value !== "string" || !/^(19\d\d|20\d\d|2100)-\d\d-\d\d$/.test(value)) throw invalid
   const stamp = Date.parse(value + "T00:00Z")
   if (!Number.isFinite(stamp) || new Date(stamp).toISOString().slice(0, 10) !== value) throw invalid
@@ -220,7 +230,14 @@ function entry(raw: Data, field: HTMLElement, label: string, edit: Change) {
     if (edit(next)) prior = next
     if (control.value !== prior) control.value = prior
   }
-  field.append(control)
+  if (raw.type === "number") {
+    const prefix = text(raw.prefix ?? "", 8)
+    const unit = text(raw.unit ?? "", 8)
+    if (prefix) field.append(el("span", "", prefix))
+    control.style.flex = "1"
+    field.append(control)
+    if (unit) field.append(el("span", "", unit))
+  } else field.append(control)
 }
 
 export function localInput(raw: Data, key: string, change: Edit) {
@@ -243,7 +260,7 @@ export function localInput(raw: Data, key: string, change: Edit) {
   box.dataset.kind = String(raw.type)
   box.disabled = raw.readOnly === true
   const field = el("div")
-  box.append(el("legend", "", label), field)
+  box.append(el("legend", "", label + (raw.required === true ? " *" : "")), field)
   const edit: Change = value =>
     !box.disabled && box.isConnected && !box.closest("[hidden],[inert]") && change(box, key, value)
   switch (raw.type) {

@@ -68,7 +68,7 @@ export function bindInputs(card: ReturnType<typeof cardTemplate>) {
   const fields: Data[] = []
   const used = new Set([...Object.keys(seed), ...formulas.map(([name]) => name)])
   const bound: string[] = []
-  function collect(node: Data) {
+  function collect(node: Data, inForm = false) {
     if (typeof node.type === "string" && controls.has(node.type)) {
       if (fields.length === 32) throw invalid
       const key = binding(node.bind)
@@ -81,8 +81,13 @@ export function bindInputs(card: ReturnType<typeof cardTemplate>) {
       node.bind = key
       fields.push(node)
     } else if (node.bind != null) throw invalid
-    if (node.type === "row" || node.type === "stack") {
-      for (const child of items(node.children, 16)) collect(object(child))
+    if (node.type === "form") {
+      if (inForm) throw invalid
+      // Chat forms always reply to this conversation. Plugin targets are ignored.
+      delete node.submit
+    }
+    if (node.type === "row" || node.type === "stack" || node.type === "form") {
+      for (const child of items(node.children, 16)) collect(object(child), inForm || node.type === "form")
     }
   }
   collect(template)

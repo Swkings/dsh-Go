@@ -116,7 +116,7 @@ export function resolveCard(
   // into a chart is valid, converting it into a row of components is not.
   function component(node: Data): Data {
     if (typeof node.type !== "string" || node.action != null || node.calc != null) throw invalid
-    if (node.type !== "stack" && node.type !== "row") {
+    if (node.type !== "stack" && node.type !== "row" && node.type !== "form") {
       const fields = object(resolve(node))
       if (typeof node.bind === "string") fields.value = draft?.get(node.bind) ?? lookup(data, node.bind.split("."))
       return fields

@@ -1,6 +1,6 @@
 import { lexer, walkTokens } from "marked"
 import { tr } from "./i18n"
-import { fenceBareReply, replyControls } from "./dshUIReply"
+import { fenceBareReply, refreshReplyCard, replyControls } from "./dshUIReply"
 import { copyGrid } from "./dshUICsv"
 import { expandDetail } from "./dshUIDetail"
 import { detailTable } from "./dshUIDetailTable"
@@ -10,6 +10,7 @@ import { plot } from "./dshUIPlot"
 import { cardTemplate, resolveCard } from "./dshUILive"
 import { bindInputs, editedData, type Draft } from "./dshUIInputData"
 import { keepInput, localInput, type Edit } from "./dshUIInputs"
+import { formView } from "./dshUIForm"
 import { checklist, quiz, type PickState } from "./dshUIPractice"
 import { timer, type ClockState } from "./dshUITimer"
 import { disposeTimers } from "./dshUITimerHost"
@@ -143,13 +144,21 @@ function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, ch
   const picks = new Map<number, PickState>()
   const clocks = new Map<number, ClockState>()
   const parts: { node: Data; view: HTMLElement }[] = []
+  const forms: ReturnType<typeof formView>[] = []
   let nodes = 0
   function render(node: Data, depth: number): HTMLElement {
     if (depth > 6 || ++nodes > 40 || (node.data != null && !(node.type === "chart" && Array.isArray(node.data))))
       throw invalid
-    if (node.type === "row" || node.type === "stack") {
-      const layout = el("div", "dsh-ui-" + node.type)
+    if (node.type === "row" || node.type === "stack" || node.type === "form") {
+      const layout = el("div", node.type === "row" ? "dsh-ui-row" : "dsh-ui-stack")
+      const start = parts.length
       for (const child of items(node.children, 16)) layout.append(render(object(child), depth + 1))
+      if (node.type === "form") {
+        const inputs = parts.slice(start).flatMap(part => (typeof part.node.bind === "string" ? [part.node] : []))
+        const form = formView(node, layout, inputs)
+        forms.push(form)
+        return form.view
+      }
       return layout
     }
     const view = typeof node.bind === "string" ? localInput(node, node.bind, change) : display(node)
@@ -211,7 +220,7 @@ function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, ch
   const title = root.title != null ? el("strong", "dsh-ui-title", text(root.title, 80)) : null
   if (title) card.append(title)
   card.append(render(root, 1))
-  return { card, parts, picks, clocks, title, incomplete }
+  return { card, parts, forms, picks, clocks, title, incomplete }
 }
 
 function cardFor(source: string, saved?: CardProgress) {
@@ -222,12 +231,21 @@ function cardFor(source: string, saved?: CardProgress) {
   if (saved?.source !== source) saved = undefined
   const draft = new Map(saved?.draft)
   const frame = drawCard(resolveCard(template, editedData(template.seed, draft), draft), change, saved)
-  const { card, title } = frame
+  const { card, title, forms } = frame
   const state: CardProgress = { source, draft, picks: frame.picks, clocks: frame.clocks }
   let parts = frame.parts
   const status = el("small", "dsh-ui-incomplete")
   status.setAttribute("role", "status")
-  if (inputs) card.prepend(el("small", "dsh-ui-local", tr("仅在本机计算。请勿输入密码或密钥。")))
+  if (inputs)
+    card.prepend(
+      el(
+        "small",
+        "dsh-ui-local",
+        forms.length
+          ? tr("编辑只在本机进行。确认后会将预览内容发到当前对话。请勿填写密码或密钥。")
+          : tr("仅在本机计算。请勿输入密码或密钥。"),
+      ),
+    )
   if (frame.incomplete || inputs) card.append(status)
   if (frame.incomplete) status.textContent = tr("部分数据缺失或无法计算。")
   function change(field: HTMLElement, key: string, value: unknown) {
@@ -240,6 +258,7 @@ function cardFor(source: string, saved?: CardProgress) {
     } catch (error) {
       if (error !== invalid) throw error
       status.textContent = tr("无法显示计算结果，已保留上一次的值。")
+      forms.forEach(form => form.changed())
       return false
     }
     // Bindings never change the layout. Keep the editing element mounted so a
@@ -262,6 +281,8 @@ function cardFor(source: string, saved?: CardProgress) {
     state.picks = next.picks
     state.clocks = next.clocks
     status.textContent = next.incomplete ? tr("部分数据缺失或无法计算。") : ""
+    forms.forEach((form, i) => form.changed(next.forms[i].info))
+    refreshReplyCard(card)
     return true
   }
   return { card, state, inputs }
