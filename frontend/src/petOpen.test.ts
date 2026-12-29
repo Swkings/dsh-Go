@@ -20,6 +20,8 @@ const api = vi.hoisted(() => ({
 }))
 const android = vi.hoisted(() => vi.fn(() => true))
 const on = vi.hoisted(() => vi.fn((_name: string, _listen: (event: { data: unknown }) => unknown) => () => {}))
+// Overlay taps go straight to chat. Loading every tool here would time the whole catalogue on a cold start.
+vi.mock("./tools/index", () => ({ tools: [] }))
 vi.mock("./api", async original => ({ ...(await original<typeof import("./api")>()), api }))
 vi.mock("@wailsio/runtime", async () => ({
   ...(await import("./ohos")),
