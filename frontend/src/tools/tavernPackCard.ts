@@ -15,7 +15,7 @@ import { tavernError } from "./tavernError"
 import "./tavernPacks.css"
 
 const scopes = translatedLabels({ global: "全局玩法包", character: "角色玩法包", chat: "对话玩法包" })
-const kinds = translatedLabels({ lorebook: "世界书", regex: "正则规则", asset: "图片" })
+const kinds = translatedLabels({ lorebook: "世界书", regex: "正则规则", asset: "图片", cast: "清单角色" })
 const stale = "tavern/pack-card-stale"
 
 function check(label: string, style: string, changed: () => void) {
@@ -37,11 +37,13 @@ function summary(result: PackCardPreview, definitions: number, selected: PackCar
     result.books !== selected.filter(x => x.kind === "lorebook").length ||
     result.entries !== count("lorebook") ||
     result.regexes !== count("regex") ||
+    result.cast !== count("cast") ||
     !Number.isSafeInteger(result.images) ||
     (images ? result.images < 1 : result.images !== 0)
   )
     throw new Error(stale)
   return [
+    ...(result.cast ? [el("strong", "", tr("清单角色 · {0}", result.cast))] : []),
     el("strong", "", tr("世界书 {0} 本 · 条目 {1} 条", result.books, result.entries)),
     el("strong", "", tr("正则规则 {0} 条 · 图片 {1} 张", result.regexes, result.images)),
     el("p", "muted", tr("世界书和正则只统计所选包资源，图片包含角色卡图片。")),
@@ -117,19 +119,26 @@ export function packCard(dialog: HTMLDialogElement, card: Card, chat?: Chat) {
           (!chatId && offer.scope === "chat") ||
           !Number.isSafeInteger(offer.entries) ||
           offer.entries < 0 ||
+          (offer.kind === "cast" && (!offer.required || !offer.entries)) ||
           !offer.id ||
           ids.has(offer.id)
         )
           throw new Error(stale)
         ids.add(offer.id)
-        const title = tr("资源 {0} · {1} · {2}", i + 1, area, kind)
-        const label = offer.kind === "asset" ? title : title + " · " + tr("条目 {0}", offer.entries)
+        let detail = kind
+        if (offer.kind === "cast") detail = tr("清单角色 · {0}", offer.entries)
+        else if (offer.kind !== "asset") detail += " · " + tr("条目 {0}", offer.entries)
+        const label = tr("资源 {0} · {1} · {2}", i + 1, area, detail)
         const choice = check(
           offer.required ? tr("{0}（必需）", label) : label,
           "tavern-pack-card-resource",
           changed,
         )
         choices.append(choice.element)
+        if (offer.kind === "cast")
+          choices.append(
+            el("p", "muted", tr("整组导出包内原始角色声明，不包含已创建角色的本地修改、对话或关联记录。")),
+          )
         return { offer, input: choice.input }
       })
       source = options
