@@ -1,8 +1,9 @@
 import { tr } from "../i18n"
 import { Blocks, BookOpen } from "lucide"
 import { rpc } from "../api"
+import { mountAgentPresets } from "./agentPresets"
 import type { Tool } from "../shell"
-import { el, errorText, modal, notify } from "../ui"
+import { el, errorText, notify } from "../ui"
 import { action, card, confirmAction, field, row, sessionSelect } from "./common"
 
 export { mcp } from "./mcp"
@@ -115,11 +116,10 @@ export const skills: Tool = {
   },
   icon: BookOpen,
   requiresConnection: true,
-  mount(root) {
+  mount(root, ctx) {
     const header = row(el("h2", "", tr("会话技能")))
     const list = el("div", "tool-grid")
-    const presets = el("div", "tool-grid")
-    root.append(header, list, el("h2", "", tr("Agent 预设")), presets)
+    root.append(header, list)
     let generation = 0
     void sessionSelect(async sessionId => {
       const current = ++generation
@@ -141,26 +141,6 @@ export const skills: Tool = {
     })
       .then(select => header.append(select))
       .catch(e => notify(errorText(e)))
-    void rpc("agentPresets/list")
-      .then(data => {
-        for (const preset of data.presets) {
-          const item = card(
-            (preset.name || preset.id) + (preset.isDefault ? tr(" · 默认") : ""),
-            preset.description,
-          )
-          if (preset.broken) item.append(el("p", "problem", preset.broken))
-          else
-            item.append(
-              action(tr("查看预设"), async () => {
-                const doc = await rpc("agentPresets/read", { agentPreset: preset.id })
-                const d = modal(preset.name || preset.id)
-                d.append(el("pre", "", doc.content))
-                d.showModal()
-              }),
-            )
-          presets.append(item)
-        }
-      })
-      .catch(e => presets.append(el("p", "problem", errorText(e))))
+    return mountAgentPresets(root, ctx.host ?? "")
   },
 }

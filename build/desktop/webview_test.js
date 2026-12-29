@@ -754,6 +754,15 @@
   await wait(".mcp-settings [role=status]", "MCP 服务已移除")
   if (document.querySelector(".mcp-server")) return
   await step()
+  await tool("技能与预设")
+  await wait(".agent-presets [data-preset=standard] h3", " · 默认")
+  ;(await wait(".agent-presets [data-preset=minimal] .agent-preset-set")).click()
+  ;(await wait(".agent-preset-confirm[open] .primary")).click()
+  await wait(".agent-presets [data-preset=minimal] h3", " · 默认")
+  ;(await wait(".agent-presets-reset")).click()
+  ;(await wait(".agent-preset-confirm[open] .primary")).click()
+  await wait(".agent-presets [data-preset=standard] h3", " · 默认")
+  if (document.querySelector(".agent-presets-reset")) return
   await tool("主机运行参数")
   const parallel = '.tool-page button[aria-label="编辑 · 每步并行工具调用上限"]'
   ;(await wait(parallel)).click()
