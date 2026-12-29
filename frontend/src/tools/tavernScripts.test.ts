@@ -11,6 +11,9 @@ const service = vi.hoisted(() => ({
   TavernChatScripts: vi.fn(),
   TavernRunScript: vi.fn(),
   TavernRunReplyScript: vi.fn(),
+  TavernRunSentScript: vi.fn(),
+  TavernSendOnly: vi.fn(),
+  TavernNarrate: vi.fn(),
   TavernGlobalScripts: vi.fn(),
   TavernImportGlobalScripts: vi.fn(),
   TavernExportGlobalScripts: vi.fn(),
@@ -96,7 +99,11 @@ it("reviews one source and one named event at a time, never interprets output or
   expect(service.TavernChatScripts).not.toHaveBeenCalled()
   await click(".tavern-scripts-open")
   expect(service.TavernChatScripts).toHaveBeenCalledExactlyOnceWith("card", "room")
-  expect([...dialog().querySelectorAll("h3")].map(e => e.textContent)).toEqual(["全局脚本", "当前预设", "当前角色"])
+  expect([...dialog().querySelectorAll("h3")].map(e => e.textContent)).toEqual([
+    "全局脚本",
+    "当前预设",
+    "当前角色",
+  ])
   expect(dialog().textContent).toContain("缺少脚本标识")
   expect(dialog().textContent).not.toContain("Hidden")
   expect(dialog().querySelectorAll(".tavern-script-button")).toHaveLength(1)
@@ -325,4 +332,72 @@ it("retries only the read after a library write whose result could not be checke
   await press("刷新")
   expect(service.TavernSetGlobalScriptOrder).toHaveBeenCalledExactlyOnceWith("", ["b", "a"])
   expect(q(".tavern-script-entry").textContent).toContain("Second")
+})
+
+async function manualMessage(narrator: boolean) {
+  await mount()
+  const write = narrator ? service.TavernNarrate : service.TavernSendOnly
+  write.mockResolvedValue({
+    ...room,
+    messages: [{ role: narrator ? "assistant" : "user", content: '<i>saved</i> password="sample-only"' }],
+    branches: [{ node: 2, narrator, choices: [], display: "display only" }],
+    scriptSent: "one manual review",
+  })
+  service.TavernChatScripts.mockResolvedValue({
+    scripts: [
+      { ...script, sentAvailable: true },
+      { ...script, source: "preset", digest: "late", replyAvailable: true },
+    ],
+  })
+  draft().value = "text before expansion"
+  const button = [...document.querySelectorAll("button")].find(
+    el => el.textContent === (narrator ? "旁白" : "只发台词"),
+  )!
+  button.click()
+  await tick()
+  if (narrator) await press("插入旁白")
+  expect(write).toHaveBeenCalledOnce()
+  expect(service.TavernRunSentScript).not.toHaveBeenCalled()
+  await click(".tavern-scripts-open")
+  expect(dialog().querySelectorAll(".tavern-script-sent")).toHaveLength(1)
+  expect(q(".tavern-script-receive")).toBeNull()
+  await click(".tavern-script-sent")
+}
+
+it.each([false, true])(
+  "reviews a committed manual message without sending to a model (narrator %s)",
+  async narrator => {
+    await manualMessage(narrator)
+    expect(dialog().textContent).toContain("MESSAGE_SENT")
+    expect(dialog().textContent).not.toContain("one manual review")
+    expect(q(".tavern-script-reply").textContent).toBe('<i>saved</i> password="••••••"')
+    expect(dialog().querySelector("img,i,script")).toBeNull()
+    await press("取消")
+    expect(service.TavernRunSentScript).not.toHaveBeenCalled()
+    service.TavernRunSentScript.mockResolvedValue({ echoes: ["observed"], changed: false })
+    await click(".tavern-script-sent")
+    await click(".tavern-script-confirm")
+    expect(q(".tavern-script-echo").textContent).toBe("observed")
+    expect(service.TavernRunSentScript).toHaveBeenCalledExactlyOnceWith(
+      "card",
+      "room",
+      script.digest,
+      "one manual review",
+    )
+    expect(service.TavernRunReplyScript).not.toHaveBeenCalled()
+    expect(service.TavernRunScript).not.toHaveBeenCalled()
+    expect(service.TavernSend).not.toHaveBeenCalled()
+    await press("返回列表")
+    expect(q(".tavern-script-sent")).toBeNull()
+  },
+)
+
+it("consumes a sent receipt even if the reviewed script has no matching listener", async () => {
+  await manualMessage(false)
+  service.TavernRunSentScript.mockRejectedValueOnce(new Error("tavern/script-no-sent-listener"))
+  await click(".tavern-script-confirm")
+  expect(dialog().textContent).toContain("未监听 MESSAGE_SENT")
+  await press("刷新")
+  expect(q(".tavern-script-sent")).toBeNull()
+  expect(service.TavernRunScript).not.toHaveBeenCalled()
 })
