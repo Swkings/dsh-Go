@@ -100,6 +100,19 @@ func TestChatUIStreamEngine(t *testing.T) {
 	if string(raw) != "{\"value\":{\"turnFooter\":true,\"tokenCount\":false}}" {
 		t.Fatal("unexpected settings projection")
 	}
+	for _, text := range []string{"first", "updated"} {
+		body := `{"version":1,"hide":["turnFooter"],"composer":{"quickActions":[
+			{"label":"other","action":{"type":"command","name":"plan"}},
+			{"label":"Quick","action":{"type":"send","text":"` + text + `","url":"https://example.invalid"}}
+		]}}`
+		if err := os.WriteFile(source, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		wire, _ := json.Marshal(frame())
+		if string(wire) != `{"value":{"quickActions":[{"label":"Quick","text":"`+text+`"}],"turnFooter":true,"tokenCount":false}}` {
+			t.Fatal("unexpected quick text or unrelated data in chat subscription")
+		}
+	}
 	s.Unwatch()
 	if frame()["done"] != true {
 		t.Fatal("unwatch did not stop the file observer")
