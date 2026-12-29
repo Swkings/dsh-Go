@@ -343,7 +343,12 @@ func webviewPatch(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cordis, err := filepath.Abs("internal/dsh/testdata/cordis.mjs")
+	if err != nil {
+		t.Fatal(err)
+	}
 	plugins := []map[string]string{
+		{"id": "interop-cordis", "name": cordis},
 		{"id": "timeline-experimental", "name": "@deepseek-ai/dsh-timeline"},
 		{"id": "webview-present", "name": fixture},
 	}
@@ -535,7 +540,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"guide draft", "profile preview", "profile readback", "profile code roundtrip", "default permission roundtrip", "discover and save provider", "remove provider key and route", "create disabled MCP", "find disabled MCP", "probe disabled MCP", "enable and remove MCP", "restore Agent preset",
 			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin and archive",
 			"workspace archive actions",
-			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "preview presented workspace file", "session usage", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream",
+			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "preview presented workspace file", "session usage", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
+			"confirm plugin removal", "verify plugin removal",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
 		}[step.Load()])
 	}

@@ -5,6 +5,7 @@ import { mountAgentPresets } from "./agentPresets"
 import type { Tool } from "../shell"
 import { el, errorText, notify } from "../ui"
 import { action, card, confirmAction, field, row, sessionSelect } from "./common"
+import { mountCordis } from "./cordis"
 
 export { mcp } from "./mcp"
 
@@ -40,19 +41,28 @@ export const plugins: Tool = {
   },
   icon: Blocks,
   requiresConnection: true,
-  mount(root) {
+  mount(root, ctx) {
     const search = field(tr("搜索名称"))
     const list = el("div", "tool-list")
     const type = el("select")
     type.setAttribute("aria-label", tr("插件类型"))
     type.add(new Option(tr("插件包"), "bundle"))
     type.add(new Option(tr("加载项"), "plugin"))
+    type.add(new Option(tr("动态插件 · Cordis"), "cordis"))
     root.append(row(type, search, action(tr("刷新"), load)), list)
+    let cordis: ReturnType<typeof mountCordis> | undefined
     let rows: (Bundle | Plugin)[] = []
     let generation = 0
     async function load() {
       const current = ++generation
       rows = []
+      if (type.value === "cordis") {
+        if (cordis) await cordis.refresh()
+        else cordis = mountCordis(list, ctx, search)
+        return
+      }
+      cordis?.close()
+      cordis = undefined
       list.replaceChildren(el("p", "muted", tr("正在读取插件…")))
       try {
         const result = await rpc(
@@ -101,8 +111,12 @@ export const plugins: Tool = {
       if (!list.childElementCount) list.append(el("p", "muted", tr("没有匹配的插件")))
     }
     type.onchange = load
-    search.oninput = render
+    search.oninput = () => (cordis ? cordis.filter() : render())
     void load()
+    return () => {
+      generation++
+      cordis?.close()
+    }
   },
 }
 

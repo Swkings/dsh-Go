@@ -1066,6 +1066,28 @@
   await wait(".tool-page", "实时更新")
   await fetch("/test-file-change", { method: "POST" })
   await wait(".tool-page pre", "updated by native Host")
+  await step()
+  await tool("插件")
+  const plugins = await wait('.tool-page select[aria-label="插件类型"]')
+  plugins.value = "cordis"
+  plugins.dispatchEvent(new Event("change"))
+  const running = await wait(".tool-page .tool-list:not([inert]) > .tool-card", "WebView session")
+  if (!running.textContent.includes("2 个版本")) return
+  const pluginOwner = running.querySelector("small").textContent
+  running.querySelector("button:enabled").click()
+  await wait("dialog[open]", "保留全部版本")
+  ;(await wait("dialog[open] button.danger:enabled", "停止")).click()
+  await wait(".tool-page [role=status]", "已停止")
+  await step()
+  const stopped = await wait(".tool-page .tool-list:not([inert]) > .tool-card", pluginOwner)
+  if (!stopped.querySelector("button:disabled") || !stopped.textContent.includes("2 个版本")) return
+  stopped.querySelector(".danger:enabled").click()
+  await step()
+  await wait("dialog[open]", "删除全部版本")
+  ;(await wait("dialog[open] button.danger:enabled", "移除")).click()
+  await step()
+  await wait(".tool-page [role=status]", "已移除")
+  if (document.querySelector(".tool-page .tool-list").textContent.includes(pluginOwner)) return
   const login = await (await fetch("/test-cloud")).json()
   if (login) {
     await step()
