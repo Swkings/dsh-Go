@@ -40,6 +40,10 @@ on:
       - 'app/test/share_hosted/fixtures/**'
       - 'app/android/app/src/**'
       - 'app/ios/Runner/Engine*.swift'
+      - 'app/ios/Runner/VoiceChannel.swift'
+      - 'app/ios/Runner/IOSAudioSessionCoordinator.swift'
+      - 'app/ios/Runner/DshAudioSafe.*'
+      - 'app/ios/Runner/PetOverlay/PetOverlayState.swift'
       - 'app/ios/ShareExtension/**'
       - 'app/ios/CompanionWidget/**'
       - 'app/ios/Runner/Info.plist'
@@ -224,6 +228,7 @@ jobs:
           python3 -B tooling/ios/test-channel-contract.py
           python3 -B build/mobile/ios_engine_test.py
           python3 -B build/mobile/ios_widget_test.py
+          python3 -B build/mobile/ios_recorder_test.py
       - name: Compile Android hosts and run JVM tests
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
