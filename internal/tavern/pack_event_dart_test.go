@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Dart binds the Go archive twice unless it owns the root schema.
+// Dart binds the Go archive twice unless it supplies a unique root or story.
 // Replay both plans against the admitted identities so each engine
 // calculates its own wire names and consumption.
 func TestDartTavernPackEvents(t *testing.T) {
@@ -17,13 +17,14 @@ func TestDartTavernPackEvents(t *testing.T) {
 	if root == "" {
 		t.Skip("DSH_DART_TAVERN unset, Dart tavern not run")
 	}
-	for _, mode := range []string{"local", "ordinary state", "native", "mixed host", "mixed root", "combined", "story host", "story pack"} {
+	for _, mode := range []string{"local", "ordinary state", "native", "mixed host", "mixed root", "combined", "story host", "story pack", "same story"} {
 		t.Run(mode, func(t *testing.T) { compareDartPackEvents(t, root, mode) })
 	}
 }
 
 func compareDartPackEvents(t *testing.T, root, mode string) {
 	combined := mode == "combined" || mode == "story host"
+	sameStory := mode == "same story"
 	native := mode == "native"
 	mixedRoot, mixedHost := mode == "mixed root", mode == "mixed host"
 	packState := native || mixedRoot || mixedHost
@@ -45,6 +46,10 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		// The first chapter requires the card and both bound proposals,
 		// including the repeated handler's final state operation.
 		host["story"] = storyFixture(t, `{"acts":[{"id":"dock","when":{"==":[{"var":"cargo"},16]}},{"id":"sea"}]}`)
+	}
+	const chapter = `{"acts":[{"id":"dock","maxTurns":1},{"id":"sea"}]}`
+	if sameStory {
+		ext["story"] = storyFixture(t, chapter)
 	}
 	manifest := storyObject{"formatVersion": 1, "packId": "bells", "packVersion": "1", "dshgo": ext}
 	if packState {
@@ -78,7 +83,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 	var extra storyObject
 	bindings := 2
 	if mode == "story pack" {
-		extra = storyObject{"formatVersion": 1, "packId": "voyage", "packVersion": "story", "dshgo": storyFixture(t, `{"story":{"acts":[{"id":"dock","maxTurns":1},{"id":"sea"}]}}`)}
+		extra = storyObject{"formatVersion": 1, "packId": "voyage", "packVersion": "story", "dshgo": storyObject{"story": storyFixture(t, chapter)}}
 	} else if mixedRoot {
 		extra = storyCopy(manifest).(storyObject)
 		extra["packId"], extra["packVersion"] = "harbor", "rules"
@@ -96,7 +101,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		cmd.Args = append(cmd.Args, path)
 		bindings++
 	}
-	if native || mixedRoot {
+	if native || mixedRoot || sameStory {
 		cmd.Args = append(cmd.Args, "native")
 		bindings--
 	} else if ordinary {
@@ -151,7 +156,10 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		wantEffects = []int{4, 0}
 	}
 	packTargets := 2
-	if native {
+	if sameStory {
+		packTargets = 1
+		wantEffects = []int{4, 2}
+	} else if native {
 		packTargets = 1
 		wantEffects = []int{2, 0}
 	}
@@ -225,7 +233,7 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		if err := p.settleInvocation(doc, child, true, turn.Invocation); err != nil {
 			t.Fatal(err)
 		}
-		if mode == "story host" || mode == "story pack" {
+		if mode == "story host" || mode == "story pack" || sameStory {
 			run := modelTurn{t: doc, packs: &packTurn{story: cfg.storyConfig()}}
 			if err := run.settleStory(child); err != nil {
 				t.Fatal(err)
