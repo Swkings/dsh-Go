@@ -752,6 +752,7 @@ export class Chat {
         this.inbox.refresh()
         break
       case "activity":
+        if (!event.toolActive) this.history.toolsIdle()
         this.activity(!!event.toolActive)
         break
       case "append":
@@ -760,6 +761,7 @@ export class Chat {
           this.draft.replaceChildren()
         }
         if (event.message) this.history.append(event.message)
+        if (!event.toolActive) this.history.toolsIdle()
         this.bottom()
         break
       case "draft":

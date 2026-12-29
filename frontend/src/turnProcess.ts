@@ -88,7 +88,10 @@ export class TurnProcesses {
       if (message.role === "tool") {
         if (message.toolStart) tools++
         // Native cards are independent from the tool log and stay visible.
-        if (details) targets.push(row.children.length === 1 ? row : details)
+        if (details) {
+          const grouped = row.firstElementChild?.classList.contains("tool-group")
+          targets.push(grouped || row.children.length === 1 ? row : details)
+        }
       } else if (message.text.trim() && (explicit ? message.finalAnswer : message === part.at(-1))) {
         if (details) {
           thoughts++

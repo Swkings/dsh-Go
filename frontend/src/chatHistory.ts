@@ -4,6 +4,7 @@ import { tr } from "./i18n"
 import { ThinkingBlock } from "./translation"
 import { CommandLog } from "./commandLog"
 import { TurnProcesses } from "./turnProcess"
+import { ToolGroups } from "./toolGroups"
 import { FileChanges } from "./fileChanges"
 import { Artifacts } from "./artifacts"
 import { Continuation } from "./continuation"
@@ -79,6 +80,7 @@ export class ChatHistory {
   readonly continuation = new Continuation()
   readonly root = el("div", "history")
   private processes = new TurnProcesses(this.root)
+  private tools = new ToolGroups()
   readonly commands = new CommandLog()
   readonly changes = new FileChanges()
   readonly artifacts = new Artifacts()
@@ -133,6 +135,7 @@ export class ChatHistory {
   }
 
   streamThinking(text: string) {
+    if (!this.live) this.tools.end()
     this.live ??= new ThinkingBlock(this.active, this.scope)
     return this.live.update(text, true)
   }
@@ -177,6 +180,7 @@ export class ChatHistory {
     this.commands.clear()
     this.records = []
     this.processes.reset()
+    this.tools.reset()
     this.artifacts.groups = []
     this.cursor = -1
     this.hasMore = false
@@ -219,10 +223,10 @@ export class ChatHistory {
     this.processes.edges.push(...(event.turns ?? []))
     this.cursor = event.cursor ?? -1
     this.root.inert = false
-    this.paint(!!event.running, sameScope)
+    this.paint(!!event.running, sameScope, !!event.toolActive)
   }
 
-  private paint(running?: boolean, keepAnswers = true) {
+  private paint(running?: boolean, keepAnswers = true, toolActive?: boolean) {
     this.discardHistory()
     this.reading.stop()
     closeAttachment()
@@ -236,7 +240,11 @@ export class ChatHistory {
       row.querySelectorAll("details").forEach((detail, index) => {
         if (detail.open) expanded.add(row.dataset.seq + ":" + index)
       })
-      if (!anchor && !row.classList.contains("turn-hidden") && row.getBoundingClientRect().bottom > viewport.top)
+      if (
+        !anchor &&
+        !row.matches(".turn-hidden, .tool-hidden, [hidden]") &&
+        row.getBoundingClientRect().bottom > viewport.top
+      )
         anchor = row
     }
     const top = anchor?.getBoundingClientRect().top
@@ -252,6 +260,8 @@ export class ChatHistory {
     )
     this.changes.rebuild(this.root, this.records, this.hasMore, running)
     this.paintArtifacts()
+    this.tools.rebuild(this.root, this.records, this.processes.edges, running, toolActive)
+    if (this.live) this.tools.end()
     this.processes.rebuild(this.records)
     this.updateVersions()
     this.setIdle(this.idle)
@@ -267,8 +277,14 @@ export class ChatHistory {
     this.artifacts.rebuild(this.root, this.active, this.subagent ? "" : this.scope, this.hasMore)
   }
 
+  toolsIdle() {
+    this.tools.idle()
+  }
+
   turnStatus(event: ChatEvent) {
-    if (!event.turns?.length || event.scope !== this.scope) return
+    if (event.scope !== this.scope) return
+    this.tools.status(event)
+    if (!event.turns?.length) return
     this.processes.edges.push(...event.turns)
     if (event.turns.some(edge => edge.completed)) this.processes.rebuild(this.records)
   }
@@ -277,6 +293,7 @@ export class ChatHistory {
     this.records.push(message)
     this.cursor = message.seq
     if (message.role === "command") {
+      this.tools.end()
       const row = this.commands.record(message)
       if (row) this.root.append(row)
       return
@@ -287,6 +304,7 @@ export class ChatHistory {
     const row = this.render(message, live)
     this.root.append(row)
     this.changes.append(message, row)
+    this.tools.append(message, row)
     if (message.role === "user" || message.forkSeq != null) this.updateVersions()
     if (live && !this.root.contains(live.root)) live.dispose()
     this.setIdle(this.idle)
@@ -375,7 +393,10 @@ export class ChatHistory {
     }
     const seq = afterReply ? (replyAnchors(this.records).get(promptSeq) ?? promptSeq) : promptSeq
     const row = this.root.querySelector<HTMLElement>('[data-seq="' + seq + '"]')
-    if (row) this.processes.reveal(row)
+    if (row) {
+      this.processes.reveal(row)
+      this.tools.reveal(row)
+    }
     row?.scrollIntoView({ block: "center" })
   }
 
@@ -409,6 +430,8 @@ export class ChatHistory {
       this.hasMore = page.hasMore
       this.changes.rebuild(this.root, this.records, this.hasMore)
       this.paintArtifacts()
+      this.tools.rebuild(this.root, this.records, this.processes.edges)
+      if (this.live) this.tools.end()
       this.processes.rebuild(this.records)
       this.updateVersions()
       this.setIdle(this.idle)
