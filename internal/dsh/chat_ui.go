@@ -9,17 +9,18 @@ import (
 	"time"
 )
 
-// Keep ui.json on the Go side. In particular, host-provided actions, commands
-// and URLs must never accompany these presentation flags.
+// Only presentation flags and insertable text cross this boundary. Never
+// forward the Host's raw configuration or executable action descriptors.
 type hiddenChatUI struct {
-	TurnFooter       bool `json:"turnFooter"`
-	TokenCount       bool `json:"tokenCount"`
-	ReasoningDetails bool `json:"reasoningDetails,omitempty"`
-	ActivityStrip    bool `json:"activityStrip,omitempty"`
-	WhaleTail        bool `json:"whaleTail,omitempty"`
-	TodoPill         bool `json:"todoPill,omitempty"`
-	GoalBar          bool `json:"goalBar,omitempty"`
-	PluginCapsule    bool `json:"pluginCapsule,omitempty"`
+	QuickActions     chatQuickActions `json:"quickActions,omitzero"`
+	TurnFooter       bool             `json:"turnFooter"`
+	TokenCount       bool             `json:"tokenCount"`
+	ReasoningDetails bool             `json:"reasoningDetails,omitempty"`
+	ActivityStrip    bool             `json:"activityStrip,omitempty"`
+	WhaleTail        bool             `json:"whaleTail,omitempty"`
+	TodoPill         bool             `json:"todoPill,omitempty"`
+	GoalBar          bool             `json:"goalBar,omitempty"`
+	PluginCapsule    bool             `json:"pluginCapsule,omitempty"`
 }
 
 const chatUIBytes = 64 << 10
@@ -56,6 +57,7 @@ func parseChatUI(text string) (hiddenChatUI, bool) {
 			break
 		}
 	}
+	hidden.QuickActions = parseQuickActions(fields["composer"])
 	var hide []any
 	if json.Unmarshal(fields["hide"], &hide) == nil {
 		for _, key := range hide {
