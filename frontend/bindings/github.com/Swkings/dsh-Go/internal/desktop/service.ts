@@ -746,6 +746,10 @@ export function TavernCreateCard(name: string, description: string, greeting: st
     return $Call.ByID(1057409705, name, description, greeting);
 }
 
+export function TavernDecideRemember(cardID: string, id: string, proposalID: string, decision: string, expectedRevision: string): $CancellablePromise<void> {
+    return $Call.ByID(2938235504, cardID, id, proposalID, decision, expectedRevision);
+}
+
 export function TavernDeleteCharacter(cardID: string): $CancellablePromise<void> {
     return $Call.ByID(3452768283, cardID);
 }
@@ -942,6 +946,10 @@ export function TavernRegenerate(cardID: string, id: string, node: number, reque
     return $Call.ByID(2934384705, cardID, id, node, requestID, channel, helper);
 }
 
+export function TavernRemember(cardID: string, id: string): $CancellablePromise<tavern$0.RememberPanel> {
+    return $Call.ByID(231562984, cardID, id);
+}
+
 export function TavernRemovePack(ref: tavern$0.PackRef, expected: tavern$0.PackRevision, operationID: string): $CancellablePromise<tavern$0.PackRemoval> {
     return $Call.ByID(646829590, ref, expected, operationID);
 }
@@ -1024,6 +1032,10 @@ export function TavernSetHidden(cardID: string, id: string, target: number, hidd
 
 export function TavernSetPrompts(cardID: string, id: string, choice: tavern$0.PromptChoice): $CancellablePromise<tavern$0.PromptSettings> {
     return $Call.ByID(2043634816, cardID, id, choice);
+}
+
+export function TavernSetRemember(cardID: string, id: string, enabled: boolean, expectedRevision: string): $CancellablePromise<void> {
+    return $Call.ByID(3540391322, cardID, id, enabled, expectedRevision);
 }
 
 export function TavernSetStateEnabled(cardID: string, id: string, revision: string, enabled: boolean): $CancellablePromise<tavern$0.StateSnapshot> {

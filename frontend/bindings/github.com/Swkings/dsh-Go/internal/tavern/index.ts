@@ -58,6 +58,8 @@ export type {
     PromptChoice,
     PromptSettings,
     Recent,
+    RememberPanel,
+    RememberProposal,
     Script,
     ScriptButton,
     ScriptCatalog,

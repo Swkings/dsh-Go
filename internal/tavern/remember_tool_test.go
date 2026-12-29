@@ -147,8 +147,8 @@ func TestRememberModelRequests(t *testing.T) {
 			if offer && !tc.collision && !tc.invalid && tc.finish != "length" {
 				want = 1
 			}
-			if len(p.Proposals) != want || len(p.Facts) != 0 {
-				t.Fatalf("panel %d facts %d, expected %d pending", len(p.Proposals), len(p.Facts), want)
+			if chat.RememberPending != want || len(p.Proposals) != want || len(p.Facts) != 0 {
+				t.Fatalf("projection %d panel %d facts %d, expected %d pending", chat.RememberPending, len(p.Proposals), len(p.Facts), want)
 			}
 			if want > 0 && (p.Proposals[0].Text != "quiet lighthouse" || p.Proposals[0].Keywords[0] != "harbor") {
 				t.Fatal("wrong proposal")

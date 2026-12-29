@@ -130,7 +130,12 @@ func (t tree) children() [][]int {
 }
 
 func (t tree) chat(id string) Chat {
-	out := Chat{DirectorEnabled: t[0].Director != nil && t[0].Director.Enabled, ID: id, Group: t[0].Group, Title: t[0].Title, User: t[0].user(), Messages: []Message{}, Branches: []Branch{}}
+	out := Chat{
+		RememberPending: t.rememberCount(),
+		DirectorEnabled: t[0].Director != nil && t[0].Director.Enabled,
+		ID:              id, Group: t[0].Group, Title: t[0].Title, User: t[0].user(),
+		Messages: []Message{}, Branches: []Branch{},
+	}
 	children := t.children()
 	leaf := 0
 	for i := t[0].Next; i != 0; i = t[i].Next {

@@ -39,6 +39,7 @@ type Character struct {
 }
 
 type Chat struct {
+	RememberPending int       `json:"rememberPending,omitempty"`
 	DirectorEnabled bool      `json:"directorEnabled"`
 	UpdatedAt       int64     `json:"updatedAt"`
 	UndoToken       string    `json:"undoToken,omitempty"`

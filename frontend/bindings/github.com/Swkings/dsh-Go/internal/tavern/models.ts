@@ -80,6 +80,7 @@ export interface Character {
 }
 
 export interface Chat {
+    "rememberPending"?: number;
     "directorEnabled": boolean;
     "updatedAt": number;
     "undoToken"?: string;
@@ -496,6 +497,20 @@ export interface Recent {
     "title": string;
     "preview": string;
     "updatedAt": number;
+}
+
+export interface RememberPanel {
+    "enabled": boolean;
+    "revision": string;
+    "proposals": RememberProposal[] | null;
+    "facts": RememberProposal[] | null;
+}
+
+export interface RememberProposal {
+    "id": string;
+    "source": number;
+    "text": string;
+    "keywords": string[] | null;
 }
 
 export interface Script {
