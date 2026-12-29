@@ -1,6 +1,7 @@
 package com.wails.app
 
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -67,6 +68,25 @@ class ShareInputTest {
         assertFalse(ShareInput.matchesDocument("text/plain", "example.dshgo"))
         assertEquals(200 shl 20, ShareInput.FILE_LIMIT)
         assertEquals(400 shl 20, ShareInput.TOTAL_LIMIT)
+    }
+
+    @Test fun mixedSharesClassifyEachItemAndKeepItsType() {
+        assertTrue(ShareInput.multipleType("*/*"))
+        assertTrue(ShareInput.multipleType("application/*"))
+        assertFalse(ShareInput.documentType("*/*"))
+        assertFalse(ShareInput.photoType("*/*"))
+        assertFalse(ShareInput.multipleType(ReplayFile.TYPE))
+        val items = listOf("application/pdf", "image/png", "text/plain", "image/jpeg", "text/csv")
+        val parts = ShareInput.split(items.indices.toList()) { items[it] }
+        assertEquals(listOf(1, 3), parts.images)
+        assertEquals(listOf(0, 2, 4), parts.files)
+        assertEquals(listOf("application/pdf", "text/plain", "text/csv"), parts.types)
+        assertArrayEquals(byteArrayOf(0, 2, 3) + "备注".toByteArray(), parts.header("备注"))
+        for (bad in listOf(null, "*/*", "text/*", "image/*", ReplayFile.TYPE, "application/zip", "image/svg+xml")) {
+            assertThrows(IOException::class.java) {
+                ShareInput.split(listOf("image/jpeg", bad, "text/plain")) { it }
+            }
+        }
     }
 
     @Test fun streamMustBeSingleAndMatchClipGrant() {
