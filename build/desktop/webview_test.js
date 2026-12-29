@@ -89,6 +89,19 @@
   enter.closest("dialog").close()
   await wait(".agent-chat .enter-hint", "Shift + Enter")
   if (agentText.value !== "Review sample" || sendKey({ repeat: true })) return
+  agentText.focus()
+  agentText.setSelectionRange(0, 6)
+  ;(await wait(".agent-chat .expand-draft:enabled")).click()
+  const editor = await wait(".agent-chat .draft-editor[open]")
+  if (editor.querySelector("textarea") !== agentText || document.activeElement !== agentText ||
+      agentText.selectionEnd !== 6 || !sendKey({ ctrlKey: true })) return
+  agentText.setRangeText("Edited", 0, 6, "select")
+  agentText.dispatchEvent(new Event("input"))
+  editor.querySelector("button").click()
+  if (editor.isConnected || agentText.value !== "Edited sample" || document.activeElement !== agentText ||
+      agentText.selectionEnd !== 6) return
+  agentText.setRangeText("Review", 0, 6)
+  agentText.dispatchEvent(new Event("input"))
   ;(await wait(".agent-chat .composer button[type=submit]:enabled")).click()
   await wait(".agent-chat .composer .problem", "最多发送 1 张图片")
   if (agentText.value !== "Review sample") return
