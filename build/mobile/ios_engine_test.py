@@ -49,6 +49,32 @@ class IOSEngineTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "NodeMobile"):
                 engine.embed(self.root, self.root, "iphoneos")
 
+    @unittest.skipUnless(shutil.which(str(build.CLI)), "requires Wails iOS template generator")
+    def test_replay_viewer(self):
+        app, info, overlay = build.ios_host(self.root)
+        self.assertTrue(overlay.is_file())
+        self.assertEqual(info, plistlib.loads((app / "Info.plist").read_bytes()))
+        doc, = info["UTImportedTypeDeclarations"]
+        self.assertEqual(doc["UTTypeTagSpecification"]["public.filename-extension"], ["dshgo"])
+        self.assertEqual(doc["UTTypeTagSpecification"]["public.mime-type"], ["application/vnd.dshgo+json"])
+        role, = info["CFBundleDocumentTypes"]
+        self.assertEqual(role["LSItemContentTypes"], [doc["UTTypeIdentifier"]])
+        self.assertEqual((role["CFBundleTypeRole"], role["LSHandlerRank"]), ("Viewer", "Alternate"))
+        self.assertTrue(info["LSSupportsOpeningDocumentsInPlace"])
+        for key in ("UIFileSharingEnabled", "CFBundleURLTypes", "UTExportedTypeDeclarations"):
+            self.assertNotIn(key, info)
+        scene, = info["UIApplicationSceneManifest"]["UISceneConfigurations"]["UIWindowSceneSessionRoleApplication"]
+        self.assertEqual(scene["UISceneDelegateClassName"], "DSHReplaySceneDelegate")
+        entry = (app / "replay_main.m").read_text()
+        self.assertTrue(entry.endswith((app / "main.m").read_text().replace(
+            '@"WailsAppDelegate"', '@"DSHReplayAppDelegate"')))
+        self.assertIn("config.delegateClass = [DSHReplaySceneDelegate class]", entry)
+        self.assertIn("[super scene:scene willConnectToSession:session options:options]", entry)
+        self.assertIn("dsh_replay_open(scene, options.URLContexts)", entry)
+        self.assertIn("dsh_replay_open(scene, contexts)", entry)
+        self.assertIn("dsh_replay_disconnect(scene)", entry)
+        self.assertTrue((app / "application_ios_delegate.h").is_file())
+
     def test_document_framework_in_both_hosts(self):
         # c-archive link flags are not carried into the final native link.
         for embedded in (False, True):
@@ -67,6 +93,8 @@ class IOSEngineTest(unittest.TestCase):
                 call.args for call in run.call_args_list if "clang" in call.args
             )
             self.assertIn(("-framework", "QuickLook"), zip(args, args[1:]))
+            if not embedded:
+                self.assertIn(stage / "replay_main.m", args)
 
     def test_bundle_layout(self):
         directory = self.root / "Engine"
@@ -86,6 +114,7 @@ class IOSEngineTest(unittest.TestCase):
             with patch.object(engine, "ENGINE", directory), patch.object(subprocess, "run") as run:
                 engine.link(stage, stage, bundle, stage / "go.a", sdk, "sysroot", "triple", ["-framework", "UIKit"])
             commands = [call.args[0] for call in run.call_args_list]
+            self.assertIn(stage / "replay_main.m", commands[0])
             self.assertIn("DSH_WAILS_ENGINE", commands[1])
             self.assertIn(engine.RUNNER / "EngineRuntime.swift", commands[1])
             self.assertIn(engine.RUNNER / "EngineChannel.swift", commands[1])
