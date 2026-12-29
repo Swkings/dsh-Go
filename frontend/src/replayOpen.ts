@@ -100,10 +100,12 @@ export function watchReplayOpen(
     let stop: (() => void) | undefined
     dialog.addEventListener("close", () => {
       stop?.()
-      if (attachments && decided && !wait) void DiscardSharedAttachments(id).catch(() => {})
+      const inbox = id.includes(":ios-")
+      if ((inbox && (!decided || !wait)) || (attachments && decided && !wait))
+        void DiscardSharedAttachments(id).catch(() => {})
       if (profile) void DiscardOpenedProfile(id).catch(() => {})
       if (review?.dialog === dialog) review = undefined
-      if (!decided) void api.resolveReplay(id, false).catch(() => {})
+      if (!decided && !inbox) void api.resolveReplay(id, false).catch(() => {})
     })
     cancel.onclick = () => dialog.close()
     open.onclick = async () => {

@@ -2,6 +2,7 @@
 
 extern void dsh_replay_open(UIScene *, NSSet<UIOpenURLContext *> *);
 extern void dsh_replay_disconnect(UIScene *);
+extern void dsh_share_scene(BOOL);
 
 @interface DSHReplaySceneDelegate : WailsSceneDelegate
 @end
@@ -17,7 +18,18 @@ extern void dsh_replay_disconnect(UIScene *);
     dsh_replay_open(scene, contexts);
 }
 
+- (void)sceneWillEnterForeground:(UIScene *)scene {
+    [super sceneWillEnterForeground:scene];
+    dsh_share_scene(YES);
+}
+
+- (void)sceneDidEnterBackground:(UIScene *)scene {
+    dsh_share_scene(NO);
+    [super sceneDidEnterBackground:scene];
+}
+
 - (void)sceneDidDisconnect:(UIScene *)scene {
+    dsh_share_scene(NO);
     dsh_replay_disconnect(scene);
 }
 @end

@@ -73,6 +73,8 @@ class IOSEngineTest(unittest.TestCase):
         self.assertIn("dsh_replay_open(scene, options.URLContexts)", entry)
         self.assertIn("dsh_replay_open(scene, contexts)", entry)
         self.assertIn("dsh_replay_disconnect(scene)", entry)
+        self.assertIn("dsh_share_scene(YES)", entry)
+        self.assertIn("dsh_share_scene(NO)", entry)
         self.assertTrue((app / "application_ios_delegate.h").is_file())
 
     def test_document_framework_in_both_hosts(self):
@@ -81,7 +83,9 @@ class IOSEngineTest(unittest.TestCase):
             stage = self.root / ("embedded" if embedded else "remote")
             stage.mkdir()
             (stage / "icons.plist").write_bytes(plistlib.dumps({}))
-            info = {"MinimumOSVersion": "16.4", "CFBundleExecutable": "dsh-go"}
+            info = {"MinimumOSVersion": "16.4", "CFBundleExecutable": "dsh-go",
+                    "CFBundleIdentifier": "io.example.dsh", "CFBundleVersion": "1",
+                    "CFBundleShortVersionString": "1.0"}
             with (patch.object(build, "BIN", self.root),
                   patch.object(build, "ios_host", return_value=(stage, info, "overlay")),
                   patch.object(shutil, "which", return_value="xcrun"),
@@ -95,6 +99,55 @@ class IOSEngineTest(unittest.TestCase):
             self.assertIn(("-framework", "QuickLook"), zip(args, args[1:]))
             if not embedded:
                 self.assertIn(stage / "replay_main.m", args)
+            product = "dsh-go-engine" if embedded else "dsh-go"
+            bundle = self.root / f"{product}-device.app"
+            host = plistlib.loads((bundle / "Info.plist").read_bytes())
+            group = "group.io.example.dsh"
+            self.assertEqual(host["DSHShareGroup"], group)
+            self.assertEqual(plistlib.loads(bundle.with_suffix(".entitlements").read_bytes()),
+                             {"com.apple.security.application-groups": [group]})
+            extension = bundle / "PlugIns/Share.appex"
+            props = plistlib.loads((extension / "Info.plist").read_bytes())
+            self.assertNotIn("$(", str(props))
+            for key in ("DSHShareGroup", "MinimumOSVersion", "CFBundleVersion", "CFBundleShortVersionString"):
+                self.assertEqual(props[key], host[key])
+            self.assertEqual(props["CFBundleIdentifier"], "io.example.dsh.share")
+            config = props["NSExtension"]
+            self.assertEqual(config["NSExtensionPrincipalClass"], "ShareViewController")
+            self.assertEqual(config["NSExtensionPointIdentifier"], "com.apple.share-services")
+            rules = config["NSExtensionAttributes"]["NSExtensionActivationRule"]
+            self.assertNotIn("NSExtensionActivationSupportsMovieWithMaxCount", rules)
+            self.assertEqual(rules["NSExtensionActivationSupportsFileWithMaxCount"], 9)
+            for lang in ("en", "zh-Hans", "es", "ja", "ko", "ru"):
+                strings = extension / (lang + ".lproj") / "Localizable.strings"
+                self.assertEqual(set(plistlib.loads(strings.read_bytes())), {"share.saved", "share.failed", "share.done"})
+            invocation, = (c.args for c in run.call_args_list if "DSH_WAILS_SHARE" in c.args)
+            self.assertIn("-application-extension", invocation)
+            self.assertIn("_NSExtensionMain", invocation)
+            self.assertEqual(invocation[-1], stage / bundle.name / "PlugIns/Share.appex/Share")
+
+    def test_share_simulator_signing(self):
+        bundle = self.root / "client.app"
+        info = dict(CFBundleIdentifier="io.example.client", MinimumOSVersion="16.4",
+                    CFBundleVersion="23", CFBundleShortVersionString="1.2.3")
+        entitlements = build.ios_share.prepare(info, self.root)
+        with patch.object(build, "run") as run:
+            build.ios_share.package(run, "iphonesimulator", "sdk", "triple", bundle, info, entitlements)
+        self.assertEqual(run.call_args.args, ("codesign", "--force", "--sign", "-", "--entitlements",
+                                              entitlements, bundle / "PlugIns/Share.appex"))
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("swiftc"), "needs Linux Swift")
+    def test_share_manifest(self):
+        source = build.ios_share.SOURCES
+        binary, manifest = self.root / "share-tests", self.root / "manifest.json"
+        flags = ["-swift-version", "5", "-D", "DSH_WAILS_SHARE"]
+        sources = [source / "ShareInbox.swift", HERE / "iosShare.swift"]
+        subprocess.run(["swiftc", "-parse", *flags, *sources, source / "ShareViewController.swift"], check=True)
+        subprocess.run(["swiftc", "-parse-as-library", *flags, *sources, HERE / "iosShareTests.swift",
+                        "-o", binary], check=True)
+        subprocess.run([binary, manifest], check=True)
+        subprocess.run(["go", "test", "-count=1", "-run", "^TestIOSShare", "./internal/mobile"],
+                       cwd=engine.ROOT, env=dict(os.environ, DSH_IOS_TEST_MANIFEST=str(manifest)), check=True)
 
     def test_bundle_layout(self):
         directory = self.root / "Engine"

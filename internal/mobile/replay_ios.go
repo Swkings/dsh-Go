@@ -12,14 +12,27 @@ import "C"
 
 import (
 	"runtime/cgo"
+	"strings"
 	"unsafe"
 )
+
+var extensionInbox shareInbox
+
+//export dsh_share_activate
+func dsh_share_activate(path *C.char) {
+	extensionInbox.activate(C.GoString(path))
+}
+
+func DismissShare(id string) {
+	extensionInbox.finish(id)
+}
 
 //export dsh_replay_update
 func dsh_replay_update(ticket *C.char, withdrawn C.bool) {
 	if withdrawn {
 		withdrawReplay(C.GoString(ticket))
 	} else {
+		extensionInbox.activate("")
 		offerReplay(C.GoString(ticket))
 	}
 }
@@ -30,6 +43,9 @@ type replayDocument struct {
 }
 
 func resolveReplay(id string, accept bool) ([]byte, error) {
+	if strings.Contains(id, ":ios-") {
+		return extensionInbox.read(id, accept)
+	}
 	ticket := C.CString(id)
 	defer C.free(unsafe.Pointer(ticket))
 	var read replayDocument

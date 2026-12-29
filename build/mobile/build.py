@@ -14,6 +14,7 @@ from pathlib import Path
 
 import engine
 import ios_replay
+import ios_share
 import pet
 import voice
 import widget
@@ -240,15 +241,19 @@ def ios(stage, target, embedded):
         "--target-device", "iphone", "--target-device", "ipad",
         "--output-partial-info-plist", icons, source / "Assets.xcassets")
     info.update(plistlib.loads(icons.read_bytes()))
+    entitlements = ios_share.prepare(info, stage)
+    ios_share.package(run, sdk, sysroot, triple, bundle, info, entitlements)
     (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
     run(*xcrun, "ibtool", "--minimum-deployment-target", version, "--target-device", "iphone",
         "--target-device", "ipad", "--compile", bundle / "LaunchScreen.storyboardc", source / "LaunchScreen.storyboard")
     if simulator:
-        run("codesign", "--force", "--sign", "-", bundle)
+        run("codesign", "--force", "--sign", "-", "--entitlements", entitlements, bundle)
     output = BIN / bundle.name
     if output.exists():
         shutil.rmtree(output)
     bundle.rename(output)
+    if not simulator:
+        shutil.copyfile(entitlements, output.with_suffix(".entitlements"))
 
 
 if __name__ == "__main__":

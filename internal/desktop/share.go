@@ -132,6 +132,7 @@ func (s *Service) ReadSharedAttachment(id string) (*mobile.SharedChunk, error) {
 }
 
 func (s *Service) DiscardSharedAttachments(id string) {
+	defer mobile.DismissShare(id)
 	s.mu.Lock()
 	source := s.sharedAttachments
 	if !source.OwnsAttachments(id) {

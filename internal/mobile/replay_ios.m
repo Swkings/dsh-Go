@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 extern void dsh_replay_update(char *ticket, bool withdrawn);
+extern void dsh_share_activate(char *path);
 extern void dsh_replay_read(uintptr_t request, char *path);
 
 @interface DSHReplaySource : NSObject
@@ -23,18 +24,39 @@ extern void dsh_replay_read(uintptr_t request, char *path);
 
 // UIKit delivers on main. Keep the same ordering if cold launch precedes
 // the Go service, without waiting for the runtime or holding a lock on main.
-static void notifyReplay(NSString *ticket, bool withdrawn) {
+static dispatch_queue_t inboxQueue(void) {
     static dispatch_queue_t queue;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         queue = dispatch_queue_create("dsh.replay.inbox", DISPATCH_QUEUE_SERIAL);
     });
-    dispatch_async(queue, ^{
+    return queue;
+}
+
+static void notifyReplay(NSString *ticket, bool withdrawn) {
+    dispatch_async(inboxQueue(), ^{
         dsh_replay_update((char *)ticket.UTF8String, withdrawn);
     });
 }
 
 static DSHReplaySource *pendingReplay;
+
+void dsh_share_scene(BOOL active) {
+    dispatch_async(inboxQueue(), ^{
+        if (!active) {
+            dsh_share_activate("");
+            return;
+        }
+        @synchronized (DSHReplaySource.class) {
+            if (pendingReplay) return;
+        }
+        NSString *group = [NSBundle.mainBundle objectForInfoDictionaryKey:@"DSHShareGroup"];
+        if (!group.length) return;
+        NSURL *root = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:group];
+        NSURL *inbox = [root URLByAppendingPathComponent:@"share-inbox" isDirectory:YES];
+        if (inbox) dsh_share_activate((char *)inbox.fileSystemRepresentation);
+    });
+}
 
 void dsh_replay_open(UIScene *scene, NSSet<UIOpenURLContext *> *contexts) {
     if (contexts.count != 1) return;
