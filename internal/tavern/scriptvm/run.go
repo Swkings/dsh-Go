@@ -152,12 +152,20 @@ func execute(ctx context.Context, source string) (Result, error) {
 	var out struct {
 		Result
 		NoListener bool
+		Toasts     []toast
 	}
 	if !ok || json.Unmarshal(raw, &out) != nil {
 		return Result{}, errFailed
 	}
 	if out.NoListener {
 		return Result{}, errNoListener
+	}
+	notice, err := lastToast(out.Toasts)
+	if err != nil {
+		return Result{}, err
+	}
+	if notice != "" {
+		out.Echo = append(out.Echo, notice)
 	}
 	return out.Result, nil
 }

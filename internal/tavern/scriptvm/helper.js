@@ -101,6 +101,28 @@
     return Promise.resolve(text)
   }
 
+  // Only the receipt can show notices. Keep their handles private to this
+  // run until the host knows which messages have nonempty, inert text.
+  const notices = new Map()
+  let toastID = 0
+  const toast = Level => (message, title) => {
+    const Message = String(message ?? "")
+    const Title = String(title ?? "")
+    notices.set(++toastID, { Level, Message, Title })
+    return { dshToast: toastID }
+  }
+  function clearToast(shown) {
+    if (shown == null) notices.clear()
+    else {
+      const notice = notices.get(shown.dshToast)
+      if (notice) notice.Cleared = true
+    }
+  }
+  const toastr = {
+    options: {}, info: toast("info"), success: toast("success"), warning: toast("warning"), error: toast("error"),
+    clear: clearToast, remove: clearToast, subscribe() {},
+  }
+
   const ready = []
   function $(fn) {
     if (typeof fn !== "function") throw new TypeError()
@@ -178,7 +200,7 @@
     eventRemoveListener, eventClearEvent, eventClearListener, eventClearAll, eventEmit, eventEmitAndWait, tavern_events,
     getChatMessages, getLastMessageId, getContext: SillyTavern.getContext,
     getVariables, replaceVariables, updateVariablesWith, insertVariables, insertOrAssignVariables, deleteVariable,
-    triggerSlash,
+    triggerSlash, toastr,
   }
   Object.assign(globalThis, TavernHelper, { $, TavernHelper, SillyTavern, window: globalThis })
   const AsyncFunction = (async () => {}).constructor
@@ -197,5 +219,6 @@
     for (const { fn } of [...group]) await fn()
     await settle()
   }
+  if (notices.size) result.Toasts = [...notices.values()]
   return JSON.stringify(result)
 })
