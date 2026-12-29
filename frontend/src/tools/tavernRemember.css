@@ -1,0 +1,23 @@
+.tavern-remember { width: min(560px, calc(100vw - 24px)); max-height: 90vh; max-height: 90dvh; overflow-y: auto }
+.tavern-remember[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 12px }
+.tavern-remember :is(header, h3, p, ul) { margin: 0 }
+.tavern-remember p:empty { display: none }
+.tavern-remember .muted { font-size: 13px }
+.tavern-remember h3 { font-size: 15px; padding-top: 6px }
+.tavern-remember-item, .tavern-remember-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tavern-remember-item ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0 }
+.tavern-remember-item li { max-width: 100%; padding: 3px 9px; background: var(--soft); border-radius: 9px; font-size: 13px }
+.tavern-remember-text, .tavern-remember-item li { white-space: pre-wrap; unicode-bidi: plaintext; user-select: text }
+.tavern-remember .tool-row:not(label) { justify-content: end }
+@media (max-width: 440px) {
+  .tavern-remember { padding: 14px }
+  .tavern-remember button:not(.icon-button) { min-width: 0; max-width: 100%; min-height: 44px; white-space: normal }
+}

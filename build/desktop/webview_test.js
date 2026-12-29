@@ -133,6 +133,17 @@
   ;(await wait(".tavern-library button:enabled", "新建对话")).click()
   const greeting = await wait(".tavern-bubble", "Welcome User")
   if (greeting.textContent.includes("[emotion:")) return
+  const reviewMemory = async (setting, confirm) => {
+    ;(await wait(".tavern-remember-open:enabled")).click()
+    const selector = ".tavern-remember[open] .tavern-remember-toggle:enabled"
+    const on = ":checked"
+    const off = ":not(:checked)"
+    ;(await wait(selector + (setting ? off : on))).click()
+    ;(await wait(".tavern-remember[open] .tavern-remember-confirm", confirm)).click()
+    ;(await wait(selector + (setting ? on : off))).closest("dialog").close()
+  }
+  await reviewMemory(true, "确认开启收集")
+  await reviewMemory(false, "关闭并丢弃")
   ;(await wait(".live2d button", "Live2D 舞台")).click()
   await wait(".live2d button", "导入素材包")
   ;(await wait(".live2d button", "收起")).click()

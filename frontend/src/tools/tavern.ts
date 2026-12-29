@@ -22,6 +22,7 @@ import { searchTavern } from "./tavernSearch"
 import { showRecent } from "./tavernRecent"
 import { showUsage } from "./tavernUsage"
 import { showDirector } from "./tavernDirector"
+import { showRemember } from "./tavernRemember"
 import { showState } from "./tavernState"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
@@ -279,6 +280,20 @@ export const tavern: Tool = {
         refreshSavedChat(owner, id),
       )
     }
+    const remember = button("", undefined, "tavern-remember-open")
+    const rememberLabel = (count = 0) => (count ? tr("记忆提案 · 待确认 {0}", count) : tr("记忆提案"))
+    remember.onclick = () => {
+      const owner = character
+      const selected = chat
+      const load = loadID
+      if (!owner || !selected || library.disabled || cancel || disposed) return
+      showRemember(dialog(tr("记忆提案")), owner.card.id, selected.id, count => {
+        if (disposed || load !== loadID || owner !== character || chat?.id !== selected.id || cancel) return
+        if (count === undefined) return void refreshSavedChat(owner, selected.id)
+        chat.rememberPending = count
+        remember.textContent = rememberLabel(count)
+      })
+    }
     const scripts = button(tr("脚本"), undefined, "tavern-scripts-open")
     scripts.onclick = () => {
       const owner = character
@@ -294,7 +309,7 @@ export const tavern: Tool = {
       showState(dialog(tr("状态")), owner.card.id, id, () => refreshSavedChat(owner, id))
     }
     const chatPacks = action(tr("对话玩法包"), () => bindings("chat"), "tavern-bindings-chat")
-    const more = row(local, narrate, suggest, state, director, scripts, chatPacks, undo)
+    const more = row(local, narrate, suggest, state, director, remember, scripts, chatPacks, undo)
     controls.append(rules, groupBar, message, row(sender, nextTurn, stop, books, prompts), more)
     const begin = action(
       tr("新建对话"),
@@ -422,6 +437,7 @@ export const tavern: Tool = {
       suggest.hidden = !!chat?.group
       groupBar.hidden = nextTurn.hidden = !chat?.group
       director.textContent = chat?.directorEnabled ? tr("导演 · 自动") : tr("导演")
+      remember.textContent = rememberLabel(chat?.rememberPending)
       if (chat?.group) groupSpeakers(speaker, chat.group, characters)
       transcript.replaceChildren()
       if (!chat || !character) {

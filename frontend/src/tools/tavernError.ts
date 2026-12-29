@@ -60,6 +60,8 @@ const knownErrors = translatedLabels({
   "tavern/group-speaker": "该角色不可用，请重新点名。",
   "tavern/director-failed": "导演生成失败，请重试。",
   "tavern/director-memory-unavailable": "当前对话没有可用的导演记忆。",
+  "tavern/remember-stale": "提案或对话已变化，请刷新后重新核对。",
+  "tavern/remember-unavailable": "当前分支无法执行此记忆操作。",
   "tavern/director-pack-state-unavailable": "当前分支无法授权玩法包事件修改状态。",
   "tavern/director-pack-state-stale": "状态定义或玩法包事件已变化，请重新核对并授权。",
   "tavern/director-pack-prompts-unavailable": "当前分支没有可授权的玩法包事件提示。",
