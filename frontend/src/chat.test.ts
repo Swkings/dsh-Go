@@ -55,6 +55,25 @@ beforeEach(() => {
 })
 
 describe("会话同步", () => {
+  it("主机快捷文本只写入当前草稿，换会话移除旧按钮并丢弃迟到更新", () => {
+    chat.open("a")
+    emit({ type: "snapshot", sessionId: "a", scope: "first" })
+    const update = subscribe.mock.calls.find(([topic]) => topic === "chatUI")![2]
+    const config = { quickActions: [{ label: "核对", text: "请核对" }] }
+    update(config)
+    const input = type("原文")
+    const item = find(".chat-quick-actions button")
+    item.click()
+    expect(input.value.trim()).toBe("原文 请核对")
+    expect(api.send).not.toHaveBeenCalled()
+    chat.open("b")
+    emit({ type: "snapshot", sessionId: "b", scope: "second" })
+    update(config)
+    item.click()
+    expect(input.value).toBe("")
+    expect(find(".chat-quick-actions button")).toBeNull()
+  })
+
   it("按当前主机只隐藏回合摘要或其中的用量，旧订阅不能修改新对话", () => {
     chat.open("a")
     const snapshot = {
