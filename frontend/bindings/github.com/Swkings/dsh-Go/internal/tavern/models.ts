@@ -104,6 +104,7 @@ export interface Character {
 
 export interface Chat {
     "scriptReply"?: string;
+    "scriptSent"?: string;
     "rememberPending"?: number;
     "directorEnabled": boolean;
     "updatedAt": number;
@@ -569,6 +570,7 @@ export interface Script {
     "buttons": ScriptButton[] | null;
     "digest": string;
     "replyAvailable"?: boolean;
+    "sentAvailable"?: boolean;
 }
 
 export interface ScriptButton {

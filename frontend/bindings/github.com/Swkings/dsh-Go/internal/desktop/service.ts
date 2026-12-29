@@ -1114,6 +1114,10 @@ export function TavernRunScript(cardID: string, id: string, digest: string, butt
     return $Call.ByID(480703907, cardID, id, digest, button);
 }
 
+export function TavernRunSentScript(cardID: string, id: string, digest: string, receipt: string): $CancellablePromise<tavern$0.ScriptResult> {
+    return $Call.ByID(669404621, cardID, id, digest, receipt);
+}
+
 export function TavernSaveAuthorBook(draftID: string, revision: number, bookID: string): $CancellablePromise<tavern$0.BookInfo> {
     return $Call.ByID(1674878680, draftID, revision, bookID);
 }
