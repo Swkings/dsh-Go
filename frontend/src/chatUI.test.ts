@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest"
-import { ChatUI, type HiddenChatUI } from "./chatUI"
+import { ChatActivity, ChatUI, type HiddenChatUI } from "./chatUI"
+import { tr } from "./i18n"
 
 const subscribe = vi.hoisted(() => vi.fn())
 vi.mock("./api", () => ({ subscribe }))
@@ -91,4 +92,58 @@ it("stops when hidden, rereads on resume and clears hidden values on close", () 
   ui.close()
   entries[1].next(tokens)
   expect(apply.mock.calls).toEqual([[tokens], [footer], [visible]])
+})
+
+it("synchronizes the eight known flags independently and drops unrelated host fields", () => {
+  const { ui, apply, entries } = setup()
+  ui.bind("s", "one")
+  const all = {
+    turnFooter: true,
+    tokenCount: true,
+    reasoningDetails: true,
+    activityStrip: true,
+    whaleTail: true,
+    todoPill: true,
+    goalBar: true,
+    pluginCapsule: true,
+  }
+  const extra = { ...all, actions: ["x"] }
+  entries[0].next(extra)
+  expect(apply).toHaveBeenLastCalledWith(all)
+  for (const key of Object.keys(all)) {
+    const item = { ...visible, [key]: true }
+    entries[0].next(item)
+    expect(apply).toHaveBeenLastCalledWith(item)
+    entries[0].next({ ...item })
+  }
+  expect(apply).toHaveBeenCalledTimes(9)
+  ui.bind("s", "new")
+  expect(apply).toHaveBeenLastCalledWith(visible)
+  entries[0].next(extra)
+  expect(apply).toHaveBeenLastCalledWith(visible)
+  ui.close()
+})
+
+it("hides only the active label, never an error or its retry control", () => {
+  const status = document.createElement("div")
+  const activity = new ChatActivity(status)
+  activity.setRunning(true)
+  expect(status.textContent).toBe(tr("正在运行…"))
+  activity.setHidden(true)
+  expect(status.childNodes).toHaveLength(0)
+  activity.setHidden(false)
+  expect(status.textContent).toBe(tr("正在运行…"))
+  const retry = document.createElement("button")
+  status.replaceChildren("offline", retry)
+  activity.setHidden(true)
+  activity.relabel()
+  activity.setHidden(false)
+  expect(status.textContent).toBe("offline")
+  expect(status.lastChild).toBe(retry)
+  activity.setHidden(true)
+  activity.setRunning(true)
+  expect(status.childNodes).toHaveLength(0)
+  activity.setRunning(false)
+  activity.setHidden(false)
+  expect(status.childNodes).toHaveLength(0)
 })

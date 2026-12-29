@@ -115,6 +115,33 @@ describe("会话同步", () => {
     expect(chat.artifactsButton.hidden).toBe(true)
   })
 
+  it("同步显示设置时保留正文、待办与流式更新，恢复思考时不自动展开", () => {
+    chat.open("a")
+    const target = { sessionId: "a", scope: "current" }
+    const message = { role: "assistant", seq: 1, text: "正文", reasoning: "思考" }
+    const todos = [{ content: "检查", status: "in_progress" as const }]
+    emit({ ...target, type: "snapshot", messages: [message], running: true, todos })
+    const update = subscribe.mock.calls.find(([topic]) => topic === "chatUI")![2]
+    const thought = find<HTMLDetailsElement>(".message details")
+    thought.open = true
+    expect(chat.panels.button.hidden).toBe(false)
+    update({ reasoningDetails: true, activityStrip: true, todoPill: true, pluginCapsule: true })
+    expect(find(".message").textContent).toContain("正文")
+    expect(thought.hidden).toBe(true)
+    expect(find(".todo-dock").hidden).toBe(true)
+    expect(chat.panels.button.hidden).toBe(true)
+    expect(find(".chat-status").textContent).toBe("")
+    emit({ ...target, type: "draft", message: { ...message, seq: -1, reasoning: "流式" } })
+    expect(find(".streaming details").hidden).toBe(true)
+    update({})
+    expect(thought.hidden).toBe(false)
+    expect(thought.open).toBe(false)
+    expect(find(".streaming details").textContent).toContain("流式")
+    expect(find(".todo-dock").hidden).toBe(false)
+    expect(chat.panels.button.hidden).toBe(false)
+    expect(find(".chat-status").textContent).toBe("正在运行…")
+  })
+
   it("待办与用量和时间线共存，切换订阅后忽略旧清单", () => {
     chat.open("a")
     const target = { sessionId: "a", scope: "current" }

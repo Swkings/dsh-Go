@@ -61,3 +61,22 @@ it("relabels the open checklist without interpreting host markup or showing cred
   expect(dock.root.querySelector("img")).toBeNull()
   expect(dock.root.outerHTML).not.toContain("example")
 })
+
+it("keeps the latest host tasks while the dock is hidden and never reveals an empty dock", () => {
+  const dock = new TodoDock()
+  dock.update([fix], true)
+  dock.root.open = true
+  dock.setHidden(true)
+  dock.update([read, test])
+  dock.relabel()
+  expect(dock.root.hidden).toBe(true)
+  expect(dock.root.open).toBe(false)
+  expect(dock.root.textContent).toBe("")
+  dock.setHidden(false)
+  expect(dock.root.hidden).toBe(false)
+  expect(dock.root.querySelector("summary")?.textContent).toBe("1/2下一步：跑测试")
+  dock.setHidden(true)
+  dock.update([])
+  dock.setHidden(false)
+  expect(dock.root.hidden).toBe(true)
+})

@@ -159,3 +159,21 @@ it("applies the preference immediately only after readback, including to the nex
   toggle.click()
   expect(toggles()).toHaveLength(1)
 })
+
+it("excludes hidden reasoning from process counts and never folds the last remaining answer", () => {
+  const messages = [
+    reply(2, { text: "", reasoning: "before" }),
+    reply(3, { reasoning: "with answer" }),
+    reply(4, { text: "", reasoning: "after" }),
+  ]
+  const h = history({ messages })
+  expect(toggles()).toHaveLength(1)
+  for (const detail of h.root.querySelectorAll<HTMLDetailsElement>("article > details")) detail.hidden = true
+  h.root.dispatchEvent(new Event("turn-preference"))
+  expect(toggles()).toHaveLength(0)
+  expect(hidden(3)).toBe(false)
+  expect(row(3).textContent).toContain("reply 3")
+  for (const detail of h.root.querySelectorAll<HTMLDetailsElement>("article > details")) detail.hidden = false
+  h.root.dispatchEvent(new Event("turn-preference"))
+  expect(toggles()).toHaveLength(1)
+})
