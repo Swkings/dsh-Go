@@ -2,6 +2,8 @@ package com.wails.app;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 // Only plain text from the sending app. Never coerce ClipData (which may
@@ -16,6 +18,25 @@ final class ShareInput {
             if (provider.equals(own) || provider.startsWith(own + ".")) return false;
         }
         return true;
+    }
+
+    static boolean photoType(String type) {
+        return "image/*".equals(type) || "image/jpeg".equals(type) || "image/png".equals(type);
+    }
+
+    // A sender may repeat URI grants in ClipData, but cannot add a hidden
+    // item or substitute a different list for the preview.
+    static <T> List<T> photos(Object extra, List<T> clip, Class<T> type) {
+        LinkedHashSet<T> sources = new LinkedHashSet<>();
+        if (extra instanceof List<?>) {
+            for (Object item : (List<?>) extra) sources.add(type.cast(item));
+        } else if (extra != null) sources.add(type.cast(extra));
+        if (sources.isEmpty()) sources.addAll(clip);
+        if (sources.contains(null) || sources.isEmpty()
+                || (!clip.isEmpty() && !sources.equals(new LinkedHashSet<>(clip)))) {
+            throw new IllegalArgumentException();
+        }
+        return new ArrayList<>(sources);
     }
 
     // Android normally copies EXTRA_STREAM into ClipData. Two different

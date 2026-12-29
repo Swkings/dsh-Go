@@ -12,6 +12,7 @@ import android.os.Process;
 import android.provider.OpenableColumns;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -57,20 +58,32 @@ final class ReplayIntake {
                 else if (item.getText() != null) texts.add(item.getText());
             }
             android.os.Bundle extras = intent.getExtras();
-            uri = ShareInput.stream(extras == null ? null : extras.get(Intent.EXTRA_STREAM), streams, Uri.class);
+            Object extra = extras == null ? null : extras.get(Intent.EXTRA_STREAM);
+            if (ShareInput.photoType(type)) {
+                List<Uri> images = ShareInput.photos(extra, streams, Uri.class);
+                for (Uri source : images) if (!granted(activity, intent, source)) return null;
+                String caption = ShareInput.text(extras == null ? null : extras.get(Intent.EXTRA_TEXT),
+                        texts, intent.getStringExtra(Intent.EXTRA_SUBJECT));
+                return new Request(activity.getApplicationContext().getContentResolver(), null, false, null,
+                        new SharedPhotos(activity.getCacheDir(), images, caption));
+            }
+            uri = ShareInput.stream(extra, streams, Uri.class);
             if (uri == null) {
                 if (type == null || !type.startsWith("text/")) return null;
                 String text = ShareInput.text(extras == null ? null : extras.get(Intent.EXTRA_TEXT),
                         texts, intent.getStringExtra(Intent.EXTRA_SUBJECT));
-                return text.isEmpty() ? null : new Request(null, null, false, text);
+                return text.isEmpty() ? null : new Request(null, null, false, text, null);
             }
         }
-        if (!ShareInput.external(uri.getAuthority(), activity.getPackageName())) return null;
+        if (!ReplayFile.accepts(uri.getScheme(), type, granted(activity, intent, uri))) return null;
+        return new Request(activity.getApplicationContext().getContentResolver(), uri, ReplayFile.TYPE.equals(type), null, null);
+    }
+
+    private static boolean granted(Activity activity, Intent intent, Uri uri) {
         int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
-        boolean grant = (intent.getFlags() & read) != 0
+        return "content".equals(uri.getScheme()) && ShareInput.external(uri.getAuthority(), activity.getPackageName())
+                && (intent.getFlags() & read) != 0
                 && activity.checkUriPermission(uri, Process.myPid(), Process.myUid(), read) == PackageManager.PERMISSION_GRANTED;
-        if (!ReplayFile.accepts(uri.getScheme(), type, grant)) return null;
-        return new Request(activity.getApplicationContext().getContentResolver(), uri, ReplayFile.TYPE.equals(type), null);
     }
 
     void page(boolean trusted) {
@@ -88,7 +101,7 @@ final class ReplayIntake {
     private void publish() {
         if (!ready || !resumed || pending == null) return;
         Request previous = current.getAndSet(pending);
-        if (previous != null) previous.stop.cancel();
+        if (previous != null) previous.cancel();
         offered = pending.id;
         pending = null;
         notice(offered, false);
@@ -98,7 +111,7 @@ final class ReplayIntake {
         pending = null;
         Request file = current.get();
         if (offered != null) notice(offered, true);
-        if (file != null && file.id.equals(offered) && current.compareAndSet(file, null)) file.stop.cancel();
+        if (file != null && file.id.equals(offered) && current.compareAndSet(file, null)) file.cancel();
         offered = null;
     }
 
@@ -110,29 +123,41 @@ final class ReplayIntake {
         byte[] result = null;
         try {
             if (accept) result = file.read();
-        } catch (Exception unreadable) {
+            if (file.photos != null && result != null && result[0] == 0 && current.get() == file) return result;
+        } catch (PhotoFile.TooLarge oversized) {
+            result = ReplayFile.TOO_LARGE;
+        } catch (Exception | OutOfMemoryError unreadable) {
             result = ReplayFile.READ;
         }
+        file.cancel();
         return current.compareAndSet(file, null) ? result : null;
     }
 
     private static final class Request {
         final String id;
         final String text;
+        final SharedPhotos photos;
         final CancellationSignal stop = new CancellationSignal();
         final ContentResolver resolver;
         final Uri uri;
         final boolean typed;
 
-        Request(ContentResolver resolver, Uri uri, boolean typed, String text) {
-            this.id = (text == null ? "" : "text:") + UUID.randomUUID();
+        Request(ContentResolver resolver, Uri uri, boolean typed, String text, SharedPhotos photos) {
+            this.id = (photos != null ? "photos:" : text == null ? "" : "text:") + UUID.randomUUID();
+            this.photos = photos;
             this.text = text;
             this.resolver = resolver;
             this.uri = uri;
             this.typed = typed;
         }
 
+        void cancel() {
+            stop.cancel();
+            if (photos != null) photos.close();
+        }
+
         byte[] read() throws Exception {
+            if (photos != null) return photos.read(resolver, stop);
             if (text != null) return ShareInput.read(text);
             String[] columns = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
             String name = null;

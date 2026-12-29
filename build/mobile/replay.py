@@ -19,9 +19,9 @@ def install(source, app, android):
     for action in ("SEND", "SEND_MULTIPLE"):
         ET.SubElement(send, "action", {android + "name": "android.intent.action." + action})
     ET.SubElement(send, "category", {android + "name": "android.intent.category.DEFAULT"})
-    for mime in ("text/*", "application/vnd.dshgo+json", "application/octet-stream"):
+    for mime in ("text/*", "image/jpeg", "image/png", "application/vnd.dshgo+json", "application/octet-stream"):
         ET.SubElement(send, "data", {android + "mimeType": mime})
-    for name in ("ReplayIntake.java", "ReplayFile.java", "ShareInput.java"):
+    for name in ("ReplayIntake.java", "ReplayFile.java", "ShareInput.java", "PhotoFile.java", "SharedPhotos.java"):
         shutil.copyfile(Path(__file__).with_name(name), source / "java/com/wails/app" / name)
 
 
