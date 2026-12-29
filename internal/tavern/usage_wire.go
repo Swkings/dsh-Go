@@ -20,8 +20,8 @@ func (u *wireUsage) observe(frame response) {
 	if u == nil {
 		return
 	}
-	if len(frame.Choices) != 0 && frame.Choices[0].Finish != "" {
-		u.finish = frame.Choices[0].Finish
+	if part := primaryChoice(frame.Choices); part != nil && part.Finish != "" {
+		u.finish = part.Finish
 	}
 	if len(frame.Usage) == 0 {
 		return

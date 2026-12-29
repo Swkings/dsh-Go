@@ -17,15 +17,12 @@ type stateToolRuns struct {
 
 func (p *stateTurn) applyTools(normal bool) stateToolRuns {
 	var runs stateToolRuns
+	if p.roll != nil {
+		runs = p.roll.staged
+	}
 	s := p.session
 	for i, batch := range p.calls.batches() {
-		if normal && len(batch.issues) != 0 {
-			// Preserve the original panel diagnostics in order, but count wire
-			// errors only under the tool or batch that caused them.
-			runs.ruleIssues = append(runs.ruleIssues, s.Issues[runs.issueStart:]...)
-			s.Issues = append(s.Issues, batch.issues...)
-			runs.issueStart = len(s.Issues)
-		}
+		runs.stage(s, batch, normal)
 		// Resource limits reject every captured call but describe just one
 		// problem with the response as a whole.
 		if i == 0 && len(batch.issues) != 0 {
@@ -36,15 +33,27 @@ func (p *stateTurn) applyTools(normal bool) stateToolRuns {
 		}
 		if batch.source == "" {
 			runs.batchIssues = append(runs.batchIssues, storyObject{"code": p.calls.unassigned})
-			continue
 		}
-		start := len(s.Receipts)
-		accepted := normal && len(batch.issues) == 0 && s.apply(batch.ops, "model", batch.source)
-		runs.calls = append(runs.calls, storyObject{
-			"committed": accepted, "receipts": s.Receipts[start:], "issues": batch.issues,
-		})
 	}
 	return runs
+}
+
+func (runs *stateToolRuns) stage(s *stateSession, batch stateBatch, normal bool) {
+	if normal && len(batch.issues) != 0 {
+		// Preserve the original panel diagnostics in order, but count wire
+		// errors only under the tool or batch that caused them.
+		runs.ruleIssues = append(runs.ruleIssues, s.Issues[runs.issueStart:]...)
+		s.Issues = append(s.Issues, batch.issues...)
+		runs.issueStart = len(s.Issues)
+	}
+	if batch.source == "" {
+		return
+	}
+	start := len(s.Receipts)
+	accepted := normal && len(batch.issues) == 0 && s.apply(batch.ops, "model", batch.source)
+	runs.calls = append(runs.calls, storyObject{
+		"committed": accepted, "receipts": s.Receipts[start:], "issues": batch.issues,
+	})
 }
 
 func (runs stateToolRuns) record(t tree, child int, result stateResult, ruleStart int, normal bool) {

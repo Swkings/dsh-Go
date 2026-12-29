@@ -302,10 +302,7 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 		if err = turn.stateTurn.settle(run.t, child, normal); err != nil {
 			return nil, err
 		}
-		if normal && turn.stateTurn.remember {
-			_, proposals := turn.stateTurn.calls.split()
-			run.t.stageRemember(child, proposals)
-		}
+		turn.stateTurn.bindTools(run.t, child, normal)
 	}
 	if err = turn.state.publishPack(&run.t[child], false); err != nil {
 		return nil, err
@@ -374,6 +371,13 @@ func (channel Channel) complete(ctx context.Context, messages []Message, params 
 	request := map[string]any{"model": channel.Model, "messages": requestMessages(target, messages), "stream": true}
 	params.applyRequest(target, request)
 	calls := state.authorize(request, deepSeekEndpoint(target), messages)
+	if calls != nil && calls.snapshot != nil {
+		return state.roll.complete(ctx, channel, target, request, messages, state, emit, usage)
+	}
+	return channel.exchange(ctx, target, request, emit, usage, calls)
+}
+
+func (channel Channel) exchange(ctx context.Context, target string, request map[string]any, emit func(string), usage *wireUsage, calls *stateToolCalls) (string, error) {
 	body, err := json.Marshal(request)
 	if err != nil {
 		return "", err
@@ -387,16 +391,19 @@ func (channel Channel) complete(ctx context.Context, messages []Message, params 
 	if media == "application/json" {
 		var reply response
 		var raw json.RawMessage
-		if json.NewDecoder(res.Body).Decode(&raw) != nil || json.Unmarshal(raw, &reply) != nil || reply.Error != nil ||
-			len(reply.Choices) == 0 || failedFinish(reply.Choices[0].Finish) {
+		if json.NewDecoder(res.Body).Decode(&raw) != nil || json.Unmarshal(raw, &reply) != nil || reply.Error != nil {
+			return "", errInvalidReply
+		}
+		part := primaryChoice(reply.Choices)
+		if part == nil || failedFinish(part.Finish) {
 			return "", errInvalidReply
 		}
 		calls.observe(raw, false)
-		if reply.Choices[0].Message.Content == "" && !calls.hasOperations() {
+		if part.Message.Content == "" && !calls.hasOperations() {
 			return "", errInvalidReply
 		}
 		usage.observe(reply)
-		return reply.Choices[0].Message.Content, nil
+		return part.Message.Content, nil
 	}
 	return streamModelReply(res.Body, emit, usage, calls)
 }
@@ -434,14 +441,27 @@ func failedFinish(reason string) bool {
 }
 
 type response struct {
-	Model   json.RawMessage `json:"model"`
-	Usage   json.RawMessage `json:"usage"`
-	Error   any             `json:"error"`
-	Choices []struct {
-		Delta   Message `json:"delta"`
-		Message Message `json:"message"`
-		Finish  string  `json:"finish_reason"`
-	} `json:"choices"`
+	Model   json.RawMessage        `json:"model"`
+	Usage   json.RawMessage        `json:"usage"`
+	Error   any                    `json:"error"`
+	Choices []modelChoice[Message] `json:"choices"`
+}
+
+type modelChoice[T any] struct {
+	Index   int64  `json:"index"`
+	Delta   T      `json:"delta"`
+	Message T      `json:"message"`
+	Finish  string `json:"finish_reason"`
+}
+
+// Text, tools and the finish reason must belong to the same candidate.
+func primaryChoice[T any](items []modelChoice[T]) *modelChoice[T] {
+	for i := range items {
+		if items[i].Index == 0 {
+			return &items[i]
+		}
+	}
+	return nil
 }
 
 var errInvalidReply = errors.New("tavern/invalid-model-reply")
@@ -462,8 +482,7 @@ func streamModelReply(r io.Reader, emit func(string), usage *wireUsage, calls *s
 		}
 		calls.observe(event, true)
 		usage.observe(frame)
-		if len(frame.Choices) > 0 {
-			part := frame.Choices[0]
+		if part := primaryChoice(frame.Choices); part != nil {
 			if part.Delta.Content != "" {
 				reply.WriteString(part.Delta.Content)
 				emit(part.Delta.Content)

@@ -15,7 +15,7 @@ func TestRememberPolicy(t *testing.T) {
 		`{"dshgo":{"tools":{"remember":{"disabled":"false"}}}}`:           false,
 		`{"dshgo":{"director":{"secretSlots":[]}}}`:                       false,
 	} {
-		if cardAllowsRemember(fields{"extensions": json.RawMessage(raw)}) != allowed {
+		if cardAllowsTool(fields{"extensions": json.RawMessage(raw)}, "remember") != allowed {
 			t.Error("wrong policy", raw)
 		}
 	}
@@ -23,7 +23,7 @@ func TestRememberPolicy(t *testing.T) {
 		t.Run(veto, func(t *testing.T) {
 			raw := func(who string) string {
 				if who == veto {
-					return `{"name":"No","extensions":{"dshgo":{"tools":{"remember":{"disabled":true}}}}}`
+					return `{"name":"No","extensions":{"dshgo":{"tools":{"remember":{"disabled":true},"roll":{"disabled":true}}}}}`
 				}
 				return `{"name":"` + who + `"}`
 			}
@@ -40,12 +40,15 @@ func TestRememberPolicy(t *testing.T) {
 			if err = l.SetRemember(card, chat.ID, true, readRememberPanel(t, l, card, chat.ID).Revision); err != nil {
 				t.Fatal(err)
 			}
+			if err = l.SetRolls(card, chat.ID, true, readRollPanel(t, l, card, chat.ID).Revision); err != nil {
+				t.Fatal(err)
+			}
 			run, err := l.beginModelTurn(card, chat.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer run.end()
-			if ok, err := run.canRemember(actor.ID); err != nil || ok != (veto == "neither") {
+			if ok, err := run.ordinaryPolicy(actor.ID); err != nil || ok.remember != (veto == "neither") || ok.roll != ok.remember {
 				t.Fatal("group policy", ok, err)
 			}
 		})

@@ -14,6 +14,9 @@ func (p *stateTurn) tools(deepSeek bool) []any {
 	if p.hasSession() && p.session.plan.tool != nil {
 		tools = append(tools, p.session.plan.tool)
 	}
+	if p != nil && p.roll != nil && deepSeek {
+		tools = append(tools, rollTool())
+	}
 	if p != nil && p.remember && deepSeek {
 		tools = append(tools, rememberTool())
 	}
@@ -35,10 +38,19 @@ func (p *stateTurn) authorize(request map[string]any, deepSeek bool, messages []
 	}
 	request["tools"] = tools
 	p.calls = &stateToolCalls{remember: p.remember && deepSeek, memoryOnly: !p.hasSession() || p.session.plan.tool == nil}
+	if p.roll != nil && deepSeek {
+		p.calls.snapshot = &rollSnapshot{}
+	}
 	return p.calls
 }
 
 func (calls *stateToolCalls) hasOperations() bool {
+	if calls != nil && calls.snapshot != nil && (calls.finish == "tool_calls" || calls.finish == "stop") {
+		// The assistant may have finished writing before the last tool result.
+		if calls.snapshot.seen || calls.snapshot.priorText && calls.blocked == "" {
+			return true
+		}
+	}
 	batches, proposals := calls.split()
 	if len(proposals) > 0 {
 		return true
@@ -60,7 +72,8 @@ func (run *modelTurn) prepareTools(turn *macroContext, actor, address string) er
 	if turn.generation == "impersonate" || turn.generation == "continue" && turn.preset.actions().Prefill {
 		return nil
 	}
-	if !p.hasSession() && !run.t.rememberEnabled() {
+	ordinary := run.t.rememberEnabled() || run.t[0].RollEnabled
+	if !p.hasSession() && !ordinary {
 		return nil
 	}
 	target, err := endpoint(address)
@@ -71,16 +84,19 @@ func (run *modelTurn) prepareTools(turn *macroContext, actor, address string) er
 	if p.hasSession() {
 		p.offerTool(deepSeek)
 	}
-	if !deepSeek || !run.t.rememberEnabled() {
+	if !deepSeek || !ordinary {
 		return nil
 	}
-	allowed, err := run.canRemember(actor)
-	if err != nil || !allowed {
+	policy, err := run.ordinaryPolicy(actor)
+	if err != nil || !policy.remember && !policy.roll {
 		return err
 	}
 	if p == nil {
 		turn.stateTurn = &stateTurn{}
 	}
-	turn.stateTurn.remember = true
+	turn.stateTurn.remember = policy.remember
+	if policy.roll {
+		turn.stateTurn.roll = &rollTurn{run: run}
+	}
 	return nil
 }

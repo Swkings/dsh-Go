@@ -10,6 +10,7 @@ import (
 )
 
 type rememberCandidate struct {
+	id       string
 	text     string
 	keywords []string
 }
@@ -110,7 +111,10 @@ func (t tree) stageRemember(source int, proposals []rememberCandidate) {
 	}
 	c := t[0].Remember
 	for _, proposal := range proposals {
-		c.Pending = append(c.Pending, RememberProposal{ID: rand.Text(), Source: source, Text: proposal.text, Keywords: proposal.keywords})
+		if proposal.id == "" {
+			proposal.id = rand.Text()
+		}
+		c.Pending = append(c.Pending, RememberProposal{ID: proposal.id, Source: source, Text: proposal.text, Keywords: proposal.keywords})
 	}
 	c.Revision++
 }

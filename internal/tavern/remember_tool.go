@@ -2,7 +2,7 @@ package tavern
 
 // The original ordinary tool policy gives the host and the current group
 // speaker a veto; a missing field never opts a chat into collection.
-func cardAllowsRemember(data fields) bool {
+func cardAllowsTool(data fields, name string) bool {
 	ext, present := data["extensions"]
 	if !present {
 		return true
@@ -11,7 +11,7 @@ func cardAllowsRemember(data fields) bool {
 	if !ok {
 		return false
 	}
-	for _, key := range []string{"dshgo", "tools", "remember"} {
+	for _, key := range []string{"dshgo", "tools", name} {
 		child, declared := current[key]
 		if !declared {
 			return true
@@ -34,30 +34,34 @@ func cardAllowsRemember(data fields) bool {
 	return !declared || disabled == false
 }
 
-func (run *modelTurn) canRemember(actor string) (bool, error) {
-	if !run.t.rememberEnabled() || run.t.protectedBranch(run.parent) ||
-		run.packs != nil && run.packs.story != nil && run.packs.story.protected {
-		return false, nil
+type ordinaryPolicy struct {
+	remember, roll bool
+}
+
+func (run *modelTurn) ordinaryPolicy(actor string) (ordinaryPolicy, error) {
+	var policy ordinaryPolicy
+	if run.t.protectedBranch(run.parent) || run.packs != nil && run.packs.story != nil && run.packs.story.protected {
+		return policy, nil
 	}
+	policy.remember, policy.roll = run.t.rememberEnabled(), run.t[0].RollEnabled
 	run.lib.mu.Lock()
 	defer run.lib.mu.Unlock()
 	for _, id := range []string{run.host, actor} {
 		dir, err := run.lib.directory(id)
 		if err != nil {
-			return false, err
+			return ordinaryPolicy{}, err
 		}
 		card, _, err := run.lib.cardDefinitions(dir)
 		if err != nil {
-			return false, err
+			return ordinaryPolicy{}, err
 		}
-		if !cardAllowsRemember(card) {
-			return false, nil
-		}
-		if id == actor {
+		policy.remember = policy.remember && cardAllowsTool(card, "remember")
+		policy.roll = policy.roll && cardAllowsTool(card, "roll")
+		if id == actor || !policy.remember && !policy.roll {
 			break
 		}
 	}
-	return true, nil
+	return policy, nil
 }
 
 func rememberTool() storyObject {

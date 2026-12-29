@@ -17,6 +17,7 @@ var (
 // reconstruct it from the chat history or the macro-expanded visible answer.
 type rollSnapshot struct {
 	assistant, seen, invalid bool
+	priorText                bool
 	content, stringContent   bool
 	reasoning                map[string]*strings.Builder
 }

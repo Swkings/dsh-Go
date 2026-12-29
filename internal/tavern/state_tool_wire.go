@@ -34,38 +34,31 @@ type stateToolCall struct {
 }
 
 func (s *stateToolCalls) observe(raw []byte, stream bool) {
-	if s == nil || s.blocked != "" {
+	if s == nil || s.blocked != "" && (s.snapshot == nil || s.snapshot.seen) {
 		return
 	}
 	var frame struct {
 		Error   any
-		Choices []struct {
-			Index          *int64
-			Delta, Message fields
-			Finish         string `json:"finish_reason"`
-		}
+		Choices []modelChoice[fields]
 	}
 	if !utf8.Valid(raw) || json.Unmarshal(raw, &frame) != nil || frame.Error != nil {
 		s.blocked = "invalid_tool_response"
 		return
 	}
-	if len(frame.Choices) == 0 {
-		return
-	}
-	choice := frame.Choices[0]
-	if choice.Index != nil && *choice.Index != 0 {
+	choice := primaryChoice(frame.Choices)
+	if choice == nil {
 		return
 	}
 	if s.finish != "" {
 		s.blocked = "terminal-not-normal"
-		return
+	} else {
+		s.finish = choice.Finish
 	}
-	s.finish = choice.Finish
 	message := choice.Message
 	if stream {
 		message = choice.Delta
 	}
-	if s.snapshot != nil {
+	if s.snapshot != nil && s.blocked == "" {
 		s.snapshot.observe(message)
 	}
 	data := message["tool_calls"]
@@ -78,9 +71,18 @@ func (s *stateToolCalls) observe(raw []byte, stream bool) {
 		return
 	}
 	for pos, item := range calls {
-		s.add(item, int64(pos), stream)
-		if s.blocked != "" {
+		if s.blocked == "" {
+			s.add(item, int64(pos), stream)
+			continue
+		}
+		// An overflow invalidates the entire follow-up even if the first
+		// requested draw appears after the limit. Retain only that signal.
+		if s.snapshot == nil || s.snapshot.seen {
 			return
+		}
+		var call struct{ Function struct{ Name string } }
+		if json.Unmarshal(item, &call) == nil && call.Function.Name == "roll" {
+			s.snapshot.seen = true
 		}
 	}
 }
