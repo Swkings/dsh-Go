@@ -55,13 +55,26 @@ func (t tree) withRemembered(books []worldBook, leaf int, at int64) []worldBook 
 // Dart invalidates a body on any write and increments the source epoch
 // on soft deletion. Undo restores messages, never those facts.
 func (t tree) forgetSource(changed int) {
+	invalid := func(source int) bool {
+		return source == changed || source <= 0 || source >= len(t) || t[source].Deleted
+	}
+	collection := t[0].Remember
+	if collection != nil {
+		collection.Pending = slices.DeleteFunc(collection.Pending, func(p RememberProposal) bool { return invalid(p.Source) })
+	}
 	m := t[0].Memories
 	if m == nil {
 		return
 	}
 	n := len(m.Facts)
 	m.Facts = slices.DeleteFunc(m.Facts, func(r directorMemory) bool {
-		return r.Source == changed || r.Source <= 0 || r.Source >= len(t) || t[r.Source].Deleted
+		if !invalid(r.Source) {
+			return false
+		}
+		if collection != nil {
+			delete(collection.Local, r.ID)
+		}
+		return true
 	})
 	if len(m.Facts) != n && m.Enabled {
 		m.Revision++
