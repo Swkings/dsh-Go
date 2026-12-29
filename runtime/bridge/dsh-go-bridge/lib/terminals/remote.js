@@ -6,11 +6,12 @@ const parameters = {
   rename: ['id', 'title'], close: ['id'],
 };
 
+// Typert registers a package/face pair only once. The Agent owns dsh-go-bridge/host.
 export const HOST_TERMINAL_REMOTE_METADATA = {
-  package: 'dsh-go-bridge', face: 'host', schemas: [],
+  package: 'dsh-go-bridge-terminals', face: 'host', schemas: [],
   model: { services: [], events: [], objects: [] },
   invocations: Object.entries(parameters).map(([method, names]) => ({
-    id: `dsh-go-bridge#hostTerminal/${method}`, service: SERVICE, namespace: 'hostTerminal', method,
+    id: `dsh-go-bridge-terminals#hostTerminal/${method}`, service: SERVICE, namespace: 'hostTerminal', method,
     invocation: { kind: 'direct' },
     parameters: names.map(name => ({ name, wire: name, source: 'json', codec: { mode: 'src-json' } })),
     cancellation: { parameter: 'signal' }, result: { mode: 'src-json' },

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { AGENT_REMOTE_METADATA, mountAgentHost } from '../bridge/dsh-go-bridge/lib/agents/remote.js';
+import { mountHostTerminals } from '../bridge/dsh-go-bridge/lib/terminals/mount.js';
 import { hubSink, tick } from './agent-remote-fixture.mjs';
 
 const prefix = process.env.DSH_PREFIX;
@@ -36,16 +37,17 @@ async function fixture(t) {
   }));
   const hub = hubSink();
   mountAgentHost(ctx, { hub });
+  mountHostTerminals(ctx);
   const registry = ctx.get('typert');
   const deadline = Date.now() + 2000;
-  while (!registry.local.get('agentBackends/call')) {
-    if (Date.now() >= deadline) throw new Error('agent Remote endpoints did not register');
+  while (!registry.local.get('agentBackends/call') || !registry.local.get('hostTerminal/capabilities')) {
+    if (Date.now() >= deadline) throw new Error('agent and terminal Remote endpoints did not register');
     await tick();
   }
   // This grant admits the synthetic guest at the generic Gateway. The agent
   // service must still require the real invocation peer to be an owner.
   ctx.get('remoteAccess').registerPolicy('synthetic-guest', { bindings: () => [{
-    resource: { kind: 'global' }, role: { name: 'agent-fixture', resource: 'global', actions: ['agentBackends/call', 'agentBackends/watch', 'agentBackends/image'] },
+    resource: { kind: 'global' }, role: { name: 'agent-fixture', resource: 'global', actions: ['agentBackends/call', 'agentBackends/watch', 'agentBackends/image', 'hostTerminal/capabilities', 'hostTerminal/create'] },
   }] });
   const { Peer } = await load('dsh-client-connection');
   const owner = new Peer(ctx, { principal: { kind: 'owner' } });
@@ -123,6 +125,18 @@ integration('actual Gateway stream abort and Peer disposal detach without closin
   }
 });
 
+integration('the Agent and Host terminal share the live Gateway and both enforce the invocation owner', async t => {
+  const f = await fixture(t);
+  const invoke = (peer, method, args) => f.ctx.get('typertGateway').invoke({
+    namespace: 'hostTerminal', method, args, peer, signal: new AbortController().signal,
+  });
+  await assert.rejects(invoke(f.guest, 'capabilities', {}), { code: 'owner-required' });
+  await assert.rejects(invoke(f.guest, 'create', { request: { id: 'test', principal: { kind: 'owner' } } }), { code: 'owner-required' });
+  // This fixture has no PTY service, even for an owner.
+  assert.deepEqual(await invoke(f.owner, 'capabilities', {}), { hostTerminal: false });
+  assert.equal((await f.call({ op: 'list' })).value.ok, true);
+});
+
 integration('actual Registry rejects duplicate endpoint ownership and withdraws bridge metadata on disposal', async t => {
   const f = await fixture(t);
   assert.throws(() => f.registry.register({ ...AGENT_REMOTE_METADATA, package: 'duplicate-agent-fixture',
@@ -132,5 +146,7 @@ integration('actual Registry rejects duplicate endpoint ownership and withdraws 
   assert.equal(f.registry.local.get('agentBackends/call'), undefined);
   assert.equal(f.registry.local.get('agentBackends/watch'), undefined);
   assert.equal(f.registry.local.get('agentBackends/image'), undefined);
+  assert.equal(f.registry.local.get('hostTerminal/capabilities'), undefined);
+  assert.equal(f.registry.local.get('hostTerminal/follow'), undefined);
   assert.equal(f.hub.disposed, 1);
 });
