@@ -643,6 +643,7 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 | `getChatMessages`、`getLastMessageId`、`SillyTavern.getContext().chat` | 只传当前分支的可见发言，按可见顺序从 0 编号，支持负索引和角色筛选。隐藏消息、其他候选和原始元数据不传入 |
 | `getVariables`、`replaceVariables`、`updateVariablesWith` | 只读写当前分支局部变量。后续宏可引用并发送给模型。脚本自带数据仅随库保存和导出 |
 | `insertVariables`、`insertOrAssignVariables`、`deleteVariable` | 前两者分别补齐缺项和递归合并，覆盖数组时整体替换。删除支持点路径和方括号下标。异步写入失败时取消整次写回 |
+| `getScriptId`、`getScriptName`、`getIframeName`、`getScriptButtons` | 只提供当前脚本的标识、名称、兼容名称和按钮副本。包括隐藏或停用的声明，不能修改原件或借此执行按钮。不能查询其他脚本或访问真实页面 |
 | `$(fn)`、`eventOnButton`、`eventOn(getButtonEvent(...))` | 运行脚本正文和就绪回调，再触发选定的按钮。脚本不能通过 `eventEmit` 代按按钮 |
 | `eventOn`、`eventOnce`、`eventEmit`、`eventEmitAndWait`、`SillyTavern.eventSource` | 在本次运行中分发脚本自己触发的事件，可排序、移除和清空监听。一次性监听在回调前移除。等待嵌套分发完成后才写回，监听异常会取消整次写回。`tavern_events` 提供事件名称。来自客户端的发送与回复事件仅按上述流程触发，不跨回合或跨脚本分发 |
 | `toastr.info`、`success`、`warning`、`error`、`clear`、`remove` | 本次成功运行的回执只显示最后一条有效提示。标题最多 60 个码点，正文最多 300 个码点。去除 HTML 后按纯文本展示，疑似凭据会遮挡。清除当前提示不会恢复旧提示，不产生系统通知 |
