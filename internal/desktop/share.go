@@ -56,7 +56,14 @@ func (s *Service) PendingReplay() string {
 	if !mobilePlatform {
 		return ""
 	}
-	return s.replay.Pending(func() { s.emit("mobile:replay", nil) })
+	return s.replay.Pending(func() {
+		s.mu.Lock()
+		if owner := s.sharedAttachments; owner != nil && !owner.Current() {
+			s.dropSharedFilesLocked(owner)
+		}
+		s.mu.Unlock()
+		s.emit("mobile:replay", nil)
+	})
 }
 
 // The profile itself stays on this side of the bridge. Reading a document
@@ -101,15 +108,27 @@ func (s *Service) ReadSharedAttachment(id string) (*mobile.SharedChunk, error) {
 	source := s.sharedAttachments
 	s.mu.Unlock()
 	if !source.OwnsAttachments(id) {
-		return nil, errors.New("share/stale")
+		return nil, errSharedStale
 	}
 	chunk, err := source.NextAttachment()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.sharedAttachments != source || !source.Current() {
-		return nil, errors.New("share/stale")
+		if chunk != nil {
+			if file := chunk.TakeFile(); file != nil {
+				file.Close()
+			}
+		}
+		return nil, errSharedStale
 	}
-	return chunk, err
+	if err != nil {
+		s.dropSharedFilesLocked(source)
+		return nil, err
+	}
+	if file := chunk.TakeFile(); file != nil {
+		s.reviewDocumentLocked(source, chunk, file)
+	}
+	return chunk, nil
 }
 
 func (s *Service) DiscardSharedAttachments(id string) {
@@ -120,6 +139,7 @@ func (s *Service) DiscardSharedAttachments(id string) {
 		return
 	}
 	s.sharedAttachments = nil
+	s.dropSharedFilesLocked(source)
 	s.mu.Unlock()
 	source.CloseAttachments()
 }

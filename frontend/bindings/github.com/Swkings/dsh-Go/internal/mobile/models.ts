@@ -10,6 +10,8 @@ export interface PetStatus {
 }
 
 export interface SharedChunk {
+    "handle"?: string;
+    "size"?: number;
     "name"?: string;
     "data": string;
     "mediaType": string;

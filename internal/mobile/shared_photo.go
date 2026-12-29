@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"os"
 	"sync"
 	"sync/atomic"
 )
@@ -16,16 +17,29 @@ type sharedAttachments struct {
 	pulling     sync.Mutex
 	closed      atomic.Bool
 	index, size int
+	preview     int
+	cache       string
 	media       string
 	name        string
 	document    []byte
 }
 
 type SharedChunk struct {
+	Handle    string `json:"handle,omitempty"`
+	Size      int    `json:"size,omitempty"`
+	file      *os.File
 	Name      string `json:"name,omitempty"`
 	Data      string `json:"data"`
 	MediaType string `json:"mediaType"`
 	End       bool   `json:"end"`
+}
+
+// TakeFile transfers one anonymous descriptor to the host-scoped draft store.
+// Only opaque handles and metadata are ever serialized for these files.
+func (c *SharedChunk) TakeFile() *os.File {
+	file := c.file
+	c.file = nil
+	return file
 }
 
 func (f *OpenedFile) OwnsAttachments(id string) bool {

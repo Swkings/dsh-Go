@@ -64,6 +64,7 @@ type Service struct {
 	replay               mobile.ReplayPage
 	openedProfile        *openedProfile
 	sharedAttachments    *mobile.OpenedFile
+	sharedFiles          map[string]*sharedDraftFile
 	workshop             workshop.Library
 	overlayMu            sync.Mutex
 	petAsks              petAskState
@@ -200,6 +201,7 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 		s.created = &sessionCreatedCache{batch: make(chan struct{}, 1)}
 	}
 	clear(s.promptFiles)
+	s.dropSharedFilesLocked(nil)
 	s.profile = nil
 	s.openedProfile = nil
 	attachments := s.sharedAttachments

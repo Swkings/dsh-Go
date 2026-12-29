@@ -407,6 +407,14 @@ export function InvokeNativePanelCopy(connection: string, locale: string, revisi
 }
 
 /**
+ * KeepSharedDocuments is a local, atomic promotion. It cannot read a URI,
+ * select files from another review, or send anything to a Host.
+ */
+export function KeepSharedDocuments(handles: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2612537137, handles);
+}
+
+/**
  * A revision identifies the model the user reviewed. A stage ticket identifies
  * just one open frame, so a late close cannot retire its replacement.
  */
@@ -632,6 +640,10 @@ export function References(id: string, scope: string, kind: string, query: strin
     return $Call.ByID(1507740583, id, scope, kind, query);
 }
 
+export function ReleaseSharedDocument(handle: string): $CancellablePromise<void> {
+    return $Call.ByID(3400807634, handle);
+}
+
 export function Remote(command: { [_ in string]?: any } | null): $CancellablePromise<{ [_ in string]?: any } | null> {
     return $Call.ByID(2076776871, command);
 }
@@ -851,6 +863,10 @@ export function SpeechVoices(): $CancellablePromise<$models.SpeechVoiceTarget> {
 
 export function StagePromptFile(connection: string, id: string, part: $models.PromptChunk): $CancellablePromise<string> {
     return $Call.ByID(4067107305, connection, id, part);
+}
+
+export function StageSharedDocument(connection: string, id: string, handle: string): $CancellablePromise<string> {
+    return $Call.ByID(242511633, connection, id, handle);
 }
 
 export function StopCordisPlugin(connection: string, revision: string): $CancellablePromise<dsh$0.CordisPanel> {

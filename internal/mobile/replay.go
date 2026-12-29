@@ -176,6 +176,7 @@ func (f *OpenedFile) readShare(raw []byte) error {
 		}
 		if strings.HasPrefix(f.batch.id, "documents:") {
 			f.DocumentCount = int(raw[0])
+			f.batch.cache = exportCache()
 		} else {
 			f.PhotoCount = int(raw[0])
 		}
