@@ -48,6 +48,27 @@ class ShareInputTest {
         assertSame(ReplayFile.TOO_LARGE, ShareInput.documentChunk(data.inputStream(), 15))
     }
 
+    @Test fun regularDocumentsUseNarrowTypesAndOriginalBudgets() {
+        val types = mapOf(
+            "application/pdf" to ".pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to ".docx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to ".xlsx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation" to ".pptx",
+        )
+        for ((mime, suffix) in types) {
+            assertTrue(ShareInput.documentType(mime))
+            assertTrue(ShareInput.matchesDocument(mime, "example" + suffix.uppercase()))
+            assertFalse(ShareInput.matchesDocument(mime, "example.txt"))
+            assertFalse(ShareInput.matchesDocument("text/plain", "example$suffix"))
+        }
+        for (mime in listOf("application/zip", "application/x-executable", "application/msword", "*/*"))
+            assertFalse(ShareInput.documentType(mime))
+        assertTrue(ShareInput.matchesDocument("text/*", "document.md"))
+        assertFalse(ShareInput.matchesDocument("text/plain", "example.dshgo"))
+        assertEquals(200 shl 20, ShareInput.FILE_LIMIT)
+        assertEquals(400 shl 20, ShareInput.TOTAL_LIMIT)
+    }
+
     @Test fun streamMustBeSingleAndMatchClipGrant() {
         fun stream(extra: Any?, vararg clip: String): String? =
             ShareInput.stream(extra, clip.toList(), String::class.java)
