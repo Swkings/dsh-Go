@@ -12,8 +12,14 @@ import (
 // Keep ui.json on the Go side. In particular, host-provided actions, commands
 // and URLs must never accompany these presentation flags.
 type hiddenChatUI struct {
-	TurnFooter bool `json:"turnFooter"`
-	TokenCount bool `json:"tokenCount"`
+	TurnFooter       bool `json:"turnFooter"`
+	TokenCount       bool `json:"tokenCount"`
+	ReasoningDetails bool `json:"reasoningDetails,omitempty"`
+	ActivityStrip    bool `json:"activityStrip,omitempty"`
+	WhaleTail        bool `json:"whaleTail,omitempty"`
+	TodoPill         bool `json:"todoPill,omitempty"`
+	GoalBar          bool `json:"goalBar,omitempty"`
+	PluginCapsule    bool `json:"pluginCapsule,omitempty"`
 }
 
 const chatUIBytes = 64 << 10
@@ -58,6 +64,18 @@ func parseChatUI(text string) (hiddenChatUI, bool) {
 				hidden.TurnFooter = true
 			case "tokenCount":
 				hidden.TokenCount = true
+			case "reasoningDetails":
+				hidden.ReasoningDetails = true
+			case "activityStrip":
+				hidden.ActivityStrip = true
+			case "whaleTail":
+				hidden.WhaleTail = true
+			case "todoPill":
+				hidden.TodoPill = true
+			case "goalBar":
+				hidden.GoalBar = true
+			case "pluginCapsule":
+				hidden.PluginCapsule = true
 			}
 		}
 	}

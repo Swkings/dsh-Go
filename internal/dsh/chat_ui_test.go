@@ -22,7 +22,7 @@ func TestChatUIContent(t *testing.T) {
 	}{
 		{"{\"version\":1}", true, false, false},
 		{"\ufeff{\"version\":1,\"hide\":[\"turnFooter\",\"tokenCount\"]} ", true, true, true},
-		{"{\"version\":1,\"hide\":[\"tokenCount\",23,null,{},[],\"tokenCount\",\"todoPill\",\"turnfooter\"]}", true, false, true},
+		{"{\"version\":1,\"hide\":[\"tokenCount\",23,null,{},[],\"tokenCount\",\"todoPILL\",\"turnfooter\"]}", true, false, true},
 		{"{\"version\":1,\"hide\":false}", true, false, false},
 		{"{\"version\":1,\"hide\":[\"turnFooter\"],\"hide\":[\"tokenCount\"]}", true, false, true},
 		{"{\"version\":1,\"hide\":[\"turnFooter\"],\"actions\":[\"secret sample\"]}", true, true, false},
@@ -42,6 +42,22 @@ func TestChatUIContent(t *testing.T) {
 		wire, _ := json.Marshal(hidden)
 		if strings.Contains(string(wire), "sample") {
 			t.Fatal("unrelated host metadata escaped")
+		}
+	}
+}
+
+func TestChatUIHideItems(t *testing.T) {
+	for _, key := range []string{"turnFooter", "tokenCount", "reasoningDetails", "activityStrip", "whaleTail", "todoPill", "goalBar", "pluginCapsule"} {
+		hidden, valid := parseChatUI(`{"version":1,"hide":["` + key + `","unknown","` + key + `",false,{}],"actions":["host text"]}`)
+		wire, _ := json.Marshal(hidden)
+		var flags map[string]bool
+		if !valid || json.Unmarshal(wire, &flags) != nil || !flags[key] {
+			t.Fatalf("missing hide flag %s: %#v", key, hidden)
+		}
+		for name, value := range flags {
+			if name != key && (value || name != "turnFooter" && name != "tokenCount") {
+				t.Fatalf("%s leaked a second flag %s", key, name)
+			}
 		}
 	}
 }
@@ -159,6 +175,11 @@ func TestChatUIEngine(t *testing.T) {
 	}
 	write("{\"version\":1,\"hide\":[\"turnFooter\"]}")
 	want(hiddenChatUI{TurnFooter: true})
+	write(`{"version":1,"hide":["turnFooter","tokenCount","reasoningDetails","activityStrip","whaleTail","todoPill","goalBar","pluginCapsule"]}`)
+	want(hiddenChatUI{
+		TurnFooter: true, TokenCount: true, ReasoningDetails: true, ActivityStrip: true,
+		WhaleTail: true, TodoPill: true, GoalBar: true, PluginCapsule: true,
+	})
 	if err := os.Remove(source); err != nil {
 		t.Fatal(err)
 	}
