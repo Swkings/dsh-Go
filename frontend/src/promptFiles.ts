@@ -21,7 +21,7 @@ const failures = translatedLabels({
   "dsh/disconnected": "主机已断开，请重新连接。",
 })
 
-function readData(blob: Blob): Promise<string> {
+export function readData(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(",")[1])
@@ -40,7 +40,13 @@ function imageKind(bytes: string) {
 
 // Use the original picker's byte and count budgets. Do not trust a file
 // extension or browser MIME type when deciding what to render inline.
-export async function addFiles(input: FileList, images: Image[], files: PendingFile[], allowFiles: boolean) {
+export async function addFiles(
+  input: FileList,
+  images: Image[],
+  files: PendingFile[],
+  allowFiles: boolean,
+  allowImages = true,
+) {
   let problem = ""
   let size = files.reduce((sum, item) => sum + item.file.size, 0)
   for (const img of images)
@@ -53,7 +59,7 @@ export async function addFiles(input: FileList, images: Image[], files: PendingF
       if (!mediaType && !allowFiles) throw new Error(tr("仅支持 PNG、JPEG、WebP 和 GIF 图片"))
       if (file.size > (mediaType ? 20 : 200) * MiB || size + file.size > 400 * MiB)
         throw new Error(tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。"))
-      if (mediaType) images.push({ name: file.name, mediaType, data: await readData(file) })
+      if (mediaType && allowImages) images.push({ name: file.name, mediaType, data: await readData(file) })
       else files.push({ file })
       size += file.size
     } catch (e) {

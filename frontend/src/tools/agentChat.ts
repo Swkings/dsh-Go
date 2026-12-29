@@ -5,6 +5,7 @@ import { button, el, errorText, markdown, notify } from "../ui"
 import { action, confirmAction, field, rename, row } from "./common"
 import { AgentTranscript, type Frame } from "./agentTranscript"
 import { agentTransfer, type Transfer } from "./agentTransfer"
+import { agentFiles, agentInput } from "./agentFiles"
 
 function approval(key: string, event: Frame, agent: AgentTarget["agent"]) {
   const req = event.request
@@ -106,6 +107,7 @@ export function agentChat(
   )
   const top = row(action(tr("返回列表"), leave), title, close)
   if (peer) top.prepend(el("span", "muted", tr("远端 · {0}", peer)))
+  const files = agentFiles(snapshot, target)
   const composer = new Composer(
     async draft => {
       const images = draft.images.map(({ name, mediaType, data }) => ({ name, mediaType, base64: data }))
@@ -114,7 +116,12 @@ export function agentChat(
         clientMessageId: draft.requestID,
         images: images.length ? images : undefined,
       }
-      const result = await agent("submit", { key, input, placement: state.target ? "followup" : "turn" })
+      const placement = state.target ? "followup" : "turn"
+      if (draft.files.length) {
+        if (!files) throw new Error(tr("当前会话不支持发送普通文件。"))
+        return files.send(draft, placement, input.images)
+      }
+      const result = await agent("submit", { key, input, placement })
       if (!result?.accepted) {
         if (result?.dropped === true) draft.requestID = ""
         throw new Error(result?.reason || tr("主机未确认接收消息"))
@@ -125,7 +132,11 @@ export function agentChat(
       const result = await agent("cancel", { key, target: state.target })
       notify(result.outcome === "skipped" ? tr("原回合已结束") : tr("等待回合结束…"))
     },
-    { images: !!caps.images, placeholder: tr("给 {0} 发送消息…", snapshot.backendId) },
+    {
+      images: !!caps.images,
+      fileActions: files?.actions,
+      placeholder: tr("给 {0} 发送消息…", snapshot.backendId),
+    },
   )
 
   function options(label: string, op: string, current: string, choices?: Frame[]) {
@@ -167,7 +178,11 @@ export function agentChat(
     )
   const draft = new Draft()
   draft.text = transfer.draft
-  const dispose = agentTransfer(controls, snapshot, target, transfer, draft)
+  const stopTransfer = agentTransfer(controls, snapshot, target, transfer, draft)
+  const dispose = () => {
+    files?.dispose()
+    stopTransfer()
+  }
   const pane = el("div", "agent-chat")
   pane.append(top, status, controls, log, requests, composer.root)
   root.replaceChildren(pane)
@@ -206,6 +221,10 @@ export function agentChat(
         node.append(detail)
       }
       if (item.text) {
+        if (item.role === "user") {
+          agentInput(node, item.text)
+          continue
+        }
         node.append(item.role === "assistant" && !item.draft ? markdown(item.text) : el("p", "plain", item.text))
       }
     }

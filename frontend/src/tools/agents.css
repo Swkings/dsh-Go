@@ -3,6 +3,8 @@
 .agent-chat > .tool-list { max-height: 38vh; overflow: auto; }
 .agent-chat .composer textarea { min-height: 50px; resize: none; }
 .agent-chat .composer { margin-inline: auto; }
+.agent-file-actions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.agent-file-actions small { flex: 1 1 15em; }
 .agent-log {
   flex: 1 1 44vh;
   overflow: auto;

@@ -41,6 +41,8 @@ export class Composer {
   private attach = iconButton(tr("添加图片"), ImagePlus)
   private picker = el("input")
   private allowFiles = false
+  private allowImages: boolean
+  private fileActions?: HTMLElement
   readonly references?: References
   readonly slash?: SlashPicker
   readonly delivery?: TurnDelivery
@@ -58,6 +60,7 @@ export class Composer {
       edited?: (text: string) => void
       placeholder?: string
       images?: boolean
+      fileActions?: HTMLElement
       session?: boolean
       command?: (draft: Draft, choice: SlashChoice, line: string) => Promise<boolean>
       call?: HTMLButtonElement
@@ -87,7 +90,9 @@ export class Composer {
           ),
       )
     this.message.placeholder = options.placeholder ?? tr("给 DSH 发送消息…")
-    this.attach.hidden = options.images === false
+    this.allowImages = options.images !== false
+    this.fileActions = options.fileActions
+    this.attach.hidden = !this.allowImages && !this.fileActions
     this.message.setAttribute("aria-label", tr("消息"))
     this.message.rows = 2
     this.message.oninput = () => {
@@ -119,6 +124,7 @@ export class Composer {
     const picker = this.picker
     picker.type = "file"
     picker.accept = formats.join(",")
+    if (this.fileActions) this.acceptFiles(true)
     picker.multiple = picker.hidden = true
     this.attach.onclick = () => picker.click()
     picker.onchange = () => {
@@ -168,7 +174,9 @@ export class Composer {
     if (this.slash) form.append(this.slash.root)
     if (options.session) form.append(this.quoteSlot)
     this.uploading.setAttribute("role", "status")
-    form.append(this.previews, this.uploading, this.message, picker, bar)
+    form.append(this.previews)
+    if (this.fileActions) form.append(this.fileActions)
+    form.append(this.uploading, this.message, picker, bar)
     this.problem.setAttribute("role", "alert")
     this.root.append(this.problem, form)
 
@@ -277,7 +285,11 @@ export class Composer {
   bindSession(id: string, scope: string, subagent = false) {
     this.references?.bind(id, scope)
     this.slash?.bind(id, scope, subagent)
-    this.allowFiles = !subagent
+    this.acceptFiles(!subagent)
+  }
+
+  private acceptFiles(allow: boolean) {
+    this.allowFiles = allow
     this.picker.accept = this.allowFiles ? "" : formats.join(",")
     this.attach.replaceChildren(icon(this.allowFiles ? Paperclip : ImagePlus))
     setIconTitle(this.attach, this.allowFiles ? tr("添加图片或文件") : tr("添加图片"))
@@ -393,7 +405,7 @@ export class Composer {
     this.update()
     try {
       const count = draft.images.length + draft.files.length
-      draft.problem = await addFiles(files, draft.images, draft.files, this.allowFiles)
+      draft.problem = await addFiles(files, draft.images, draft.files, this.allowFiles, this.allowImages)
       if (count !== draft.images.length + draft.files.length) draft.requestID = ""
     } finally {
       draft.loading = false
@@ -405,6 +417,7 @@ export class Composer {
   }
 
   private renderAttachments() {
+    if (this.fileActions) this.fileActions.hidden = !this.draft.files.length
     this.previews.replaceChildren()
     const remove = (name: string, drop: () => void) => {
       const button = iconButton(tr("移除 {0}", maskSecrets(name)), X)
