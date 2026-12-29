@@ -63,6 +63,8 @@
   "全屏编辑草稿": "Editar borrador a pantalla completa",
   "编辑草稿": "Editar borrador",
   "完成": "Listo",
+  "在输入框中停止生成": "Detener la generación desde el campo de mensaje",
+  "500 毫秒内连按两次 Esc": "Esc dos veces en 500 ms",
   "Shift + Enter 换行": "Mayús + Intro para insertar un salto de línea",
   "排队发送": "Añadir a la cola",
   "移除 {0}": "Quitar {0}",

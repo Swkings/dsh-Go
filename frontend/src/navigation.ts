@@ -49,6 +49,9 @@ function shortcuts(settings?: Tool) {
     newline.append(el("kbd", "", plain ? "Shift + Enter" : "Enter"))
     dialog.append(send, newline)
   }
+  const stop = el("div", "shortcut", tr("在输入框中停止生成"))
+  stop.append(el("kbd", "", tr("500 毫秒内连按两次 Esc")))
+  dialog.append(stop)
   dialog.showModal()
 }
 

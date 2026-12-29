@@ -213,6 +213,7 @@ export function agentChat(
 
   function apply(frame: Frame) {
     const follow = log.scrollHeight - log.clientHeight - log.scrollTop < 50
+    const previousTurn = state.target?.turnToken
     const changed = state.apply(frame)
     const empty = !state.messages.size && !state.target && !state.requests.size && !state.queued
     if (empty && !suggestions) {
@@ -224,7 +225,7 @@ export function agentChat(
     }
     tasks.refresh()
     title.textContent = state.title || snapshot.backendId
-    composer.running(!!state.target)
+    composer.running(!!state.target, state.target?.turnToken !== previousTurn)
     const info = [state.target ? tr("运行中") : tr("空闲"), state.model, snapshot.cwd]
     if (state.queued) info.push(tr("排队中 {0}", state.queued))
     if (frame.cost) info.push(frame.cost.currency + " " + frame.cost.amount)

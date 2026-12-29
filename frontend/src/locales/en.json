@@ -63,6 +63,8 @@
   "全屏编辑草稿": "Edit draft in full screen",
   "编辑草稿": "Edit draft",
   "完成": "Done",
+  "在输入框中停止生成": "Stop generation in the message field",
+  "500 毫秒内连按两次 Esc": "Esc twice within 500 ms",
   "Shift + Enter 换行": "Shift + Enter for a new line",
   "排队发送": "Queue",
   "移除 {0}": "Remove {0}",

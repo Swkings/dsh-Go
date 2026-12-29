@@ -34,6 +34,7 @@ export class Composer {
   readonly root = el("div", "composer")
   private message = el("textarea")
   private composing = false
+  private lastEscape?: number
   private editor = new ComposerEditor(
     this.message,
     () => this.closeSuggestions(),
@@ -112,10 +113,18 @@ export class Composer {
       this.changed()
       this.resize()
     }
-    this.message.addEventListener("compositionstart", () => (this.composing = true))
+    this.message.addEventListener("compositionstart", () => {
+      this.composing = true
+      this.lastEscape = undefined
+    })
     this.message.addEventListener("compositionend", () => (this.composing = false))
-    this.message.addEventListener("blur", () => (this.composing = false))
+    this.message.addEventListener("blur", () => {
+      this.composing = false
+      this.lastEscape = undefined
+    })
     this.message.onkeydown = e => {
+      const lastEscape = this.lastEscape
+      this.lastEscape = undefined
       if (e.defaultPrevented || this.composing || e.isComposing || e.keyCode === 229) return
       if (this.editor.active) {
         if (e.key === "Escape") {
@@ -125,6 +134,14 @@ export class Composer {
         return
       }
       if (this.references?.keydown(e) || this.slash?.keydown(e)) return
+      if (e.key === "Escape" && !this.cancel.hidden) {
+        e.preventDefault()
+        if (this.synchronizing || this.draft.sending || this.cancel.disabled) return
+        if (e.repeat) this.lastEscape = lastEscape
+        else if (lastEscape !== undefined && e.timeStamp - lastEscape <= 500) this.cancel.click()
+        else this.lastEscape = e.timeStamp
+        return
+      }
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && enterSends()))) {
         e.preventDefault()
         if (!e.repeat) form.requestSubmit()
@@ -159,6 +176,7 @@ export class Composer {
 
     this.cancel.hidden = true
     this.cancel.onclick = async () => {
+      this.lastEscape = undefined
       this.cancel.disabled = true
       try {
         await stop()
@@ -252,6 +270,7 @@ export class Composer {
   }
 
   closeSuggestions() {
+    this.lastEscape = undefined
     this.references?.close()
     this.slash?.close()
   }
@@ -295,6 +314,7 @@ export class Composer {
     this.closeSpeech?.()
     this.closeSpeech = undefined
     this.composing = false
+    this.lastEscape = undefined
     this.draft = draft
     this.message.value = draft.text
     this.directory.value = this.workspace || draft.cwd
@@ -310,6 +330,7 @@ export class Composer {
   }
 
   bindSession(id: string, scope: string, subagent = false) {
+    this.lastEscape = undefined
     this.references?.bind(id, scope)
     this.slash?.bind(id, scope, subagent)
     this.acceptFiles(!subagent)
@@ -323,7 +344,10 @@ export class Composer {
   }
 
   syncing(value: boolean) {
-    if (value) this.editor.close()
+    if (value) {
+      this.lastEscape = undefined
+      this.editor.close()
+    }
     this.synchronizing = value
     this.update()
   }
@@ -374,7 +398,8 @@ export class Composer {
     this.renderAttachments()
   }
 
-  running(value: boolean) {
+  running(value: boolean, turnChanged = false) {
+    if (!value || turnChanged) this.lastEscape = undefined
     this.cancel.hidden = !value
     if (this.delivery) return this.update()
     this.submit.title = value ? tr("排队发送") : tr("发送")
