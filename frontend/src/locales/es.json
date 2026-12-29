@@ -105,6 +105,8 @@
   "未命名对话": "Chat sin título",
   "新对话": "Nuevo chat",
   "对话": "Chat",
+  "桌宠中选择的电脑": "Equipo elegido desde la mascota flotante",
+  "无法切换电脑，请在「配对电脑」中检查连接。": "No se pudo cambiar de equipo. Comprueba la conexión en «Emparejar equipo».",
   "切换主机？": "¿Cambiar de host?",
   "重连": "Reconectar",
   "电脑上的 DSH 尚未启动，可使用远端 Agent 和蜂巢。启动 DSH 后请重新连接。": "DSH aún no se ha iniciado en el equipo. Puedes usar los agentes remotos y Colmena. Vuelve a conectarte al iniciar DSH.",

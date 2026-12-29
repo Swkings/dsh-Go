@@ -105,6 +105,8 @@
   "未命名对话": "Untitled chat",
   "新对话": "New chat",
   "对话": "Chat",
+  "桌宠中选择的电脑": "Computer selected from the floating pet",
+  "无法切换电脑，请在「配对电脑」中检查连接。": "Could not switch computers. Check the connection in “Pair a computer”.",
   "切换主机？": "Switch hosts?",
   "重连": "Reconnect",
   "电脑上的 DSH 尚未启动，可使用远端 Agent 和蜂巢。启动 DSH 后请重新连接。": "DSH is not running on the computer. Remote Agents and Hive are available. Reconnect after starting DSH.",

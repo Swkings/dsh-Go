@@ -9,6 +9,7 @@ import { SetNativeLabels } from "../bindings/github.com/Swkings/dsh-Go/internal/
 import { api } from "./api"
 import { AutoResume } from "./autoResume"
 import { Chat } from "./chat"
+import { preparePetComputer, showPetComputer, type PetComputer } from "./petComputer"
 import { connectPage } from "./connect"
 import { Navigation } from "./navigation"
 import { WorkspaceFeed } from "./workspaceFeed"
@@ -119,8 +120,9 @@ function openSession(id: string) {
   if (id && !history.current) void history.refresh()
 }
 
-function confirmSwitch() {
+function confirmSwitch(peer?: PetComputer) {
   const dialog = modal(tr("切换主机？"))
+  if (peer) showPetComputer(dialog, peer)
   const confirm = button(tr("切换主机"), undefined, "danger")
   confirm.onclick = () => dialog.close("discard")
   dialog.append(el("p", "", tr("切换后仅保留已安全保存的文字草稿。附件和临时配对的草稿会丢失。")), confirm)
@@ -226,11 +228,15 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   open(resume || (host && tools.find(tool => tool.id === page)?.requiresConnection) ? page : "chat")
 }
 
-async function switchConnection(connect?: () => Promise<Connection>, resume = false) {
+async function switchConnection(connect?: () => Promise<Connection>, resume = false, peer?: PetComputer) {
   if (switching) throw new Error(tr("正在切换主机"))
   switching = true
   try {
-    if (!resume && connect && host && chat.hasDrafts && !(await confirmSwitch())) throw new Error(tr("已取消切换"))
+    if (peer) {
+      if (!(await confirmSwitch(peer))) return
+    } else if (!resume && connect && host && chat.hasDrafts && !(await confirmSwitch())) {
+      throw new Error(tr("已取消切换"))
+    }
     chat.leaveForeground()
     history.suspendSearch()
     app.inert = true
@@ -387,6 +393,18 @@ document.addEventListener("visibilitychange", () => {
 })
 if (mobile && !ohos && System.IsAndroid()) {
   let latest = 0
+  Events.On("pet:computer", async ({ data }) => {
+    if (!canChat || switching) return
+    const owner = generation
+    const tap = ++latest
+    const current = () => owner === generation && tap === latest
+    try {
+      const peer = await preparePetComputer(data, current)
+      if (peer && !switching && current()) await switchConnection(peer.connect, false, peer)
+    } catch {
+      if (current()) notify(tr("无法切换电脑，请在「配对电脑」中检查连接。"))
+    }
+  })
   Events.On("pet:open", async ({ data }) => {
     const { connection, sessionID } = data ?? {}
     if (!canChat || switching || typeof connection !== "string" || !connection) return

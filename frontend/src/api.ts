@@ -124,6 +124,7 @@ export const api = {
   backup: service.Backup,
   savedComputers: async () => (await service.SavedComputers()) ?? [],
   connectSaved: service.ConnectSaved,
+  connectPetComputer: service.ConnectPetComputer,
   forgetComputer: service.ForgetComputer,
   hasMobileEngine: service.HasMobileEngine,
   mobileEngine: async (action: string) => (await service.MobileEngine(action))!,
