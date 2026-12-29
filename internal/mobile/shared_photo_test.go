@@ -35,14 +35,14 @@ func TestReplayPhotoStream(t *testing.T) {
 		return frame, nil
 	}
 	f, err := page.resolve(id, true, pull)
-	if err != nil || !f.OwnsPhotos(id) || f.OwnsPhotos("photos:another") || f.PhotoCount != 2 || f.Text != "caption" || len(frames) != 3 || closed != 0 {
+	if err != nil || !f.OwnsAttachments(id) || f.OwnsAttachments("photos:another") || f.PhotoCount != 2 || f.Text != "caption" || len(frames) != 3 || closed != 0 {
 		t.Fatal("invalid metadata or eager read", err)
 	}
-	first, err := f.NextPhoto()
+	first, err := f.NextAttachment()
 	if err != nil || first.End || first.MediaType != "image/png" || len(first.Data) != 512<<10 {
 		t.Fatal("chunk size or type", err)
 	}
-	last, err := f.NextPhoto()
+	last, err := f.NextAttachment()
 	if err != nil || !last.End || last.MediaType != "image/png" || closed != 0 {
 		t.Fatal("first photo incomplete", err)
 	}
@@ -50,12 +50,12 @@ func TestReplayPhotoStream(t *testing.T) {
 	if err != nil || !bytes.Equal(data, append(raw, 1, 2)) {
 		t.Fatal("changed bytes")
 	}
-	second, err := f.NextPhoto()
+	second, err := f.NextAttachment()
 	if err != nil || second.MediaType != "image/jpeg" || !second.End || closed != 1 {
 		t.Fatal("incomplete batch", err)
 	}
-	f.ClosePhotos()
-	if _, err = f.NextPhoto(); !errors.Is(err, errReplayStale) || closed != 1 {
+	f.CloseAttachments()
+	if _, err = f.NextAttachment(); !errors.Is(err, errReplayStale) || closed != 1 {
 		t.Fatal("accepted twice or double release", err)
 	}
 }
@@ -84,13 +84,13 @@ func TestReplayPhotoCancelDuringRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { _, err := f.NextPhoto(); done <- err }()
+	go func() { _, err := f.NextAttachment(); done <- err }()
 	<-entered
-	if _, err = f.NextPhoto(); !errors.Is(err, errReplayStale) {
+	if _, err = f.NextAttachment(); !errors.Is(err, errReplayStale) {
 		t.Fatal("concurrent stream accepted", err)
 	}
 	offerReplay("new-file")
-	f.ClosePhotos()
+	f.CloseAttachments()
 	if err = <-done; !errors.Is(err, errReplayStale) || page.Pending(nil) != "new-file" {
 		t.Fatal("cancelled read delivered", err)
 	}
@@ -114,12 +114,12 @@ func TestReplayInvalidPhoto(t *testing.T) {
 		}
 	}
 	for _, frame := range [][]byte{nil, {3}, {2, 0x89, 0x50}, {3, 0xff, 0xd8, 0xff}, {0, 0xff, 0xd8, 0xff}, {4, 0}} {
-		var photos sharedPhotos
+		var photos sharedAttachments
 		if c, err := photos.chunk(frame); err == nil || c != nil {
 			t.Fatal("unverified frame accepted")
 		}
 	}
-	photos := sharedPhotos{size: 20 << 20, media: "image/jpeg"}
+	photos := sharedAttachments{size: 20 << 20, media: "image/jpeg"}
 	if c, err := photos.chunk([]byte{2, 0}); c != nil || err == nil || err.Error() != "share/too-large" {
 		t.Fatal("image budget ignored")
 	}
