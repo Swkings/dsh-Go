@@ -461,8 +461,8 @@ if (mobile && !ohos)
   showReplay = watchReplayOpen(
     () => switching,
     () => (canChat ? { host, generation } : undefined),
-    async (text, current) => {
-      const problem = await chat.appendSharedText(text, current)
+    async (text, current, photos) => {
+      const problem = await chat.appendSharedText(text, current, photos)
       if (!problem && current()) openSession("")
       return problem
     },

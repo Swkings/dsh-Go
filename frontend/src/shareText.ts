@@ -1,3 +1,5 @@
+import type { Image } from "./api"
+import { photoSelection } from "./sharedPhotos"
 import type { Draft } from "./composer"
 import { tr } from "./i18n"
 import { maskSecrets } from "./privacy"
@@ -9,24 +11,26 @@ const privateText = () => tr("草稿可能含有凭据或私密链接，已停�
 
 // Append only after restoration. A send without a receipt still owns its
 // exact payload, so a new share cannot edit it or cause a retry.
-export function mergeSharedText(draft: Draft, text: string) {
+export function mergeSharedText(draft: Draft, text: string, photos: Image[] = []) {
   if (draft.sending || draft.loading || draft.requestID || draft.originalPrompt)
     return tr("请先处理当前输入框中的草稿。")
   if (maskSecrets(text) !== text) return privateText()
-  if (text.length > maxInline) {
-    if (draft.files.length + draft.images.length >= 9) return tr("每条消息最多添加 9 个附件。")
-    const file = new File([text], tr("分享的文字.txt"), { type: "text/plain" })
-    if (attachmentBytes(draft.images, draft.files) + file.size > 400 * 1024 * 1024)
-      return tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。")
-    draft.files.push({ file })
-  } else {
+  const long = text.length > maxInline
+  if (draft.files.length + draft.images.length + photos.length + Number(long) > 9)
+    return tr("每条消息最多添加 9 个附件。")
+  const file = long ? new File([text], tr("分享的文字.txt"), { type: "text/plain" }) : undefined
+  if (attachmentBytes([...draft.images, ...photos], draft.files) + (file?.size ?? 0) > 400 * 1024 * 1024)
+    return tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。")
+  if (file) draft.files.push({ file })
+  else if (text) {
     const before = draft.text.trimEnd()
     draft.text = before ? before + "\n\n" + text : text
   }
+  draft.images.push(...photos)
   return ""
 }
 
-export type AppendSharedText = (text: string, current: () => boolean) => Promise<string>
+export type AppendSharedText = (text: string, current: () => boolean, photos?: Image[]) => Promise<string>
 
 export function reviewSharedText(
   body: HTMLElement,
@@ -35,6 +39,7 @@ export function reviewSharedText(
   current: () => boolean,
   append: AppendSharedText,
   close: () => void,
+  photos: Image[] = [],
 ) {
   const preview = el("textarea")
   preview.readOnly = true
@@ -49,21 +54,29 @@ export function reviewSharedText(
   cancel.onclick = close
   row.append(cancel, apply)
   body.classList.add("draft-import-preview")
-  body.replaceChildren(el("strong", "", host), preview)
+  body.replaceChildren(el("strong", "", host))
+  if (text) body.append(preview)
+  const selection = photoSelection(body, photos, any => {
+    apply.disabled = !text && !any
+  })
   if (text.length > maxInline) body.append(el("p", "", tr("文字过长，将以 .txt 附件追加。")))
   body.append(issue, row)
   apply.onclick = async () => {
     if (!current() || apply.disabled) return
     apply.disabled = true
+    selection.lock(true)
     try {
-      const problem = await append(text, current)
+      const problem = photos.length
+        ? await append(text, current, selection.selected())
+        : await append(text, current)
       if (!current()) return
       if (!problem) return close()
       issue.textContent = problem
     } catch {
       issue.textContent = tr("无法添加分享的文字，请重新分享。")
     } finally {
-      apply.disabled = false
+      selection.lock(false)
+      apply.disabled = !text && !selection.selected().length
     }
   }
 }

@@ -1,7 +1,11 @@
 import { Events } from "@wailsio/runtime"
-import { DiscardOpenedProfile } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import {
+  DiscardOpenedProfile,
+  DiscardSharedPhotos,
+} from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { api } from "./api"
 import { tr } from "./i18n"
+import { readSharedPhotos } from "./sharedPhotos"
 import { reviewSharedText, type AppendSharedText } from "./shareText"
 import { mountProfile } from "./tools/profile"
 import { mountReplay } from "./tools/replay"
@@ -16,7 +20,7 @@ function openError(error: unknown) {
   return tr("无法读取此文件。请选择有效的 .dshgo 对话回放或主机设置文件。")
 }
 
-// A file can open offline. Shared text instead waits for a manually selected
+// A file can open offline. Shared text and photos wait for a manually selected
 // host and a second confirmation before changing its local new-chat draft.
 export function watchReplayOpen(
   busy: () => boolean,
@@ -40,20 +44,29 @@ export function watchReplayOpen(
     const id = pending
     pending = ""
     const text = id.startsWith("text:")
-    const wait = text && !target()
-    const title = text ? tr("分享的文字") : tr("打开 .dshgo 文件")
+    const images = id.startsWith("photos:")
+    const wait = (text || images) && !target()
+    const title = images ? tr("分享的图片") : text ? tr("分享的文字") : tr("打开 .dshgo 文件")
     const dialog = modal(title)
     review = { id, dialog }
     const body = el("section")
     const actions = el("div", "tool-row")
     const cancel = button(tr("取消"))
-    const open = button(wait ? tr("连接后再预览") : text ? tr("预览文字") : title, undefined, "primary")
+    const open = button(
+      wait ? tr("连接后再预览") : images ? tr("预览图片") : text ? tr("预览文字") : title,
+      undefined,
+      "primary",
+    )
     actions.append(cancel, open)
     const message = wait
       ? tr("请先手动连接目标主机。切到后台将丢弃本次分享。")
-      : text
-        ? tr("在本机预览分享的文字？确认后才会追加到新对话草稿，不会打开链接或发送消息。")
-        : tr("在本机读取此文件？对话可直接回放。主机设置需另行预览和确认。不会上传文件或发送消息。")
+      : images
+        ? tr(
+            "在本机读取分享的 PNG 或 JPEG 图片？图片会重新编码并缩小到最长边 2560 像素以内。确认后才会加入新对话草稿，不会自动发送。",
+          )
+        : text
+          ? tr("在本机预览分享的文字？确认后才会追加到新对话草稿，不会打开链接或发送消息。")
+          : tr("在本机读取此文件？对话可直接回放。主机设置需另行预览和确认。不会上传文件或发送消息。")
     body.append(el("p", "", message), actions)
     dialog.append(body)
     let decided = false
@@ -61,6 +74,7 @@ export function watchReplayOpen(
     let stop: (() => void) | undefined
     dialog.addEventListener("close", () => {
       stop?.()
+      if (images && decided && !wait) void DiscardSharedPhotos(id).catch(() => {})
       if (profile) void DiscardOpenedProfile(id).catch(() => {})
       if (review?.dialog === dialog) review = undefined
       if (!decided) void api.resolveReplay(id, false).catch(() => {})
@@ -79,10 +93,11 @@ export function watchReplayOpen(
       try {
         const file = await api.resolveReplay(id, true)
         if (!dialog.open || review?.dialog !== dialog) {
+          if (file?.photoCount) void DiscardSharedPhotos(id).catch(() => {})
           if (file?.profile) void DiscardOpenedProfile(id).catch(() => {})
           return
         }
-        if (file?.text && text) {
+        if (file && ((file.text && text) || (file.photoCount && images))) {
           const current = () =>
             dialog.open &&
             review?.dialog === dialog &&
@@ -92,7 +107,9 @@ export function watchReplayOpen(
             owner.generation === target()?.generation
           if (!owner || !current()) return dialog.close()
           review.generation = owner.generation
-          reviewSharedText(body, owner.host, file.text, current, append, () => dialog.close())
+          const photos = file.photoCount ? await readSharedPhotos(id, file.photoCount, current) : []
+          if (!current()) return dialog.close()
+          reviewSharedText(body, owner.host, file.text ?? "", current, append, () => dialog.close(), photos)
         } else if (file?.profile) {
           if (!owner || owner.generation !== target()?.generation || busy()) {
             void DiscardOpenedProfile(id).catch(() => {})
@@ -108,9 +125,14 @@ export function watchReplayOpen(
         }
       } catch (error) {
         if (!dialog.open || review?.dialog !== dialog) return
-        if (!text) body.textContent = openError(error)
+        if (!text && !images) body.textContent = openError(error)
         else if (error instanceof Error && error.message === "share/private")
           body.textContent = tr("草稿可能含有凭据或私密链接，已停止导入。")
+        else if (images && error instanceof Error && error.message === "share/too-many")
+          body.textContent = tr("每条消息最多添加 9 个附件。")
+        else if (images && error instanceof Error && error.message === "share/too-large")
+          body.textContent = tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。")
+        else if (images) body.textContent = tr("图片读取失败。请仅分享 PNG 或 JPEG 图片。")
         else if (error instanceof Error && error.message === "share/too-large")
           body.textContent = tr("分享的文字不能超过 20 万字符。")
         else body.textContent = tr("无法添加分享的文字，请重新分享。")
