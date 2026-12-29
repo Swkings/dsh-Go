@@ -57,6 +57,10 @@ export function ApplyProfile(id: string, selected: string[] | null): $Cancellabl
     return $Call.ByID(3823343048, id, selected);
 }
 
+export function ArchiveSessions(connection: string, scope: string, ids: string[] | null): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1375899224, connection, scope, ids);
+}
+
 /**
  * Backup returns metadata only. Raw snapshots, batch IDs and key material stay in Go.
  */
