@@ -20,39 +20,24 @@ import java.util.concurrent.atomic.AtomicReference;
 
 // The first approved read returns the caption and count. Subsequent pulls
 // encode one photo at a time; no app-supplied name, URI or EXIF crosses JNI.
-final class SharedPhotos {
+final class SharedPhotos extends SharedBatch {
     private final File cache;
-    private final List<Uri> sources;
-    private final String caption;
     private final AtomicReference<PhotoFile> active = new AtomicReference<>();
-    private final AtomicReference<InputStream> sourceStream = new AtomicReference<>();
-    private int index = -1;
 
     SharedPhotos(File cache, List<Uri> sources, String caption) {
+        super("photos:", sources, caption);
         this.cache = cache;
-        this.sources = sources;
-        this.caption = caption;
     }
 
-    void close() {
-        InputStream stream = sourceStream.getAndSet(null);
-        if (stream != null) {
-            try { stream.close(); } catch (IOException ignored) {}
-        }
+    @Override void close() {
+        super.close();
         PhotoFile image = active.getAndSet(null);
         if (image != null) {
             try { image.close(); } catch (IOException ignored) {}
         }
     }
 
-    byte[] read(ContentResolver resolver, CancellationSignal stop) throws IOException {
-        if (index < 0) {
-            index = 0;
-            if (sources.size() > 9) return new byte[] {3};
-            if (caption.length() > ShareInput.MAX_TEXT) return ReplayFile.TOO_LARGE;
-            return ("\0" + (char) sources.size() + caption).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        }
-        stop.throwIfCanceled();
+    @Override byte[] pull(ContentResolver resolver, CancellationSignal stop) throws IOException {
         PhotoFile image = active.get();
         if (image == null) {
             try (AssetFileDescriptor source = resolver.openAssetFileDescriptor(sources.get(index), "r", stop)) {

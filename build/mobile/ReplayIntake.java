@@ -59,13 +59,15 @@ final class ReplayIntake {
             }
             android.os.Bundle extras = intent.getExtras();
             Object extra = extras == null ? null : extras.get(Intent.EXTRA_STREAM);
-            if (ShareInput.photoType(type)) {
-                List<Uri> images = ShareInput.photos(extra, streams, Uri.class);
-                for (Uri source : images) if (!granted(activity, intent, source)) return null;
+            boolean photos = ShareInput.photoType(type);
+            boolean hasFiles = !streams.isEmpty() || (extra instanceof List<?> ? !((List<?>) extra).isEmpty() : extra != null);
+            if (photos || (hasFiles && ShareInput.documentType(type))) {
+                List<Uri> files = ShareInput.attachments(extra, streams, Uri.class);
+                for (Uri source : files) if (!granted(activity, intent, source)) return null;
                 String caption = ShareInput.text(extras == null ? null : extras.get(Intent.EXTRA_TEXT),
                         texts, intent.getStringExtra(Intent.EXTRA_SUBJECT));
                 return new Request(activity.getApplicationContext().getContentResolver(), null, false, null,
-                        new SharedPhotos(activity.getCacheDir(), images, caption));
+                        photos ? new SharedPhotos(activity.getCacheDir(), files, caption) : new SharedDocuments(files, caption));
             }
             uri = ShareInput.stream(extra, streams, Uri.class);
             if (uri == null) {
@@ -123,7 +125,7 @@ final class ReplayIntake {
         byte[] result = null;
         try {
             if (accept) result = file.read();
-            if (file.photos != null && result != null && result[0] == 0 && current.get() == file) return result;
+            if (file.batch != null && result != null && result[0] == 0 && current.get() == file) return result;
         } catch (PhotoFile.TooLarge oversized) {
             result = ReplayFile.TOO_LARGE;
         } catch (Exception | OutOfMemoryError unreadable) {
@@ -136,15 +138,15 @@ final class ReplayIntake {
     private static final class Request {
         final String id;
         final String text;
-        final SharedPhotos photos;
+        final SharedBatch batch;
         final CancellationSignal stop = new CancellationSignal();
         final ContentResolver resolver;
         final Uri uri;
         final boolean typed;
 
-        Request(ContentResolver resolver, Uri uri, boolean typed, String text, SharedPhotos photos) {
-            this.id = (photos != null ? "photos:" : text == null ? "" : "text:") + UUID.randomUUID();
-            this.photos = photos;
+        Request(ContentResolver resolver, Uri uri, boolean typed, String text, SharedBatch batch) {
+            this.id = (batch != null ? batch.kind : text == null ? "" : "text:") + UUID.randomUUID();
+            this.batch = batch;
             this.text = text;
             this.resolver = resolver;
             this.uri = uri;
@@ -153,11 +155,11 @@ final class ReplayIntake {
 
         void cancel() {
             stop.cancel();
-            if (photos != null) photos.close();
+            if (batch != null) batch.close();
         }
 
         byte[] read() throws Exception {
-            if (photos != null) return photos.read(resolver, stop);
+            if (batch != null) return batch.read(resolver, stop);
             if (text != null) return ShareInput.read(text);
             String[] columns = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
             String name = null;

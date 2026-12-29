@@ -1,13 +1,14 @@
 package com.wails.app;
 
+import java.io.InputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-// Only plain text from the sending app. Never coerce ClipData (which may
-// fetch a content URI), render its HTML, or resolve a URL.
+// Never coerce ClipData (which may fetch a URI), render HTML, or resolve a URL.
 final class ShareInput {
     static final int MAX_TEXT = 200_000;
 
@@ -24,9 +25,27 @@ final class ShareInput {
         return "image/*".equals(type) || "image/jpeg".equals(type) || "image/png".equals(type);
     }
 
+    static boolean documentType(String type) {
+        return "text/*".equals(type) || "text/plain".equals(type) || "text/markdown".equals(type)
+                || "text/csv".equals(type) || "application/json".equals(type);
+    }
+
+    static byte[] documentChunk(InputStream input, int remaining) throws IOException {
+        byte[] part = new byte[1 + Math.min(3 << 17, remaining + 1)];
+        int size = 0;
+        while (size < part.length - 1) {
+            int n = input.read(part, 1 + size, part.length - 1 - size);
+            if (n < 0) break;
+            if (n == 0) return ReplayFile.READ;
+            size += n;
+            if (size > remaining) return ReplayFile.TOO_LARGE;
+        }
+        return size == part.length - 1 ? part : java.util.Arrays.copyOf(part, size + 1);
+    }
+
     // A sender may repeat URI grants in ClipData, but cannot add a hidden
     // item or substitute a different list for the preview.
-    static <T> List<T> photos(Object extra, List<T> clip, Class<T> type) {
+    static <T> List<T> attachments(Object extra, List<T> clip, Class<T> type) {
         LinkedHashSet<T> sources = new LinkedHashSet<>();
         if (extra instanceof List<?>) {
             for (Object item : (List<?>) extra) sources.add(type.cast(item));
