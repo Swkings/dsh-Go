@@ -203,6 +203,20 @@ export interface Message {
     "forkSeq"?: number | null;
 }
 
+export interface NativePanel {
+    "package": string;
+    "title": string;
+    "revision": string;
+}
+
+export interface NativePanelView {
+    "view": { [_ in string]?: any } | null;
+}
+
+export interface NativePanels {
+    "items": NativePanel[] | null;
+}
+
 export interface Page {
     "artifacts"?: TurnArtifacts[] | null;
     "messages": Message[] | null;

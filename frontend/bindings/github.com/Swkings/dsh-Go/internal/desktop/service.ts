@@ -506,6 +506,14 @@ export function ReadHostPlugins(connection: string, bundles: boolean): $Cancella
     return $Call.ByID(811676361, connection, bundles);
 }
 
+export function ReadNativePanel(connection: string, locale: string, revision: string): $CancellablePromise<dsh$0.NativePanelView> {
+    return $Call.ByID(930513220, connection, locale, revision);
+}
+
+export function ReadNativePanels(connection: string, locale: string): $CancellablePromise<dsh$0.NativePanels> {
+    return $Call.ByID(2257414549, connection, locale);
+}
+
 export function ReadPermissionDefaults(connection: string): $CancellablePromise<dsh$0.PermissionDefaults> {
     return $Call.ByID(58616560, connection);
 }
