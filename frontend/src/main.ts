@@ -272,7 +272,7 @@ function open(id: string, sessionID?: string, relabel = false) {
   const context: ToolContext = {
     workspaces,
     host,
-    sessionID,
+    sessionID: id === "skills" ? (sessionID ?? chat.sessionID) : sessionID,
     selectedWorkspace: () => {
       const { root, pending } = history.workspace
       if (pending || switching || owner !== generation) return
@@ -280,6 +280,13 @@ function open(id: string, sessionID?: string, relabel = false) {
     },
     open,
     openSession,
+    useSkill: (name, target, workspaceID) => {
+      if (!canChat || owner !== generation || switching || page !== id) return
+      if (workspaceID && !history.workspace.select(workspaceID))
+        return notify(tr("目标工作区已移除，请重新选择。"))
+      openSession(target)
+      void chat.useSkill(name)
+    },
     usePrompt: text => {
       if (!canChat || owner !== generation) return
       openSession("")

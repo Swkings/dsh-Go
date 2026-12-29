@@ -766,6 +766,7 @@
   "技能与预设": "Skills and presets",
   "会话技能": "Session skills",
   "Agent 预设": "Agent presets",
+  "已放进输入框": "Added to the composer",
   "此会话没有可用技能": "No skills available for this session",
   " · 默认": " · Default",
   "默认预设仅用于这台主机上的新对话。": "The default preset applies only to new chats on this host.",

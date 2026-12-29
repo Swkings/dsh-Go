@@ -9,6 +9,7 @@ import { SlashPicker, type SlashChoice } from "./slash"
 import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
 import { requestID } from "./requestID"
 import type { PendingQuestions } from "./requests"
+import { insertSkillToken, skillPosition } from "./composerSkill"
 import { TurnDelivery } from "./turnDelivery"
 
 export class Draft {
@@ -18,6 +19,7 @@ export class Draft {
   images: Image[] = []
   files: PendingFile[] = []
   originalPrompt = ""
+  skills: string[] = []
   quote = ""
   delivering = false
   requestID = ""
@@ -76,7 +78,13 @@ export class Composer {
         (id, scope) => api.commands(id, scope),
         (choice, line) => void this.perform(draft => command(draft, choice, line)),
         () =>
-          !!(this.draft.images.length || this.draft.files.length || this.draft.originalPrompt || this.draft.quote),
+          !!(
+            this.draft.images.length ||
+            this.draft.files.length ||
+            this.draft.originalPrompt ||
+            this.draft.quote ||
+            this.draft.skills.length
+          ),
       )
     this.message.placeholder = options.placeholder ?? tr("给 DSH 发送消息…")
     this.attach.hidden = options.images === false
@@ -85,6 +93,7 @@ export class Composer {
     this.message.oninput = () => {
       this.draft.originalPrompt = ""
       this.draft.text = this.message.value
+      this.draft.skills = this.draft.skills.filter(name => skillPosition(this.draft.text, name) >= 0)
       options.edited?.(this.draft.text)
       this.changed()
       this.resize()
@@ -168,7 +177,13 @@ export class Composer {
       if (this.submit.disabled || this.references?.pickHighlighted()) return
       const draft = this.draft
       const text = draft.text
-      if (this.slash && !draft.originalPrompt && !draft.quote && text.trimStart().startsWith("/")) {
+      if (
+        this.slash &&
+        !draft.skills.length &&
+        !draft.originalPrompt &&
+        !draft.quote &&
+        text.trimStart().startsWith("/")
+      ) {
         const answer = this.answer
         if ((await this.slash.submit()) || draft !== this.draft || text !== draft.text || answer !== this.answer)
           return
@@ -282,6 +297,18 @@ export class Composer {
     return this.delivery?.mode === "answer" ? this.questions?.answer : undefined
   }
 
+  insertSkill(name: string) {
+    const draft = this.draft
+    if (draft.sending || draft.loading) return false
+    // Explicitly picked skills travel as text, even if a command has the same name.
+    if (!draft.skills.includes(name)) draft.skills.push(name)
+    insertSkillToken(this.message, name)
+    this.closeSuggestions()
+    this.update()
+    this.focus()
+    return true
+  }
+
   restoreText(text: string) {
     if (this.draft.sending || this.draft.loading) return false
     this.message.value += (this.message.value ? "\n" : "") + text
@@ -342,6 +369,7 @@ export class Composer {
         !draft.images.length &&
         !draft.files.length &&
         !draft.quote &&
+        !draft.skills.length &&
         !draft.originalPrompt &&
         !draft.setup &&
         !draft.requestID

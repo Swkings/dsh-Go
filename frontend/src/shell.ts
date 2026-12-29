@@ -32,6 +32,7 @@ export interface ToolContext {
   ) => Promise<void>
   connect: (launchURL: string) => Promise<void>
   disconnect: () => Promise<void>
+  useSkill?: (name: string, sessionID: string, workspaceID?: string) => void
   usePrompt: (text: string) => void
   openSession: (id: string) => void
 }

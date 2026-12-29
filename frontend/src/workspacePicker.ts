@@ -23,12 +23,17 @@ export class WorkspacePicker {
     private render: () => void,
   ) {
     this.root.hidden = true
-    this.root.onchange = () => {
-      this.edited = true
-      this.selected = this.root.value
-      this.apply()
-      this.save()
-    }
+    this.root.onchange = () => this.select(this.root.value)
+  }
+
+  select(id: string) {
+    if (id && !this.spaces?.has(id)) return false
+    if (id === this.selected && !this.pending) return true
+    this.edited = true
+    this.selected = id
+    this.apply()
+    this.save()
+    return true
   }
 
   get pending() {

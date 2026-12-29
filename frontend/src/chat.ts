@@ -247,6 +247,23 @@ export class Chat {
     if (this.running) this.status.textContent = tr("正在运行…")
   }
 
+  async useSkill(name: string) {
+    const store = this.store
+    const id = this.active
+    const draft = this.drafts.get(id)
+    const workspace = this.workspaceID
+    await store?.ready
+    if (
+      store !== this.store ||
+      id !== this.active ||
+      draft !== this.drafts.get(id) ||
+      this.root.hidden ||
+      (!id && workspace !== this.workspaceID)
+    )
+      return
+    notify(this.composer.insertSkill(name) ? tr("已放进输入框") : tr("草稿正在发送，请稍后重试。"))
+  }
+
   async usePrompt(text: string) {
     const store = this.store
     await store?.ready
