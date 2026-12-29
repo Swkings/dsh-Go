@@ -534,6 +534,14 @@ export function ReadRuntimeSettings(): $CancellablePromise<$models.RuntimeSettin
     return $Call.ByID(419560554);
 }
 
+export function ReadSessionPanel(id: string, scope: string, locale: string, revision: string): $CancellablePromise<dsh$0.NativePanelView> {
+    return $Call.ByID(989316859, id, scope, locale, revision);
+}
+
+export function ReadSessionPanels(id: string, scope: string, locale: string): $CancellablePromise<dsh$0.NativePanels> {
+    return $Call.ByID(1544390680, id, scope, locale);
+}
+
 export function ReadSubagentModels(connection: string, includeCatalog: boolean): $CancellablePromise<dsh$0.SubagentModels> {
     return $Call.ByID(970943420, connection, includeCatalog);
 }
