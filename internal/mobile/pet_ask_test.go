@@ -78,3 +78,25 @@ func TestPetPreviewExchange(t *testing.T) {
 		t.Fatal("unexpected preview metadata")
 	}
 }
+
+func TestPetComputerExchange(t *testing.T) {
+	calls := 0
+	unbind := BindPetAsk(func(_ context.Context, req PetAskRequest) PetAskReply {
+		calls++
+		if req.Action != "chooseComputer" || req.Offer != "panel" || req.Index != 0 {
+			t.Error("changed selection")
+		}
+		return PetAskReply{}
+	})
+	defer unbind()
+	for _, index := range []string{"", ",\"index\":null", ",\"index\":-1", ",\"index\":\"0\""} {
+		data := petExchange([]byte("{\"action\":\"chooseComputer\",\"offer\":\"panel\"" + index + "}"))
+		if string(data) != "{\"issue\":\"invalid\"}" {
+			t.Fatal("implicit first computer")
+		}
+	}
+	petExchange([]byte("{\"action\":\"chooseComputer\",\"offer\":\"panel\",\"index\":0}"))
+	if calls != 1 {
+		t.Fatal("incorrect handoff count")
+	}
+}
