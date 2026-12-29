@@ -61,6 +61,11 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 	case "cancel":
 		e.Type = "resolved"
 	case "emit":
+		switch frame["event"] {
+		case "cordis/dynamic-package", "cordis/dynamic-retract", "cordis/request-run", "cordis/request-run-resolved":
+			m.invalidateCordis()
+			return
+		}
 		if frame["event"] == "commands/change" || frame["event"] == "skills/change" {
 			m.publish(ctx, "", Event{Type: "commands"})
 			return

@@ -29,6 +29,7 @@ type mux struct {
 	streams        map[string]*subscription
 	pending        map[string]pendingRequest
 	attentionWake  chan struct{}
+	cordisWake     chan struct{}
 	fullAttachment *bool // protected by Client.mu and scoped to this connection
 	noRawUpload    bool  // a 404 from this ready generation only, under Client.mu
 }
