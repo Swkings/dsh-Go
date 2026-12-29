@@ -13,6 +13,7 @@ const on = vi.hoisted(() => vi.fn())
 vi.mock("./api", () => ({ api }))
 vi.mock("@wailsio/runtime", () => ({ Events: { On: on }, System: { IsMobile: () => true } }))
 
+const append = vi.fn()
 let show: () => void
 let owner: { host: string; generation: number } | undefined
 const target = () => owner
@@ -52,7 +53,7 @@ afterEach(() => {
 
 it("confirms a cold file open once and renders locally with no external targets", async () => {
   api.resolveReplay.mockResolvedValue({ replay })
-  show = watchReplayOpen(() => false, target)
+  show = watchReplayOpen(() => false, target, append)
   await vi.waitFor(() => expect(prompt()?.textContent).toContain("不会上传文件"))
   expect(on.mock.calls[0][0]).toBe("mobile:replay")
   expect(api.resolveReplay).not.toHaveBeenCalled()
@@ -71,7 +72,7 @@ it("waits for a preceding dialog and host switch, and discards a declined hot of
   const editor = document.createElement("dialog")
   document.body.append(editor)
   editor.showModal()
-  show = watchReplayOpen(() => busy, target)
+  show = watchReplayOpen(() => busy, target, append)
   api.pendingReplay.mockResolvedValue("second")
   await wake()
   busy = false
@@ -90,7 +91,7 @@ it("never substitutes a newer document into an earlier confirmation", async () =
     finish = resolve
   })
   api.resolveReplay.mockReturnValueOnce(waiting)
-  show = watchReplayOpen(() => false, target)
+  show = watchReplayOpen(() => false, target, append)
   await vi.waitFor(() => expect(submit()).toBeTruthy())
   submit().click()
   api.pendingReplay.mockResolvedValue("replacement")
@@ -108,7 +109,7 @@ it("never substitutes a newer document into an earlier confirmation", async () =
 
 it("rejects an unsupported document without exposing an untrusted error", async () => {
   api.resolveReplay.mockRejectedValue(new Error("share/kind untrusted detail"))
-  show = watchReplayOpen(() => false, target)
+  show = watchReplayOpen(() => false, target, append)
   await vi.waitFor(() => expect(submit()).toBeTruthy())
   submit().click()
   await vi.waitFor(() => expect(prompt()?.textContent).toContain("请选择有效的"))
@@ -117,7 +118,7 @@ it("rejects an unsupported document without exposing an untrusted error", async 
 
 it("does not queue a profile opened offline to preview after connecting", async () => {
   api.resolveReplay.mockRejectedValue(new Error("dsh/disconnected"))
-  show = watchReplayOpen(() => false, target)
+  show = watchReplayOpen(() => false, target, append)
   await vi.waitFor(() => expect(submit()).toBeTruthy())
   submit().click()
   await vi.waitFor(() => expect(prompt()?.textContent).toContain("请连接目标主机后重新打开"))
@@ -130,7 +131,7 @@ it("does not queue a profile opened offline to preview after connecting", async 
 async function reviewSettings() {
   owner = { host: "Test host", generation: 1 }
   api.resolveReplay.mockResolvedValue({ profile: true })
-  show = watchReplayOpen(() => false, target)
+  show = watchReplayOpen(() => false, target, append)
   await vi.waitFor(() => expect(submit()).toBeTruthy())
   submit().click()
   await vi.waitFor(() => expect(prompt().textContent).toContain("Test host"))
@@ -188,7 +189,7 @@ it("discards a profile that resolves after closing its file prompt", async () =>
     finish = resolve
   })
   api.resolveReplay.mockReturnValueOnce(waiting)
-  show = watchReplayOpen(() => false, target)
+  show = watchReplayOpen(() => false, target, append)
   await vi.waitFor(() => expect(submit()).toBeTruthy())
   submit().click()
   prompt().close()
@@ -196,4 +197,73 @@ it("discards a profile that resolves after closing its file prompt", async () =>
   await vi.waitFor(() => expect(service.DiscardOpenedProfile.mock.calls).toEqual([["first"]]))
   expect(prompt()).toBeNull()
   expect(service.PreviewOpenedProfile).not.toHaveBeenCalled()
+})
+
+it("postpones a shared text until manual connection and asks separately before appending it", async () => {
+  const text = "<img src=x>\n/command\nhttps://example.invalid/"
+  api.pendingReplay.mockResolvedValue("text:first")
+  api.resolveReplay.mockResolvedValue({ text })
+  append.mockResolvedValue("")
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit().textContent).toBe("连接后再预览"))
+  submit().click()
+  show()
+  expect(prompt()).toBeNull()
+  expect(api.resolveReplay).not.toHaveBeenCalled()
+  owner = { host: "Target", generation: 2 }
+  show()
+  expect(submit().textContent).toBe("预览文字")
+  submit().click()
+  await vi.waitFor(() => expect(prompt().querySelector("textarea")?.value).toBe(text))
+  expect(prompt().querySelector("textarea")?.readOnly).toBe(true)
+  expect(prompt().textContent).toContain("Target")
+  expect(prompt().querySelector("img, a, script")).toBeNull()
+  expect(api.resolveReplay.mock.calls).toEqual([["text:first", true]])
+  expect(append).not.toHaveBeenCalled()
+  const confirm = submit()
+  confirm.click()
+  confirm.click()
+  await vi.waitFor(() => expect(prompt()).toBeNull())
+  expect(append.mock.calls).toEqual([[text, expect.any(Function)]])
+})
+
+it.each(["close", "replace", "disconnect", "pause"])("never appends a stale preview after %s", async reason => {
+  owner = { host: "Host", generation: 1 }
+  api.pendingReplay.mockResolvedValue("text:first")
+  api.resolveReplay.mockResolvedValue({ text: "long".repeat(5001) })
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit()).toBeTruthy())
+  submit().click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain(".txt"))
+  const stale = submit()
+  if (reason === "replace" || reason === "pause") {
+    api.pendingReplay.mockResolvedValue(reason === "replace" ? "file" : "")
+    await wake()
+  } else if (reason === "close") prompt().close()
+  else {
+    owner = undefined
+    show()
+  }
+  stale.click()
+  expect(append).not.toHaveBeenCalled()
+  expect(prompt()?.querySelector("textarea")).toBeFalsy()
+})
+
+it("does not show private Android text or accept a stale deferred offer", async () => {
+  api.pendingReplay.mockResolvedValue("text:before")
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit()).toBeTruthy())
+  submit().click()
+  api.pendingReplay.mockResolvedValue("")
+  await wake()
+  owner = { host: "Target", generation: 2 }
+  show()
+  expect(prompt()).toBeNull()
+  api.pendingReplay.mockResolvedValue("text:after")
+  await wake()
+  api.resolveReplay.mockRejectedValue(new Error("share/private"))
+  submit().click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain("凭据或私密链接"))
+  expect(api.resolveReplay.mock.calls).toEqual([["text:after", true]])
+  expect(append).not.toHaveBeenCalled()
 })

@@ -8,6 +8,8 @@ import type { ToolContext } from "./shell"
 
 const api = vi.hoisted(() => ({
   watch: vi.fn(),
+  loadDrafts: vi.fn(),
+  saveDrafts: vi.fn(),
   inbox: vi.fn(async () => ({ items: [] })),
   unwatch: vi.fn(),
   create: vi.fn(),
@@ -551,4 +553,43 @@ it("keeps paged history and replaces only the overlapping suffix after a reconne
   await vi.waitFor(() => expect(find(".older")).toBeNull())
   emit({ sessionId: "a", type: "snapshot", cursor: 0, beforeSeq: 0, hasMore: false })
   expect(find(".message")).toBeNull()
+})
+
+it("appends an Android share after restoring the new-chat draft and keeps the current conversation intact", async () => {
+  chat.open("active")
+  type("existing chat")
+  const setup = { model: "test-model" }
+  api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [{ id: "", text: "saved  ", setup }] })
+  chat.bindDrafts(true)
+  expect(await chat.appendSharedText("/example\nhttps://example.invalid/", () => true)).toBe("")
+  expect(find<HTMLTextAreaElement>("textarea").value).toBe("existing chat")
+  chat.open("")
+  expect(find<HTMLTextAreaElement>("textarea").value).toBe("saved\n\n/example\nhttps://example.invalid/")
+  await chat.flushDrafts()
+  expect(api.saveDrafts.mock.calls).toEqual([
+    ["owner", [{ id: "", text: "saved\n\n/example\nhttps://example.invalid/", setup }]],
+  ])
+  expect(api.send).not.toHaveBeenCalled()
+  expect(api.create).not.toHaveBeenCalled()
+})
+
+it("refuses a share when the host changes, the dialog closes or saved drafts cannot be read", async () => {
+  api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [] })
+  chat.bindDrafts(true)
+  const stale = chat.appendSharedText("first", () => true)
+  chat.bindDrafts(true)
+  expect(await stale).not.toBe("")
+  let open = true
+  const cancelled = chat.appendSharedText("second", () => open)
+  open = false
+  expect(await cancelled).not.toBe("")
+  document.body.append(Object.assign(document.createElement("div"), { id: "notice" }))
+  api.loadDrafts.mockRejectedValue(new Error())
+  chat.bindDrafts(true)
+  expect(await chat.appendSharedText("third", () => true)).not.toBe("")
+  await chat.flushDrafts()
+  expect(find<HTMLTextAreaElement>("textarea").value).toBe("")
+  expect(api.saveDrafts).not.toHaveBeenCalled()
+  expect(api.send).not.toHaveBeenCalled()
+  expect(api.create).not.toHaveBeenCalled()
 })
