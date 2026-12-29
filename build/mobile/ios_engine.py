@@ -57,7 +57,7 @@ def embed(stage, bundle, sdk):
 def link(source, stage, bundle, archive, sdk, sysroot, triple, libs):
     xcrun = ["xcrun", "--sdk", sdk]
     main = stage / "main.o"
-    subprocess.run([*xcrun, "clang", "-isysroot", sysroot, "-target", triple, "-c", source / "main.m",
+    subprocess.run([*xcrun, "clang", "-isysroot", sysroot, "-target", triple, "-c", source / "replay_main.m",
                     "-o", main], check=True)
     # Let the Swift driver link its own runtime. The only main() is Wails'
     # Objective-C entry point, and the Go archive owns the Wails callbacks.

@@ -38,6 +38,7 @@ on:
       - 'app/test/share_hosted/fixtures/**'
       - 'app/android/app/src/**'
       - 'app/ios/Runner/Engine*.swift'
+      - 'app/ios/Runner/Info.plist'
       - 'app/ios/Runner/Assets.xcassets/AppIcon.appiconset/**'
       - 'app/windows/runner/resources/app_icon.ico'
       - 'app/windows/runner/runner.exe.manifest'

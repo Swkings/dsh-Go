@@ -1,0 +1,127 @@
+package com.wails.app;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.CancellationSignal;
+import android.os.Process;
+import android.provider.OpenableColumns;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
+// Offered grants belong to one foreground Wails document. Only a native UUID
+// crosses the bridge before the user chooses to read the file.
+final class ReplayIntake {
+    private static native void notice(String id, boolean withdraw);
+    private static final AtomicReference<Request> current = new AtomicReference<>();
+    private Request pending;
+    private String offered;
+    private boolean ready, resumed;
+
+    void receive(Activity activity, Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())
+                || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        clear();
+        try {
+            Uri uri = intent.getData();
+            if (uri == null || uri.getAuthority() == null || intent.hasExtra(Intent.EXTRA_STREAM)) return;
+            ClipData clip = intent.getClipData();
+            if (clip != null && (clip.getItemCount() != 1 || !uri.equals(clip.getItemAt(0).getUri()))) return;
+            int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            boolean grant = (intent.getFlags() & read) != 0
+                    && activity.checkUriPermission(uri, Process.myPid(), Process.myUid(), read) == PackageManager.PERMISSION_GRANTED;
+            if (!ReplayFile.accepts(uri.getScheme(), intent.getType(), grant)) return;
+            pending = new Request(activity.getApplicationContext().getContentResolver(), uri,
+                    ReplayFile.TYPE.equals(intent.getType()));
+        } catch (RuntimeException malformed) {
+            return;
+        }
+        publish();
+    }
+
+    void page(boolean trusted) {
+        ready = trusted;
+        if (!trusted && offered != null) clear();
+        publish();
+    }
+
+    void foreground(boolean visible) {
+        resumed = visible;
+        if (!visible && offered != null) clear();
+        publish();
+    }
+
+    private void publish() {
+        if (!ready || !resumed || pending == null) return;
+        Request previous = current.getAndSet(pending);
+        if (previous != null) previous.stop.cancel();
+        offered = pending.id;
+        pending = null;
+        notice(offered, false);
+    }
+
+    void clear() {
+        pending = null;
+        Request file = current.get();
+        if (offered != null) notice(offered, true);
+        if (file != null && file.id.equals(offered) && current.compareAndSet(file, null)) file.stop.cancel();
+        offered = null;
+    }
+
+    // Called on a Go worker thread. An external provider may omit or understate
+    // the size, and may be active during a replacement or Activity teardown.
+    static byte[] resolve(String id, boolean accept) {
+        Request file = current.get();
+        if (file == null || !file.id.equals(id)) return null;
+        byte[] result = null;
+        try {
+            if (accept) result = file.read();
+        } catch (Exception unreadable) {
+            result = ReplayFile.READ;
+        }
+        return current.compareAndSet(file, null) ? result : null;
+    }
+
+    private static final class Request {
+        final String id = UUID.randomUUID().toString();
+        final CancellationSignal stop = new CancellationSignal();
+        final ContentResolver resolver;
+        final Uri uri;
+        final boolean typed;
+
+        Request(ContentResolver resolver, Uri uri, boolean typed) {
+            this.resolver = resolver;
+            this.uri = uri;
+            this.typed = typed;
+        }
+
+        byte[] read() throws Exception {
+            String[] columns = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
+            String name = null;
+            long size = -1;
+            try (Cursor cursor = resolver.query(uri, columns, null, null, null, stop)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int n = cursor.getColumnIndex(columns[0]), s = cursor.getColumnIndex(columns[1]);
+                    if (n >= 0) name = cursor.getString(n);
+                    if (s >= 0 && !cursor.isNull(s)) size = cursor.getLong(s);
+                }
+            }
+            if (name == null) name = uri.getLastPathSegment();
+            return ReplayFile.read(name, typed, size, () -> current.get() == this, () -> {
+                android.content.res.AssetFileDescriptor file = resolver.openAssetFileDescriptor(uri, "r", stop);
+                if (file == null) return null;
+                try {
+                    return file.createInputStream();
+                } catch (Exception failure) {
+                    file.close();
+                    throw failure;
+                }
+            });
+        }
+    }
+}

@@ -13,9 +13,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import engine
+import ios_replay
 import pet
 import voice
 import widget
+import replay
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "bin"
@@ -95,7 +97,7 @@ def android_host(stage):
     parse = "results = FileChooserParams.parseResult(resultCode, data);"
     chrome = "webView.setWebChromeClient(new WebChromeClient() {"
     started = "super.onPageStarted(view, url, favicon);"
-    text = widget.wire_activity(picker_lifecycle(source, activity.read_text()))
+    text = replay.wire_activity(widget.wire_activity(picker_lifecycle(source, activity.read_text())))
     init = "bridge.initialize();"
     copy = "String path = copyUriToCache(uri);"
     if any(text.count(anchor) != 1 for anchor in (chrome, started, parse, init, copy)):
@@ -134,6 +136,7 @@ def android_host(stage):
     app.remove(app.find("service"))
     app.remove(app.find("provider"))  # Wails camera captures
     widget.install(source, app, android)
+    replay.install(source, app, android)
     pet.install(source, root, app, android)
     voice.install(source, root, app, android)
     ET.indent(tree)
@@ -195,6 +198,7 @@ def ios_host(stage):
                 NSLocalNetworkUsageDescription="连接你选择的局域网 DSH 主机。",
                 NSMicrophoneUsageDescription="Used for voice input when you choose to record.",
                 NSPhotoLibraryUsageDescription="将你选中的图片发送给 DSH。")
+    ios_replay.install(ROOT, app, info)
     (app / "Info.plist").write_bytes(plistlib.dumps(info))
     return app, info, overlay(source, "ios")
 
@@ -229,7 +233,7 @@ def ios(stage, target, embedded):
         ios_engine.link(source, stage, bundle, archive, sdk, sysroot, triple, libs)
     else:
         run(*xcrun, "clang", *flags, *libs, "-lresolv", "-o", bundle / info["CFBundleExecutable"],
-            source / "main.m", "-Wl,-force_load," + str(archive))
+            source / "replay_main.m", "-Wl,-force_load," + str(archive))
     icons = stage / "icons.plist"
     run(*xcrun, "actool", "--compile", bundle, "--app-icon", "AppIcon", "--platform", sdk,
         "--minimum-deployment-target", version, "--product-type", "com.apple.product-type.application",
