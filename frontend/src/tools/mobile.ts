@@ -13,6 +13,8 @@ const errors = translatedLabels({
   "mobile/install": "安装失败。请检查手机可用空间和内置资源完整性后重试。",
   "mobile/timeout": "等待引擎就绪超时，请使用 PRoot 重试。",
   "mobile/start": "启动失败，请使用 PRoot 重试。",
+  "mobile/safe-unavailable": "无法准备安全模式，请检查内置运行时和恢复目录。",
+  "mobile/safe-preflight": "启动环境或补丁会影响安全模式。请检查配置后重试，原文件未移动。",
   "mobile/exited": "引擎意外退出，请重新启动。",
   "mobile/ios-lifecycle": "前后台状态同步失败，正在重试。",
   "mobile/ios-memory": "已达到内存上限，引擎已停止。",
@@ -58,6 +60,7 @@ export const mobileEngine: Tool = {
     let last = ""
     let generation = 0
     let stopping = false
+    let safePrompt: HTMLDialogElement | undefined
     let protection: MobileProtection | undefined
 
     function showProtection(visible: boolean) {
@@ -74,7 +77,7 @@ export const mobileEngine: Tool = {
       clearTimeout(timer)
       const id = ++generation
       try {
-        if (command === "install" || command === "start") {
+        if (command === "install" || command === "start" || command === "safe") {
           last = ""
           info.replaceChildren(el("h3", "", command === "install" ? phases.installing : phases.starting))
           if (command === "install") info.append(el("progress"))
@@ -125,6 +128,7 @@ export const mobileEngine: Tool = {
         )
         const title = phase === "idle" ? (state.current ? tr("已安装") : tr("需要安装或更新")) : phases[phase]
         info.replaceChildren(el("h3", "", tr("本机 DSH · {0}", title)))
+        if (state.safe) info.append(el("strong", "", tr("本次启动使用安全模式")))
         if (state.dsh) info.append(el("p", "muted", "DSH " + state.dsh + " · Node.js " + state.node))
         error.textContent =
           ios && state.error === "mobile/start"
@@ -142,6 +146,19 @@ export const mobileEngine: Tool = {
           if (state.direct) {
             info.append(el("p", "muted", tr("直启可减少启动开销，文件不兼容时会自动回到 PRoot。")))
             controls.append(action(tr("直启"), () => update("direct")))
+          }
+          if (state.safeAvailable) {
+            controls.append(
+              action(tr("以安全模式启动"), () => {
+                safePrompt = confirmAction(
+                  tr("以安全模式启动本机引擎？"),
+                  tr(
+                    "本次使用 PRoot 和独立配置，停用用户插件与手机操作。引擎仍能访问原目录。停止后可按常规方式启动。",
+                  ),
+                  () => update("safe"),
+                )
+              }),
+            )
           }
         }
         if (phase === "installing") {
@@ -210,6 +227,7 @@ export const mobileEngine: Tool = {
     void update()
     return () => {
       closed = true
+      safePrompt?.close()
       showProtection(false)
       clearTimeout(timer)
     }

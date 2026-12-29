@@ -64,6 +64,56 @@ async function click(label: string) {
   await vi.advanceTimersByTimeAsync(0)
 }
 
+it("确认后才启动安全模式，停止后可正常启动", async () => {
+  const idle = { current: true, safeAvailable: true, phase: "idle" }
+  engine
+    .mockResolvedValueOnce(idle)
+    .mockResolvedValueOnce({ ...idle, phase: "starting", safe: true })
+    .mockResolvedValueOnce({ ...idle, phase: "ready", safe: true, method: "proot", phone: "unavailable" })
+    .mockResolvedValueOnce(idle)
+    .mockResolvedValueOnce({ ...idle, phase: "starting" })
+  const root = await mount()
+  await click("以安全模式启动")
+  expect(document.querySelector("dialog[open]")!.textContent).toContain("引擎仍能访问原目录")
+  await click("取消")
+  expect(engine).toHaveBeenCalledTimes(1)
+  await click("以安全模式启动")
+  await click("确定")
+  expect(engine).toHaveBeenLastCalledWith("safe")
+  expect(root.textContent).toContain("本次启动使用安全模式")
+  expect(root.textContent).not.toContain("连接本机")
+  await vi.advanceTimersByTimeAsync(700)
+  expect(root.textContent).toContain("启动方式 · PRoot")
+  expect(root.textContent).toContain("本次启动使用安全模式")
+  expect(root.textContent).not.toContain("前台系统操作")
+  await click("停止引擎")
+  await click("确定")
+  expect(root.textContent).not.toContain("本次启动使用安全模式")
+  await click("启动 PRoot")
+  expect(engine).toHaveBeenLastCalledWith("start")
+})
+
+it.each([
+  ["mobile/safe-unavailable", "无法准备安全模式"],
+  ["mobile/safe-preflight", "原文件未移动"],
+])("安全模式被拒绝时清晰提示且不重试普通启动 %s", async (error, label) => {
+  const idle = { phase: "idle", current: true, safeAvailable: true }
+  engine.mockResolvedValueOnce(idle).mockResolvedValueOnce({ ...idle, error })
+  const root = await mount()
+  await click("以安全模式启动")
+  await click("确定")
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(root.textContent).toContain(label)
+  expect(root.textContent).not.toContain("本次启动使用安全模式")
+  expect(engine.mock.calls).toEqual([["status"], ["safe"]])
+})
+
+it("未声明恢复配置的旧引擎保持原有操作", async () => {
+  engine.mockResolvedValueOnce({ phase: "idle", current: true })
+  const root = await mount()
+  expect(root.textContent).not.toContain("安全模式")
+})
+
 it("手机引擎使用安装和启动进度，只在就绪后提供连接并展示实际运行方式", async () => {
   engine
     .mockResolvedValueOnce({ phase: "idle", current: false })
