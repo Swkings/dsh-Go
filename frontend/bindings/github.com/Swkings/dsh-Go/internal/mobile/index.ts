@@ -3,5 +3,5 @@
 
 export type {
     PetStatus,
-    PhotoChunk
+    SharedChunk
 } from "./models.js";

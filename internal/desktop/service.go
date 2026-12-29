@@ -63,7 +63,7 @@ type Service struct {
 	profile              *pendingProfile
 	replay               mobile.ReplayPage
 	openedProfile        *openedProfile
-	sharedPhotos         *mobile.OpenedFile
+	sharedAttachments    *mobile.OpenedFile
 	workshop             workshop.Library
 	overlayMu            sync.Mutex
 	petAsks              petAskState
@@ -202,8 +202,8 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	clear(s.promptFiles)
 	s.profile = nil
 	s.openedProfile = nil
-	photos := s.sharedPhotos
-	s.sharedPhotos = nil
+	attachments := s.sharedAttachments
+	s.sharedAttachments = nil
 	s.cloudSession, _ = tunnel.(*remote.Session)
 	s.paired = nil
 	if session, ok := tunnel.(*gateway.Session); ok {
@@ -212,7 +212,7 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 		s.paired = cloudHost(session.HostName, next)
 	}
 	s.mu.Unlock()
-	photos.ClosePhotos()
+	attachments.CloseAttachments()
 	if old != nil {
 		old.Close()
 	}

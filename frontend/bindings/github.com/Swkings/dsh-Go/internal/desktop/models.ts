@@ -220,6 +220,7 @@ export interface NativeLabels {
  * never contacts the host; only an explicit preview may request its schema.
  */
 export interface OpenedShare {
+    "documentCount"?: number;
     "photoCount"?: number;
     "replay"?: share$0.Replay | null;
     "profile"?: boolean;

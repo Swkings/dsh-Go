@@ -9,7 +9,8 @@ export interface PetStatus {
     "issue": string;
 }
 
-export interface PhotoChunk {
+export interface SharedChunk {
+    "name"?: string;
     "data": string;
     "mediaType": string;
     "end": boolean;

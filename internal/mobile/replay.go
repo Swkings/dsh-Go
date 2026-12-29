@@ -27,12 +27,12 @@ var replayInbox struct {
 // Profiles and shared text still need explicit review. A later file or
 // withdrawal invalidates both without retaining any document in the inbox.
 type OpenedFile struct {
-	PhotoCount int
-	photos     *sharedPhotos
-	Replay     *share.Replay
-	Profile    *share.Profile
-	Text       string
-	Revoked    <-chan struct{}
+	PhotoCount, DocumentCount int
+	batch                     *sharedAttachments
+	Replay                    *share.Replay
+	Profile                   *share.Profile
+	Text                      string
+	Revoked                   <-chan struct{}
 }
 
 func (f *OpenedFile) Current() bool {
@@ -123,9 +123,9 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 	}
 	replayInbox.claimed = true
 	replayInbox.Unlock()
-	images := strings.HasPrefix(id, "photos:")
+	attachments := strings.HasPrefix(id, "photos:") || strings.HasPrefix(id, "documents:")
 	keep := false
-	if accept && images {
+	if accept && attachments {
 		defer func() {
 			if !keep {
 				_, _ = read(id, false)
@@ -136,9 +136,9 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 	var result *OpenedFile
 	if accept && err == nil {
 		result = new(OpenedFile)
-		if images || strings.HasPrefix(id, "text:") {
-			if images {
-				result.photos = &sharedPhotos{id: id, read: read}
+		if attachments || strings.HasPrefix(id, "text:") {
+			if attachments {
+				result.batch = &sharedAttachments{id: id, read: read}
 			}
 			err = result.readShare(raw)
 		} else {
@@ -167,18 +167,22 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 }
 
 func (f *OpenedFile) readShare(raw []byte) error {
-	if f.photos != nil {
+	if f.batch != nil {
 		if len(raw) == 0 || raw[0] == 0 {
 			return errors.New("share/read")
 		}
 		if raw[0] > 9 {
 			return errors.New("share/too-many")
 		}
-		f.PhotoCount = int(raw[0])
+		if strings.HasPrefix(f.batch.id, "documents:") {
+			f.DocumentCount = int(raw[0])
+		} else {
+			f.PhotoCount = int(raw[0])
+		}
 		raw = raw[1:]
 	}
 	f.Text = strings.TrimSpace(string(raw))
-	if (f.photos == nil && f.Text == "") || !utf8.ValidString(f.Text) || strings.ContainsRune(f.Text, 0) {
+	if (f.batch == nil && f.Text == "") || !utf8.ValidString(f.Text) || strings.ContainsRune(f.Text, 0) {
 		return errors.New("share/invalid")
 	}
 	if privacy.Sensitive(f.Text) || share.ContainsSocialInvite(f.Text) {
