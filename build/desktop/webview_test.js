@@ -987,6 +987,18 @@
   if (!usage.textContent.includes("累计输出")) return
   usage.close()
   await step()
+  ;(await wait(".app-header .session-panels-button:not([hidden])")).click()
+  const tabs = await wait(".native-panel[open]", "当前对话的插件面板")
+  const sessionUsage = await wait(".native-panel[open] .tool-card", "dsh-go-example-usage")
+  sessionUsage.querySelector("button").click()
+  const sessionPanel = (await wait(".native-panel[open] .dsh-ui-metric", "本对话")).closest("dialog")
+  if (sessionPanel.querySelector(".native-panel-copy")) return
+  sessionPanel.querySelector(".tool-row button").click()
+  await wait(".native-panel[open] .dsh-ui-metric", "本对话")
+  await wait(".native-panel[open] .dsh-ui-chart", "tokens")
+  sessionPanel.close()
+  tabs.close()
+  await step()
   ;(await wait('button[aria-label="导出对话"]:not([hidden])')).click()
   const format = await wait(".export-dialog[open] select")
   format.value = "hosted"
