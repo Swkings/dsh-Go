@@ -44,7 +44,7 @@ function stepStatus(value: unknown) {
   }
 }
 
-function steps(raw: Data) {
+export function steps(raw: Data) {
   const list = el("ol", "dsh-ui-steps")
   for (const item of items(raw.items, 12)) {
     const step = typeof item === "string" ? { label: item } : object(item)
@@ -62,7 +62,7 @@ function steps(raw: Data) {
 
 const numericCell = /^\s*[¥$€£+\-−]?\s*\d[\d,]*(\.\d+)?\s*(%|‰|[A-Za-z]{1,3}|[一-鿿]{1,2})?\s*$/
 
-function table(raw: Data) {
+export function table(raw: Data) {
   if (Array.isArray(raw.rows) && !raw.rows.length) return emptyBlock()
   const table = el("table", "dsh-ui-table")
   const columns = items(raw.columns, 8).map(value =>
@@ -103,7 +103,7 @@ function table(raw: Data) {
   return view
 }
 
-function compare(raw: Data) {
+export function compare(raw: Data) {
   const group = el("div", "dsh-ui-row")
   for (const item of items(raw.items, 4)) {
     const choice = object(item)
