@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 
 // Never coerce ClipData (which may fetch a URI), render HTML, or resolve a URL.
 final class ShareInput {
@@ -25,9 +26,26 @@ final class ShareInput {
         return "image/*".equals(type) || "image/jpeg".equals(type) || "image/png".equals(type);
     }
 
+    static final int FILE_LIMIT = 200 << 20, TOTAL_LIMIT = 400 << 20;
+
+    private static String binaryExtension(String type) {
+        if ("application/pdf".equals(type)) return ".pdf";
+        if ("application/vnd.openxmlformats-officedocument.wordprocessingml.document".equals(type)) return ".docx";
+        if ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".equals(type)) return ".xlsx";
+        if ("application/vnd.openxmlformats-officedocument.presentationml.presentation".equals(type)) return ".pptx";
+        return null;
+    }
+
     static boolean documentType(String type) {
         return "text/*".equals(type) || "text/plain".equals(type) || "text/markdown".equals(type)
-                || "text/csv".equals(type) || "application/json".equals(type);
+                || "text/csv".equals(type) || "application/json".equals(type) || binaryExtension(type) != null;
+    }
+
+    static boolean matchesDocument(String type, String name) {
+        String binary = binaryExtension(type);
+        String lower = name.toLowerCase(Locale.ROOT);
+        return binary != null ? lower.endsWith(binary) : lower.endsWith(".txt") || lower.endsWith(".md")
+                || lower.endsWith(".csv") || lower.endsWith(".json");
     }
 
     static byte[] documentChunk(InputStream input, int remaining) throws IOException {

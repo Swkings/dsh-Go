@@ -67,7 +67,7 @@ final class ReplayIntake {
                 String caption = ShareInput.text(extras == null ? null : extras.get(Intent.EXTRA_TEXT),
                         texts, intent.getStringExtra(Intent.EXTRA_SUBJECT));
                 return new Request(activity.getApplicationContext().getContentResolver(), null, false, null,
-                        photos ? new SharedPhotos(activity.getCacheDir(), files, caption) : new SharedDocuments(files, caption));
+                        photos ? new SharedPhotos(activity.getCacheDir(), files, caption) : new SharedDocuments(files, caption, type));
             }
             uri = ShareInput.stream(extra, streams, Uri.class);
             if (uri == null) {

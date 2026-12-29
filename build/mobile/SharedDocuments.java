@@ -15,10 +15,13 @@ import java.util.List;
 // bytes. An empty part ends a file, even if the provider supplied no size.
 final class SharedDocuments extends SharedBatch {
     private boolean named;
-    private int remaining = ReplayFile.LIMIT;
+    private final String type;
+    private int remaining = ShareInput.TOTAL_LIMIT;
+    private int fileRemaining;
 
-    SharedDocuments(List<Uri> sources, String caption) {
+    SharedDocuments(List<Uri> sources, String caption, String type) {
         super("documents:", sources, caption);
+        this.type = type;
     }
 
     @Override byte[] pull(ContentResolver resolver, CancellationSignal stop) throws IOException {
@@ -29,9 +32,12 @@ final class SharedDocuments extends SharedBatch {
                 if (cursor == null || !cursor.moveToFirst()) return ReplayFile.READ;
                 int n = cursor.getColumnIndex(columns[0]), s = cursor.getColumnIndex(columns[1]);
                 if (n < 0 || cursor.isNull(n)) return ReplayFile.READ;
-                if (s >= 0 && !cursor.isNull(s) && cursor.getLong(s) > remaining) return ReplayFile.TOO_LARGE;
+                String name = cursor.getString(n);
+                if (!ShareInput.matchesDocument(type, name)) return ReplayFile.READ;
+                fileRemaining = Math.min(remaining, ShareInput.FILE_LIMIT);
+                if (s >= 0 && !cursor.isNull(s) && cursor.getLong(s) > fileRemaining) return ReplayFile.TOO_LARGE;
                 named = true;
-                return ShareInput.read(cursor.getString(n));
+                return ShareInput.read(name);
             }
         }
         InputStream input = sourceStream.get();
@@ -47,13 +53,14 @@ final class SharedDocuments extends SharedBatch {
             sourceStream.set(input);
             stop.throwIfCanceled();
         }
-        byte[] part = ShareInput.documentChunk(input, remaining);
+        byte[] part = ShareInput.documentChunk(input, fileRemaining);
         if (part.length == 1 && part[0] == 0) {
             close();
             index++;
             named = false;
         } else {
             remaining -= part.length - 1;
+            fileRemaining -= part.length - 1;
         }
         return part;
     }
