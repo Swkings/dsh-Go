@@ -7,6 +7,7 @@ import { field, row } from "./common"
 import { directorPermissions } from "./tavernDirectorPermissions"
 import { tavernError } from "./tavernError"
 import { directorText, showEvents } from "./tavernEvents"
+import { showSecrets } from "./tavernSecrets"
 import { packStoryNotice, showStory } from "./tavernStory"
 import "./tavernDirector.css"
 
@@ -70,6 +71,7 @@ export function showDirector(
   const failure = el("p", "problem")
   const story = el("section", "tavern-story")
   const events = el("section", "tavern-events")
+  const secrets = el("section", "tavern-secrets")
   const result = el("section", "tavern-director-result")
   let state: DirectorState | undefined
   let timer: number | undefined
@@ -117,6 +119,7 @@ export function showDirector(
     permissions.display(next)
     showStory(story, next.story)
     showEvents(events, next.events, next.enabled, next.packStateEventsAvailable)
+    showSecrets(secrets, next.secrets)
     state = next
     auto.checked = next.enabled
     every.value = String(next.every)
@@ -237,6 +240,7 @@ export function showDirector(
     failure,
     story,
     events,
+    secrets,
     result,
   )
   controls()
