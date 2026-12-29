@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
-	"time"
 
 	quickjs "github.com/aperturerobotics/go-quickjs-wasi-reactor"
 	"github.com/tetratelabs/wazero"
@@ -34,6 +33,7 @@ type Result struct {
 	Variables map[string]any // nil if the script didn't write
 	Echo      []string
 	Input     *string
+	Listening []string
 }
 
 const (
@@ -59,32 +59,37 @@ func Run(ctx context.Context, in Input) (Result, error) {
 	if in.MessageReceived && in.MessageSent || (in.MessageReceived || in.MessageSent) && in.Button != "" {
 		return Result{}, errFailed
 	}
-	if len(in.Content) > maxInput {
-		return Result{}, errLimit
-	}
-	raw, err := json.Marshal(in)
+	source, err := scriptSource(in, nil)
 	if err != nil {
-		return Result{}, errFailed
+		return Result{}, err
 	}
-	if len(raw) > maxInput {
-		return Result{}, errLimit
-	}
-	// Keep code and user data out of the wrapper's lexical scope, including
-	// object keys such as __proto__ which have special literal semantics.
-	data, _ := json.Marshal(string(raw))
-	run, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	result, err := execute(run, helper+"(JSON.parse("+string(data)+"))")
-	if ctx.Err() != nil {
-		return Result{}, ctx.Err()
-	}
-	if run.Err() != nil {
-		return Result{}, errTimeout
-	}
+	var p Panel
+	defer p.Close()
+	result, err := p.invoke(ctx, source, "", false)
 	if in.MessageSent && err == errNoListener {
 		return Result{}, errNoSentListener
 	}
 	return result, err
+}
+
+func scriptSource(in Input, buttons []string) (string, error) {
+	if len(in.Content) > maxInput {
+		return "", errLimit
+	}
+	raw, err := json.Marshal(struct {
+		Input
+		PanelButtons []string `json:",omitempty"`
+	}{in, buttons})
+	if err != nil {
+		return "", errFailed
+	}
+	if len(raw) > maxInput {
+		return "", errLimit
+	}
+	// Keep code and user data out of the wrapper's lexical scope, including
+	// object keys such as __proto__ which have special literal semantics.
+	data, _ := json.Marshal(string(raw))
+	return helper + "(JSON.parse(" + string(data) + "))", nil
 }
 
 // Share the decoded QuickJS interpreter, never a JS heap or script.
@@ -106,60 +111,13 @@ var engine = sync.OnceValues(func() (wazero.Runtime, wazero.CompiledModule) {
 	return r, code
 })
 
-func execute(ctx context.Context, source string) (Result, error) {
-	r, code := engine()
-	if r == nil {
-		return Result{}, errFailed
-	}
-	mod, err := r.InstantiateModule(ctx, code, wazero.NewModuleConfig().WithName("").WithStartFunctions("_initialize"))
-	if err != nil {
-		return Result{}, errFailed
-	}
-	defer mod.Close(context.Background())
-	vm := reactor{ctx: ctx, module: mod}
-	rt := vm.call("JS_NewRuntime")
-	vm.call("JS_SetMemoryLimit", rt, 16<<20)
-	vm.call("JS_SetMaxStackSize", rt, 256<<10)
-	js := vm.call("JS_NewContext", rt)
-	// Reuse the start of the source buffer for the job context pointer
-	// and UTF-8 byte count after JS_Eval consumes the NUL-terminated text.
-	buf := vm.call("malloc", uint64(len(source))+1)
-	end := buf + uint64(len(source))
-	mem := mod.Memory()
-	if vm.err != nil || js == 0 || buf == 0 || !mem.WriteString(uint32(buf), source+"\x00") {
-		return Result{}, errFailed
-	}
-	promise := vm.call("JS_Eval", js, buf, uint64(len(source)), end, 0)
-	for {
-		n := vm.call("JS_ExecutePendingJob", rt, buf)
-		if n == 0 {
-			break
-		}
-		if n != 1 {
-			return Result{}, errFailed
-		}
-	}
-	// Without asynchronous host APIs an empty queue cannot make further
-	// progress. Never stringify a rejection, exception, or WASM trap.
-	if vm.call("JS_PromiseState", js, promise) != 1 {
-		return Result{}, errFailed
-	}
-	value := vm.call("JS_PromiseResult", js, promise)
-	ptr := vm.call("JS_ToCStringLen2", js, buf, value, 0)
-	size, ok := mem.ReadUint32Le(uint32(buf))
-	if vm.err != nil || ptr == 0 || !ok {
-		return Result{}, errFailed
-	}
-	if size > maxOutput {
-		return Result{}, errLimit
-	}
-	raw, ok := mem.Read(uint32(ptr), size)
+func decodeResult(raw []byte) (Result, error) {
 	var out struct {
 		Result
 		NoListener bool
 		Toasts     []toast
 	}
-	if !ok || json.Unmarshal(raw, &out) != nil {
+	if json.Unmarshal(raw, &out) != nil {
 		return Result{}, errFailed
 	}
 	if out.NoListener {

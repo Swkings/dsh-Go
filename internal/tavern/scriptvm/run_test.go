@@ -9,6 +9,13 @@ import (
 	"time"
 )
 
+// Exercise the raw output boundary independent of the public two-second deadline.
+func execute(ctx context.Context, source string) (Result, error) {
+	var p Panel
+	defer p.Close()
+	return p.call(ctx, source, "", false)
+}
+
 func TestButton(t *testing.T) {
 	in := Input{
 		ID: "one", Name: "操作", Button: "继续",

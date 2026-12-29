@@ -1,13 +1,13 @@
-(async input => {
+(input => {
   "use strict"
-  const { ID, Name, Button, MessageReceived, MessageSent, Content, Messages, Variables } = input
+  const { ID, Name, Button, MessageReceived, MessageSent, PanelButtons, Content, Messages, Variables } = input
   const rows = Messages || []
   function clone(value) {
     if (value === undefined || value === null || typeof value === "string" || typeof value === "boolean") return value
     if (typeof value === "number") return Number.isFinite(value) ? value || 0 : null
     return JSON.parse(JSON.stringify(value))
   }
-  const result = { Echo: [] }
+  let result
   const pending = new Set()
   function track(task) {
     pending.add(task)
@@ -204,22 +204,36 @@
   }
   Object.assign(globalThis, TavernHelper, { $, TavernHelper, SillyTavern, window: globalThis })
   const AsyncFunction = (async () => {}).constructor
-  await new AsyncFunction(Content)()
-  for (const fn of ready) await fn()
-  await settle()
-  const event = MessageSent ? "MESSAGE_SENT" : MessageReceived ? "MESSAGE_RECEIVED" : ""
-  if (event) {
-    // Both native callbacks take no arguments. The selected floor is visible
-    // through the snapshot, never a raw node id or an extra script argument.
-    if (!handlers.get(event)?.length) return '{"NoListener":true}'
-    await eventEmit(event)
-    await settle()
-  } else if (Button) {
-    const group = handlers.get(getButtonEvent(Button))
-    if (!group?.length) throw new Error()
-    for (const { fn } of [...group]) await fn()
-    await settle()
+  // Only the host holds this closure. No global dispatch hook is installed.
+  const dispatch = async button => {
+    result = { Echo: [] }
+    notices.clear()
+    if (button === undefined) {
+      await new AsyncFunction(Content)()
+      for (const fn of ready) await fn()
+      await settle()
+      const event = MessageSent ? "MESSAGE_SENT" : MessageReceived ? "MESSAGE_RECEIVED" : ""
+      if (event) {
+        // Both native callbacks take no arguments. The selected floor is visible
+        // through the snapshot, never a raw node id or an extra script argument.
+        if (!handlers.get(event)?.length) return '{"NoListener":true}'
+        await eventEmit(event)
+        await settle()
+      }
+      button = Button
+    }
+    if (button) {
+      if (PanelButtons && !PanelButtons.includes(button)) throw new Error()
+      const key = getButtonEvent(button)
+      const group = handlers.get(key)
+      if (!group?.length) throw new Error()
+      handlers.set(key, group.filter(h => !h.once))
+      for (const { fn } of group) await fn()
+      await settle()
+    }
+    if (notices.size) result.Toasts = [...notices.values()]
+    if (PanelButtons) result.Listening = PanelButtons.filter(name => handlers.get(getButtonEvent(name))?.length)
+    return JSON.stringify(result)
   }
-  if (notices.size) result.Toasts = [...notices.values()]
-  return JSON.stringify(result)
+  return PanelButtons ? dispatch : dispatch()
 })
