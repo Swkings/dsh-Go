@@ -8,7 +8,8 @@ import { confirmCommand, executeCommand } from "./chatCommands"
 import type { SlashChoice } from "./slash"
 import { Composer, Draft } from "./composer"
 import { withQuote } from "./quote"
-import { sendFiles } from "./promptFiles"
+import { KeepSharedDocuments } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { releasePendingFiles, sendFiles, type DraftFile } from "./promptFiles"
 import { mergeSharedText } from "./shareText"
 import { DraftStore } from "./draftStore"
 import { showDraftImport } from "./draftImport"
@@ -42,6 +43,7 @@ export class Chat {
     this.exportButton,
     (id, draft, send) => {
       if (draft) {
+        releasePendingFiles(this.drafts.get(id)?.files ?? [])
         this.drafts.set(id, draft)
         this.store?.change(id, draft.text)
       }
@@ -339,15 +341,38 @@ export class Chat {
     })
   }
 
-  async appendSharedText(text: string, current: () => boolean, photos?: Image[], documents?: File[]) {
+  async appendSharedText(text: string, current: () => boolean, photos?: Image[], documents?: DraftFile[]) {
     const store = this.store
     await store?.ready
     if (!current() || !store || store !== this.store || this.call) return tr("无法添加分享的文字，请重新分享。")
     if (!store.loaded) return tr("无法访问安全存储，草稿可能无法在重启后恢复。")
-    const draft = this.drafts.get("") ?? new Draft()
+    const existing = this.drafts.get("")
+    const draft = existing ?? new Draft()
+    const held = documents?.flatMap(file => "handle" in file ? [file.handle] : []) ?? []
+    const release = () => releasePendingFiles((documents ?? []).map(file => ({ file })))
+    if (held.length) {
+      // Check draft capacity first so the user can change the selection
+      // without giving up this preview. Recheck after crossing the bridge.
+      const check = { ...draft, images: draft.images.slice(), files: draft.files.slice() }
+      const issue = mergeSharedText(check, text, photos, documents)
+      if (issue) return issue
+      try {
+        await KeepSharedDocuments(held)
+      } catch {
+        release()
+        return tr("无法读取所选文件，请检查文件是否仍可访问。")
+      }
+      if (!current() || store !== this.store || this.drafts.get("") !== existing || this.call) {
+        release()
+        return tr("无法读取所选文件，请检查文件是否仍可访问。")
+      }
+    }
     const previous = draft.text
     const problem = mergeSharedText(draft, text, photos, documents)
-    if (problem) return problem
+    if (problem) {
+      release()
+      return problem
+    }
     this.drafts.set("", draft)
     if (draft.text !== previous) store.change("", draft.text, draft.setup)
     // Filling directly avoids interpreting external text as a slash command
@@ -397,6 +422,7 @@ export class Chat {
     this.composer.slash?.reset()
     this.history.clearReplyIndex()
     this.bindDrafts(false)
+    for (const draft of this.drafts.values()) releasePendingFiles(draft.files)
     this.drafts.clear()
     this.show("")
   }
@@ -410,6 +436,7 @@ export class Chat {
 
   remove(id: string) {
     this.store?.change(id, "")
+    releasePendingFiles(this.drafts.get(id)?.files ?? [])
     this.drafts.delete(id)
     if (id === this.active) this.open("")
   }

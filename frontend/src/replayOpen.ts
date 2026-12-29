@@ -27,7 +27,7 @@ function sharePrompt(docs: boolean, images: boolean, text: boolean) {
       tr("分享的文档"),
       tr("预览文档"),
       tr(
-        "在本机读取分享的 UTF-8 文档？支持 TXT、MD、CSV 和 JSON，合计不超过 4 MiB。勾选确认后才会加入新对话草稿，不会自动发送。",
+        "在本机读取 TXT、MD、CSV、JSON、PDF 或 Office 文档？最多 9 个，每个 200 MiB，合计 400 MiB。仅预览合计 4 MiB 以内的文本，JSON 单个最大 4 MiB。确认后仅加入草稿。",
       ),
     ]
   if (images)
@@ -157,11 +157,12 @@ export function watchReplayOpen(
           body.textContent = tr("草稿可能含有凭据或私密链接，已停止导入。")
         else if (attachments && error instanceof Error && error.message === "share/too-many")
           body.textContent = tr("每条消息最多添加 9 个附件。")
-        else if (docs && error instanceof Error && error.message === "share/too-large")
-          body.textContent = tr("本次分享的文档合计超过 4 MiB。")
-        else if (docs) body.textContent = tr("无法读取本次分享。请仅选择非空的 UTF-8 文档，不要混选图片。")
-        else if (images && error instanceof Error && error.message === "share/too-large")
+        else if (docs && error instanceof Error && error.message === "share/json-limit")
+          body.textContent = tr("单个 JSON 文档不能超过 4 MiB。")
+        else if (attachments && error instanceof Error && error.message === "share/too-large")
           body.textContent = tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。")
+        else if (docs)
+          body.textContent = tr("无法读取文档。请单独分享 UTF-8 文本、PDF、DOCX、XLSX 或 PPTX，避免混选图片。")
         else if (images) body.textContent = tr("图片读取失败。请仅分享 PNG 或 JPEG 图片。")
         else if (error instanceof Error && error.message === "share/too-large")
           body.textContent = tr("分享的文字不能超过 20 万字符。")

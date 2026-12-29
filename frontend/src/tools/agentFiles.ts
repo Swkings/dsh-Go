@@ -40,6 +40,7 @@ export function agentFiles(snapshot: Frame, { agent, peer }: AgentTarget) {
       cancel.hidden = false
       try {
         for (const [index, { file }] of draft.files.entries()) {
+          if ("handle" in file) throw new Error("agent-file/invalid")
           const { name, size } = file
           for (let offset = 0; offset < size; offset += chunkSize) {
             const data = await readData(file.slice(offset, offset + chunkSize))

@@ -4,7 +4,7 @@ import { photoSelection } from "./sharedPhotos"
 import type { Draft } from "./composer"
 import { tr } from "./i18n"
 import { maskSecrets } from "./privacy"
-import { attachmentBytes } from "./promptFiles"
+import { attachmentBytes, type DraftFile } from "./promptFiles"
 import { button, el } from "./ui"
 
 const maxInline = 20000
@@ -12,7 +12,7 @@ const privateText = () => tr("草稿可能含有凭据或私密链接，已停�
 
 // Append only after restoration. A send without a receipt still owns its
 // exact payload, so a new share cannot edit it or cause a retry.
-export function mergeSharedText(draft: Draft, text: string, photos: Image[] = [], documents: File[] = []) {
+export function mergeSharedText(draft: Draft, text: string, photos: Image[] = [], documents: DraftFile[] = []) {
   if (draft.sending || draft.loading || draft.requestID || draft.originalPrompt)
     return tr("请先处理当前输入框中的草稿。")
   if (maskSecrets(text) !== text) return privateText()
@@ -28,8 +28,7 @@ export function mergeSharedText(draft: Draft, text: string, photos: Image[] = []
     return tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。")
   if (file) draft.files.push({ file })
   else if (text) {
-    const before = draft.text.trimEnd()
-    draft.text = before ? before + "\n\n" + text : text
+    draft.text = draft.text ? draft.text + "\n\n" + text : text
   }
   draft.images.push(...photos)
   draft.files.push(...additions)
@@ -40,7 +39,7 @@ export type AppendSharedText = (
   text: string,
   current: () => boolean,
   photos?: Image[],
-  documents?: File[],
+  documents?: DraftFile[],
 ) => Promise<string>
 
 export function reviewSharedText(

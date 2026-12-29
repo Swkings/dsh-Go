@@ -1,12 +1,21 @@
+import {
+  StageSharedDocument,
+  ReleaseSharedDocument,
+} from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { api, type Image } from "./api"
 import { tr, translatedLabels } from "./i18n"
 import { errorText } from "./ui"
 import type { SendMode } from "./turnDelivery"
 
 export const formats = ["image/png", "image/jpeg", "image/webp", "image/gif"]
+export type DraftFile = File | { name: string; size: number; handle: string; type: string }
 export interface PendingFile {
-  file: File
+  file: DraftFile
   staged?: { connection: string; id: string; upload: string; receipt: string }
+}
+
+export function releasePendingFiles(files: PendingFile[]) {
+  for (const { file } of files) if ("handle" in file) void ReleaseSharedDocument(file.handle).catch(() => {})
 }
 
 const MiB = 1024 * 1024
@@ -82,21 +91,23 @@ async function stage(connection: string, id: string, upload: string, item: Pendi
   const { file } = item
   try {
     let receipt = ""
-    for (let offset = 0; offset < file.size; offset += MiB) {
-      const data = await readData(file.slice(offset, offset + MiB))
-      receipt = await api.stagePromptFile(connection, id, {
-        name: file.name,
-        size: file.size,
-        offset,
-        data,
-        upload,
-      })
-    }
+    if ("handle" in file) receipt = await StageSharedDocument(connection, id, file.handle)
+    else
+      for (let offset = 0; offset < file.size; offset += MiB) {
+        const data = await readData(file.slice(offset, offset + MiB))
+        receipt = await api.stagePromptFile(connection, id, {
+          name: file.name,
+          size: file.size,
+          offset,
+          data,
+          upload,
+        })
+      }
     if (!receipt) throw new Error("dsh/file-unknown")
     item.staged = { connection, id, upload, receipt }
     return receipt
   } catch (e) {
-    await api.discardPromptFile(upload)
+    if (!("handle" in file)) await api.discardPromptFile(upload)
     throw e
   }
 }

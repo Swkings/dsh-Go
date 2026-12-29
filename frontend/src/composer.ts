@@ -1,7 +1,7 @@
 import { locale, tr } from "./i18n"
 import { ArrowUp, FileText, FolderOpen, ImagePlus, Mic, Paperclip, Square, X } from "lucide"
 import { api, type ChatSetup, type Image } from "./api"
-import { addFiles, formats, type PendingFile } from "./promptFiles"
+import { addFiles, formats, releasePendingFiles, type PendingFile } from "./promptFiles"
 import { maskSecrets } from "./privacy"
 import { normalizeQuote, quoteChip } from "./quote"
 import { References } from "./references"
@@ -251,7 +251,10 @@ export class Composer {
     draft.problem = ""
     this.update()
     try {
-      if (await run(draft)) Object.assign(draft, new Draft())
+      if (await run(draft)) {
+        releasePendingFiles(draft.files)
+        Object.assign(draft, new Draft())
+      }
     } catch (e) {
       draft.problem = errorText(e)
     } finally {
@@ -514,7 +517,7 @@ export class Composer {
         icon(FileText, 18),
         el("span", "", maskSecrets(file.name)),
         el("small", "muted", file.size.toLocaleString(locale()) + " B"),
-        remove(file.name, () => this.draft.files.splice(index, 1)),
+        remove(file.name, () => releasePendingFiles(this.draft.files.splice(index, 1))),
       )
       this.previews.append(tile)
     })
