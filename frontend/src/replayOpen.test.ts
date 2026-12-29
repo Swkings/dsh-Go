@@ -202,6 +202,40 @@ it("discards a profile that resolves after closing its file prompt", async () =>
   expect(service.PreviewOpenedProfile).not.toHaveBeenCalled()
 })
 
+it.each(["text", "mixed"])("dismisses unopened iOS %s without reading it", async kind => {
+  const ticket = kind + ":ios-first"
+  api.pendingReplay.mockResolvedValue(ticket)
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit()).toBeTruthy())
+  prompt().close()
+  expect(api.resolveReplay).not.toHaveBeenCalled()
+  expect(service.DiscardSharedAttachments.mock.calls).toEqual([[ticket]])
+  expect(append).not.toHaveBeenCalled()
+})
+
+it("leaves the iOS queue on hold until the deferred review is actually closed", async () => {
+  const ticket = "text:ios-first"
+  api.pendingReplay.mockResolvedValue(ticket)
+  api.resolveReplay.mockResolvedValue({ text: "First" })
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit().textContent).toBe("连接后再预览"))
+  submit().click()
+  expect(service.DiscardSharedAttachments).not.toHaveBeenCalled()
+  expect(api.resolveReplay).not.toHaveBeenCalled()
+  owner = { host: "Target", generation: 2 }
+  show()
+  submit().click()
+  await vi.waitFor(() => expect(prompt()?.querySelector("textarea")?.value).toBe("First"))
+  expect(service.DiscardSharedAttachments).not.toHaveBeenCalled()
+  prompt().close()
+  expect(service.DiscardSharedAttachments.mock.calls).toEqual([[ticket]])
+  api.pendingReplay.mockResolvedValue("photos:ios-next")
+  await wake()
+  expect(submit().textContent).toBe("预览图片")
+  expect(api.resolveReplay.mock.calls).toEqual([[ticket, true]])
+  expect(append).not.toHaveBeenCalled()
+})
+
 it("postpones a shared text until manual connection and asks separately before appending it", async () => {
   const text = "<img src=x>\n/command\nhttps://example.invalid/"
   api.pendingReplay.mockResolvedValue("text:first")
