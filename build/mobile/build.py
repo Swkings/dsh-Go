@@ -14,6 +14,7 @@ from pathlib import Path
 
 import engine
 import pet
+import voice
 import widget
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -134,6 +135,7 @@ def android_host(stage):
     app.remove(app.find("provider"))  # Wails camera captures
     widget.install(source, app, android)
     pet.install(source, root, app, android)
+    voice.install(source, root, app, android)
     ET.indent(tree)
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
 

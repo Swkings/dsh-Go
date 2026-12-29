@@ -154,6 +154,7 @@ def check_package(apk, abi, target, readelf):
         # JNI uses name lookup. A successful link alone won't detect a missing
         # Java class or an export stripped from the final APK.
         classes = ["com/wails/app/DocumentExport", "com/wails/app/CompanionWidget",
+                   "com/wails/app/VoiceBackground", "com/wails/app/VoiceCallService", "com/wails/app/VoiceMicrophone",
                    "com/wails/app/PetOverlay", "com/wails/app/PetOverlayService", "com/wails/app/PetSprite",
                    "com/wails/app/PetAsk", "com/wails/app/PetReplyBubble", "com/wails/app/PetReplyPolicy"]
         exports = ["DocumentExport_bind", "DocumentExport_complete", "CompanionWidget_bind", "PetOverlay_bind",

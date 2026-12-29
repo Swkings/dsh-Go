@@ -25,6 +25,7 @@ class VoiceChromeClient extends WebChromeClient implements DefaultLifecycleObser
     private final ActivityResultLauncher<String> permission;
     private final VoiceScreenPolicy screen = new VoiceScreenPolicy();
     private final WebView view;
+    private VoiceBackground background;
     private boolean ownsFlag;
     private PermissionRequest pending;
     private boolean requesting;
@@ -44,6 +45,7 @@ class VoiceChromeClient extends WebChromeClient implements DefaultLifecycleObser
             });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             activity.getLifecycle().addObserver(this);
+            background = new VoiceBackground(activity, view, this::keepScreenOn);
             WebViewCompat.addWebMessageListener(view, SCREEN, Collections.singleton("https://wails.localhost"),
                 (source, message, origin, main, reply) -> {
                     if (!main || !VoiceScreenPolicy.local(origin.getScheme(), origin.getAuthority())
@@ -57,7 +59,7 @@ class VoiceChromeClient extends WebChromeClient implements DefaultLifecycleObser
         }
     }
 
-    // The WebView flag follows the visible Activity. It needs no wake lock or service.
+    // Only the visible Activity owns the screen flag, even during a background call.
     private void keepScreenOn(boolean on) {
         if (on && !view.getKeepScreenOn()) {
             view.setKeepScreenOn(true);
@@ -74,6 +76,7 @@ class VoiceChromeClient extends WebChromeClient implements DefaultLifecycleObser
             VoiceChromeClient voice = (VoiceChromeClient) client;
             voice.pending = null;
             voice.screen.newDocument();
+            if (voice.background != null) voice.background.newDocument();
             voice.keepScreenOn(false);
         }
     }
