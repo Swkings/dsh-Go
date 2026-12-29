@@ -7,6 +7,8 @@ import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
 import { plot } from "./dshUIPlot"
 import { cardTemplate, resolveCard } from "./dshUILive"
+import { bindInputs, editedData, type Draft } from "./dshUIInputData"
+import { keepInput, localInput, type Edit } from "./dshUIInputs"
 import { checklist, quiz, type PickState } from "./dshUIPractice"
 import { timer, type ClockState } from "./dshUITimer"
 import { disposeTimers } from "./dshUITimerHost"
@@ -128,27 +130,33 @@ function compare(raw: Data) {
   return group
 }
 
-type CardProgress = { source: string; picks: Map<number, PickState>; clocks: Map<number, ClockState> }
+type CardProgress = {
+  source: string
+  picks: Map<number, PickState>
+  clocks: Map<number, ClockState>
+  draft: Draft
+}
 const progress = new WeakMap<Element, Map<number, CardProgress>>()
 
-function cardFor(source: string, saved?: CardProgress) {
-  if (source.length > 16384 || new TextEncoder().encode(source).length > 16384) throw invalid
-  const json: unknown = JSON.parse(source)
-  const template = cardTemplate(Array.isArray(json) ? { type: "stack", children: json } : object(json))
-  const { root, data, incomplete } = resolveCard(template)
+function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, change: Edit, saved?: CardProgress) {
   const picks = new Map<number, PickState>()
   const clocks = new Map<number, ClockState>()
+  const parts: { node: Data; view: HTMLElement }[] = []
   let nodes = 0
   function render(node: Data, depth: number): HTMLElement {
     if (depth > 6 || ++nodes > 40 || (node.data != null && !(node.type === "chart" && Array.isArray(node.data))))
       throw invalid
+    if (node.type === "row" || node.type === "stack") {
+      const layout = el("div", "dsh-ui-" + node.type)
+      for (const child of items(node.children, 16)) layout.append(render(object(child), depth + 1))
+      return layout
+    }
+    const view = typeof node.bind === "string" ? localInput(node, node.bind, change) : display(node)
+    parts.push({ node, view })
+    return view
+  }
+  function display(node: Data) {
     switch (node.type) {
-      case "row":
-      case "stack": {
-        const layout = el("div", "dsh-ui-" + node.type)
-        for (const child of items(node.children, 16)) layout.append(render(object(child), depth + 1))
-        return layout
-      }
       case "text":
       case "callout": {
         const body = markdown(text(node.text, 2000))
@@ -169,14 +177,14 @@ function cardFor(source: string, saved?: CardProgress) {
       }
       case "timer":
       case "countdown": {
-        const prior = saved?.source === source ? saved.clocks.get(nodes) : undefined
+        const prior = saved?.clocks.get(nodes)
         const result = timer(node, prior)
         if ("state" in result) clocks.set(nodes, result.state)
         return result.view
       }
       case "quiz":
       case "checklist": {
-        const prior = saved?.source === source ? saved.picks.get(nodes) : undefined
+        const prior = saved?.picks.get(nodes)
         const { view, state } = node.type === "quiz" ? quiz(node, prior) : checklist(node, prior)
         picks.set(nodes, state)
         return view
@@ -196,14 +204,68 @@ function cardFor(source: string, saved?: CardProgress) {
     }
   }
   const card = el("section", "dsh-ui-card")
-  if (root.title != null) card.append(el("strong", "dsh-ui-title", text(root.title, 80)))
+  const title = root.title != null ? el("strong", "dsh-ui-title", text(root.title, 80)) : null
+  if (title) card.append(title)
   card.append(render(root, 1))
-  if (incomplete) card.append(el("small", "dsh-ui-incomplete", tr("部分数据缺失或无法计算。")))
-  return { card, picks, clocks }
+  return { card, parts, picks, clocks, title, incomplete }
+}
+
+function cardFor(source: string, saved?: CardProgress) {
+  if (source.length > 16384 || new TextEncoder().encode(source).length > 16384) throw invalid
+  const json: unknown = JSON.parse(source)
+  const template = cardTemplate(Array.isArray(json) ? { type: "stack", children: json } : object(json))
+  const inputs = bindInputs(template)
+  if (saved?.source !== source) saved = undefined
+  const draft = new Map(saved?.draft)
+  const frame = drawCard(resolveCard(template, editedData(template.seed, draft), draft), change, saved)
+  const { card, title } = frame
+  const state: CardProgress = { source, draft, picks: frame.picks, clocks: frame.clocks }
+  let parts = frame.parts
+  const status = el("small", "dsh-ui-incomplete")
+  status.setAttribute("role", "status")
+  if (inputs) card.prepend(el("small", "dsh-ui-local", tr("仅在本机计算。请勿输入密码或密钥。")))
+  if (frame.incomplete || inputs) card.append(status)
+  if (frame.incomplete) status.textContent = tr("部分数据缺失或无法计算。")
+  function change(field: HTMLElement, key: string, value: unknown) {
+    if (!card.contains(field)) return false
+    const nextDraft = new Map(state.draft).set(key, value)
+    let next: ReturnType<typeof drawCard>
+    try {
+      const data = editedData(template.seed, nextDraft)
+      next = drawCard(resolveCard(template, data, nextDraft), change, state)
+    } catch (error) {
+      if (error !== invalid) throw error
+      status.textContent = tr("无法显示计算结果，已保留上一次的值。")
+      return false
+    }
+    // Bindings never change the layout. Keep the editing element mounted so a
+    // drag or text composition continues through every local recalculation.
+    next.parts.forEach((part, i) => {
+      const old = parts[i]
+      if (keepInput(old.node, part.node, old.view === field)) {
+        part.view = old.view
+        return
+      }
+      const opened = old.view.querySelectorAll("details")
+      part.view
+        .querySelectorAll("details")
+        .forEach((detail, index) => (detail.open = opened[index]?.open ?? false))
+      old.view.replaceWith(part.view)
+    })
+    if (title && next.title) title.textContent = next.title.textContent
+    parts = next.parts
+    state.draft = nextDraft
+    state.picks = next.picks
+    state.clocks = next.clocks
+    status.textContent = next.incomplete ? tr("部分数据缺失或无法计算。") : ""
+    return true
+  }
+  return { card, state, inputs }
 }
 
 export function disposeCards(root: Element) {
   disposeTimers(root)
+  for (const input of root.querySelectorAll<HTMLFieldSetElement>(".dsh-ui-input")) input.disabled = true
   for (const dialog of root.querySelectorAll<HTMLDialogElement>(".dsh-ui-card dialog[open]")) dialog.close()
 }
 
@@ -229,8 +291,8 @@ export function assistantMarkdown(masked: string, previous?: Element) {
     const last = raw.slice(raw.lastIndexOf("\n") + 1).trim()
     if (!fence || !last.startsWith(fence)) return
     try {
-      const { card, picks, clocks } = cardFor(token.text, saved?.get(slot))
-      if (picks.size || clocks.size) cards.set(slot, { source: token.text, picks, clocks })
+      const { card, state, inputs } = cardFor(token.text, saved?.get(slot))
+      if (inputs || state.picks.size || state.clocks.size) cards.set(slot, state)
       const original = el("details", "dsh-ui-source")
       original.append(el("summary", "", tr("查看原文")))
       block.replaceWith(card)

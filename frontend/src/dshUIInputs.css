@@ -1,0 +1,19 @@
+.dsh-ui-local, .dsh-ui-incomplete { display: block; color: var(--muted); margin-block: 6px }
+.dsh-ui-incomplete { color: light-dark(#915516, #f0bd73) }
+.dsh-ui-incomplete:empty { display: none }
+.dsh-ui-input { margin: 0; padding: 10px 12px 12px; border-radius: 10px; border: 1px solid var(--line); min-width: 0 }
+.dsh-ui-input legend { max-width: 100%; font-size: 13px; font-weight: 600; padding-inline: 5px }
+.dsh-ui-input > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.dsh-ui-input :is(input:not([type=checkbox]), textarea, select) { width: 100%; min-width: 0 }
+.dsh-ui-input input[type=range] { padding: 0; margin: 0; border: 0; min-height: 34px; touch-action: pan-y }
+.dsh-ui-input textarea { resize: vertical }
+.dsh-ui-input output { flex: 1; color: var(--accent); text-align: center; font-weight: 600 }
+.dsh-ui-input[data-kind=slider] output { text-align: end }
+.dsh-ui-input button { min-width: 38px; min-height: 38px; padding: 6px 10px; font-size: 14px }
+.dsh-ui-input[data-kind=chips] button { border-radius: 999px }
+.dsh-ui-input [aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent) }
+.dsh-ui-input input[role=switch] { width: 44px; height: 26px; appearance: none; padding: 2px; border: none; border-radius: 99px; background: var(--muted); margin: 4px 0 }
+.dsh-ui-input input[role=switch]::before { content: ""; display: block; background: #fff; border-radius: 50%; width: 22px; height: 22px }
+.dsh-ui-input input[role=switch]:checked { background: var(--accent) }
+.dsh-ui-input input[role=switch]:checked::before { margin-inline-start: auto }
+.dsh-ui-input:disabled { opacity: .7 }

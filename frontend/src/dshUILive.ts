@@ -73,8 +73,12 @@ export function cardTemplate(raw: Data) {
   return { template, seed, formulas }
 }
 
-export function resolveCard(card: ReturnType<typeof cardTemplate>) {
-  const data: Data = Object.assign(Object.create(null), card.seed)
+export function resolveCard(
+  card: ReturnType<typeof cardTemplate>,
+  seed = card.seed,
+  draft?: Map<string, unknown>,
+) {
+  const data: Data = Object.assign(Object.create(null), seed)
   let incomplete = false
   function evaluate(source: unknown) {
     const expression = typeof source === "string" && compileFormula(source, data)
@@ -111,9 +115,12 @@ export function resolveCard(card: ReturnType<typeof cardTemplate>) {
   // Only declared components can become interactive. Binding a data array
   // into a chart is valid, converting it into a row of components is not.
   function component(node: Data): Data {
-    if (typeof node.type !== "string" || node.action != null || node.bind != null || node.calc != null)
-      throw invalid
-    if (node.type !== "stack" && node.type !== "row") return object(resolve(node))
+    if (typeof node.type !== "string" || node.action != null || node.calc != null) throw invalid
+    if (node.type !== "stack" && node.type !== "row") {
+      const fields = object(resolve(node))
+      if (typeof node.bind === "string") fields.value = draft?.get(node.bind) ?? lookup(data, node.bind.split("."))
+      return fields
+    }
     const { children, ...fields } = node
     const list = Array.isArray(children) ? children : object(children).item
     if (!Array.isArray(list)) throw invalid

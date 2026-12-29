@@ -475,7 +475,11 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 								`{"type":"chart","kind":"boxplot","boxes":[{"values":[30,2,3,4,5,6,7,8,9,1]}]},` +
 								`{"type":"chart","kind":"kline","candles":[["2026-12-02",11,11.5,10,10.5,900]]},` +
 								`{"type":"timer","seconds":1},` +
-								`{"type":"plot","x":[-2,2],"yRange":[-4,4],"fn":["x^2",{"name":"Line","expr":"2*x","domain":[0,2]}]}]}` + "\n~~~"}}})
+								`{"type":"plot","x":[-2,2],"yRange":[-4,4],"fn":["x^2",{"name":"Line","expr":"2*x","domain":[0,2]}]}]}` + "\n~~~\n\n~~~dsh-ui\n" +
+								`{"v":2,"type":"stack","data":{"price":5000,"qty":2},"calc":{"total":"price*qty"},"children":[` +
+								`{"type":"metric","label":"Total","value":{"=":"total","prefix":"¥","digits":0}},` +
+								`{"type":"stepper","label":"Qty","bind":"qty","min":1,"max":9},` +
+								`{"type":"table","columns":["Item","Qty","Unit","Total"],"rows":[["A",{"$":"data.qty"},5000,{"=":"total","digits":0}]]}]}` + "\n~~~"}}})
 						if err != nil {
 							w.WriteHeader(http.StatusInternalServerError)
 							return
