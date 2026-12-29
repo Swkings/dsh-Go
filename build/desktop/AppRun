@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+# The Agent Host and its login item outlive the temporary AppImage mount.
+# Keep npm beside node so an offline Host can still locate the bundled CLI.
+if [[ -n "${APPIMAGE:-}" ]]; then
+  node="$root/usr/lib/dsh-go/data/node"
+  host="${DSH_GO_HOST_HOME:-$HOME/.dsh-go/host}"
+  base="$(dirname -- "$host")/runtime"
+  dest="$base/wails-node-$(<"$node/VERSION")"
+  if [[ ! -d "$dest" ]]; then
+    mkdir -p -- "$base"
+    (
+      stage=$(mktemp -d "$base/.node-XXXXXXXX")
+      trap 'rm -rf -- "$stage"' EXIT
+      cp -a -- "$node" "$stage/runtime"
+      mv -Tn -- "$stage/runtime" "$dest"
+    )
+  fi
+  export DSH_BUNDLED_NODE="$dest/node"
+fi
+
+exec "$root/usr/bin/dsh-go" "$@"

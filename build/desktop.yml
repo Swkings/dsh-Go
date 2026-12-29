@@ -11,6 +11,12 @@ tasks:
       - task: package
         vars: { PLATFORM: linux, ARCH: amd64 }
       - python3 build/desktop/deb.py amd64
+  appimage:
+    desc: Build the Linux amd64 Type 2 AppImage from the portable distribution
+    cmds:
+      - task: package
+        vars: { PLATFORM: linux, ARCH: amd64 }
+      - python3 -B build/desktop/appimage.py
   installer:
     desc: Build the Windows amd64 portable archive and per-user NSIS setup
     deps: [':frontend']

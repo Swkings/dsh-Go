@@ -46,12 +46,17 @@ def sha256(path):
 
 def runtime_archive(target, stage):
     suffix, expected = RUNTIMES[target]
+    name = f"node-{NODE}-{suffix}"
+    return verified_download(name, f"https://nodejs.org/dist/{NODE}/{name}", expected, stage)
+
+
+def verified_download(name, url, expected, stage):
     CACHE.mkdir(parents=True, exist_ok=True)
-    archive = CACHE / f"node-{NODE}-{suffix}"
+    archive = CACHE / name
     source = archive
     if not archive.exists():
         source = stage / archive.name
-        with urllib.request.urlopen(f"https://nodejs.org/dist/{NODE}/{archive.name}", timeout=90) as response:
+        with urllib.request.urlopen(url, timeout=90) as response:
             with source.open("wb") as out:
                 shutil.copyfileobj(response, out)
     if sha256(source) != expected:

@@ -28,7 +28,7 @@ def metadata():
     return dict(re.findall(r'^  (version|productIdentifier): "([^"]+)"$', config, flags=re.M))
 
 
-def payload(root, archive, name, app_id):
+def payload(root, archive, name, app_id, *, command="/usr/bin/dsh-go"):
     launcher = Path(f"usr/share/applications/{app_id}.desktop")
     destinations = {
         "LICENSE": DOC / "copyright",
@@ -80,7 +80,7 @@ def payload(root, archive, name, app_id):
     text = desktop.read_text(encoding="utf-8")
     if not {"Exec=dsh-go", "Icon=dsh-go", f"StartupWMClass={app_id}"}.issubset(text.splitlines()):
         raise SystemExit("Unexpected portable desktop entry")
-    desktop.write_text(text.replace("Exec=dsh-go\n", "Exec=/usr/bin/dsh-go\n")
+    desktop.write_text(text.replace("Exec=dsh-go\n", f"Exec={command}\n")
                        .replace("Icon=dsh-go\n", f"Icon={app_id}\n"), encoding="utf-8")
 
 
