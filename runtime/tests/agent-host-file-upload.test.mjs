@@ -29,7 +29,7 @@ async function fixture(t, Hub, commands, run) {
   const uploads = join(cwd, '.dsh-go', 'uploads');
   const key = 'codex/same', expectedInstanceId = (await hub.view(key)).instanceId;
   const guarded = signal => {
-    const commandsForOwner = commands(hub, { fileOwner: () => signal });
+    const commandsForOwner = commands(hub, { attachmentOwner: () => signal });
     return message => run(commandsForOwner, { op: 'put-file', key, expectedInstanceId, ...message });
   };
   return { cwd, uploads, hub, guarded, put: (message = {}) => run(ops, { op: 'put-file', key, ...message }) };

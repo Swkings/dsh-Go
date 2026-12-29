@@ -20,6 +20,10 @@ const image = { id: 'img1', width: 2, height: 3, mediaType: 'image/png', read: a
 function fullCapabilities(calls) {
   const record = name => async (...args) => { calls.push([name, ...args]); };
   return {
+    tasks: {
+      async stop(id) { calls.push(['task.stop', id]); return true; },
+      async readOutput(id) { calls.push(['task.output', id]); return 'tail'; },
+    },
     goals: { set: record('goal.set'), pause: record('goal.pause'), resume: record('goal.resume'), clear: record('goal.clear') },
     subagents: {
       async interrupt(agentId) { calls.push(['subagent.interrupt', agentId]); return agentId === 'known'; },
@@ -71,6 +75,26 @@ function fixture(t, Hub, commands, run) {
 }
 
 for (const [name, Hub, commands, run] of [['host', HostHub, hostCommands, hostRun], ['bridge', BridgeHub, bridgeCommands, bridgeRun]]) {
+  test(`${name}: scoped task controls require the original attachment and live instance`, async t => {
+    const f = fixture(t, Hub, commands, run);
+    const key = await f.open('claude'), expectedInstanceId = (await f.hub.view(key)).instanceId;
+    const owner = new AbortController();
+    const guarded = commands(f.hub, { attachmentOwner: (k, id, scope) =>
+      k === key && id === expectedInstanceId && scope === 'here' ? owner.signal : undefined });
+    const call = (op, taskScope = 'here') => run(guarded, { op, key, taskId: 't', agentId: 'known', expectedInstanceId, taskScope });
+    const ops = ['task-stop', 'task-output', 'subagent-stop', 'subagent-history'];
+    for (const op of ops) failed(await call(op, 'elsewhere'), 'bad-request');
+    assert.equal(f.calls.length, 0);
+    for (const op of ops) ok(await call(op));
+    assert.equal(f.calls.length, 4);
+    await f.hub.close(key);
+    await f.open('claude');
+    for (const op of ops) failed(await call(op), 'not-live');
+    owner.abort();
+    for (const op of ops) failed(await call(op), 'bad-request');
+    assert.equal(f.calls.length, 0);
+  });
+
   test(`${name}: capabilities flag each op where it works and only there`, async t => {
     const f = fixture(t, Hub, commands, run);
     const flags = ['goals', 'subagents', 'subagentHistory', 'mcpReconnect', 'mcpToggle', 'rename', 'fork', 'rewind'];

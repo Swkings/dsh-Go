@@ -156,12 +156,12 @@ export function serve(connection, hub) {
         else held.push(message);
       });
       const { detach, ...view } = attachment;
-      const files = new AbortController();
-      attachment.files = files.signal;
-      attachment.fileScope = view.fileScope = randomUUID();
-      attachment.detach = () => { files.abort(); detach(); };
+      const lifetime = new AbortController();
+      attachment.signal = lifetime.signal;
+      attachment.scope = view.fileScope = view.taskScope = randomUUID();
+      attachment.detach = () => { lifetime.abort(); detach(); };
       attached.set(key, attachment);
-      view.capabilities = { ...view.capabilities, fileUploads: 1 };
+      view.capabilities = { ...view.capabilities, fileUploads: 1, scopedTasks: 1 };
       // Iterating the array itself: an event held during the flush is flushed too.
       const release = () => { for (const message of held) deliver(message); held = null; };
       return { ...view, [SNAPSHOT]: { current, release } };
@@ -185,13 +185,13 @@ export function serve(connection, hub) {
     } };
   };
 
-  const fileOwner = (key, instance, scope) => {
+  const attachmentOwner = (key, instance, scope) => {
     const session = attached.get(key);
-    if (!session || session.instanceId !== instance || session.fileScope !== scope) throw cancelled();
-    return session.files;
+    if (!session || session.instanceId !== instance || session.scope !== scope) throw cancelled();
+    return session.signal;
   };
   const ops = {
-    ...createAgentCommands(hub, { attach, push, catalog, fileOwner }),
+    ...createAgentCommands(hub, { attach, push, catalog, attachmentOwner }),
     link(message) {
       const peer = str(message.node, 64);
       if (!peer) throw new AgentError('bad-request', 'node is required');

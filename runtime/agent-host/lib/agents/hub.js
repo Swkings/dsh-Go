@@ -1859,13 +1859,13 @@ export class AgentHub {
     else await goals[action]();
   }
 
-  async stopSubagent(key, agentId) {
-    return this.#capability(key, 'subagents', 'has no subagents').interrupt(agentId);
+  async stopSubagent(key, agentId, expectedInstanceId) {
+    return this.#capability(key, 'subagents', 'has no subagents', expectedInstanceId).interrupt(agentId);
   }
 
   /** A page of one subagent's own transcript (the newest without a window); its images join the session's. */
-  async subagentHistory(key, agentId, window) {
-    const live = this.#require(key);
+  async subagentHistory(key, agentId, window, expectedInstanceId) {
+    const live = this.#require(key, expectedInstanceId);
     const page = await this.#method(key, 'subagents', 'history', 'cannot read a subagent transcript').history(agentId, window);
     return { ...page, events: page.events.map(event => this.#relay(live, event)) };
   }
@@ -1883,12 +1883,12 @@ export class AgentHub {
     await this.#capability(key, 'rename', 'cannot be renamed').rename(title);
   }
 
-  async stopTask(key, taskId) {
-    return this.#capability(key, 'tasks', 'has no background tasks').stop(taskId);
+  async stopTask(key, taskId, expectedInstanceId) {
+    return this.#capability(key, 'tasks', 'has no background tasks', expectedInstanceId).stop(taskId);
   }
 
-  async taskOutput(key, taskId) {
-    return (await this.#capability(key, 'tasks', 'has no background tasks').readOutput?.(taskId)) ?? null;
+  async taskOutput(key, taskId, expectedInstanceId) {
+    return (await this.#capability(key, 'tasks', 'has no background tasks', expectedInstanceId).readOutput?.(taskId)) ?? null;
   }
 
   async account(key) {
@@ -2629,8 +2629,8 @@ export class AgentHub {
     return live;
   }
 
-  #capability(key, name, lacks) {
-    const capability = this.#require(key).session.capabilities[name];
+  #capability(key, name, lacks, expectedInstanceId) {
+    const capability = this.#require(key, expectedInstanceId).session.capabilities[name];
     if (capability === undefined) throw new AgentError('unsupported', `this session ${lacks}`);
     return capability;
   }

@@ -131,14 +131,15 @@ export async function agentSnapshot(hub, key) {
 }
 
 export function createAgentCommands(hub, {
-  fileOwner,
+  attachmentOwner,
   attach = key => agentSnapshot(hub, key),
   push = () => {},
   catalog = async (backend, { cwd, locale }) => ({ sessions: await hub.sessions(backend, { cwd, locale }) }),
 } = {}) {
-  function checkAttachment({ key, expectedInstanceId, fileScope }) {
-    if (expectedInstanceId === undefined && fileScope === undefined) return;
-    const owner = fileOwner?.(key, expectedInstanceId, fileScope);
+  function checkAttachment(message, field = 'fileScope') {
+    const { key, expectedInstanceId } = message, scope = message[field];
+    if (expectedInstanceId === undefined && scope === undefined) return;
+    const owner = attachmentOwner?.(key, expectedInstanceId, scope);
     if (!owner || owner.aborted) throw bad('an attached session is required');
     return owner;
   }
@@ -555,10 +556,12 @@ export function createAgentCommands(hub, {
       return {};
     },
     async 'subagent-stop'(message) {
-      return { stopped: await hub.stopSubagent(str(message.key, 1024) ?? '', agentIdOf(message)) };
+      checkAttachment(message, 'taskScope');
+      return { stopped: await hub.stopSubagent(str(message.key, 1024) ?? '', agentIdOf(message), message.expectedInstanceId) };
     },
     async 'subagent-history'(message) {
-      const page = await hub.subagentHistory(str(message.key, 1024) ?? '', agentIdOf(message), windowOf(message.window));
+      checkAttachment(message, 'taskScope');
+      const page = await hub.subagentHistory(str(message.key, 1024) ?? '', agentIdOf(message), windowOf(message.window), message.expectedInstanceId);
       return fitting(message, page, 'subagent-history-too-large', 'subagent history page');
     },
     async 'mcp-reconnect'(message) {
@@ -577,10 +580,12 @@ export function createAgentCommands(hub, {
       return {};
     },
     async 'task-stop'(message) {
-      return { stopped: await hub.stopTask(str(message.key, 1024) ?? '', taskIdOf(message)) };
+      checkAttachment(message, 'taskScope');
+      return { stopped: await hub.stopTask(str(message.key, 1024) ?? '', taskIdOf(message), message.expectedInstanceId) };
     },
     async 'task-output'(message) {
-      return { text: await hub.taskOutput(str(message.key, 1024) ?? '', taskIdOf(message)) };
+      checkAttachment(message, 'taskScope');
+      return { text: await hub.taskOutput(str(message.key, 1024) ?? '', taskIdOf(message), message.expectedInstanceId) };
     },
     async account(message) {
       return hub.account(str(message.key, 1024) ?? '');
