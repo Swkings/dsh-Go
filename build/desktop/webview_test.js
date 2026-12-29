@@ -1170,6 +1170,15 @@
   ask.value = "消息预览测试"
   ask.dispatchEvent(new Event("input"))
   await wait(".composer button[type=submit]:not(:disabled)")
+  const activity = ask.closest(".chat").querySelector(".chat-status")
+  let animatedTail = false
+  const watchStatus = new MutationObserver(() => {
+    const sprite = activity.querySelector(".run-tail i")
+    if (!sprite?.getClientRects().length) return
+    const frame = getComputedStyle(sprite, "::before")
+    animatedTail ||= frame.maskImage.startsWith("url(") && parseFloat(frame.width) >= 25
+  })
+  watchStatus.observe(activity, { childList: true, subtree: true })
   ask.form.requestSubmit()
   await wait(".message-attachment", "brief.txt")
   await step()
@@ -1189,6 +1198,8 @@
   await wait(".artifact-review[open] .artifact-stage pre", "native file read")
   reviewFile.close()
   const footnote = await wait('.history .turn-footnote[aria-haspopup="dialog"]')
+  watchStatus.disconnect()
+  if (!animatedTail || activity.querySelector(".run-tail")) return
   if (!footnote.getClientRects().length || !footnote.getAttribute("aria-label").includes("本轮轨迹")) return
   footnote.click()
   const trace = await wait(".turn-trace[open]", "用时")
