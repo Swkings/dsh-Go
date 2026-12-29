@@ -43,7 +43,7 @@ final class WailsEngine {
     changed: { [weak self] in self?.acknowledgePause() },
     lostServer: { [weak self] in
       guard let self, self.phase == "ready" else { return }
-      self.stop(restart: true)
+      self.stop(restartBy: .distantFuture)
     })
 
   private let support: URL?
@@ -55,7 +55,8 @@ final class WailsEngine {
   private var failure = ""
   private var progress = 0
   private var timer: DispatchSourceTimer?
-  private var restart = false
+  private var revision = 0
+  private var restartDeadline: DispatchTime?
   private var ready: (port: Int, token: String)?
   private var paused: (() -> Void)?
 
@@ -102,24 +103,32 @@ final class WailsEngine {
 
   func command(_ action: String) -> [String: Any]? {
     queue.sync {
-      if action == "stop" { restart = false }
+      if action == "stop" { restartDeadline = nil }
       if timer != nil { collect() }
+      var stale = false
       switch action {
       case "install":
         if phase == "idle", !current { install() }
       case "start":
         if phase == "idle", current { start() }
       case "stop":
-        if phase == "ready" || phase == "starting" { stop(restart: false) }
+        if phase == "ready" || phase == "starting" { stop() }
+      case _ where action.hasPrefix("restart:"):
+        if phase == "ready", action == "restart:\(revision)" {
+          stop(restartBy: .now() + .seconds(20))
+        } else {
+          stale = true
+        }
       case "credentials", "status": break
       default: return nil
       }
       let error = phase == "ready" && lifecycle.failure != nil ? "mobile/ios-lifecycle" : failure
       var snapshot: [String: Any] = [
-        "phase": phase, "error": error, "current": current, "progress": progress,
+        "phase": phase, "error": stale ? "mobile/restart-stale" : error, "current": current, "progress": progress,
         "method": "ios-embedded", "direct": false,
         "node": archive?.manifest.nodeVersion ?? "", "dsh": archive?.manifest.dshVersion ?? "",
       ]
+      if phase == "ready" { snapshot["restartRevision"] = revision }
       if action == "credentials", phase == "ready", let ready {
         snapshot["port"] = ready.port
         snapshot["token"] = ready.token
@@ -199,6 +208,7 @@ final class WailsEngine {
       NSTimeZone.resetSystemTimeZone()
       try runner.begin(runtime: installer.root.path, guest: guest.path, home: home.path, cache: cache.path,
                        linuxDirectory: linux.path, workspace: workspace.path, env: ["TZ": TimeZone.current.identifier])
+      revision += 1
       failure = ""
       phase = "starting"
       let polling = DispatchSource.makeTimerSource(queue: queue)
@@ -212,8 +222,8 @@ final class WailsEngine {
     }
   }
 
-  private func stop(restart: Bool) {
-    self.restart = restart
+  private func stop(restartBy deadline: DispatchTime? = nil) {
+    restartDeadline = deadline
     phase = "stopping"
     ready = nil
     lifecycle.runtime(baseUrl: nil, token: nil)
@@ -224,6 +234,10 @@ final class WailsEngine {
     guard let native else { return }
     let state = native.currentState()
     _ = native.events()
+    if let deadline = restartDeadline, deadline <= .now() {
+      restartDeadline = nil
+      failure = "mobile/restart-timeout"
+    }
     switch state["phase"] as? String {
     case "running" where phase != "stopping":
       let prefix = "http://127.0.0.1:"
@@ -231,7 +245,7 @@ final class WailsEngine {
             let port = UInt16(origin.dropFirst(prefix.count)), port > 0, origin == prefix + String(port),
             let token = state["token"] as? String, !token.isEmpty else {
         failure = "mobile/start"
-        stop(restart: false)
+        stop()
         return
       }
       ready = (Int(port), token)
@@ -252,14 +266,14 @@ final class WailsEngine {
       ready = nil
       phase = "idle"
       lifecycle.runtime(baseUrl: nil, token: nil)
-      if restart {
-        restart = false
+      if restartDeadline != nil {
+        restartDeadline = nil
         start()
       }
     default:
       if phase == "ready" {
         failure = "mobile/exited"
-        stop(restart: false)
+        stop()
       }
     }
   }

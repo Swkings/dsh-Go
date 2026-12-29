@@ -33,6 +33,7 @@ enum ProfilePatchMigration {
 
 private final class Node: EmbeddedNode {
   static var count = 0
+  static var holdStop = false
   static var state: [String: Any] = [:]
   static var origin = "http://127.0.0.1:12345"
   func configureGuest(_ snapshot: [String: Any]) { precondition(snapshot.isEmpty) }
@@ -48,7 +49,7 @@ private final class Node: EmbeddedNode {
   }
   func currentState() -> [String: Any] { Self.state }
   func events() -> [[String: Any]] { [] }
-  func stop() { Self.state = ["phase": "exited", "exitCode": 0] }
+  func stop() { Self.state = ["phase": Self.holdStop ? "stopping" : "exited", "exitCode": 0] }
 }
 
 private final class Lifecycle: EmbeddedLifecycle {
@@ -92,6 +93,7 @@ private final class Lifecycle: EmbeddedLifecycle {
       if action != "credentials" {
         precondition(snapshot["port"] == nil && snapshot["token"] == nil)
       }
+      if snapshot["phase"] as? String != "ready" { precondition(snapshot["restartRevision"] == nil) }
       return snapshot
     }
     func wait(_ phase: String) -> [String: Any] {
@@ -109,7 +111,9 @@ private final class Lifecycle: EmbeddedLifecycle {
     precondition(check("install")["phase"] as? String == "installing")
     precondition(wait("idle")["current"] as? Bool == true)
     precondition(check("start")["phase"] as? String == "starting")
-    precondition(wait("ready")["method"] as? String == "ios-embedded")
+    let first = wait("ready")
+    precondition(first["method"] as? String == "ios-embedded")
+    let stale = "restart:\(first["restartRevision"] as! Int)"
     precondition(check("credentials")["port"] as? Int == 12345)
     precondition(check("start")["phase"] as? String == "ready" && Node.count == 1)
     let lifecycle = Lifecycle.current!
@@ -126,9 +130,28 @@ private final class Lifecycle: EmbeddedLifecycle {
     }
     engine.observe(foreground: true)
     lifecycle.queue.sync { lifecycle.lostServer() }
-    _ = wait("ready")
+    let second = wait("ready")
     precondition(Node.count == 2)
+    precondition(check(stale)["error"] as? String == "mobile/restart-stale")
+    precondition(check()["error"] as? String == "")
+    let restart = "restart:\(second["restartRevision"] as! Int)"
+    lifecycle.queue.sync { Node.holdStop = true }
+    precondition(check(restart)["phase"] as? String == "stopping")
+    precondition(check("credentials")["token"] == nil)
+    precondition(check(restart)["error"] as? String == "mobile/restart-stale")
+    lifecycle.queue.sync {
+      precondition(Node.count == 2)
+      Node.state = ["phase": "exited", "exitCode": 0]
+    }
+    let third = wait("ready")
+    precondition(Node.count == 3 && third["restartRevision"] as? Int != second["restartRevision"] as? Int)
+    precondition(check(restart)["error"] as? String == "mobile/restart-stale")
+    precondition(check("restart:\(third["restartRevision"] as! Int)")["phase"] as? String == "stopping")
     precondition(check("stop")["phase"] as? String == "stopping")
+    lifecycle.queue.sync {
+      Node.holdStop = false
+      Node.state = ["phase": "exited", "exitCode": 0]
+    }
     _ = wait("idle")
     precondition(check("credentials")["token"] == nil)
     _ = check("start")
