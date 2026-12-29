@@ -1,0 +1,41 @@
+.history > .turn-footnote {
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 36px;
+  max-width: 100%;
+  margin: -6px 0 14px;
+  padding-inline: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.turn-footnote span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.turn-footnote svg { flex: none; }
+.turn-trace {
+  width: min(440px, 95vw);
+  font-variant-numeric: tabular-nums;
+}
+.turn-trace > p, .turn-trace > dl { margin-block: 12px; }
+.turn-breakdown {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 16px;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.turn-breakdown dt { color: var(--muted); }
+.turn-breakdown dd { margin: 0; text-align: end; }
+.turn-breakdown small { display: block; }
+.turn-steps { padding: 0; margin: 0; }
+.turn-steps li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+}
+.turn-steps span { white-space: nowrap; }
+.turn-steps small { display: block; margin-top: 4px; }

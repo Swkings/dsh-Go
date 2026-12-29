@@ -2,6 +2,7 @@ import { GitFork, History, Terminal } from "lucide"
 import { api, type Message, type ChatEvent } from "./api"
 import { tr } from "./i18n"
 import { ThinkingBlock } from "./translation"
+import { TurnFootnotes } from "./turnFootnotes"
 import { CommandLog } from "./commandLog"
 import { TurnProcesses } from "./turnProcess"
 import { ToolGroups } from "./toolGroups"
@@ -80,6 +81,7 @@ export class ChatHistory {
   readonly continuation = new Continuation()
   readonly root = el("div", "history")
   private processes = new TurnProcesses(this.root)
+  private footnotes = new TurnFootnotes(this.root)
   private tools = new ToolGroups()
   readonly commands = new CommandLog()
   readonly changes = new FileChanges()
@@ -156,6 +158,7 @@ export class ChatHistory {
   }
 
   suspend() {
+    this.footnotes.close()
     disposeCards(this.root)
     this.versions?.reset()
     this.discardStream()
@@ -180,6 +183,7 @@ export class ChatHistory {
     this.commands.clear()
     this.records = []
     this.processes.reset()
+    this.footnotes.marks = []
     this.tools.reset()
     this.artifacts.groups = []
     this.cursor = -1
@@ -212,21 +216,25 @@ export class ChatHistory {
       this.records = this.records.filter(row => row.seq < first).concat(rows)
       this.artifacts.groups = this.artifacts.groups.filter(group => group.endSeq < first)
       this.processes.edges = this.processes.edges.filter(edge => edge.seq < first)
+      this.footnotes.marks = this.footnotes.marks.filter(point => point.seq < first)
     } else {
       this.records = rows.slice()
       this.processes.edges = []
+      this.footnotes.marks = []
       this.artifacts.groups = []
       this.before = first
       this.hasMore = !!event.hasMore
     }
     this.artifacts.groups.push(...(event.artifacts ?? []))
     this.processes.edges.push(...(event.turns ?? []))
+    this.footnotes.marks.push(...(event.marks ?? []))
     this.cursor = event.cursor ?? -1
     this.root.inert = false
     this.paint(!!event.running, sameScope, !!event.toolActive)
   }
 
   private paint(running?: boolean, keepAnswers = true, toolActive?: boolean) {
+    this.footnotes.close()
     this.discardHistory()
     this.reading.stop()
     closeAttachment()
@@ -263,6 +271,7 @@ export class ChatHistory {
     this.tools.rebuild(this.root, this.records, this.processes.edges, running, toolActive)
     if (this.live) this.tools.end()
     this.processes.rebuild(this.records)
+    this.footnotes.paint(this.processes.edges)
     this.updateVersions()
     this.setIdle(this.idle)
     if (this.hasMore) this.olderButton(this.before)
@@ -286,7 +295,9 @@ export class ChatHistory {
     this.tools.status(event)
     if (!event.turns?.length) return
     this.processes.edges.push(...event.turns)
+    this.footnotes.marks.push(...(event.marks ?? []))
     if (event.turns.some(edge => edge.completed)) this.processes.rebuild(this.records)
+    if (event.turns.some(edge => !edge.start)) this.footnotes.paint(this.processes.edges)
   }
 
   append(message: Message) {
@@ -424,6 +435,7 @@ export class ChatHistory {
       this.records.unshift(...older)
       this.artifacts.groups.unshift(...(page.artifacts ?? []))
       this.processes.edges.unshift(...(page.turns ?? []))
+      this.footnotes.marks.unshift(...(page.marks ?? []))
       more.replaceWith(
         ...older.flatMap(message =>
           message.role === "command" ? (this.commands.record(message) ?? []) : this.render(message),
@@ -437,6 +449,7 @@ export class ChatHistory {
       this.tools.rebuild(this.root, this.records, this.processes.edges)
       if (this.live) this.tools.end()
       this.processes.rebuild(this.records)
+      this.footnotes.paint(this.processes.edges)
       this.updateVersions()
       this.setIdle(this.idle)
       if (this.hasMore) this.olderButton(page.beforeSeq)

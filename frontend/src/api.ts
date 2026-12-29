@@ -5,6 +5,7 @@ import type {
   Session,
   TurnArtifacts,
   TurnBoundary,
+  TurnMark,
   Image,
   Message,
   Answer as WireAnswer,
@@ -67,6 +68,7 @@ export interface ChatEvent {
   sessionId: string
   artifacts?: TurnArtifacts[] | null
   turns?: TurnBoundary[] | null
+  marks?: TurnMark[] | null
   type:
     | "reset"
     | "snapshot"
