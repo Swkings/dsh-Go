@@ -3,12 +3,13 @@
 #include <jni.h>
 #include <pthread.h>
 #include <string.h>
+#include <stdlib.h>
 
 // Both APKs bind documents and widgets. Cache each class from the Java
 // caller, since Go worker threads use the bootstrap class loader.
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static JavaVM *vm;
-static jclass bridge, documents, widget, pet;
+static jclass bridge, documents, widget, pet, replay;
 static char *cache;
 
 static void bind_class(JNIEnv *env, jclass clazz, jclass *target) {
@@ -173,4 +174,44 @@ char *dsh_pet_control(const char *action, const char *layout, const unsigned cha
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (detach) (*vm)->DetachCurrentThread(vm);
     return reply;
+}
+
+extern void dsh_replay_notice(const char *id, int withdraw);
+
+JNIEXPORT void JNICALL Java_com_wails_app_ReplayIntake_notice(JNIEnv *env, jclass clazz,
+                                                              jstring id, jboolean withdraw) {
+    bind_class(env, clazz, &replay);
+    const char *uuid = (*env)->GetStringUTFChars(env, id, NULL);
+    if (!uuid) return;
+    dsh_replay_notice(uuid, withdraw);
+    (*env)->ReleaseStringUTFChars(env, id, uuid);
+}
+
+// Only the native UUID is text. The document may contain arbitrary bytes,
+// including embedded NULs, invalid UTF-8 and supplementary Unicode.
+int dsh_resolve_replay(const char *id, int accept, unsigned char **out, int limit) {
+    if (!bound(&replay)) return -1;
+    int detach;
+    JNIEnv *env = attach(&detach);
+    if (!env) return -1;
+    int size = -1;
+    if ((*env)->PushLocalFrame(env, 3) == JNI_OK) {
+        jmethodID resolve = (*env)->GetStaticMethodID(env, replay, "resolve", "(Ljava/lang/String;Z)[B");
+        jstring uuid = resolve ? (*env)->NewStringUTF(env, id) : NULL;
+        jbyteArray data = uuid ? (*env)->CallStaticObjectMethod(env, replay, resolve, uuid, accept) : NULL;
+        if (!(*env)->ExceptionCheck(env)) {
+            if (!data) size = 0;
+            else {
+                jsize length = (*env)->GetArrayLength(env, data);
+                if (length > 0 && length <= limit && (*out = malloc(length))) {
+                    (*env)->GetByteArrayRegion(env, data, 0, length, (jbyte *)*out);
+                    if (!(*env)->ExceptionCheck(env)) size = length;
+                }
+            }
+        }
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (detach) (*vm)->DetachCurrentThread(vm);
+    return size;
 }
