@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -20,17 +21,19 @@ func TestDartTavernPackEvents(t *testing.T) {
 	for _, mode := range []string{
 		"local", "ordinary state", "native", "mixed host", "mixed root", "split fields",
 		"override field", "override host", "combined", "story host", "story pack", "same story", "override story",
+		"native story", "split story", "host state story",
 	} {
 		t.Run(mode, func(t *testing.T) { compareDartPackEvents(t, root, mode) })
 	}
 }
 
 func compareDartPackEvents(t *testing.T, root, mode string) {
+	withStory := strings.Contains(mode, "story")
 	combined := mode == "combined" || mode == "story host"
 	sameStory, overrideStory := mode == "same story", mode == "override story"
-	native := mode == "native"
-	patchField := mode == "split fields" || mode == "override field"
-	mixedRoot, mixedHost := mode == "mixed root" || patchField, mode == "mixed host" || mode == "override host"
+	native := mode == "native" || mode == "native story"
+	patchField := mode == "split fields" || mode == "override field" || mode == "split story"
+	mixedRoot, mixedHost := mode == "mixed root" || patchField, mode == "mixed host" || mode == "override host" || mode == "host state story"
 	packState := native || mixedRoot || mixedHost
 	ordinary := mode == "ordinary state" || combined || packState
 	ext := storyFixture(t, localPackEvents)
@@ -86,6 +89,16 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		schema := base["state"].(storyObject)["schema"].(storyObject)
 		schema["properties"].(storyObject)["locked"] = storyObject{"type": "integer", "default": 4}
 	}
+	// Only the final event operation reaches these values.
+	const condition = `{"acts":[{"id":"dock","when":{"==":[{"var":"cargo"},%d]}},{"id":"sea"}]}`
+	switch mode {
+	case "native story":
+		ext["story"] = storyFixture(t, fmt.Sprintf(condition, 7))
+	case "split story":
+		ext["story"] = storyFixture(t, `{"acts":[{"id":"old"}]}`)
+	case "host state story":
+		host["story"] = storyFixture(t, fmt.Sprintf(condition, 13))
+	}
 	registry := ext["director"].(storyObject)["eventRules"].(storyObject)
 	first := packRows(registry["rules"])[0]
 	first["do"] = append(first["do"].([]any), storyObject{"type": "prompt", "text": "next {{user}}"})
@@ -117,6 +130,9 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		extra = storyCopy(manifest).(storyObject)
 		extra["packId"], extra["packVersion"] = "harbor", "rules"
 		removeEventRoot(extra)
+		if mode == "split story" {
+			extra["dshgo"].(storyObject)["story"] = storyFixture(t, fmt.Sprintf(condition, 12))
+		}
 		if patchField {
 			extra["schemaPatches"] = []any{childPatch}
 		}
@@ -195,6 +211,9 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		packTargets = 1
 		wantEffects = []int{2, 0}
 	}
+	if (c.story != nil) != withStory {
+		t.Fatal("wrong story declaration")
+	}
 	if len(c.handlers) != perSource*packTargets {
 		t.Fatal("wrong composed handler count", len(c.handlers))
 	}
@@ -265,8 +284,12 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 		if err := p.settleInvocation(doc, child, true, turn.Invocation); err != nil {
 			t.Fatal(err)
 		}
-		if mode == "story host" || mode == "story pack" || sameStory || overrideStory {
-			run := modelTurn{t: doc, packs: &packTurn{story: cfg.storyConfig()}}
+		if withStory {
+			story := cfg.storyConfig()
+			if packState {
+				story = c.native.storyConfig()
+			}
+			run := modelTurn{t: doc, packs: &packTurn{story: story}}
 			if err := run.settleStory(child); err != nil {
 				t.Fatal(err)
 			}
@@ -312,7 +335,8 @@ func compareDartPackEvents(t *testing.T, root, mode string) {
 			t.Fatal("replayed consumed proposal", i)
 		}
 	}
-	if packState {
+	// The legacy importer does not attest a combined story and state.
+	if packState && !withStory {
 		migrateDartStateEvents(t, filepath.Join(dir, "dart"), archive, bindings, wantCargo[1])
 	}
 }
