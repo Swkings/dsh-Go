@@ -43,6 +43,9 @@ func readOnlyPluginView(raw, data any, profile string) object {
 	if result == nil || p.room < 0 || p.remaining < 0 {
 		return nil
 	}
+	if p.invalidFormula {
+		result["invalidFormula"] = true
+	}
 	return result
 }
 
@@ -86,7 +89,7 @@ func pluginSize(raw any, limit int) bool {
 
 type pluginProjection struct {
 	data                                       any
-	v2                                         bool
+	v2, invalidFormula                         bool
 	remaining, depth, children, pictures, room int
 }
 
@@ -142,6 +145,10 @@ func (p *pluginProjection) node(raw object, depth int) object {
 	}
 	p.pick(out, raw, kind, fields, false)
 	switch kind {
+	case "text", "callout":
+		if out["text"] == nil && out["spans"] == nil {
+			return nil
+		}
 	case "gallery":
 		if len(list(out["items"])) > p.pictures {
 			return nil

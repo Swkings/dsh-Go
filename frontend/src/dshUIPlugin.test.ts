@@ -15,6 +15,25 @@ afterEach(async () => {
   await applyLanguage("zh")
 })
 
+it("renders projected v2 values and localized missing-value diagnostics without interpreting formulas", async () => {
+  const metric = { type: "metric", label: "Result", value: "—" }
+  for (const locale of Object.keys(languages)) {
+    await applyLanguage(locale)
+    for (const profile of ["panel", "toolCard"] as const) {
+      const raw = stack(metric, { ...metric, value: 8 }, { type: "progress", value: null })
+      const view = pluginView({ ...raw, invalidFormula: true }, profile)!
+      expect(Array.from(view.querySelectorAll(".dsh-ui-metric strong"), n => n.textContent)).toEqual(["—", "8"])
+      expect(view.querySelector(".dsh-ui-progress")?.textContent).toBe("—")
+      expect(view.querySelector(".dsh-ui-incomplete")?.textContent).toBe(tr("公式无效或超出上限"))
+      expect(pluginView(raw, profile)?.querySelector(".dsh-ui-incomplete")).toBeNull()
+      expect(
+        pluginView({ ...metric, invalidFormula: true }, profile)?.querySelector(".dsh-ui-incomplete"),
+      ).toBeNull()
+      expect(pluginView({ ...metric, v: 2, value: { "=": "2+3" } }, profile)).toBeUndefined()
+    }
+  }
+})
+
 it("uses local bitmaps only, leaves asset and network references inert, and localizes failed pictures", async () => {
   const fetch = vi.fn()
   vi.stubGlobal("fetch", fetch)

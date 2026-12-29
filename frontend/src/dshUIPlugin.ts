@@ -99,6 +99,7 @@ export function pluginView(raw: unknown, profile: Profile): HTMLElement | undefi
     if (profile === "toolCard") view.append(el("small", "muted", tr("插件") + " · " + tr("只读")))
     if (root.title && root.type !== "emptyState") view.append(el("strong", "dsh-ui-title", text(root.title, 80)))
     view.append(render(root, 1))
+    if (v2 && root.invalidFormula === true) view.append(el("small", "dsh-ui-incomplete", tr("公式无效或超出上限")))
     return view
   } catch {
     // Keep the ordinary tool result available when the plugin card is malformed.

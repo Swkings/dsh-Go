@@ -19,7 +19,7 @@ import (
 func (p *pluginProjection) pick(out, raw object, kind, fields string, bound bool) {
 	for _, key := range strings.Fields(fields) {
 		v, ok := raw[key]
-		if !ok || p.room < 0 {
+		if !ok || p.room < 0 || key == "type" && obj(v) != nil {
 			continue
 		}
 		shape := kind + "." + key
@@ -45,6 +45,18 @@ var pluginRecord = map[string]string{
 	"point":              "type kind axis name label values value points data x y z r size start from begin date end to finish due days duration done percent progress milestone phase stage title group category task step amount count total isTotal min low lower whiskerLow q1 p25 lowerQuartile median med q2 p50 q3 p75 upperQuartile max high upper whiskerHigh outliers o h l c t v open close time volume vol",
 }
 
+func pluginMissing(shape string, level int) any {
+	switch shape {
+	case "keyValue.items", "list.items", "gallery.items", "table.rows", "steps.items", "compare.items":
+		if level == 0 {
+			return []any{}
+		}
+	case "point", "progress.value", "progress.max", "metric.trend":
+		return nil
+	}
+	return "—"
+}
+
 func (p *pluginProjection) value(raw any, shape string, bound bool, level int) any {
 	p.room--
 	if p.room < 0 || level > 64 {
@@ -52,23 +64,22 @@ func (p *pluginProjection) value(raw any, shape string, bound bool, level int) a
 	}
 	switch v := raw.(type) {
 	case object:
+		// Only an exact, unbound v2 formula object is executable. The SDK
+		// does not accept the formatting keys of chat's extended grammar.
+		if expr, ok := v["="]; ok && len(v) == 1 && p.v2 && !bound {
+			if n, valid := pluginFormula(str(expr), p.data); valid {
+				return n
+			}
+			p.invalidFormula = true
+			return pluginMissing(shape, level)
+		}
 		if path, ok := v["$"].(string); ok && len(v) == 1 && !bound {
 			var val any
 			if !privatePluginPath(path) {
 				val = pluginBinding(p.data, path)
 			}
 			if val == nil {
-				switch shape {
-				case "keyValue.items", "list.items", "gallery.items", "table.rows", "steps.items", "compare.items":
-					if level != 0 {
-						return "—"
-					}
-					return []any{}
-				case "point", "progress.value", "progress.max":
-					return nil
-				default:
-					return "—"
-				}
+				return pluginMissing(shape, level)
 			}
 			return p.value(val, shape, true, level)
 		}
