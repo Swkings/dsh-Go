@@ -154,7 +154,21 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 		}
 		if method == "goal" {
 			agent, _ := args["agentId"].(string)
-			return c.WatchGoal(st.ctx, agent, func() { emit(true) })
+			ctx := st.ctx
+			if scope, scoped := args["scope"]; scoped {
+				var cancel context.CancelFunc
+				var err error
+				ctx, cancel, err = s.goalContext(ctx, c, agent, scope)
+				if err != nil {
+					return err
+				}
+				defer cancel()
+			}
+			return c.WatchGoal(ctx, agent, func() {
+				if ctx.Err() == nil {
+					emit(true)
+				}
+			})
 		}
 		return c.Duplex(st.ctx, method, args, st.inputs, emit)
 	}, func(err error) {

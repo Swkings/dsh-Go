@@ -3,6 +3,8 @@ package desktop
 import (
 	"context"
 	"errors"
+	"maps"
+	"strings"
 
 	"github.com/Swkings/dsh-Go/internal/dsh"
 )
@@ -33,6 +35,17 @@ func (s *Service) Tool(ctx context.Context, method string, args map[string]any) 
 	if err != nil {
 		return nil, err
 	}
+	if scope, scoped := args["scope"]; scoped && strings.HasPrefix(method, "goals/") {
+		agent, _ := args["agentId"].(string)
+		var cancel context.CancelFunc
+		ctx, cancel, err = s.goalContext(ctx, c, agent, scope)
+		if err != nil {
+			return nil, err
+		}
+		defer cancel()
+		args = maps.Clone(args)
+		delete(args, "scope")
+	}
 	if method == "goals/get" {
 		agent, _ := args["agentId"].(string)
 		return c.Goal(ctx, agent)
@@ -42,4 +55,15 @@ func (s *Service) Tool(ctx context.Context, method string, args map[string]any) 
 		return nil, nil
 	}
 	return result, err
+}
+
+// The task tool can select any session. The chat dock is tied to one snapshot,
+// even if the next Host has an identically named session and goal.
+func (s *Service) goalContext(ctx context.Context, c *dsh.Client, id string, scope any) (context.Context, context.CancelFunc, error) {
+	owner, target, err := s.chatTarget(id)
+	if err != nil || owner != c || target.key != scope {
+		return nil, nil, errDisconnected
+	}
+	ctx, cancel := commandContext(ctx, target)
+	return ctx, cancel, nil
 }
