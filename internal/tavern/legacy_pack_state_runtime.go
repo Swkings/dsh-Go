@@ -4,7 +4,7 @@ package tavern
 // A sibling with the same configuration cannot attest to this branch's once
 // records. In particular no saved prompt or other effect is adopted here.
 func (cfg *packStateConfig) validLegacyLedgers(saved fields) bool {
-	c := packEventComposition{hostState: cfg.definition(), root: cfg.composition.root}
+	c := packEventComposition{hostState: cfg.definition(), root: cfg.composition.root, story: cfg.story}
 	if !c.validHostValue(saved) {
 		return false
 	}

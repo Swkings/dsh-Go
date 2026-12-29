@@ -132,7 +132,7 @@ func (t tree) storyPanel(card fields, enabled bool) storyObject {
 	}
 	view["automaticEnabled"] = enabled
 	view["nodeId"] = leaf
-	if cfg != nil && cfg.historical {
+	if cfg != nil && cfg.historical || t[leaf].LegacyStoryAudit {
 		// Dart extras can include arbitrary author annotations and event
 		// payloads. Only the typed progress projection belongs in this view.
 		view["historical"] = true
@@ -249,6 +249,7 @@ func (run *modelTurn) settleStory(child int) error {
 			}
 			own["storyEffects"] = encoded(effects)
 			delete(own, "storyIssues")
+			t[child].LegacyStoryAudit = false
 		} else if d.inspect(runtime, exists)["valid"] == true {
 			issues = candidate["issues"].([]any)
 		}

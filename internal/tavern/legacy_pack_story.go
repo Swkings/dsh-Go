@@ -39,7 +39,8 @@ func (m *migration) loadLegacyConfigs(ctx context.Context, db *sql.DB, t tree, c
 		if json.Unmarshal(state[packConfigKey], &id) != nil || len(id) != sha256.Size*2 {
 			continue
 		}
-		if state[storyKey] == nil {
+		vars, _ := storyJSON(state["messageVariables"]).(storyObject)
+		if _, hasState := vars["dshgo"]; state[storyKey] == nil || hasState {
 			if t[0].Group != nil || state["messageVariables"] == nil || len(m.migratedBindings) == 0 {
 				continue
 			}
@@ -51,6 +52,7 @@ func (m *migration) loadLegacyConfigs(ctx context.Context, db *sql.DB, t tree, c
 			}
 			// The configuration covers declarations, not the separate audit
 			// text. A local state edit can replace this ID but keep that text.
+			t[i].LegacyStoryAudit = t[0].PackStates[id].Story != nil
 			t[i].LegacyPackEventAudit = slices.ContainsFunc(t[0].PackStates[id].Bindings, func(d packStateDeclaration) bool {
 				return d.EventRules != nil
 			})

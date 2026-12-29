@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"slices"
 	"strings"
 )
 
@@ -31,9 +32,13 @@ func (m *migration) loadLegacyPackState(ctx context.Context, db *sql.DB, t tree,
 	if !ok {
 		return err
 	}
+	chapter := s.readLegacyStory(sources)
+	if !s.declaresState() && (s.Host == nil || chapter.bindingID == "") {
+		return nil
+	}
 	s.LegacyCheck = s.configID()
 	cfg := s.compile(id)
-	if cfg.id == "" || !s.declaresState() || !c.matchesStateComposition(host, refs, cfg) {
+	if cfg.id == "" || !c.matchesStateComposition(host, refs, cfg, chapter) {
 		return nil
 	}
 	if t[0].PackStates == nil {
@@ -41,6 +46,27 @@ func (m *migration) loadLegacyPackState(ctx context.Context, db *sql.DB, t tree,
 	}
 	t[0].PackStates[id] = s
 	return nil
+}
+
+func (s *packStateSnapshot) readLegacyStory(sources []storyObject) packStateField {
+	// Dart replaces the entire story at each declaration. Check the last
+	// source and each displaced owner in reverse declaration order.
+	chapter := packStateField{path: "/story", sourcePath: "/story"}
+	for i, source := range slices.Backward(sources) {
+		own, _ := source["raw"].(storyObject)
+		if raw, declared := own["story"]; declared {
+			id := ""
+			if i != 0 {
+				id = s.Bindings[i-1].BindingID
+			}
+			if s.Story == nil {
+				s.Story, chapter.bindingID = encoded(raw), id
+			} else {
+				chapter.shadowed = append(chapter.shadowed, id)
+			}
+		}
+	}
+	return chapter
 }
 
 // Compare the whole ordered scope set, not just the rows named by a snapshot.
@@ -139,9 +165,9 @@ func (d *packStateDeclaration) readLegacyState(source storyObject, raw string) b
 	if len(patches) > 0 {
 		d.SchemaPatches = encoded(manifest["schemaPatches"])
 	}
+	own, _ := ext.(storyObject)
 	if present {
-		own, _ := ext.(storyObject)
-		if !legacyStateOnly(own, true) {
+		if !legacyStateCarrier(own, true) {
 			return false
 		}
 		if director, ok := own["director"].(storyObject); ok {
@@ -155,5 +181,5 @@ func (d *packStateDeclaration) readLegacyState(source storyObject, raw string) b
 			d.State = encoded(state)
 		}
 	}
-	return d.State != nil || d.SchemaPatches != nil || d.EventRules != nil
+	return d.State != nil || d.SchemaPatches != nil || d.EventRules != nil || own["story"] != nil
 }

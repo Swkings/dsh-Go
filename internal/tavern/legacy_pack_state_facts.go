@@ -1,6 +1,6 @@
 package tavern
 
-func legacyStateOnly(own storyObject, pack bool) bool {
+func legacyStateCarrier(own storyObject, pack bool) bool {
 	if own == nil || !storyVersionOne(storyDefault(own, "v", 1)) {
 		return false
 	}
@@ -10,6 +10,12 @@ func legacyStateOnly(own storyObject, pack bool) bool {
 		}
 		block, ok := value.(storyObject)
 		if pack && key == "director" && len(block) == 1 && block["eventRules"] != nil {
+			continue
+		}
+		if key == "story" {
+			if d := parseStory(value, 1); d == nil || len(d.issues) != 0 {
+				return false
+			}
 			continue
 		}
 		if key != "state" || !ok {
@@ -31,12 +37,12 @@ func (c legacyIdentity) matchesStateHost(id string, source, extensions storyObje
 		stateEqual(x["conflicts"], []any{}) && stateEqual(c.mapping, []any{}) &&
 		source["kind"] == "card" && source["characterId"] == id && stateEqual(source["roles"], []any{"host"}) &&
 		declared == present && source["rawPresent"] == present && stateEqual(raw, old) && stateEqual(source["raw"], raw) &&
-		(!present || legacyStateOnly(host, false))
+		(!present || legacyStateCarrier(host, false))
 }
 
 // Dart records both the effective value and the owner of each field and
 // rule slot. Check both: equal-looking rules may have different once keys.
-func (c legacyIdentity) matchesStateComposition(host storyObject, refs map[string]storyObject, cfg *packStateConfig) bool {
+func (c legacyIdentity) matchesStateComposition(host storyObject, refs map[string]storyObject, cfg *packStateConfig, chapter packStateField) bool {
 	actual := cfg.composition
 	x := c.identity
 	facts := legacyConfigFacts(x)
@@ -47,7 +53,7 @@ func (c legacyIdentity) matchesStateComposition(host storyObject, refs map[strin
 		!stateEqual(facts["/references"]["items"], []any{}) {
 		return false
 	}
-	for _, path := range []string{"/story", "/director/secretSlots", "/director/every", "/tools", "/references", "/components/custom", "/dice/skills"} {
+	for _, path := range []string{"/director/secretSlots", "/director/every", "/tools", "/references", "/components/custom", "/dice/skills"} {
 		if facts[path]["present"] != false {
 			return false
 		}
@@ -68,6 +74,16 @@ func (c legacyIdentity) matchesStateComposition(host storyObject, refs map[strin
 		old := owners[field.path]
 		delete(owners, field.path)
 		return field.matchesLegacyOwner(old, refs)
+	}
+	story := facts["/story"]
+	if story["present"] != (cfg.story != nil) {
+		return false
+	}
+	if cfg.story != nil {
+		if story["executable"] != true || !stateEqual(story["source"], refs[chapter.bindingID]) || !match(chapter) {
+			return false
+		}
+		effective["story"] = storyJSON(cfg.snapshot.Story)
 	}
 	if version, explicit := host["v"]; explicit {
 		if !match(packStateField{path: "/v", sourcePath: "/v"}) {

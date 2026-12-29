@@ -91,7 +91,7 @@ func (t tree) composePackStory(card fields, packs directorPacks, sources []packD
 }
 
 func (cfg *packStateConfig) storyConfig() *packStoryConfig {
-	return &packStoryConfig{id: cfg.id, story: cfg.story, state: cfg, fallback: cfg.fallback}
+	return &packStoryConfig{id: cfg.id, story: cfg.story, state: cfg, fallback: cfg.fallback, historical: cfg.snapshot.LegacyCheck != ""}
 }
 
 func (t tree) savedPackStory(leaf int) (*packStoryConfig, bool) {
@@ -146,6 +146,10 @@ func (cfg *packStoryConfig) accepts(t tree, leaf int, saved fields) bool {
 		return false
 	}
 	previous, valid := t.savedPackState(leaf)
+	if cfg.historical {
+		// A verified archive can be inspected without activating its bindings.
+		return valid && previous != nil && previous.id == cfg.id
+	}
 	return valid && cfg.state.permits(previous, saved, false)
 }
 
