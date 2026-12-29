@@ -174,6 +174,7 @@ func (s *Service) ConnectLocal(ctx context.Context) (string, error) {
 func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	s.mu.Lock()
 	s.petAsks.active = nil
+	s.petAsks.computer = nil
 	s.petAsks.clearPreview()
 	if cancel := s.petAsks.cancel; cancel != nil {
 		cancel()

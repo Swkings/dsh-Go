@@ -40,6 +40,10 @@ type PairConnection struct {
 func (s *Service) ConnectSaved(ctx context.Context, key string, find bool) (PairConnection, error) {
 	s.switchMu.Lock()
 	defer s.switchMu.Unlock()
+	return s.connectSaved(ctx, key, find)
+}
+
+func (s *Service) connectSaved(ctx context.Context, key string, find bool) (PairConnection, error) {
 	session, err := s.identity.Reconnect(ctx, s.computers, key, find)
 	if err != nil {
 		return PairConnection{}, err

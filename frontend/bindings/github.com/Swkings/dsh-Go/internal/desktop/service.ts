@@ -182,6 +182,10 @@ export function ConnectPair(link: string, name: string, relayToken: string, reme
     return $Call.ByID(3407030033, link, name, relayToken, remember);
 }
 
+export function ConnectPetComputer(ticket: string, id: string): $CancellablePromise<$models.PairConnection> {
+    return $Call.ByID(1635972355, ticket, id);
+}
+
 /**
  * Keep the original loopback authority for both the login cookie and mux.
  * No plaintext forwarding socket is exposed on the client.

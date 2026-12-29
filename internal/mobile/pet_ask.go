@@ -24,14 +24,15 @@ type PetPending struct {
 }
 
 type PetAskReply struct {
-	Preview string      `json:"preview,omitempty"`
-	Reply   string      `json:"reply,omitempty"`
-	Offer   string      `json:"offer,omitempty"`
-	Title   string      `json:"title,omitempty"`
-	Host    string      `json:"host,omitempty"`
-	Issue   string      `json:"issue,omitempty"`
-	New     bool        `json:"new"`
-	Pending *PetPending `json:"pending,omitempty"`
+	Computers []string    `json:"computers,omitempty"`
+	Preview   string      `json:"preview,omitempty"`
+	Reply     string      `json:"reply,omitempty"`
+	Offer     string      `json:"offer,omitempty"`
+	Title     string      `json:"title,omitempty"`
+	Host      string      `json:"host,omitempty"`
+	Issue     string      `json:"issue,omitempty"`
+	New       bool        `json:"new"`
+	Pending   *PetPending `json:"pending,omitempty"`
 }
 
 type petEndpoint struct {
@@ -54,9 +55,10 @@ func BindPetAsk(handle func(context.Context, PetAskRequest) PetAskReply) func() 
 }
 
 func petExchange(input []byte) []byte {
-	// Absence or null must never choose the first answer on a user's behalf.
+	// Absence or null must never choose the first answer or computer.
 	req := PetAskRequest{Index: -1}
-	if !utf8.Valid(input) || json.Unmarshal(input, &req) != nil || req.Action == "" || req.Decision == "answer" && req.Index < 0 {
+	if !utf8.Valid(input) || json.Unmarshal(input, &req) != nil || req.Action == "" ||
+		(req.Decision == "answer" || req.Action == "chooseComputer") && req.Index < 0 {
 		return []byte(`{"issue":"invalid"}`)
 	}
 	endpoint := petWindow.Load()

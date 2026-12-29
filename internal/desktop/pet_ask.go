@@ -20,10 +20,11 @@ import (
 // Serialize native actions, but allow closing the window to revoke a
 // request during a network read. Service.mu guards active and cancel.
 type petAskState struct {
-	op      sync.Mutex
-	active  *petOffer
-	preview *petPreview
-	cancel  context.CancelFunc
+	op       sync.Mutex
+	active   *petOffer
+	preview  *petPreview
+	computer *petComputer
+	cancel   context.CancelFunc
 }
 
 type petOffer struct {
@@ -33,6 +34,7 @@ type petOffer struct {
 	scope         *chatScope
 	requestID     string
 	content       [32]byte
+	computers     []string
 }
 
 // Titles and user-defined host labels may contain private prompts. Use
@@ -97,6 +99,9 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 		return mobile.PetAskReply{Issue: "busy"}
 	}
 	defer state.op.Unlock()
+	if req.Action == "computers" || req.Action == "chooseComputer" {
+		return s.petComputers(ctx, req)
+	}
 	s.mu.Lock()
 	c, err := s.activeLocked()
 	if err != nil {
@@ -107,6 +112,7 @@ func (s *Service) petAsk(ctx context.Context, req mobile.PetAskRequest) mobile.P
 	o := state.active
 	switch req.Action {
 	case "current", "new":
+		state.computer = nil
 		state.clearPreview()
 		o = &petOffer{key: rand.Text(), host: s.petHostLocked(c), generation: s.connectionGeneration}
 		if st := s.streams["chat"]; req.Action == "current" && st != nil && st.chat != nil && st.chat.ctx.Err() == nil {
