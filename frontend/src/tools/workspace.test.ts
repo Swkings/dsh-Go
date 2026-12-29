@@ -9,6 +9,7 @@ import { WorkspaceFeed } from "../workspaceFeed"
 
 const service = vi.hoisted(() => ({ Companion: vi.fn(), PreviewImage: vi.fn(), Tool: vi.fn() }))
 const unarchive = vi.hoisted(() => vi.fn())
+const setSessionsPinned = vi.hoisted(() => vi.fn())
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 vi.mock("@wailsio/runtime", () => ({ System: { IsMobile: () => false } }))
 vi.mock("../api", () => ({
@@ -21,6 +22,7 @@ vi.mock("../api", () => ({
     sessions: async () => [{ sessionId: "here" }, { sessionId: "there" }],
     promptConnection: async () => "owner",
     unarchiveSession: unarchive,
+    setSessionsPinned,
   },
 }))
 
@@ -140,5 +142,35 @@ test("memory edits use the book revision and keep a conflicted draft", async () 
     }),
   )
   expect(document.querySelector("textarea")?.value).toBe("喜欢读书")
+  if (stop) stop()
+})
+
+test("工作区操作针对单个物理会话，失联时不重试也不报告成功", async () => {
+  document.body.append(root)
+  const feed = new WorkspaceFeed(vi.fn())
+  feed.loaded = true
+  feed.archive = new SessionArchive(() => true)
+  feed.pinned = ["here"]
+  feed.archive.pins.sync(feed.pinned)
+  feed.spaces.set("one", {
+    workspaceId: "one",
+    path: "/sample",
+    title: "Sample",
+    sessionIds: ["here", "there"],
+  })
+  const stop = workspaces.mount(root, { ...ctx, workspaces: feed })
+  await Promise.resolve()
+  const byLabel = (label: string) => [...root.querySelectorAll("button")].find(b => b.textContent === label)!
+  setSessionsPinned.mockResolvedValueOnce(1)
+  byLabel("取消置顶").click()
+  await vi.waitFor(() => expect(ctx.notify).toHaveBeenCalledWith("已取消置顶 1 个对话"))
+  expect(setSessionsPinned).toHaveBeenCalledExactlyOnceWith("owner", ["here"], false)
+  setSessionsPinned.mockRejectedValueOnce(new Error("private host error"))
+  byLabel("置顶").click()
+  await vi.waitFor(() =>
+    expect(ctx.notify).toHaveBeenCalledWith("置顶设置已确认 0 项，1 项未确认。请核对列表。"),
+  )
+  expect(setSessionsPinned).toHaveBeenCalledTimes(2)
+  expect(setSessionsPinned).toHaveBeenLastCalledWith("owner", ["there"], true)
   if (stop) stop()
 })
