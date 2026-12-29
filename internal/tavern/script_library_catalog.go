@@ -23,6 +23,7 @@ type Script struct {
 	ButtonsEnabled bool           `json:"buttonsEnabled"`
 	Buttons        []ScriptButton `json:"buttons"`
 	Digest         string         `json:"digest"`
+	ReplyAvailable bool           `json:"replyAvailable,omitempty"`
 }
 
 type ScriptButton struct {
@@ -124,7 +125,13 @@ func (l *Library) ChatScripts(cardID, id, characterID string) (ScriptCatalog, er
 	if err != nil {
 		return ScriptCatalog{}, err
 	}
-	return l.chatScripts(cardID, id, characterID, t)
+	catalog, err := l.chatScripts(cardID, id, characterID, t)
+	if r := l.lastReply; r != nil && !r.claimed && r.card == cardID && r.chat == id {
+		for i, s := range catalog.Scripts {
+			catalog.Scripts[i].ReplyAvailable = r.candidates[s.Digest]
+		}
+	}
+	return catalog, err
 }
 
 func (l *Library) chatScripts(cardID, id, characterID string, t tree) (ScriptCatalog, error) {

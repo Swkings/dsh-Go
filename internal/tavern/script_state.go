@@ -77,6 +77,7 @@ func (s Script) hasButton(name string) bool {
 
 type scriptSelection struct {
 	card, chat, digest, button string
+	reply                      string
 }
 
 // The caller holds l.mu only for snapshot and publication. A button can
@@ -96,7 +97,18 @@ func (l *Library) selectedScript(key scriptSelection) (Script, tree, string, err
 	if err != nil {
 		return Script{}, nil, "", errShelfStorage
 	}
-	_, _, err = l.directorCard(path)
+	if key.reply != "" {
+		if !l.lastReply.matches(key) || l.lastReply.leaf != t.leaf() || t.protectedBranch(t.leaf()) {
+			return Script{}, nil, "", errScriptStale
+		}
+		var host hostGameplay
+		host, err = l.hostGameplay(path, t)
+		if err == nil && host.story != nil && host.story.protected {
+			return Script{}, nil, "", errScriptProtected
+		}
+	} else {
+		_, _, err = l.directorCard(path)
+	}
 	if errors.Is(err, errDirectorProtected) {
 		return Script{}, nil, "", errScriptProtected
 	}

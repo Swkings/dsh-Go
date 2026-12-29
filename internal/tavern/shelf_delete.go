@@ -229,6 +229,7 @@ func (l *Library) removeShelfRecords(root, target string, paths []string, member
 	// Migration IDs are deterministic. Neither an old preview nor an undo
 	// token may attach data to a future reimport at the same path.
 	l.selection = nil
+	l.lastReply = nil
 	for path := range l.directors {
 		if path == target || filepath.Dir(path) == target {
 			l.stopDirector(path)

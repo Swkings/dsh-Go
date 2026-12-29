@@ -21,7 +21,7 @@ func addScript(t *testing.T, l *Library, card, id, content string) scriptSelecti
 	if err != nil || len(items.Scripts) != 1 {
 		t.Fatal("missing catalog", err)
 	}
-	return scriptSelection{card, id, items.Scripts[0].Digest, ""}
+	return scriptSelection{card: card, chat: id, digest: items.Scripts[0].Digest}
 }
 
 func TestScriptSelectedBranch(t *testing.T) {

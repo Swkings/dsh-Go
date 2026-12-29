@@ -73,6 +73,7 @@ func decodeV3Card(id string, data fields) (macroCard, error) {
 	var rules any
 	json.Unmarshal(ext["regex_scripts"], &rules)
 	card.rules = regexRows(rules)
+	card.mayHaveScripts = ext["tavern_helper"] != nil || ext["TavernHelper_scripts"] != nil
 	return card, nil
 }
 
@@ -111,9 +112,11 @@ func decodeMacroCard(id string, raw []byte) (macroCard, error) {
 		CreatorNotes string `json:"creator_notes"`
 		Version      string `json:"character_version"`
 		Extensions   struct {
-			Talk  any                     `json:"talkativeness"`
-			Depth struct{ Prompt string } `json:"depth_prompt"`
-			Rules any                     `json:"regex_scripts"`
+			Talk   any                     `json:"talkativeness"`
+			Depth  struct{ Prompt string } `json:"depth_prompt"`
+			Rules  any                     `json:"regex_scripts"`
+			Helper json.RawMessage         `json:"tavern_helper"`
+			Legacy json.RawMessage         `json:"TavernHelper_scripts"`
 		}
 	}
 	json.Unmarshal(raw, &details)
@@ -121,7 +124,8 @@ func decodeMacroCard(id string, raw []byte) (macroCard, error) {
 		data.Talk = details.Extensions.Talk
 	}
 	card.Talkativeness = cardTalkativeness(data.Talk)
-	return macroCard{Card: card, notes: details.CreatorNotes, version: details.Version, depth: details.Extensions.Depth.Prompt, rules: regexRows(details.Extensions.Rules)}, nil
+	return macroCard{Card: card, notes: details.CreatorNotes, version: details.Version, depth: details.Extensions.Depth.Prompt,
+		rules: regexRows(details.Extensions.Rules), mayHaveScripts: details.Extensions.Helper != nil || details.Extensions.Legacy != nil}, nil
 }
 
 func cardTalkativeness(value any) float64 {

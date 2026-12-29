@@ -154,13 +154,15 @@ func (lib *scriptLibrary) rows() []any {
 	return lib.index[""].raw["scripts"].([]any)
 }
 
+const scriptsFile = "scripts.json"
+
 func (l *Library) readScripts() (*scriptLibrary, error) {
 	root, err := l.root()
 	if err != nil {
 		return nil, err
 	}
 	lib := &scriptLibrary{
-		path:  filepath.Join(root, "scripts.json"),
+		path:  filepath.Join(root, scriptsFile),
 		index: map[string]scriptNode{"": {raw: scriptRow{"type": "folder", "scripts": []any{}}}},
 	}
 	raw, err := os.ReadFile(lib.path)
@@ -190,6 +192,7 @@ func (l *Library) editScripts(edit func(*scriptLibrary) error) error {
 	if err != nil || os.MkdirAll(filepath.Dir(lib.path), 0700) != nil || save(lib.path, raw) != nil {
 		return errShelfStorage
 	}
+	l.lastReply = nil
 	return nil
 }
 

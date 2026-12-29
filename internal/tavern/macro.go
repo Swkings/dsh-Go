@@ -21,6 +21,7 @@ type macroCard struct {
 	notes, depth, version string
 	rules                 []regexRule
 	profile               regexProfile
+	mayHaveScripts        bool
 }
 
 type macroContext struct {

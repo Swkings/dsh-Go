@@ -18,6 +18,12 @@ func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptv
 	if l.closed || ctx.Err() != nil {
 		return scriptvm.Input{}, context.Canceled
 	}
+	if key.reply != "" {
+		if !l.lastReply.matches(key) || l.lastReply.claimed {
+			return scriptvm.Input{}, errScriptStale
+		}
+		l.lastReply.claimed = true
+	}
 	s, t, _, err := l.selectedScript(key)
 	if err != nil {
 		return scriptvm.Input{}, err
@@ -26,7 +32,7 @@ func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptv
 	if err != nil {
 		return scriptvm.Input{}, err
 	}
-	in := scriptvm.Input{ID: s.ID, Name: s.Name, Content: s.Content, Button: key.button, Variables: variables, Messages: []scriptvm.Message{}}
+	in := scriptvm.Input{ID: s.ID, Name: s.Name, Content: s.Content, Button: key.button, MessageReceived: key.reply != "", Variables: variables, Messages: []scriptvm.Message{}}
 	for i := t[0].Next; i != 0; i = t[i].Next {
 		n := t[i]
 		if n.visible() {
@@ -37,7 +43,10 @@ func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptv
 }
 
 func (l *Library) RunScript(ctx context.Context, cardID, id, digest, button string) (ScriptResult, error) {
-	key := scriptSelection{cardID, id, digest, button}
+	return l.runScript(ctx, scriptSelection{card: cardID, chat: id, digest: digest, button: button})
+}
+
+func (l *Library) runScript(ctx context.Context, key scriptSelection) (ScriptResult, error) {
 	in, err := l.scriptInput(ctx, key)
 	if err != nil {
 		return ScriptResult{}, err

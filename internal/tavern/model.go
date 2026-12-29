@@ -36,7 +36,11 @@ func (l *Library) Generate(ctx context.Context, cardID, id, text string, channel
 		return Chat{}, errors.New("tavern/group-requires-send")
 	}
 	run.captureDirector(channel, helper, "normal")
-	return run.generate(ctx, cardID, text, "normal", channel, emit)
+	chat, err := run.generate(ctx, cardID, text, "normal", channel, emit)
+	if err == nil && run.receipt != nil {
+		run.offerScriptReply(ctx, &chat)
+	}
+	return chat, err
 }
 
 func (l *Library) Regenerate(ctx context.Context, cardID, id string, node int, channel, helper Channel, emit func(string)) (Chat, error) {
@@ -87,6 +91,8 @@ type modelTurn struct {
 	director       *directorPlan
 	auxiliary      Channel
 	more           bool
+	receipt        *scriptReply
+	mayHaveScripts bool
 }
 
 func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
@@ -120,11 +126,16 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 		l.busy = make(map[string]bool)
 	}
 	l.busy[id] = true
+	// A new turn takes precedence even if the earlier model answers later.
+	l.lastReply = nil
+	if group == nil && host.card != nil && (host.story == nil || !host.story.protected) {
+		l.lastReply = &scriptReply{card: cardID, chat: id}
+	}
 	parent := 0
 	for t[parent].Next != 0 {
 		parent = t[parent].Next
 	}
-	return &modelTurn{lib: l, id: id, host: cardID, path: path + ".tree", t: t, parent: parent, group: group, packs: packs}, nil
+	return &modelTurn{lib: l, id: id, host: cardID, path: path + ".tree", t: t, parent: parent, group: group, packs: packs, receipt: l.lastReply}, nil
 }
 
 func (run *modelTurn) end() {
@@ -315,6 +326,10 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 		return nil, err
 	}
 	run.parent = child
+	if strings.TrimSpace(turn.text) == "" {
+		run.receipt = nil
+	}
+	run.mayHaveScripts = turn.mayHaveScripts || turn.preset != nil && turn.preset.Scripts != nil
 	if schedule {
 		run.queueDirector()
 	}

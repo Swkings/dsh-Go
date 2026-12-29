@@ -20,6 +20,7 @@ type Library struct {
 	busy               map[string]bool
 	directors          map[string][]*directorJob
 	directorSaveErrors map[string]bool
+	lastReply          *scriptReply
 	closed             bool
 	continuing         map[string]int
 	deletions          map[string]deletedBranch
@@ -39,6 +40,7 @@ type Character struct {
 }
 
 type Chat struct {
+	ScriptReply     string    `json:"scriptReply,omitempty"`
 	RememberPending int       `json:"rememberPending,omitempty"`
 	DirectorEnabled bool      `json:"directorEnabled"`
 	UpdatedAt       int64     `json:"updatedAt"`
@@ -231,6 +233,7 @@ func (l *Library) newHeader(host, user string) (node, error) {
 func (l *Library) New(cardID, user, history string) (Chat, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.lastReply = nil
 	card, err := l.macroCard(cardID)
 	if err != nil {
 		return Chat{}, err
@@ -306,6 +309,7 @@ func (l *Library) New(cardID, user, history string) (Chat, error) {
 func (l *Library) Open(cardID, id string) (Chat, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.lastReply = nil
 	path, err := l.path(cardID, id)
 	if err != nil {
 		return Chat{}, err
