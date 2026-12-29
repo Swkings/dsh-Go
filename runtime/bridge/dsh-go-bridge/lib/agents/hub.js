@@ -1523,8 +1523,8 @@ export class AgentHub {
     return { ...settings, phone: this.#phone };
   }
 
-  async submit(key, input, placement = 'turn') {
-    const live = this.#require(key);
+  async submit(key, input, placement = 'turn', expectedInstanceId) {
+    const live = this.#require(key, expectedInstanceId);
     live.lastActive = Date.now();
     const fingerprint = createHash('sha256').update(JSON.stringify([placement, input.text, input.images])).digest('hex');
     const previous = live.submissions.get(input.clientMessageId);
@@ -1661,8 +1661,8 @@ export class AgentHub {
     return createHandoff(logOf(live), { key, backendId: live.backendId, sessionId: live.session.ref.sessionId });
   }
 
-  submission(key, clientMessageId) {
-    return this.#require(key).submissions.get(clientMessageId)?.receipt ?? null;
+  submission(key, clientMessageId, expectedInstanceId) {
+    return this.#require(key, expectedInstanceId).submissions.get(clientMessageId)?.receipt ?? null;
   }
 
   cancel(key, cause = 'user', target) {
@@ -1921,8 +1921,8 @@ export class AgentHub {
   }
 
   /** A file from the App, into the session's folder (file-upload.js). */
-  putFile(key, chunk) {
-    const live = this.#require(key);
+  putFile(key, chunk, expectedInstanceId) {
+    const live = this.#require(key, expectedInstanceId);
     return (live.uploads ??= new FileUploads(live.session.cwd)).put(chunk);
   }
 
@@ -2622,9 +2622,10 @@ export class AgentHub {
     };
   }
 
-  #require(key) {
+  #require(key, expectedInstanceId) {
     const live = this.#live.get(key);
-    if (live === undefined) throw new AgentError('not-live', 'this session is no longer running on the host');
+    if (live === undefined || (expectedInstanceId !== undefined && live.instanceId !== expectedInstanceId))
+      throw new AgentError('not-live', 'this session is no longer running on the host');
     return live;
   }
 

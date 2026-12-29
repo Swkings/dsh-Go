@@ -131,10 +131,17 @@ export async function agentSnapshot(hub, key) {
 }
 
 export function createAgentCommands(hub, {
+  fileOwner,
   attach = key => agentSnapshot(hub, key),
   push = () => {},
   catalog = async (backend, { cwd, locale }) => ({ sessions: await hub.sessions(backend, { cwd, locale }) }),
 } = {}) {
+  function checkAttachment({ key, expectedInstanceId, fileScope }) {
+    if (expectedInstanceId === undefined && fileScope === undefined) return;
+    const owner = fileOwner?.(key, expectedInstanceId, fileScope);
+    if (!owner || owner.aborted) throw bad('an attached session is required');
+    return owner;
+  }
   return {
     /** `defaults`: agent -> {model?, mode?, effort?}, for sessions agents open for each other. */
     async 'peer-defaults'(message) {
@@ -486,7 +493,8 @@ export function createAgentCommands(hub, {
       if (text === undefined || !clientMessageId) throw bad('input.text and input.clientMessageId are required');
       const placement = PLACEMENTS.has(message.placement) ? message.placement : 'turn';
       const images = message.input.images;
-      return hub.submit(str(message.key, 1024) ?? '', { text, clientMessageId, ...(images === undefined ? {} : { images }) }, placement);
+      checkAttachment(message);
+      return hub.submit(str(message.key, 1024) ?? '', { text, clientMessageId, ...(images === undefined ? {} : { images }) }, placement, message.expectedInstanceId);
     },
     async cancel(message) {
       return hub.cancel(str(message.key, 1024) ?? '', message.cause === 'interrupt' ? 'interrupt' : 'user', cancelTargetOf(message.target));
@@ -494,7 +502,8 @@ export function createAgentCommands(hub, {
     submission(message) {
       const clientMessageId = str(message.clientMessageId, 256);
       if (!clientMessageId) throw bad('clientMessageId is required');
-      return hub.submission(str(message.key, 1024) ?? '', clientMessageId);
+      checkAttachment(message);
+      return hub.submission(str(message.key, 1024) ?? '', clientMessageId, message.expectedInstanceId);
     },
     permission(message) {
       return hub.respondPermission(str(message.key, 1024) ?? '', str(message.requestId, 512) ?? '', decisionOf(message.decision));
@@ -593,9 +602,16 @@ export function createAgentCommands(hub, {
       return hub.saveInstructionFile(str(message.key, 1024) ?? '', path, text);
     },
     async 'put-file'(message) {
+      const key = str(message.key, 1024) ?? '', expected = message.expectedInstanceId;
+      const owner = checkAttachment(message);
+      const upload = str(message.upload, 64);
+      if (message.discard === true) {
+        if (!owner || !upload) throw bad('an owned upload is required');
+        return hub.putFile(key, { owner, upload, discard: true }, expected);
+      }
       const name = str(message.name, 1024), data = str(message.data, MAX_MESSAGE);
       if (!name || data === undefined) throw bad('name and data are required');
-      return hub.putFile(str(message.key, 1024) ?? '', { name, data, upload: str(message.upload, 64), more: message.more === true });
+      return hub.putFile(key, { name, data, upload, more: message.more === true, owner }, expected);
     },
   };
 }

@@ -1,7 +1,7 @@
 // Files the App hands a live session land under its folder's .dsh-go/uploads,
 // in one piece or in chunks, and nowhere else.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -27,10 +27,56 @@ async function fixture(t, Hub, commands, run) {
   t.after(async () => { await hub.dispose(); rmSync(root, { recursive: true, force: true }); });
   await hub.start({ backendId: 'codex', target: { kind: 'resume', sessionId: 'same', cwd } });
   const uploads = join(cwd, '.dsh-go', 'uploads');
-  return { cwd, uploads, hub, put: (message = {}) => run(ops, { op: 'put-file', key: 'codex/same', ...message }) };
+  const key = 'codex/same', expectedInstanceId = (await hub.view(key)).instanceId;
+  const guarded = signal => {
+    const commandsForOwner = commands(hub, { fileOwner: () => signal });
+    return message => run(commandsForOwner, { op: 'put-file', key, expectedInstanceId, ...message });
+  };
+  return { cwd, uploads, hub, guarded, put: (message = {}) => run(ops, { op: 'put-file', key, ...message }) };
 }
 
 for (const [name, Hub, commands, run] of [['host', HostHub, hostCommands, hostRun], ['bridge', BridgeHub, bridgeCommands, bridgeRun]]) {
+  test(`${name}: discard and attachment closure affect only this owner's unfinished files`, async t => {
+    const f = await fixture(t, Hub, commands, run);
+    const a = new AbortController(), b = new AbortController();
+    const put = f.guarded(a.signal), other = f.guarded(b.signal);
+    const start = { name: 'file.bin', data: b64('x'), more: true };
+    const { upload } = ok(await put(start));
+    fails(await other({ upload, discard: true }), 'not-found');
+    fails(await f.put({ ...start, upload }), 'not-found');
+    assert.deepEqual(ok(await put({ upload, discard: true })), { discarded: true });
+    assert.deepEqual(readdirSync(f.uploads), []);
+    const mine = ok(await put(start));
+    ok(await put({ ...start, ...mine, more: false }));
+    fails(await put({ ...mine, discard: true }), 'not-found');
+    ok(await put(start));
+    const theirs = ok(await other(start));
+    a.abort();
+    fails(await put(start), 'bad-request');
+    ok(await other({ ...start, ...theirs, more: false }));
+    assert.deepEqual(readdirSync(f.uploads).sort(), ['file-2.bin', 'file.bin']);
+  });
+
+  test(`${name}: an old instance cannot write, send or claim a delivery after reopening the same key`, async t => {
+    const f = await fixture(t, Hub, commands, run);
+    const put = f.guarded(new AbortController().signal);
+    await f.hub.close('codex/same');
+    await f.hub.start({ backendId: 'codex', target: { kind: 'resume', sessionId: 'same', cwd: f.cwd } });
+    fails(await put({ name: 'x', data: b64('x') }), 'not-live');
+    fails(await put({ op: 'submit', input: { text: 'x', clientMessageId: 'x' } }), 'not-live');
+    fails(await put({ op: 'submission', clientMessageId: 'x' }), 'not-live');
+    assert.equal(existsSync(f.uploads), false);
+  });
+
+  test(`${name}: scoped uploads cannot follow a redirected session upload directory`, { skip: process.platform === 'win32' }, async t => {
+    const f = await fixture(t, Hub, commands, run);
+    const put = f.guarded(new AbortController().signal);
+    mkdirSync(join(f.cwd, '.dsh-go'));
+    symlinkSync(f.cwd, f.uploads);
+    fails(await put({ name: 'escape', data: b64('x') }), 'bad-request');
+    assert.equal(existsSync(join(f.cwd, 'escape')), false);
+  });
+
   test(`${name}: a file lands in the session folder's uploads, kept out of git; a second of its name is numbered`, async t => {
     const f = await fixture(t, Hub, commands, run);
     const first = ok(await f.put({ name: 'notes.txt', data: b64('one') }));

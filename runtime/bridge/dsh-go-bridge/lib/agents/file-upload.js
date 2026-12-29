@@ -3,7 +3,7 @@
 // kept out of git. A channel frame is capped, so a large file arrives in
 // chunks: each but the last says `more`, and only the last publishes it.
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { AgentError } from './errors.js';
 
@@ -25,16 +25,28 @@ export class FileUploads {
   }
 
   /** One chunk of base64 `data`. With `more` the reply names the upload to go on with; without, the file's path. */
-  put({ name, data, upload, more }) {
+  put({ name, data, upload, more, owner, discard }) {
     let part = this.#unfinished.get(upload);
-    if (upload !== undefined && (!part || part.ended)) throw new AgentError('not-found', 'this upload is not in progress');
+    if (upload !== undefined && (!part || part.ended || part.owner !== owner)) throw new AgentError('not-found', 'this upload is not in progress');
+    if (owner) this.#checkPath(part);
+    if (discard) {
+      if (!owner || !part) throw new AgentError('bad-request', 'an owned upload is required');
+      this.#remove(part);
+      return { discarded: true };
+    }
     if (!part) {
       const id = randomUUID();
-      part = { id, name: fileName(name), file: join(this.#dir, `.${id}.part`) };
+      part = { id, name: fileName(name), file: join(this.#dir, `.${id}.part`), owner };
       mkdirSync(this.#dir, { recursive: true });
       const ignore = join(this.#root, '.gitignore');
-      if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
+      if (!existsSync(ignore)) writeFileSync(ignore, '*\n', { flag: 'wx' });
       this.#unfinished.set(id, part);
+      if (owner) {
+        part.cancel = () => {
+          try { this.#remove(part); } catch { /* Still owned for the hub's cleanup pass. */ }
+        };
+        owner.addEventListener('abort', part.cancel, { once: true });
+      }
     }
     appendFileSync(part.file, Buffer.from(data, 'base64'), { mode: 0o600 });
     if (more) return { upload: part.id };
@@ -43,6 +55,7 @@ export class FileUploads {
     part.ended = true;
     const path = this.#free(part.name);
     renameSync(part.file, path);
+    owner?.removeEventListener('abort', part.cancel);
     this.#unfinished.delete(part.id);
     return { path };
   }
@@ -56,12 +69,27 @@ export class FileUploads {
     }
   }
 
+  #checkPath(part) {
+    for (const path of [this.#root, this.#dir, part?.file]) {
+      if (path && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new AgentError('bad-request', 'the upload directory must be local to the session');
+      }
+    }
+  }
+
+  #remove(part) {
+    if (part.owner) this.#checkPath(part);
+    part.ended = true;
+    rmSync(part.file, { force: true });
+    part.owner?.removeEventListener('abort', part.cancel);
+    this.#unfinished.delete(part.id);
+  }
+
   dispose() {
     const failures = [];
     for (const [id, part] of this.#unfinished) {
       try {
-        rmSync(part.file, { force: true });
-        this.#unfinished.delete(id);
+        this.#remove(part);
       } catch (error) {
         // A locked part stays owned until the hub's shutdown pass.
         failures.push({ id, error });

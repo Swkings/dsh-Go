@@ -15,6 +15,7 @@
 // The server owns the hub; these routes borrow it, and closing them only
 // closes their sockets.
 import { acceptUpgrade } from '../ws.js';
+import { randomUUID } from 'node:crypto';
 import { AgentError } from './hub.js';
 import { agentString as str, createAgentCommands } from './commands.js';
 import { readAgentImage } from './image-bytes.js';
@@ -154,8 +155,13 @@ export function serve(connection, hub) {
         if (held === null) deliver(message);
         else held.push(message);
       });
-      attached.set(key, attachment);
       const { detach, ...view } = attachment;
+      const files = new AbortController();
+      attachment.files = files.signal;
+      attachment.fileScope = view.fileScope = randomUUID();
+      attachment.detach = () => { files.abort(); detach(); };
+      attached.set(key, attachment);
+      view.capabilities = { ...view.capabilities, fileUploads: 1 };
       // Iterating the array itself: an event held during the flush is flushed too.
       const release = () => { for (const message of held) deliver(message); held = null; };
       return { ...view, [SNAPSHOT]: { current, release } };
@@ -179,8 +185,13 @@ export function serve(connection, hub) {
     } };
   };
 
+  const fileOwner = (key, instance, scope) => {
+    const session = attached.get(key);
+    if (!session || session.instanceId !== instance || session.fileScope !== scope) throw cancelled();
+    return session.files;
+  };
   const ops = {
-    ...createAgentCommands(hub, { attach, push, catalog }),
+    ...createAgentCommands(hub, { attach, push, catalog, fileOwner }),
     link(message) {
       const peer = str(message.node, 64);
       if (!peer) throw new AgentError('bad-request', 'node is required');
@@ -197,6 +208,7 @@ export function serve(connection, hub) {
     async close(message) {
       const key = str(message.key, 1024) ?? '';
       attaching.delete(key);
+      attached.get(key)?.detach();
       attached.delete(key);
       await hub.close(key);
       return {};
