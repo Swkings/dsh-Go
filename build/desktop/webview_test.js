@@ -923,10 +923,31 @@
   ;(await wait("dialog button.primary", "添加")).click()
   await wait(".tool-card button", "新对话")
   const project = await wait(".session-workspace:not([hidden])")
-  project.selectedIndex = 1
-  project.dispatchEvent(new Event("change"))
+  while (!project.value) await new Promise((resolve) => setTimeout(resolve, 50))
   const chosenWorkspace = project.value
   if (!chosenWorkspace || !project.selectedOptions[0].text.includes(path.value)) return
+  await step()
+  ;(await wait(".tool-card button:enabled", "分组")).click()
+  const groupName = await wait('dialog[open] input[aria-label="分组名称"]')
+  groupName.value = "Harbor"
+  groupName.dispatchEvent(new Event("input"))
+  ;(await wait("dialog[open] button.primary:enabled", "新建分组")).click()
+  await wait('.session-workspace optgroup[label="Harbor"] option:checked')
+  ;(await wait(".tool-card button:enabled", "置顶")).click()
+  await wait('.session-workspace optgroup[label="已置顶"] option:checked')
+  const checkLayout = async state => {
+    while ((await (await fetch("/test-workspace-layout", { method: "POST" })).text()) !== state)
+      await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await checkLayout("pinned")
+  ;(await wait(".tool-card button:enabled", "取消置顶")).click()
+  await wait('.session-workspace optgroup[label="Harbor"] option:checked')
+  if (project.value !== chosenWorkspace) return
+  await checkLayout("grouped")
+  await step()
+  ;(await wait(".tool-page button", "添加文件夹")).click()
+  const recentFolder = await wait("dialog[open] .tool-row button", path.value.slice(0, path.value.lastIndexOf("/")))
+  recentFolder.closest("dialog").close()
   ;(await wait(".tool-card button", "新对话")).click()
   await step()
   ;(await wait(".session-row button[aria-current=true] + button")).click()
@@ -936,13 +957,18 @@
   await wait(".session-row", "WebView session")
   await step()
   document.querySelector("button[data-id=workspaces]").click()
-  await wait(".tool-page .tool-row button", "WebView session")
-  ;(await wait(".tool-page .tool-row button", "置顶")).click()
+  await wait(".tool-card button", "分组 · Harbor")
+  const sessionAction = async label => {
+    const session = await wait(".tool-page .tool-row button", "WebView session")
+    const buttons = session.closest(".tool-row").querySelectorAll("button")
+    Array.from(buttons).find(button => button.textContent === label).click()
+  }
+  await sessionAction("置顶")
   await wait(".session-list h3", "已置顶")
-  ;(await wait(".tool-page .tool-row button", "取消置顶")).click()
+  await sessionAction("取消置顶")
   while (document.querySelector(".session-list h3")?.textContent === "已置顶")
     await new Promise((resolve) => setTimeout(resolve, 50))
-  ;(await wait(".tool-page .tool-row button", "归档")).click()
+  await sessionAction("归档")
   ;(await wait("dialog[open] button.danger", "确定")).click()
   ;(await wait(".tool-page summary", "已归档")).click()
   if (document.querySelector(".session-list").textContent.includes("WebView session")) return

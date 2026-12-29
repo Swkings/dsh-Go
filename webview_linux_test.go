@@ -563,6 +563,19 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 						default:
 							w.WriteHeader(http.StatusConflict)
 						}
+					case "/test-workspace-layout":
+						state, err := service.LoadWorkspaceSelection()
+						org := state.Organization
+						if err != nil || org == nil || state.WorkspaceID == "" || org.Groups[state.WorkspaceID] != "Harbor" ||
+							len(org.Recent) != 1 || org.Recent[0] != filepath.Dir(workspace) {
+							w.WriteHeader(http.StatusConflict)
+							return
+						}
+						if len(org.Pinned) == 1 && org.Pinned[0] == state.WorkspaceID {
+							io.WriteString(w, "pinned")
+						} else if len(org.Pinned) == 0 {
+							io.WriteString(w, "grouped")
+						}
 					case "/test-session-seen":
 						saved, err := service.LoadSessionSeen()
 						rows, listErr := service.Sessions(r.Context())
@@ -659,7 +672,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "Tavern chat pack links", "Tavern alias edit",
 			"workshop theme and pet", "login and language switch", "optional speech bundle", "confirm voice bundle", "verify voice bundle", "voice service",
 			"guide draft", "profile preview", "profile readback", "profile code roundtrip", "default permission roundtrip", "discover and save provider", "remove provider key and route", "create disabled MCP", "find disabled MCP", "probe disabled MCP", "enable and remove MCP", "restore Agent preset",
-			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin and archive",
+			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "workspace group and pin readback", "recent folder", "session rename", "pin and archive",
 			"workspace archive actions",
 			"timeline checkpoint", "list skill sessions", "load project skills", "read skill details", "open skill target", "apply project skill to draft", "open workspace references", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "session usage", "native panel scoped to the current chat", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
 			"confirm plugin removal", "verify plugin removal", "native usage panel", "browse bundled market", "inspect local plugin archive", "compare installed plugins",
