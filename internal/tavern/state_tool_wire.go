@@ -21,6 +21,7 @@ type stateBatch struct {
 const stateToolArgumentLimit = 1 << 20
 
 type stateToolCalls struct {
+	snapshot                    *rollSnapshot
 	remember, memoryOnly        bool
 	calls                       map[int64]*stateToolCall
 	finish, blocked, unassigned string
@@ -64,6 +65,9 @@ func (s *stateToolCalls) observe(raw []byte, stream bool) {
 	if stream {
 		message = choice.Delta
 	}
+	if s.snapshot != nil {
+		s.snapshot.observe(message)
+	}
 	data := message["tool_calls"]
 	if data == nil {
 		return
@@ -91,6 +95,9 @@ func (s *stateToolCalls) add(raw json.RawMessage, index int64, stream bool) {
 		row = nil
 	}
 	funcOK := readObject(row["function"], &fn)
+	if s.snapshot != nil && storyJSON(fn["name"]) == "roll" {
+		s.snapshot.seen = true
+	}
 	part := fn["arguments"]
 	if stream {
 		var ok bool
@@ -173,17 +180,7 @@ func (call *stateToolCall) metadata(dst *string, raw json.RawMessage) {
 	}
 }
 
-func (s *stateToolCalls) batches() []stateBatch {
-	batches, _ := s.split()
-	return batches
-}
-
-// The response has one identity and argument budget across all tools.
-// A memory proposal never becomes an operation in the state ledger.
-func (s *stateToolCalls) split() ([]stateBatch, []rememberCandidate) {
-	if s == nil || len(s.calls) == 0 && s.unassigned == "" {
-		return nil, nil
-	}
+func (s *stateToolCalls) decodeArguments() (map[string]int, map[int64]string, string) {
 	ids := map[string]int{}
 	arguments := map[int64]string{}
 	blocked := s.blocked
@@ -202,6 +199,21 @@ func (s *stateToolCalls) split() ([]stateBatch, []rememberCandidate) {
 		}
 		arguments[index] = text
 	}
+	return ids, arguments, blocked
+}
+
+func (s *stateToolCalls) batches() []stateBatch {
+	batches, _ := s.split()
+	return batches
+}
+
+// The response has one identity and argument budget across all tools.
+// A memory proposal never becomes an operation in the state ledger.
+func (s *stateToolCalls) split() ([]stateBatch, []rememberCandidate) {
+	if s == nil || len(s.calls) == 0 && s.unassigned == "" {
+		return nil, nil
+	}
+	ids, arguments, blocked := s.decodeArguments()
 	if s.finish != "stop" && s.finish != "tool_calls" {
 		blocked = cmp.Or(blocked, "terminal-not-normal")
 	}
