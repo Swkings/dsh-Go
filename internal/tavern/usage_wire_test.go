@@ -219,3 +219,35 @@ data: [DONE]
 		}
 	}
 }
+
+func TestMultiRequestUsage(t *testing.T) {
+	const complete = `{"prompt_tokens":12,"prompt_cache_hit_tokens":3,"completion_tokens":7}`
+	for _, tc := range []struct {
+		last  string
+		valid bool
+	}{
+		{"", true}, {complete, true}, {"null", false}, {"false", false}, {`{"completion_tokens":7}`, false},
+		{`{"prompt_tokens":12,"prompt_tokens_details":{"cached_tokens":3},"completion_tokens":7}`, true},
+		{`{"prompt_tokens":9223372036854775807,"prompt_cache_hit_tokens":3,"completion_tokens":7}`, false},
+		{`{"prompt_tokens":12,"prompt_cache_hit_tokens":-1,"completion_tokens":7}`, false},
+	} {
+		var total wireUsage
+		for request := 1; request <= 2; request++ {
+			part := wireUsage{requested: "selected", startedAtMs: 1}
+			part.observe(response{Usage: []byte(complete)})
+			if request == 2 {
+				part.observe(response{Usage: []byte(tc.last)})
+			}
+			if part.last == nil {
+				t.Fatal("lost single request report")
+			}
+			total.include(request, part)
+		}
+		if (total.last != nil) != tc.valid {
+			t.Fatalf("wrong totals for %q", tc.last)
+		}
+		if tc.valid && (total.last.PromptTokens != 24 || total.last.CompletionTokens != 14 || total.last.CacheHitTokens != 6 || total.last.Model != "selected") {
+			t.Fatal("miscounted requests")
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 // A provider may report cumulative usage on several chunks, including a
 // trailing chunk with choices: []. Only the latest usage object is authoritative.
 type wireUsage struct {
+	complete    bool
 	requested   string
 	finish      string
 	startedAtMs int64
@@ -29,12 +30,19 @@ func (u *wireUsage) observe(frame response) {
 	decoder := json.NewDecoder(bytes.NewReader(frame.Usage))
 	decoder.UseNumber()
 	if decoder.Decode(&values) != nil || values == nil {
+		u.complete = false
 		return
 	}
 	cache := values["prompt_cache_hit_tokens"]
 	if cache == nil {
 		details, _ := values["prompt_tokens_details"].(map[string]any)
 		cache = details["cached_tokens"]
+	}
+	u.complete = true
+	for _, value := range []any{values["prompt_tokens"], cache, values["completion_tokens"]} {
+		if _, ok := storyInt(value); !ok {
+			u.complete = false
+		}
 	}
 	model := u.requested
 	json.Unmarshal(frame.Model, &model)
@@ -67,4 +75,29 @@ func reportedTokens(value any) int64 {
 		return math.MinInt64
 	}
 	return int64(f)
+}
+
+// A partial or overflowing sum would understate the cost of a multi-request
+// turn. Single-request reports keep the legacy normalization above.
+func (u *wireUsage) include(request int, part wireUsage) {
+	if request == 1 {
+		*u = part
+		return
+	}
+	u.finish = part.finish
+	if !u.complete || !part.complete {
+		u.complete = false
+		u.last = nil
+		return
+	}
+	a, b := u.last, part.last
+	if a.PromptTokens > math.MaxInt64-b.PromptTokens || a.CacheHitTokens > math.MaxInt64-b.CacheHitTokens || a.CompletionTokens > math.MaxInt64-b.CompletionTokens {
+		u.complete = false
+		u.last = nil
+		return
+	}
+	a.Model = u.requested
+	a.PromptTokens += b.PromptTokens
+	a.CacheHitTokens += b.CacheHitTokens
+	a.CompletionTokens += b.CompletionTokens
 }
