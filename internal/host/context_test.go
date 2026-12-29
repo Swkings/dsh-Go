@@ -32,13 +32,31 @@ const listing = () => ({
   instructionFiles:['AGENTS.md','New file.md'].map(name => ({path:join(cwd,name), scope:'project',exists:existsSync(join(cwd,name))}))
 })
 const backend = {id:'codex',descriptor:{label:'Fixture'}, async open(target){
+  let emit
   return {ref:{backendId:'codex',sessionId:target.sessionId}, cwd, status:'idle',
-    capabilities:{native:{},inventory:listing},subscribe:()=>()=>{},async dispose(){},
+    capabilities:{native:{},inventory:listing,
+      tasks:{
+        async readOutput(id){return 'tail '+id},
+        async stop(id){emit([{type:'task.end',taskId:id,status:'stopped'}]);return id==='compile'},
+      },
+      subagents:{
+        async interrupt(id){return id==='child'},
+        async history(id,window){
+          if(!window) return {events:[{type:'assistant.message',text:id}],hasOlder:true,skippedFromStart:40,sourceCursor:'opaque'}
+          if(window.count!==400||window.skipFromStart!==40||window.sourceCursor!=='opaque')throw new Error('bad window')
+          return {events:[{type:'user.message',text:'older'}],hasOlder:false}
+        },
+      }
+    },subscribe(fn){emit=fn;return()=>{}},async dispose(){},
     async submit(input,placement){
       appendFileSync(join(cwd,'deliveries'),JSON.stringify({input,placement})+'\n')
       return {accepted:true}
     },
     async history(){return [
+      {type:'task.start',taskId:'compile'},
+      {type:'task.start',taskId:'internal',hidden:true},
+      {type:'subagent.start',agentId:'child',parentCallId:'launch'},
+      {type:'subagent.start',agentId:'missing'},
       {type:'goal.change', operation:'set',goal:{id:'g',objective:'target',phase:'active'}},
       {type:'todo.write',items:[{content:'done',status:'completed'}, {content:'next',status:'pending'}]},
       {type:'tool.result',callId:'one',presentation:{card:'terminal',title:'check',output:'private',exitCode:3},isError:true},

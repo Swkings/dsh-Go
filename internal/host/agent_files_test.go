@@ -139,20 +139,20 @@ func TestAgentFileBoundaries(t *testing.T) {
 	ch := &Channel{}
 	caps := fields{"fileUploads": float64(1)}
 	view := fields{"key": "k", "instanceId": "i", "fileScope": "s", "cwd": t.TempDir(), "capabilities": caps}
-	ch.attachFiles(view)
+	ch.attachSession(view)
 	if view["fileScope"] != nil {
 		t.Fatal("paired session got a file scope")
 	}
 	ch.local = true
 	delete(caps, "fileUploads")
 	view["fileScope"] = "s"
-	ch.attachFiles(view)
+	ch.attachSession(view)
 	if view["fileScope"] != nil {
 		t.Fatal("old host got a file scope")
 	}
 	caps["fileUploads"] = float64(1)
 	view["fileScope"] = "s"
-	ch.attachFiles(view)
+	ch.attachSession(view)
 	args := fileChunk(fields{"clientMessageId": "r", "key": "k", "instanceId": "i", "fileScope": "s"}, 0, "file", 1, 0, []byte("x"))
 	for _, bad := range []fields{{"clientMessageId": ""}, {"index": 1}, {"offset": 1}, {"offset": 0.5}, {"size": 0}, {"size": 200<<20 + 1}, {"size": 2}, {"name": ".."}, {"name": "../outside"}, {"name": "c:\\path"}, {"name": "data\ntext"}, {"name": "x:y"}, {"data": "????"}} {
 		m := maps.Clone(args)
@@ -164,8 +164,8 @@ func TestAgentFileBoundaries(t *testing.T) {
 	if _, err := ch.Call(t.Context(), "put-file", args); err == nil {
 		t.Fatal("unscoped upload")
 	}
-	raw, _ := ch.files.Load("k")
-	state := raw.(*agentFileScope)
+	raw, _ := ch.attachments.Load("k")
+	state := raw.(*agentAttachment)
 	state.id = "r"
 	state.files = []agentUpload{{size: 200 << 20, path: "first"}, {size: 200 << 20, path: "second"}}
 	args["index"] = 2
