@@ -35,6 +35,7 @@ type fileCall struct {
 // Keep inputs only until the result arrives. Each follow/snapshot or history
 // page owns its trace, so a reused provider ID cannot cross conversations.
 type fileTrace struct {
+	created   string // A confirmed creation can have a path but no diff or display text.
 	calls     map[int64]*fileCall
 	approvals map[string]*fileCall
 	known     map[string]*fileWindow
@@ -65,6 +66,7 @@ func (f *fileTrace) find(id string, refs []any) (int64, *fileCall) {
 }
 
 func (f *fileTrace) message(e object, seq int64) *Message {
+	f.created = ""
 	m := durableMessage(e, seq)
 	data := obj(e["data"])
 	switch e["type"] {
@@ -126,6 +128,10 @@ func (f *fileTrace) message(e object, seq int64) *Message {
 			clear(f.known)
 			break
 		}
+		meta := obj(data["meta"])
+		if call.name == "write" && meta["operation"] == "create" {
+			f.created = createdPath(meta, "")
+		}
 		if call.args == nil {
 			break
 		}
@@ -133,7 +139,7 @@ func (f *fileTrace) message(e object, seq int64) *Message {
 		if m != nil {
 			text = m.Text
 		}
-		if change := f.change(call, obj(data["meta"]), text); change != nil {
+		if change := f.change(call, meta, text); change != nil {
 			if m == nil {
 				timestamp, _ := integer(e["time"])
 				m = &Message{Role: "tool", Seq: seq, Time: timestamp, ToolCallID: call.id}
@@ -185,6 +191,9 @@ func (f *fileTrace) change(call *fileCall, meta object, text string) *FileChange
 		}
 	}
 	change := &FileChange{Path: path, Created: created, Turn: call.turn}
+	if created {
+		f.created = createdPath(meta, path)
+	}
 	if whole {
 		f.known[key] = &fileWindow{start: 1, lines: contentLines(after)}
 	}

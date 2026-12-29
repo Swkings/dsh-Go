@@ -5,6 +5,7 @@ export type {
     AgentPreset,
     AgentPresets,
     Answer,
+    Artifact,
     Attachment,
     AutoResumeDecision,
     CommandInfo,
@@ -53,5 +54,6 @@ export type {
     TimelineReply,
     TimelineResult,
     TimelineTarget,
-    TranslationLimits
+    TranslationLimits,
+    TurnArtifacts
 } from "./models.js";

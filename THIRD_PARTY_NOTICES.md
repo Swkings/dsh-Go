@@ -97,7 +97,7 @@ used under the MIT License with the author's permission.
 | `app/lib/ui/engine_settings/namespace_copy.dart` | 官方设置页（`dsh-client-ui-settings-*`、`dsh-client-ui-chat`、`dsh-client-ui-conversation` 等）与各包 README 的中文文案 | 引擎设置项的中文文案 |
 | `app/lib/ui/common/think_glyph.dart` | `@deepseek-ai/dsh-web-frontend`（`IconThinkOutline`） | 思考图标轮廓 |
 | `packages/dsh_client/lib/src/binary_response.dart` | `@deepseek-ai/dsh-client-connection`（`parseBinaryResponse`） | 二进制结果解码 |
-| `packages/dsh_client/lib/src/deliverables.dart` | `@deepseek-ai/dsh-client-ui-deliverables`（`isPresentedData`、`isPresentedFile`、`presentedForClosing`） | 交付文件校验与按轮选取 |
+| `packages/dsh_client/lib/src/deliverables.dart`、`internal/dsh/artifacts.go` | `@deepseek-ai/dsh-client-ui-deliverables`（`isPresentedData`、`isPresentedFile`、`presentedForClosing`） | 交付文件校验与按轮选取 |
 | `runtime/patches/route-guard.diff` | `dsh-host-webserver` | 运行时构建时打到 DSH 上的补丁 |
 | `runtime/bridge/dsh-go-bridge/PRESET-NOTICE.txt`、`cordis.patch.yml`（shared rows） | `@deepseek-ai/dsh-web-app@0.2.2-rc.1` 的 `presets/standard.patch.yml` | 标准工具集预置的 NOTICE 与拷贝来源 |
 

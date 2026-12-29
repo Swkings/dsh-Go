@@ -8,6 +8,7 @@ import (
 )
 
 type Event struct {
+	Artifacts        []TurnArtifacts   `json:"artifacts,omitempty"`
 	ToolActive       bool              `json:"toolActive,omitempty"`
 	TurnEnd          string            `json:"turnEnd,omitempty"`
 	Todos            []TodoItem        `json:"todos,omitempty"`
@@ -150,6 +151,7 @@ type transcript struct {
 	fork            forkCandidate
 	approvals       approvalTrace
 	files           fileTrace
+	artifacts       artifactTrace
 	todos           todoProjection
 	turnRunning     bool
 	subagent        bool
@@ -196,7 +198,7 @@ func (t *transcript) apply(d delivery) error {
 				clear(t.approvals.pending)
 			}
 		}
-		m := t.files.message(e, seq)
+		m, artifacts := t.project(e, seq)
 		var finished *Message
 		if !t.subagent {
 			finished = t.fork.observe(e, seq, m)
@@ -220,7 +222,7 @@ func (t *transcript) apply(d delivery) error {
 					outcome = "stopped"
 				}
 			}
-			t.emit(Event{Type: "status", Todos: t.todos.items, Running: t.turnRunning, TurnEnd: outcome, Message: finished})
+			t.emit(Event{Type: "status", Todos: t.todos.items, Running: t.turnRunning, TurnEnd: outcome, Message: finished, Artifacts: artifacts})
 		}
 		var own *int64
 		if forkBoundary(e) {
@@ -243,9 +245,10 @@ func (t *transcript) apply(d delivery) error {
 }
 
 type Page struct {
-	Messages  []Message `json:"messages"`
-	BeforeSeq int64     `json:"beforeSeq"`
-	HasMore   bool      `json:"hasMore"`
+	Artifacts []TurnArtifacts `json:"artifacts,omitempty"`
+	Messages  []Message       `json:"messages"`
+	BeforeSeq int64           `json:"beforeSeq"`
+	HasMore   bool            `json:"hasMore"`
 }
 
 func (c *Client) History(ctx context.Context, id string, beforeSeq int64) (Page, error) {
@@ -267,6 +270,7 @@ func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
 		return Page{}, false, errProtocol
 	}
 	page := Page{Messages: []Message{}, HasMore: item["hasMore"] == true}
+	t.artifacts.cwd = str(obj(item["header"])["cwd"])
 	var running bool
 	for i, record := range records {
 		e := obj(obj(record)["event"])
@@ -284,7 +288,8 @@ func (t *transcript) readPage(item object, through int64) (Page, bool, error) {
 		if e["type"] == "turn/start" || e["type"] == "turn/end" {
 			running = e["type"] == "turn/start"
 		}
-		m := t.files.message(e, seq)
+		m, artifacts := t.project(e, seq)
+		page.Artifacts = append(page.Artifacts, artifacts...)
 		if !t.subagent {
 			if finished := t.fork.observe(e, seq, m); finished != nil {
 				for j := len(page.Messages) - 1; j >= 0; j-- {
@@ -324,7 +329,7 @@ func (t *transcript) snapshot(item object) error {
 	}
 	t.emit(Event{
 		Type: "snapshot", Subagent: t.subagent, Cursor: cursor, Todos: t.todos.items,
-		Messages: page.Messages, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
+		Messages: page.Messages, Artifacts: page.Artifacts, BeforeSeq: page.BeforeSeq, HasMore: page.HasMore,
 		Running: t.turnRunning, OwnForkPrompt: own, ToolActive: len(t.approvals.calls) > 0,
 	})
 	t.approvals.refresh(t.emit)

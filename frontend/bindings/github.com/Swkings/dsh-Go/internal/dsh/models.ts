@@ -23,6 +23,12 @@ export interface Answer {
     "custom"?: string;
 }
 
+export interface Artifact {
+    "path": string;
+    "origin": string;
+    "description"?: string;
+}
+
 /**
  * Only durable metadata belongs in the transcript. Inline bytes and arbitrary
  * properties on an image or file part never become WebView resources.
@@ -150,6 +156,7 @@ export interface Message {
 }
 
 export interface Page {
+    "artifacts"?: TurnArtifacts[] | null;
     "messages": Message[] | null;
     "beforeSeq": number;
     "hasMore": boolean;
@@ -418,4 +425,14 @@ export interface TranslationLimits {
     "maxTextChars": number;
     "provider": string;
     "targetLanguage": string;
+}
+
+/**
+ * Keep delivery separate from messages: neither an export nor a fork should
+ * acquire an extra assistant response when a turn ends.
+ */
+export interface TurnArtifacts {
+    "turn": number;
+    "endSeq": number;
+    "files": Artifact[] | null;
 }
