@@ -83,6 +83,7 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 		c.listApplied = read
 		c.routes = routes
 		c.search.replace(corpus)
+		c.starters.update(sessions)
 	}
 	c.mu.Unlock()
 	return sessions, nil

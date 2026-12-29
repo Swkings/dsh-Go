@@ -12,6 +12,7 @@ import (
 // Only presentation flags and insertable text cross this boundary. Never
 // forward the Host's raw configuration or executable action descriptors.
 type hiddenChatUI struct {
+	starters         chatStarters
 	QuickActions     chatQuickActions `json:"quickActions,omitzero"`
 	TurnFooter       bool             `json:"turnFooter"`
 	TokenCount       bool             `json:"tokenCount"`
@@ -58,6 +59,7 @@ func parseChatUI(text string) (hiddenChatUI, bool) {
 		}
 	}
 	hidden.QuickActions = parseQuickActions(fields["composer"])
+	copy(hidden.starters[:], uiTextActions(fields["emptyState"], "suggestions", len(hidden.starters)))
 	var hide []any
 	if json.Unmarshal(fields["hide"], &hide) == nil {
 		for _, key := range hide {
@@ -164,6 +166,10 @@ func (c *Client) readChatUI(ctx context.Context, id, file string) (hiddenChatUI,
 // WatchChatUI follows one active chat's Host, using the existing ready mux.
 // A replacement snapshot attaches its own observer with a different scope.
 func (c *Client) WatchChatUI(ctx context.Context, id string, emit func(any)) error {
+	return c.watchChatUI(ctx, id, nil, emit)
+}
+
+func (c *Client) watchChatUI(ctx context.Context, id string, changed <-chan struct{}, emit func(any)) error {
 	m := c.signalMux()
 	if m == nil || id == "" {
 		return errDisconnected
@@ -175,15 +181,28 @@ func (c *Client) WatchChatUI(ctx context.Context, id string, emit func(any)) err
 	if file == "" {
 		return nil
 	}
-	var previous *hiddenChatUI
+	var previous any
 	read := func() bool {
 		hidden, valid, err := c.readChatUI(ctx, id, file)
 		if err != nil || ctx.Err() != nil || c.signalMux() != m {
 			return false
 		}
-		if valid && (previous == nil || *previous != hidden) {
-			emit(hidden)
-			previous = &hidden
+		select {
+		case <-changed:
+			return false
+		default:
+		}
+		var next any
+		if changed != nil {
+			// Only the new-chat observer follows the list's chosen session.
+			next = hidden.starters
+		} else {
+			hidden.starters = chatStarters{}
+			next = hidden
+		}
+		if valid && next != previous {
+			emit(next)
+			previous = next
 		}
 		return true
 	}
@@ -209,6 +228,8 @@ func (c *Client) WatchChatUI(ctx context.Context, id string, emit func(any)) err
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-changed:
+			return nil
 		case <-m.done:
 			return errDisconnected
 		case <-done:

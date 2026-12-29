@@ -40,6 +40,7 @@ type Client struct {
 	search      searchCache
 	listRead    uint64
 	listApplied uint64
+	starters    starterScope
 }
 
 type HTTPError struct {

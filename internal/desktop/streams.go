@@ -98,7 +98,7 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 		if session, _ := args["sessionId"].(string); session == "" {
 			return errors.New("skills/unavailable")
 		}
-	case "chatUI", "hostTerminal/follow", "hostTerminal/retain":
+	case "chatUI", "chatStarters", "hostTerminal/follow", "hostTerminal/retain":
 	case "cordis", "plugins", "sessions", "goal", "terminal/attach", "terminal/retain", "job/list", "job/follow", "workspace/follow", "workspaceFiles/changes", "mcpManager/watch":
 	default:
 		return errors.New("dsh/unsupported-stream")
@@ -110,10 +110,13 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 				s.emit(key, map[string]any{"value": data})
 			}
 		}
-		if method == "cordis" || method == "plugins" || method == "skills" || method == "hostTerminal/follow" || method == "hostTerminal/retain" {
+		if method == "chatStarters" || method == "cordis" || method == "plugins" || method == "skills" || method == "hostTerminal/follow" || method == "hostTerminal/retain" {
 			connection, _ := args["connection"].(string)
 			if c != s.clientForConnection(connection) {
 				return errDisconnected
+			}
+			if method == "chatStarters" {
+				return c.WatchChatStarters(st.ctx, emit)
 			}
 			if method == "hostTerminal/follow" || method == "hostTerminal/retain" {
 				terminalID, _ := args["id"].(string)

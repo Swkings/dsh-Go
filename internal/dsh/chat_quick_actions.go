@@ -45,24 +45,51 @@ func trimUI(s string) string {
 }
 
 func parseQuickActions(raw json.RawMessage) (out chatQuickActions) {
+	for i, action := range uiTextActions(raw, "quickActions", len(out)) {
+		out[i] = quickText{Label: action.Title, Text: action.Text}
+	}
+	return
+}
+
+func uiLabel(value any) string {
+	return trimUI(quickControls.ReplaceAllString(quickBreaks.Replace(str(value)), ""))
+}
+
+func shortLabel(label string, limit int) string {
+	runes := []rune(label)
+	return trimUI(string(runes[:min(len(runes), limit)]))
+}
+
+func uiTextActions(raw json.RawMessage, key string, limit int) (out []chatStarter) {
 	if len(raw) == 0 {
 		return
 	}
-	var composer object
+	var section object
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	if decoder.Decode(&composer) != nil {
+	if decoder.Decode(&section) != nil {
 		return
 	}
-	count, n := 0, 0
-	for _, value := range list(composer["quickActions"]) {
-		if count == len(out) {
+	titleKey, titleLimit := "label", 10
+	if key == "suggestions" {
+		titleKey, titleLimit = "title", 20
+	}
+	count := 0
+	for _, value := range list(section[key]) {
+		if count == limit {
 			break
 		}
 		item := obj(value)
-		label := trimUI(quickControls.ReplaceAllString(quickBreaks.Replace(str(item["label"])), ""))
+		label := uiLabel(item[titleKey])
 		if label == "" {
 			continue
+		}
+		subtitle := ""
+		if raw, ok := item["subtitle"]; key == "suggestions" && ok {
+			subtitle = uiLabel(raw)
+			if subtitle == "" {
+				continue
+			}
 		}
 		action := obj(item["action"])
 		if action["type"] != "send" {
@@ -77,18 +104,17 @@ func parseQuickActions(raw json.RawMessage) (out chatQuickActions) {
 			continue
 		}
 		count++
-		if privacy.UnsafeLabel(label) || privacy.Sensitive(text) || quickReserved.MatchString(label) || quickReserved.MatchString(text) {
+		if privacy.UnsafeLabel(label) || privacy.UnsafeLabel(subtitle) || privacy.Sensitive(text) ||
+			quickReserved.MatchString(label) || quickReserved.MatchString(subtitle) || quickReserved.MatchString(text) {
 			continue
 		}
-		runes := []rune(label)
-		out[n] = quickText{Label: trimUI(string(runes[:min(len(runes), 10)])), Text: text}
-		n++
+		out = append(out, chatStarter{Title: shortLabel(label, titleLimit), Subtitle: shortLabel(subtitle, 40), Text: text})
 	}
 	return
 }
 
 // Other valid items consume a slot in the original client. Filtering before
-// the limit would expose ninth and later actions the author never saw.
+// the limit would expose later actions the author never saw.
 func occupiesQuickSlot(action object) bool {
 	switch action["type"] {
 	case "open":
