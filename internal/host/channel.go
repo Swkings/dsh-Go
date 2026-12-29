@@ -22,6 +22,7 @@ type Channel struct {
 	closed atomic.Bool
 	done   chan struct{}
 	calls  sync.Map // string request ID -> buffered reply
+	files  sync.Map // attached session key -> *agentFileScope
 	hive   hiveLink
 }
 
@@ -86,6 +87,10 @@ func (ch *Channel) read() {
 					call.(chan map[string]any) <- frame
 				}
 			} else if frame["op"] != nil {
+				if frame["op"] == "closed" {
+					key, _ := frame["key"].(string)
+					ch.files.Delete(key)
+				}
 				ch.emit(frame)
 			}
 		case []any:
@@ -104,6 +109,8 @@ func (ch *Channel) Call(ctx context.Context, op string, args map[string]any) (ma
 		return ch.watch(ctx, op, args)
 	case "handoff", "inventory", "instruction-file", "instruction-file-save":
 		return ch.sessionContext(ctx, op, args)
+	case "agent-file-stage", "agent-file-submit", "agent-file-cancel":
+		return ch.agentFile(ctx, op, args)
 	case "cancel":
 		if args["target"] == nil {
 			return nil, errors.New("missing-turn-target")
@@ -115,13 +122,20 @@ func (ch *Channel) Call(ctx context.Context, op string, args map[string]any) (ma
 	case "list", "settings", "install", "sessions", "preview", "open", "attach", "detach",
 		"close", "close-all", "submit", "submission", "permission", "question", "rename",
 		"capabilities", "model", "mode", "effort", "context", "compact", "goal", "commands",
-		"subagent-history", "subagent-stop", "task-stop", "task-output", "put-file",
+		"subagent-history", "subagent-stop", "task-stop", "task-output",
 		"ask-answer", "room-open", "room-say", "room-add", "room-assign", "room-answer",
 		"room-stop", "room-delete", "room-seat-rename", "room-seat-add", "room-seat-remove":
 	default:
 		return nil, errors.New("unknown-op")
 	}
+	if op == "detach" || op == "close" {
+		key, _ := args["key"].(string)
+		ch.files.Delete(key)
+	}
 	result, err := ch.request(ctx, op, args)
+	if err == nil && (op == "attach" || op == "open") {
+		ch.attachFiles(result)
+	}
 	if err == nil && op == "cancel" {
 		switch result["outcome"] {
 		case "unknown":
