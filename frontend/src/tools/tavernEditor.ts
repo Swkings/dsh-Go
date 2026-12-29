@@ -14,7 +14,7 @@ function area(label: string, initial = "") {
   return text
 }
 
-export function editCard(dialog: HTMLDialogElement, done: (card: Card) => void, card?: Card) {
+export function cardForm(dialog: HTMLElement, card?: Card) {
   const name = field(tr("角色名称"), "text", card?.name)
   const description = area(tr("角色设定"), card?.description)
   const greeting = area(tr("开场白，可用 {{user}} 和 {{char}}"), card?.first_mes)
@@ -34,42 +34,6 @@ export function editCard(dialog: HTMLDialogElement, done: (card: Card) => void, 
     alternatives.append(entry)
   }
   for (const text of card?.alternate_greetings ?? []) add(text)
-  const error = el("p", "problem")
-  const save = action(
-    tr("保存角色"),
-    async () => {
-      if (!dialog.open) return
-      if (!name.value.trim()) {
-        name.focus()
-        return
-      }
-      try {
-        if (card) {
-          await service.TavernUpdateCard({
-            ...card,
-            name: name.value.trim(),
-            nickname: nickname.value,
-            description: description.value,
-            personality: personality.value,
-            scenario: scenario.value,
-            first_mes: greeting.value,
-            alternate_greetings: [...alternatives.querySelectorAll("textarea")].map(input => input.value),
-            mes_example: examples.value,
-            system_prompt: system.value,
-            post_history_instructions: after.value,
-          })
-          if (dialog.open) done(card)
-        } else {
-          const created = await service.TavernCreateCard(name.value.trim(), description.value, greeting.value)
-          if (dialog.open) done(created)
-        }
-        dialog.close()
-      } catch (e) {
-        error.textContent = tavernError(e)
-      }
-    },
-    "primary",
-  )
   dialog.classList.add("tavern-editor")
   dialog.append(name, description, greeting)
   if (card) {
@@ -85,6 +49,53 @@ export function editCard(dialog: HTMLDialogElement, done: (card: Card) => void, 
       after,
     )
   }
+  return {
+    name,
+    read() {
+      if (!name.value.trim()) {
+        name.focus()
+        return
+      }
+      return {
+        name: name.value.trim(),
+        nickname: nickname.value,
+        description: description.value,
+        personality: personality.value,
+        scenario: scenario.value,
+        first_mes: greeting.value,
+        alternate_greetings: [...alternatives.querySelectorAll("textarea")].map(input => input.value),
+        mes_example: examples.value,
+        system_prompt: system.value,
+        post_history_instructions: after.value,
+      }
+    },
+  }
+}
+
+export function editCard(dialog: HTMLDialogElement, done: (card: Card) => void, card?: Card) {
+  const { name, read } = cardForm(dialog, card)
+  const error = el("p", "problem")
+  const save = action(
+    tr("保存角色"),
+    async () => {
+      if (!dialog.open) return
+      const values = read()
+      if (!values) return
+      try {
+        if (card) {
+          await service.TavernUpdateCard({ ...card, ...values })
+          if (dialog.open) done(card)
+        } else {
+          const created = await service.TavernCreateCard(values.name, values.description, values.first_mes)
+          if (dialog.open) done(created)
+        }
+        dialog.close()
+      } catch (e) {
+        error.textContent = tavernError(e)
+      }
+    },
+    "primary",
+  )
   dialog.append(error, row(save))
   dialog.showModal()
   name.focus()
