@@ -113,6 +113,29 @@ export interface ForkOutcome {
     "titleFailed": boolean;
 }
 
+/**
+ * A bundle is addressed by package name, but the same module may appear
+ * under several Loader entries. Never derive an entry ID from its module.
+ */
+export interface HostPlugin {
+    "id": string;
+    "name": string;
+    "description"?: string;
+    "version"?: string;
+    "enabled": boolean;
+    "installed": boolean;
+    "fiberPhase"?: string;
+    "readOnlyReason"?: string;
+    "issue"?: string;
+    "revision": string;
+}
+
+export interface HostPlugins {
+    "items": HostPlugin[] | null;
+    "application"?: string;
+    "issue"?: string;
+}
+
 export interface Image {
     "name": string;
     "mediaType": string;

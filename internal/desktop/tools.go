@@ -19,7 +19,7 @@ func (s *Service) Tool(ctx context.Context, method string, args map[string]any) 
 		"job/kill", "schedule/catalog", "schedule/history", "schedule/run", "schedule/edit", "schedule/create", "schedule/update", "schedule/delete",
 		"goals/get", "goals/create", "goals/edit", "goals/pause", "goals/resume", "goals/complete", "goals/clear",
 		"skills/list", "agentPresets/list", "agentPresets/read",
-		"pluginManager/listPlugins", "pluginManager/listBundles", "pluginManager/setPluginEnabled", "pluginManager/setBundleEnabled",
+		"pluginManager/listPlugins", "pluginManager/listBundles",
 		"llm/listConfigurableProviders", "models/catalog",
 		"session/selectModel", "permissionPresets/catalog":
 	case "commands/execute":

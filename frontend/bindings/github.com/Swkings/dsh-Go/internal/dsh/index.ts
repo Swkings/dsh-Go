@@ -15,6 +15,8 @@ export type {
     DiffHunk,
     FileChange,
     ForkOutcome,
+    HostPlugin,
+    HostPlugins,
     Image,
     Inbox,
     InboxItem,

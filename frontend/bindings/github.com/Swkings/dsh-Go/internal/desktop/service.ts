@@ -502,6 +502,10 @@ export function ReadAgentPresets(connection: string): $CancellablePromise<dsh$0.
     return $Call.ByID(1002534070, connection);
 }
 
+export function ReadHostPlugins(connection: string, bundles: boolean): $CancellablePromise<dsh$0.HostPlugins> {
+    return $Call.ByID(811676361, connection, bundles);
+}
+
 export function ReadPermissionDefaults(connection: string): $CancellablePromise<dsh$0.PermissionDefaults> {
     return $Call.ByID(58616560, connection);
 }
@@ -665,6 +669,10 @@ export function SetDefaultAgentPreset(connection: string, revision: number, id: 
 
 export function SetDesktopAutostart(on: boolean): $CancellablePromise<$models.LoginItem> {
     return $Call.ByID(1249591086, on);
+}
+
+export function SetHostPlugin(connection: string, bundles: boolean, revision: string, enabled: boolean): $CancellablePromise<dsh$0.HostPlugins> {
+    return $Call.ByID(1449360198, connection, bundles, revision, enabled);
 }
 
 export function SetMCPServerEnabled(connection: string, revision: number, name: string, enabled: boolean): $CancellablePromise<dsh$0.MCPSettings> {
