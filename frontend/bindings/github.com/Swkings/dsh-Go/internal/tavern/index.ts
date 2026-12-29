@@ -7,6 +7,8 @@ export type {
     BoundPack,
     Branch,
     Card,
+    CardDraft,
+    CardDraftInfo,
     Channel,
     Character,
     Chat,

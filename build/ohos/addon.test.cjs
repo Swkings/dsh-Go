@@ -322,6 +322,31 @@ if (target?.ssh) {
     assert.deepEqual((await next.call("TavernChat", ...ids)).messages, continued.messages)
   })
 
+  test("Tavern drafts keep a revision separate from the character between pages", async t => {
+    const {document} = await drafts(t)
+    const picker = {filesDir: fs.mkdtempSync(path.join(process.env.HOME, "author-"))}
+    const first = document(null, picker)
+    const card = await first.call("TavernCreateCard", "Keeper", "", "Welcome")
+    const base = await first.call("TavernOpenCardDraft", card.id, "")
+    const saved = await first.call("TavernSaveCardDraft", "", 0, base.source,
+      {...card, name: "Proposed", description: "private"})
+    first.channel.close()
+
+    const {call} = document(null, picker)
+    assert.equal((await call("TavernCardDrafts", card.id))[0].id, saved.id)
+    assert.equal((await call("TavernShelf"))[0].card.name, "Keeper")
+    await call("TavernUpdateCard", {...card, scenario: "Coast"})
+    const stale = await call("TavernOpenCardDraft", card.id, saved.id)
+    const next = await call("TavernRebaseCardDraft", card.id, saved.id, saved.revision, stale.currentSource)
+    const applied = await call("TavernApplyCardDraft", card.id, saved.id, next.revision, ["name"], false)
+    assert.equal(applied.name, "Proposed")
+    assert.equal(applied.description, "")
+    assert.equal(applied.scenario, "Coast")
+    await assert.rejects(call("TavernDeleteCardDraft", card.id, saved.id, saved.revision), /tavern\/card-draft-stale/)
+    await call("TavernDeleteCardDraft", card.id, saved.id, next.revision)
+    assert.deepEqual(await call("TavernCardDrafts", card.id), [])
+  })
+
   test("Tavern reopens hidden alternatives and removes only the selected chat or character", {timeout: 10000}, async t => {
     const {document} = await drafts(t)
     const picker = {filesDir: fs.mkdtempSync(path.join(process.env.HOME, "branches-"))}

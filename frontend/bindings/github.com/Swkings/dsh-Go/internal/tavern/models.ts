@@ -68,6 +68,29 @@ export interface Card {
     "alternate_greetings": string[] | null;
 }
 
+/**
+ * Only the editor's text fields cross the WebView. Unrecognised extensions
+ * and media stay with the source and are checked again at publication.
+ */
+export interface CardDraft {
+    "id": string;
+    "revision": number;
+    "updatedAt": number;
+    "base": Card;
+    "proposed": Card;
+    "source": string;
+    "changes": string[] | null;
+    "current"?: Card | null;
+    "currentSource"?: string;
+}
+
+export interface CardDraftInfo {
+    "id": string;
+    "name": string;
+    "revision": number;
+    "updatedAt": number;
+}
+
 export interface Channel {
     "endpoint": string;
     "model": string;
