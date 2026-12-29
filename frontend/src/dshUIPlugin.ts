@@ -4,7 +4,7 @@
 import { tr } from "./i18n"
 import { el, icon } from "./ui"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
-import { chart } from "./dshUIChart"
+import { pluginChart } from "./dshUIPluginChart"
 import { compare, steps, table } from "./dshUI"
 import { displayBlock, emptyBlock, tone } from "./dshUIDisplay"
 import { inlinePicture } from "./dshUIInlinePicture"
@@ -25,6 +25,7 @@ const limits = {
 export function pluginView(raw: unknown, profile: Profile): HTMLElement | undefined {
   const budget = limits[profile]
   let count = 0
+  let brokenChildren = 0
   try {
     const root = object(raw)
     const v2 = root.v === 2
@@ -56,8 +57,17 @@ export function pluginView(raw: unknown, profile: Profile): HTMLElement | undefi
         case "keyValue":
         case "progress":
           return displayBlock(node, root.accent, v2)
-        case "chart":
-          return chart(node)
+        case "chart": {
+          const figure = pluginChart(node)
+          if (figure) return figure
+          // Like the SDK, reject a broken root or a group made entirely of placeholders.
+          if (depth === 1) throw invalid
+          if (depth === 2 && Array.isArray(root.children)) {
+            brokenChildren++
+            if (brokenChildren === root.children.length) throw invalid
+          }
+          return el("small", "dsh-ui-incomplete", tr("图表无法显示"))
+        }
         case "table":
           return table(node)
         case "steps":
