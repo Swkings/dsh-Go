@@ -140,6 +140,7 @@ export const api = {
   sessions: async (): Promise<Session[]> => (await service.Sessions()) ?? [],
   create: (cwd = "", workspaceID = "") => service.Create(cwd, workspaceID),
   createWithPreset: service.CreateWithPreset,
+  archiveSessions: service.ArchiveSessions,
   unarchiveSession: service.UnarchiveSession,
   setSessionsPinned: service.SetSessionsPinned,
   applyChatOption: service.ApplyChatOption,

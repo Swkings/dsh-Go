@@ -46,7 +46,7 @@ export class SessionFolderMoves {
     this.refresh?.(versionsChanged)
   }
 
-  select(state: SessionFolders, pins?: SessionPins) {
+  select(state: SessionFolders, pins?: SessionPins, archive?: (ids: string[]) => void) {
     const dialog = modal(pins?.pinned ? tr("批量管理对话") : tr("批量移动对话"))
     dialog.classList.add("folder-selection")
     const all = button(tr("全选"), undefined, "folder-select-all")
@@ -56,7 +56,10 @@ export class SessionFolderMoves {
     const move = button(tr("移到文件夹"), undefined, "primary")
     const actions = el("div", "actions")
     const pin = button("", undefined, "session-pin")
-    actions.append(all, count, pin, move)
+    const archiveButton = button(tr("归档并停止运行中的任务"), undefined, "session-archive")
+    actions.append(all, count, pin)
+    if (archive) actions.append(archiveButton)
+    actions.append(move)
     dialog.append(list, actions)
     const checked = new Set<string>()
     let rows: Session[] = []
@@ -68,7 +71,7 @@ export class SessionFolderMoves {
       count.textContent = tr("已选 {0} 个对话", checked.size)
       all.textContent = checked.size && checked.size === rows.length ? tr("取消全选") : tr("全选")
       all.disabled = !rows.length || busy
-      move.disabled = !checked.size || busy
+      move.disabled = archiveButton.disabled = !checked.size || busy
       pinAction = pins?.action([...checked], group)
       pin.hidden = !pins?.pinned
       pin.textContent = pinAction?.label ?? tr("置顶")
@@ -123,6 +126,11 @@ export class SessionFolderMoves {
       if (selectAll) for (const row of rows) checked.add(row.sessionId)
       for (const input of list.querySelectorAll("input")) input.checked = !!checked.size
       update()
+    }
+    archiveButton.onclick = () => {
+      if (!dialog.open || !checked.size || busy) return
+      dialog.close()
+      archive?.([...checked])
     }
     pin.onclick = async () => {
       if (!dialog.open || !pinAction || busy) return

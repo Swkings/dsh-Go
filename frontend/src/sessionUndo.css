@@ -1,0 +1,22 @@
+.session-archive-undo {
+  position: fixed;
+  z-index: 11;
+  inset: auto auto max(18px, env(safe-area-inset-bottom)) 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: min(480px, calc(100vw - 26px));
+  padding: 12px;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.session-archive-undo span { flex: 1 1 140px; }
+.session-archive-undo button { margin-inline-start: auto; background: var(--bg); color: var(--ink); }
+.session-archive-undo button:enabled:hover { background: var(--soft); }
+body:has(.session-archive-undo) #notice { inset-block: max(18px, env(safe-area-inset-top)) auto; }

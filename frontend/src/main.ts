@@ -118,6 +118,8 @@ function updateTitle() {
 function openSession(id: string) {
   open("chat")
   if (!canChat) return
+  // Choosing New Chat again also supersedes a pending archive restoration.
+  if (!id && !chat.sessionID) history.select("")
   chat.open(id)
   if (id && !history.current) void history.refresh()
 }

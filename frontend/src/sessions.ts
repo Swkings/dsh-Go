@@ -17,6 +17,7 @@ import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets } from "./privacy"
 import { pendingGroups, type SessionAttention } from "./sessionAttention"
 import type { SessionArchive } from "./sessionArchive"
+import { SessionUndo } from "./sessionUndo"
 import { folderMark, showFolderEditor } from "./sessionFolderEditor"
 import { showFolderImport } from "./sessionFolderImport"
 import { showReplyImport } from "./replyImport"
@@ -30,7 +31,7 @@ import { button, el, errorText, icon, iconButton, setIconTitle } from "./ui"
 type Filter = "pending" | "running" | "unread" | "archived"
 
 type SessionUpdate =
-  | { type: "ready" | "sessions" }
+  | { type: "ready" | "sessions"; scope?: string }
   | { type: "attention"; pending?: SessionAttention }
   | { type: "status"; sessionId: string; running: boolean }
 
@@ -67,6 +68,20 @@ export class SessionList {
   private pinned: string[] = []
   private archived = new Set<string>()
   private archive?: SessionArchive
+  private revision = 0
+  private undo = new SessionUndo(
+    () => ({
+      archive: this.archive,
+      rows: this.rows,
+      archived: this.archived,
+      busy: this.suspended || this.refreshButton.disabled || !!this.problem || !!this.syncProblem,
+      active: this.active,
+      revision: this.revision,
+    }),
+    id => this.open(id),
+    () => this.render(),
+    () => void this.refresh(),
+  )
   private replies?: ReplyIndex
   private version = 0
   private active = ""
@@ -174,6 +189,7 @@ export class SessionList {
   // Cancel pending input before Go swaps connections.
   suspendSearch() {
     this.suspended = true
+    this.undo.suspend()
     this.moves.reset()
     this.folders?.order.observe([])
     this.matches.set("")
@@ -204,6 +220,7 @@ export class SessionList {
   }
 
   select(id: string) {
+    this.revision++
     this.active = id
     this.observe()
     this.render()
@@ -229,6 +246,7 @@ export class SessionList {
   }
 
   reset(connected: boolean, archive?: SessionArchive) {
+    this.undo.reset()
     this.stop?.()
     this.stop = undefined
     this.syncProblem = ""
@@ -288,6 +306,7 @@ export class SessionList {
           return
         }
         if (event.type === "ready") {
+          this.undo.reset(event.scope)
           this.attention = {}
           this.render()
           this.syncProblem = ""
@@ -310,6 +329,7 @@ export class SessionList {
       error => {
         if (this.stop !== stop) return
         this.stop = undefined
+        this.undo.reset()
         this.attention = {}
         this.syncProblem = errorText(error) || tr("无法同步对话")
         this.render()
@@ -399,7 +419,7 @@ export class SessionList {
     bulk.onclick = () => {
       if (!dialog.open || this.folders !== state || this.suspended) return
       dialog.close()
-      this.trackEditor(this.moves.select(state, this.archive?.pins))
+      this.trackEditor(this.moves.select(state, this.archive?.pins, this.undo.action()))
     }
     this.trackEditor(dialog)
   }
@@ -418,7 +438,7 @@ export class SessionList {
     // matching version that isn't the group's most recent representative.
     const members = this.workspace.members
     const scoped = members ? this.rows.filter(row => members.has(row.sessionId)) : this.rows
-    const active = scoped.filter(row => !this.archived.has(row.sessionId))
+    const active = scoped.filter(row => !this.archived.has(row.sessionId) && !this.undo.hidden.has(row.sessionId))
     const archived = scoped.filter(
       row => this.archived.has(row.sessionId) && !row.blank && row.origin !== "subagent",
     )
@@ -614,6 +634,7 @@ export class SessionList {
     this.trackEditor(
       showSessionEditor(session, {
         open: this.open,
+        archive: this.undo.action(),
         refresh: () => this.refresh(),
         pin: this.archive?.pins.action([session.sessionId], id => this.replies?.drawerGroupId(id) ?? id),
         move: folders?.ready ? () => this.manageFolders(session) : undefined,

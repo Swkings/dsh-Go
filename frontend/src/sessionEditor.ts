@@ -1,4 +1,4 @@
-import { FolderInput, GitFork, Pin, Trash2 } from "lucide"
+import { Archive, FolderInput, GitFork, Pin, Trash2 } from "lucide"
 import { api, type Session } from "./api"
 import { reportFork } from "./fork"
 import type { PinAction } from "./sessionPins"
@@ -12,6 +12,7 @@ interface Actions {
   removed(id: string): void
   move?: () => void
   pin?: PinAction
+  archive?: (ids: string[]) => void
 }
 
 export function showSessionEditor(session: Session, on: Actions) {
@@ -60,6 +61,16 @@ export function showSessionEditor(session: Session, on: Actions) {
     })
   }
   if (session.origin !== "subagent") {
+    const archive = on.archive
+    if (archive) {
+      const item = button(tr("归档并停止运行中的任务"), Archive, "session-archive")
+      item.onclick = () => {
+        if (!dialog.open || busy) return
+        dialog.close()
+        archive([session.sessionId])
+      }
+      actions.prepend(item)
+    }
     const action = on.pin
     if (action) {
       const pin = button(action.label, Pin, "session-pin")

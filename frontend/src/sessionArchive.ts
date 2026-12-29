@@ -15,6 +15,17 @@ export class SessionArchive {
     this.pins = new SessionPins(this.connection, current)
   }
 
+  async submit(scope: string, ids: string[], valid: () => boolean) {
+    const connection = await this.connection
+    if (!connection || !this.current() || !valid() || !this.pins.pinned) return
+    try {
+      const confirmed = await api.archiveSessions(connection, scope, ids)
+      if (this.current()) return confirmed
+    } catch {
+      // The host or the list connection changed. Never replay an uncertain write.
+    }
+  }
+
   async restore(id: string, visible: () => boolean, done?: () => void) {
     const connection = await this.connection
     if (!this.current() || !visible()) return
