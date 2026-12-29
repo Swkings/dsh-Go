@@ -21,17 +21,18 @@ var (
 // A bundle is addressed by package name, but the same module may appear
 // under several Loader entries. Never derive an entry ID from its module.
 type HostPlugin struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Description    string `json:"description,omitempty"`
-	Version        string `json:"version,omitempty"`
-	Enabled        bool   `json:"enabled"`
-	Installed      bool   `json:"installed"`
-	FiberPhase     string `json:"fiberPhase,omitempty"`
-	ReadOnlyReason string `json:"readOnlyReason,omitempty"`
-	Issue          string `json:"issue,omitempty"`
-	Revision       string `json:"revision"`
-	identity       string
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Description     string `json:"description,omitempty"`
+	Version         string `json:"version,omitempty"`
+	Enabled         bool   `json:"enabled"`
+	Installed       bool   `json:"installed"`
+	ArchiveConflict bool   `json:"archiveConflict,omitempty"`
+	FiberPhase      string `json:"fiberPhase,omitempty"`
+	ReadOnlyReason  string `json:"readOnlyReason,omitempty"`
+	Issue           string `json:"issue,omitempty"`
+	Revision        string `json:"revision"`
+	identity        string
 }
 
 type HostPlugins struct {
@@ -66,6 +67,9 @@ func hostPlugin(raw object, bundles bool) (HostPlugin, bool) {
 		p.ID = str(raw["name"])
 		p.Name = p.ID
 		p.Installed = raw["installed"] == true
+		// A local tarball can replace a same-name profile dependency even
+		// when that bundle is disabled or an official package is on demand.
+		p.ArchiveConflict = p.Installed || raw["availability"] != "missing" || raw["official"] == true
 		if version := str(raw["version"]); !privacy.UnsafeLabel(version) {
 			p.Version = version
 		}

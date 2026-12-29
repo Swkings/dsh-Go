@@ -200,6 +200,12 @@ export interface PairConnection {
     "dsh": boolean;
 }
 
+export interface PluginArchive {
+    "name": string;
+    "version": string;
+    "installScripts": boolean;
+}
+
 export interface ProfileExport {
     "connection": string;
     "fields": share$0.ProfileSetting[] | null;

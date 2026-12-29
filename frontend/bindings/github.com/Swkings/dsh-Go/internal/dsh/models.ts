@@ -124,6 +124,7 @@ export interface HostPlugin {
     "version"?: string;
     "enabled": boolean;
     "installed": boolean;
+    "archiveConflict"?: boolean;
     "fiberPhase"?: string;
     "readOnlyReason"?: string;
     "issue"?: string;

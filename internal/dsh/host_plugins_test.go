@@ -16,12 +16,12 @@ func TestHostPluginsProjection(t *testing.T) {
 		}
 		return object{"ok": true, "value": []object{
 			{"name": "optional", "enabled": false, "optional": true, "source": "private registry", "version": "1", "description": "Voice"},
-			{"name": "missing", "enabled": false},
-			{"name": "active", "enabled": true, "error": object{"code": "not-bundle", "diagnostic": "private path"}},
+			{"name": "missing", "enabled": false, "availability": "missing"},
+			{"name": "active", "enabled": true, "official": true, "availability": "missing", "error": object{"code": "not-bundle", "diagnostic": "private path"}},
 			{"name": "locked", "enabled": true, "readOnlyReason": "management-required"},
 			{"name": "private\nlabel", "enabled": false},
 			{"name": "blocked", "enabled": true, "readOnlyReason": "private reason", "description": "password=private", "error": object{"code": "private"}},
-			{"name": "duplicate", "enabled": true}, {"name": "duplicate", "enabled": false, "installed": true},
+			{"name": "duplicate", "enabled": true}, {"name": "duplicate", "enabled": false, "installed": true, "availability": "missing"},
 		}}
 	})
 	list, err := client.ReadHostPlugins(t.Context(), true)
@@ -29,6 +29,9 @@ func TestHostPluginsProjection(t *testing.T) {
 		t.Fatal("wrong bundle list", err)
 	}
 	for i, item := range list.Items {
+		if item.ArchiveConflict != (i != 1) {
+			t.Fatal("unexpected local archive conflict", i)
+		}
 		if (item.Revision != "") != (i == 0 || i == 2) {
 			t.Fatal("wrong edit capability", i)
 		}

@@ -30,6 +30,7 @@ export type {
     LogoutReceipt,
     NativeLabels,
     PairConnection,
+    PluginArchive,
     ProfileExport,
     ProfilePreview,
     PromptChunk,

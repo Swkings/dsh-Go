@@ -34,9 +34,9 @@ func TestHostPluginsConnection(t *testing.T) {
 		t.Fatal("inventory", err)
 	}
 	revision := panel.Items[0].Revision
-	for _, verb := range []string{"setBundleEnabled", "setPluginEnabled"} {
+	for _, verb := range []string{"setBundleEnabled", "setPluginEnabled", "inspect", "listVersions", "installBundle", "removeBundle", "updateBundle"} {
 		if _, err = s.Tool(ctx, "pluginManager/"+verb, nil); err == nil || err.Error() != "dsh/unsupported-operation" {
-			t.Fatal("unscoped mutation allowed")
+			t.Fatal("unscoped plugin operation allowed", verb)
 		}
 	}
 	if _, err = s.ReadHostPlugins(ctx, "stale", true); err != errDisconnected {

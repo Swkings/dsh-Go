@@ -470,6 +470,14 @@ export function PreviewLegacySessionFolders(scope: string): $CancellablePromise<
     return $Call.ByID(65416045, scope);
 }
 
+/**
+ * PreviewPluginArchive never accepts a caller-supplied path or hands the
+ * selected file to the Host. Only the picker can identify a disposable copy.
+ */
+export function PreviewPluginArchive(): $CancellablePromise<$models.PluginArchive | null> {
+    return $Call.ByID(4292032366);
+}
+
 export function PreviewProfile(text: string): $CancellablePromise<$models.ProfilePreview | null> {
     return $Call.ByID(1514014004, text);
 }
