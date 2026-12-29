@@ -45,7 +45,7 @@ func (v ClientVersion) filter() string {
 	case "windows/amd64":
 		return "*.exe;*.zip"
 	case "darwin/arm64", "darwin/amd64":
-		return "*.zip"
+		return "*.zip;*.dmg"
 	case "linux/amd64":
 		return "*.deb;*.tar.gz;*.AppImage"
 	}
@@ -71,7 +71,7 @@ func (v ClientVersion) packageVersion(name string) string {
 			return release
 		}
 	case "darwin":
-		if name == base+".zip" {
+		if name == base+".zip" || name == base+".dmg" {
 			return release
 		}
 	case "linux":

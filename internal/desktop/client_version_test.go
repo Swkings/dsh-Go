@@ -34,8 +34,10 @@ func TestDesktopClientVersion(t *testing.T) {
 	for _, tt := range []struct{ platform, arch, pattern, name string }{
 		{"windows", "amd64", "*.exe;*.zip", "dsh-go-%s-windows-amd64.zip"},
 		{"windows", "amd64", "*.exe;*.zip", "dsh-go-%s-windows-amd64-setup.exe"},
-		{"darwin", "arm64", "*.zip", "dsh-go-%s-darwin-arm64.zip"},
-		{"darwin", "amd64", "*.zip", "dsh-go-%s-darwin-amd64.zip"},
+		{"darwin", "arm64", "*.zip;*.dmg", "dsh-go-%s-darwin-arm64.zip"},
+		{"darwin", "amd64", "*.zip;*.dmg", "dsh-go-%s-darwin-amd64.zip"},
+		{"darwin", "arm64", "*.zip;*.dmg", "dsh-go-%s-darwin-arm64.dmg"},
+		{"darwin", "amd64", "*.zip;*.dmg", "dsh-go-%s-darwin-amd64.dmg"},
 		{"linux", "amd64", "*.deb;*.tar.gz;*.AppImage", "dsh-go-%s-linux-amd64.tar.gz"},
 		{"linux", "amd64", "*.deb;*.tar.gz;*.AppImage", "dsh-go_%s_amd64.deb"},
 		{"linux", "amd64", "*.deb;*.tar.gz;*.AppImage", "dsh-go-%s-linux-amd64.AppImage"},
@@ -113,7 +115,8 @@ func TestDesktopPackageSelection(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"../" + name, "dsh-go-2.3.3-darwin-amd64.zip", "dsh-go-2.3.3-windows-amd64.zip",
-		"dsh-go-2.3.3-darwin-arm64.dmg", "dsh-go-2.3-darwin-arm64.zip", "dsh-go-2.03.3-darwin-arm64.zip", name + ".sha256",
+		"dsh-go-macos-arm64-2.3.3.dmg", "dsh-go-2.3.3-darwin-amd64.dmg", "dsh-go-2.3.3-darwin-arm64.dmg.sha256",
+		"dsh-go-2.3-darwin-arm64.zip", "dsh-go-2.03.3-darwin-arm64.zip", name + ".sha256",
 	} {
 		if _, err := verifyDesktopPackage(t.Context(), client, digest+"  "+bad, none); err != errClientPackage {
 			t.Errorf("bad filename accepted: %v", err)
