@@ -63,7 +63,7 @@ func nativePanelQuery(locale string) string {
 }
 
 // Only a direct owner can use the bridge. No arbitrary routes, stream,
-// session scope, client capabilities, redirects or raw error bodies.
+// client capabilities, redirects or raw error bodies.
 func (c *Client) nativePanelGet(ctx context.Context, route, query string) (object, error) {
 	ctx, cancel := c.scoped(ctx)
 	defer cancel()
@@ -126,7 +126,22 @@ func (c *Client) nativePanelGet(ctx context.Context, route, query string) (objec
 	return nil, errPanelsUnavailable
 }
 
+type panelSession struct {
+	id, key string
+}
+
+func (c *Client) ReadSessionPanels(ctx context.Context, id, scope, locale string) (*NativePanels, error) {
+	return c.nativePanels(ctx, locale, &panelSession{id, scope})
+}
+
 func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePanels, error) {
+	return c.nativePanels(ctx, locale, nil)
+}
+
+func (c *Client) nativePanels(ctx context.Context, locale string, session *panelSession) (*NativePanels, error) {
+	if session != nil && (session.id == "" || session.key == "") {
+		return nil, errPanelStale
+	}
 	query := nativePanelQuery(locale)
 	if query == "" || c.tunnel != nil || c.paired || c.http == nil || c.cookie == nil {
 		return nil, errPanelsUnsupported
@@ -148,6 +163,12 @@ func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePa
 		return nil, errPanelsUnavailable
 	}
 	directory := pluginKey(str(body["rev"]), locale)
+	placement := "features"
+	if session != nil {
+		// The local snapshot key changes even on reconnect to the same chat.
+		directory = pluginKey(directory, session.id, session.key)
+		placement = "session.tab"
+	}
 	blocked := map[string]bool{}
 	for _, b := range bundles.Items {
 		if !b.Enabled {
@@ -185,9 +206,11 @@ func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePa
 			if len(ids) > 4 {
 				break
 			}
-			// Only global Features placements work without a conversation.
 			where := panel["placement"]
-			if where != "features" && !slices.Contains(list(where), any("features")) {
+			if where == nil {
+				where = "session.tab"
+			}
+			if where != placement && !slices.Contains(list(where), any(placement)) {
 				continue
 			}
 			targets := list(panel["backends"])
@@ -208,7 +231,7 @@ func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePa
 				id:       id,
 				Revision: pluginKey(identity, panel),
 			}
-			if str(body["rev"]) != "" && p["state"] == "ok" && p["native"] == true && panel["ready"] == true &&
+			if session == nil && str(body["rev"]) != "" && p["state"] == "ok" && p["native"] == true && panel["ready"] == true &&
 				packages[pkg] == 1 && uniquePanelID(panels, id) {
 				item.bridge, item.version = str(body["bridge"]), str(p["version"])
 			}
@@ -218,10 +241,18 @@ func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePa
 	return result, nil
 }
 
+func (c *Client) ReadSessionPanel(ctx context.Context, id, scope, locale, revision string) (*NativePanelView, error) {
+	return c.nativePanel(ctx, locale, revision, &panelSession{id, scope})
+}
+
+func (c *Client) readNativePanel(ctx context.Context, locale, revision string) (*NativePanelView, error) {
+	return c.nativePanel(ctx, locale, revision, nil)
+}
+
 // Resolve the opaque selection on a fresh inventory. Only the Host supplies
 // the two route components, never the WebView.
-func (c *Client) readNativePanel(ctx context.Context, locale, revision string) (*NativePanelView, error) {
-	catalog, err := c.ReadNativePanels(ctx, locale)
+func (c *Client) nativePanel(ctx context.Context, locale, revision string, session *panelSession) (*NativePanelView, error) {
+	catalog, err := c.nativePanels(ctx, locale, session)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +260,11 @@ func (c *Client) readNativePanel(ctx context.Context, locale, revision string) (
 		if p.Revision != revision {
 			continue
 		}
-		body, err := c.nativePanelGet(ctx, "views/"+p.Package+"/"+p.id, nativePanelQuery(locale))
+		query := nativePanelQuery(locale)
+		if session != nil {
+			query += "&sessionId=" + url.QueryEscape(session.id)
+		}
+		body, err := c.nativePanelGet(ctx, "views/"+p.Package+"/"+p.id, query)
 		if err != nil {
 			return nil, err
 		}
@@ -240,7 +275,11 @@ func (c *Client) readNativePanel(ctx context.Context, locale, revision string) (
 		if view == nil {
 			return nil, errPanelView
 		}
-		return &NativePanelView{View: view, CopyAction: c.nativeCopyAction(ctx, p, body)}, nil
+		result := &NativePanelView{View: view}
+		if session == nil {
+			result.CopyAction = c.nativeCopyAction(ctx, p, body)
+		}
+		return result, nil
 	}
 	return nil, errPanelStale
 }

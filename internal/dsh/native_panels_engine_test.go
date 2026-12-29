@@ -86,6 +86,31 @@ func TestNativePanelsEngine(t *testing.T) {
 		}
 	}
 
+	// The same installed usage plugin changes its first metric in a chat.
+	id, err := c.Create(ctx, t.TempDir(), "")
+	if err != nil {
+		t.Fatal("create isolated chat")
+	}
+	tabs, err := c.ReadSessionPanels(ctx, id, "snapshot", "en")
+	if err != nil || len(tabs.Items) != 2 {
+		t.Fatal("session tabs unavailable", err)
+	}
+	item := tabs.Items[0]
+	if item.Package != p.Package {
+		item = tabs.Items[1]
+	}
+	if item.Package != p.Package || item.Revision == p.Revision {
+		t.Fatal("missing session-specific usage selection")
+	}
+	tab, err := c.ReadSessionPanel(ctx, id, "snapshot", "en", item.Revision)
+	if err != nil || tab.CopyAction != nil {
+		t.Fatal("expected read-only session view", err)
+	}
+	metric := obj(pluginBinding(tab.View, "data.children[0].children[0]"))
+	if metric["label"] != "This chat" || metric["value"] != "0" {
+		t.Fatal("usage not bound to the empty session")
+	}
+
 	// This v2 panel has a second action which would open a web address.
 	// The only exposed choice must remain the literal copy action.
 	snapshot, err := c.ReadNativePanel(ctx, "en", focus.Revision)

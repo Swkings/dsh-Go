@@ -17,6 +17,11 @@ func (call panelTransport) RoundTrip(r *http.Request) (*http.Response, error) { 
 
 func nativeClient(t *testing.T, bundles []object, get func(string) (int, object)) *Client {
 	t.Helper()
+	return scopedPanelClient(t, bundles, "", get)
+}
+
+func scopedPanelClient(t *testing.T, bundles []object, session string, get func(string) (int, object)) *Client {
+	t.Helper()
 	c := profileClient(t, func(method string, _ object) object {
 		if method != "pluginManager/listBundles" {
 			t.Fatal("unexpected RPC")
@@ -33,6 +38,12 @@ func nativeClient(t *testing.T, bundles []object, get func(string) (int, object)
 		}
 		path := strings.TrimPrefix(r.URL.Path, "/dsh-go/v1/")
 		q := r.URL.Query()
+		if session != "" && strings.HasPrefix(path, "views/") {
+			if len(q["sessionId"]) != 1 || q.Get("sessionId") != session {
+				t.Fatal("wrong session scope")
+			}
+			q.Del("sessionId")
+		}
 		if path != "capabilities" && (len(q) != 5 || q.Get("locale") != "zh-CN" || q.Get("v") != "1" ||
 			q.Get("surfaces") != "panels" || q.Get("app") == "" ||
 			!strings.Contains(q.Get("components"), "metric") || strings.Contains(q.Get("components"), "actions")) {
@@ -168,5 +179,59 @@ func TestNativePanelsAdmission(t *testing.T) {
 	c.tunnel = &remote.Session{}
 	if _, err := c.ReadNativePanel(t.Context(), "zh", "unknown"); err != errPanelsUnsupported {
 		t.Fatal("remote tunnel accepted")
+	}
+}
+
+func TestNativePanelsSession(t *testing.T) {
+	const id = "chat +&cwd=other?x#y"
+	ctx := t.Context()
+	rows := []object{
+		{"id": "omitted"}, {"id": "explicit", "placement": "session.tab"},
+		{"id": "both", "placement": []string{"session.tab", "features"}},
+		{"id": "global", "placement": "features"},
+	}
+	catalog := object{"v": 1, "rev": "current", "plugins": []object{
+		{"pkg": "local", "contributes": object{"panels": rows}},
+		{"pkg": "disabled", "contributes": object{"panels": rows}},
+	}}
+	views := 0
+	c := scopedPanelClient(t, []object{{"name": "disabled", "enabled": false}}, id, func(path string) (int, object) {
+		switch path {
+		case "contributions":
+			return 200, catalog
+		case "views/local/both":
+			views++
+			return 200, object{"v": 1, "pkg": "local", "id": "both",
+				"view": object{"type": "text", "text": "Result", "action": "copy"}}
+		default:
+			t.Fatal("unexpected session route")
+			return 0, nil
+		}
+	})
+	tabs, err := c.ReadSessionPanels(ctx, id, "current", "zh")
+	if err != nil || len(tabs.Items) != 3 || tabs.Items[0].Title != "omitted" ||
+		tabs.Items[1].Title != "explicit" || tabs.Items[2].Title != "both" || views != 0 {
+		t.Fatal("incorrect session catalog", err)
+	}
+	rev := tabs.Items[2].Revision
+	for _, old := range [][2]string{{id, ""}, {"", "current"}, {"other", "current"}, {id, "reload"}} {
+		if v, err := c.ReadSessionPanel(ctx, old[0], old[1], "zh", rev); err != errPanelStale || v != nil {
+			t.Fatal("selection crossed a chat boundary")
+		}
+	}
+	if v, err := c.ReadNativePanel(ctx, "zh", rev); err != errPanelStale || v != nil {
+		t.Fatal("chat selection authorized a global view")
+	}
+	view, err := c.ReadSessionPanel(ctx, id, "current", "zh", rev)
+	if err != nil || views != 1 || view.CopyAction != nil || view.View["text"] != "Result" || view.View["action"] != nil {
+		t.Fatal("missing or interactive chat view", err)
+	}
+	catalog["rev"] = "new"
+	if _, err := c.ReadSessionPanel(ctx, id, "current", "zh", rev); err != errPanelStale || views != 1 {
+		t.Fatal("retired session panel reopened")
+	}
+	c.paired = true
+	if _, err := c.ReadSessionPanels(ctx, id, "current", "zh"); err != errPanelsUnsupported {
+		t.Fatal("paired connection obtained session panels")
 	}
 }
