@@ -155,3 +155,81 @@ it.each(["back", "close"])("cancels an unfinished read on %s and ignores its lat
   if (exit === "back") expect(dialog.textContent).toContain("还没有记录")
   expect(saved).not.toHaveBeenCalled()
 })
+
+it("expands ordered state receipts locally and keeps acceptance distinct from a committed turn", async () => {
+  const audit = {
+    codes: ["terminal-not-normal", "private-unknown"],
+    receipts: [
+      { actor: "model", op: "add", accepted: true, changed: true, conflict: true, clamps: 1, path: "/private", value: "private" },
+      { actor: "model", op: "set", accepted: false, changed: false, codes: ["unknown_path"], why: "private" },
+      { actor: "private-actor", op: "private-op", status: "private-status", accepted: false, changed: false, codes: ["private-code"] },
+    ],
+  }
+  service.TavernAgentRuns.mockResolvedValueOnce([
+    { ...run, kind: "state.tool", committed: false, audit },
+    { ...run, kind: "state.terminal", audit: { codes: ["duplicate_id"] } },
+    { ...run, node: 0, audit },
+    { ...run, kind: "director.secret_bind", audit },
+    run,
+  ])
+  open()
+  await tick()
+  const details = [...dialog.querySelectorAll<HTMLDetailsElement>(".tavern-run-audit")]
+  expect(details).toHaveLength(2)
+  expect(details[0].textContent).toBe("操作收据")
+  details[0].open = true
+  await tick()
+  expect(details[0].textContent).toContain("已接受的操作也未保存")
+  expect(details[0].textContent).toContain("回复未正常结束")
+  const items = [...details[0].querySelectorAll("li")]
+  expect(items).toHaveLength(3)
+  expect(items[0].textContent).toContain("模型 · 调整数值 · 已接受，有变更 · 原值与预期不符 · 按限制调整 1 处")
+  expect(items[1].textContent).toContain("已拒绝")
+  expect(items[1].textContent).toContain("找不到有效的状态路径")
+  details[0].open = false
+  details[1].open = true
+  await tick()
+  expect(details[1].textContent).toContain("工具调用标识重复")
+  details[0].open = true
+  await tick()
+  expect(details[0].querySelectorAll("li")).toHaveLength(3)
+  expect(dialog.innerHTML).not.toContain("private")
+  expect(service.TavernAgentRuns).toHaveBeenCalledOnce()
+  expect(saved).not.toHaveBeenCalled()
+})
+
+it.each([
+  ["zh", "操作收据", "条件满足"], ["en", "Operation receipts", "Condition met"],
+  ["es", "Comprobantes de operaciones", "Condición cumplida"], ["ja", "操作の実行記録", "条件を満たす"],
+  ["ko", "작업 결과 기록", "조건 충족"], ["ru", "Результаты операций", "Условие выполнено"],
+] as const)("localizes rule receipts in %s", async (language, title, match) => {
+  try {
+    await applyLanguage(language)
+    const rule = { actor: "rules", op: "rule", accepted: true, changed: false }
+    service.TavernAgentRuns.mockResolvedValueOnce([{
+      ...run, kind: "state.rules", audit: {
+        receipts: [
+          { ...rule, status: "matched", actionAccepted: true, consumedOnce: true },
+          { ...rule, status: "matched", actionAccepted: false },
+          { ...rule, status: "once_skipped" },
+          { ...rule, op: "other", accepted: false, skipped: 8 },
+        ],
+      },
+    }])
+    open()
+    await tick()
+    const details = dialog.querySelector<HTMLDetailsElement>(".tavern-run-audit")!
+    expect(details.textContent).toBe(title)
+    details.open = true
+    await tick()
+    expect(details.textContent).toContain(match)
+    expect(details.textContent).toContain("8")
+    if (language === "zh") {
+      expect(details.textContent).toContain("条件满足 · 有动作被接受 · 已计入一次性触发")
+      expect(details.textContent).toContain("条件满足 · 没有动作被接受")
+      expect(details.textContent).toContain("已触发过，本次跳过")
+    }
+  } finally {
+    await applyLanguage("zh")
+  }
+})
