@@ -210,6 +210,13 @@
   await step()
   const draftLine = await wait(".tool-page textarea")
   draftLine.value = "Stay here"
+  draftLine.focus()
+  draftLine.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true, bubbles: true, cancelable: true }))
+  const desktopDialog = (await wait("dialog[open] .desktop-close-to-tray:enabled:checked")).closest("dialog")
+  await wait("dialog[open] .desktop-autostart:enabled:not(:checked)")
+  desktopDialog.close()
+  if (!draftLine.isConnected || draftLine.value !== "Stay here") return
+  await step()
   ;(await wait(".tavern-branches summary")).click()
   ;(await wait(".tavern-branches button", "新分支")).click()
   ;(await wait(".tavern-editor textarea")).value = "Across the bay"
