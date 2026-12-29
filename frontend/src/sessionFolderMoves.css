@@ -5,6 +5,7 @@
 .folder-selection label:hover { background: var(--hover); }
 .folder-selection label:has(:checked) { background: var(--soft); }
 .folder-selection input { flex: none; }
+.draft-import-preview textarea { width: 100%; resize: vertical; }
 .folder-selection small { margin-inline-start: auto; max-width: 40%; }
 .folder-selection .actions { align-items: center; flex-wrap: wrap; margin-top: 12px; }
 .folder-selection .actions .muted { margin-inline-end: auto; font-size: 13px; }

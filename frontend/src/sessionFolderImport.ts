@@ -3,6 +3,8 @@ import type { SessionFolders } from "./sessionFolders"
 import { button, el, modal, notify } from "./ui"
 
 const messages = translatedLabels({
+  "draft-import/missing": "偏好文件中没有可用于当前对话的文字草稿。",
+  "draft-import/sensitive": "草稿可能含有凭据或私密链接，已停止导入。",
   "reply-import/invalid-file": "文件无效或没有当前主机的回答版本记录。",
   "reply-import/check-failed": "无法核对主机上的版本关系，未导入。",
   "reply-import/not-empty": "已有回答版本记录，无法导入。",

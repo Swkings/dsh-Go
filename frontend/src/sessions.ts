@@ -82,6 +82,7 @@ export class SessionList {
     private removed: (id: string) => void,
     private changed: () => void,
     choose?: (id: string, label: string, pending: boolean) => void,
+    private importDraft?: (scope: string) => HTMLDialogElement,
   ) {
     const header = el("div", "sessions-head")
     header.append(el("h2"), this.refreshButton, this.manage)
@@ -372,6 +373,16 @@ export class SessionList {
       }
     }
     const scope = state.importScope
+    const importDraft = this.importDraft
+    if (scope && importDraft) {
+      const draft = button(tr("恢复旧版文字草稿"), undefined, "draft-import")
+      preferences.append(draft)
+      draft.onclick = () => {
+        if (!dialog.open || this.folders !== state || this.suspended) return
+        dialog.close()
+        this.trackEditor(importDraft(scope))
+      }
+    }
     if (scope && this.replies?.empty) {
       const replies = button(tr("导入旧版回答版本"), undefined, "reply-import")
       preferences.append(replies)

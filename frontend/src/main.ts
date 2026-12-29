@@ -51,6 +51,10 @@ const history = new SessionList(
     updateTitle()
   },
   (id, label, pending) => chat.setWorkspace(id, label, pending),
+  scope => {
+    if (page !== "chat") open("chat")
+    return chat.importDraft(scope)
+  },
 )
 const workspaces = new WorkspaceFeed(
   (pinned, archived) => history.organize(pinned, archived),

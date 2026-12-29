@@ -10,6 +10,7 @@ import { Composer, Draft } from "./composer"
 import { withQuote } from "./quote"
 import { sendFiles } from "./promptFiles"
 import { DraftStore } from "./draftStore"
+import { showDraftImport } from "./draftImport"
 import { NewChatOptions } from "./newChatOptions"
 import type { ReplyTarget } from "./replyVersions"
 import type { ReplyIndex } from "./replyIndex"
@@ -266,6 +267,37 @@ export class Chat {
     )
       return
     notify(this.composer.insertSkill(name) ? tr("已放进输入框") : tr("草稿正在发送，请稍后重试。"))
+  }
+
+  importDraft(scope: string) {
+    const store = this.store
+    const id = this.active
+    const chat = this.scope
+    const workspace = this.workspaceID
+    const draft = this.drafts.get(id)
+    return showDraftImport(scope, id, async (text, dialog) => {
+      await store?.ready
+      if (
+        !dialog.open ||
+        this.root.hidden ||
+        store !== this.store ||
+        id !== this.active ||
+        chat !== this.scope ||
+        (!id && workspace !== this.workspaceID) ||
+        !draft ||
+        draft !== this.drafts.get(id)
+      )
+        return tr("预览已失效，请重新选择偏好文件。")
+      if (
+        draft.text ||
+        draft.files.length ||
+        draft.images.length ||
+        draft.quote ||
+        !this.composer.restoreText(text)
+      )
+        return tr("请先处理当前输入框中的草稿。")
+      return ""
+    })
   }
 
   async usePrompt(text: string) {

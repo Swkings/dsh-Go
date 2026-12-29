@@ -22,6 +22,7 @@ const get = (selector: string) => document.querySelector<HTMLButtonElement>(sele
 const choose = () => get(".reply-import-preview .actions button")
 const confirm = () => get(".reply-import-preview .primary")
 const manage = () => get(".session-folder-manage").click()
+const recover = vi.fn(() => document.createElement("dialog"))
 let list: SessionList
 let replies: ReplyStore
 async function start(canImport = true) {
@@ -56,7 +57,7 @@ beforeEach(() => {
   api.promptConnection.mockResolvedValue("conn")
   api.replyVersions.mockResolvedValue({ forks: [] })
   api.previewLegacyReplyVersions.mockResolvedValue(preview)
-  list = new SessionList(vi.fn(), vi.fn(), vi.fn())
+  list = new SessionList(vi.fn(), vi.fn(), vi.fn(), undefined, recover)
   replies = new ReplyStore(index => list.setReplyIndex(index))
   const notice = document.createElement("div")
   notice.id = "notice"
@@ -67,6 +68,12 @@ afterEach(() => {
   list.reset(false)
   document.body.replaceChildren()
   vi.resetAllMocks()
+})
+
+it("offers draft recovery even when folders have already been saved", async () => {
+  await start()
+  get(".draft-import").click()
+  expect(recover).toHaveBeenCalledExactlyOnceWith("active")
 })
 
 it("imports independently of existing folders and refreshes the active reply index", async () => {

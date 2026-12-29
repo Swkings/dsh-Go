@@ -166,6 +166,7 @@ export const api = {
   saveSessionSeen: service.SaveSessionSeen,
   loadWorkspaceSelection: service.LoadWorkspaceSelection,
   saveWorkspaceSelection: service.SaveWorkspaceSelection,
+  previewLegacyDraft: service.PreviewLegacyDraft,
   loadDrafts: service.LoadDrafts,
   saveDrafts: service.SaveDrafts,
   send: (id: string, text: string, requestID: string, images: Image[] = []) =>

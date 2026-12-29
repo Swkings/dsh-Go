@@ -5,6 +5,7 @@ import { Chat } from "./chat"
 
 const api = vi.hoisted(() => ({
   loadDrafts: vi.fn(),
+  previewLegacyDraft: vi.fn(),
   saveDrafts: vi.fn(),
   watch: vi.fn(),
   onChat: vi.fn(),
@@ -220,5 +221,64 @@ it("discards a late recovery and its pending edits after disconnect", async () =
   await drafts.flush()
   expect(restore).not.toHaveBeenCalled()
   expect(api.loadDrafts).toHaveBeenCalledTimes(2)
+  expect(api.saveDrafts).not.toHaveBeenCalled()
+})
+
+async function draftPicker() {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+  api.previewLegacyDraft.mockResolvedValue("old <script>\n")
+  const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  document.body.append(chat.root)
+  chat.bindDrafts(true)
+  const input = chat.root.querySelector("textarea")!
+  const dialog = chat.importDraft("owner")
+  expect(api.previewLegacyDraft).not.toHaveBeenCalled()
+  dialog.querySelector<HTMLButtonElement>(".actions button")!.click()
+  await vi.waitFor(() => expect(dialog.querySelector("textarea")?.value).toBe("old <script>\n"))
+  expect(dialog.querySelector("script")).toBeNull()
+  expect(api.previewLegacyDraft).toHaveBeenCalledExactlyOnceWith("owner", "")
+  return { chat, input, dialog, confirm: dialog.querySelector<HTMLButtonElement>(".primary")! }
+}
+
+it("shows a read-only preview, then restores through normal draft editing without sending", async () => {
+  const { chat, input, dialog, confirm } = await draftPicker()
+  expect(input.value).toBe("")
+  expect(dialog.querySelector("textarea")?.readOnly).toBe(true)
+  expect(api.saveDrafts).not.toHaveBeenCalled()
+  confirm.click()
+  await vi.waitFor(() => expect(dialog.open).toBe(false))
+  expect(input.value).toBe("old <script>\n")
+  await chat.flushDrafts()
+  expect(api.saveDrafts).toHaveBeenCalledExactlyOnceWith("owner", [{ id: "", text: input.value }])
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it("never overwrites a draft restored while the picker was open", async () => {
+  let loaded!: (drafts: unknown) => void
+  api.loadDrafts.mockReturnValue(new Promise(done => (loaded = done)))
+  const { input, dialog, confirm } = await draftPicker()
+  confirm.click()
+  loaded({ scope: "owner", texts: [{ id: "", text: "existing" }] })
+  await vi.waitFor(() => expect(dialog.textContent).toContain("请先处理当前输入框中的草稿。"))
+  expect(input.value).toBe("existing")
+  expect(api.saveDrafts).not.toHaveBeenCalled()
+})
+
+it("discards the preview after a chat change while waiting for the keyring", async () => {
+  let loaded!: (drafts: unknown) => void
+  api.loadDrafts.mockReturnValue(new Promise(done => (loaded = done)))
+  const { chat, input, dialog, confirm } = await draftPicker()
+  confirm.click()
+  chat.open("other")
+  loaded({ scope: "owner", texts: [] })
+  await vi.waitFor(() => expect(dialog.textContent).toContain("预览已失效"))
+  expect(input.value).toBe("")
   expect(api.saveDrafts).not.toHaveBeenCalled()
 })
