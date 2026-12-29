@@ -33,6 +33,7 @@ enum ProfilePatchMigration {
 
 private final class Node: EmbeddedNode {
   static var count = 0
+  static var holdStart = false
   static var holdStop = false
   static var state: [String: Any] = [:]
   static var origin = "http://127.0.0.1:12345"
@@ -47,9 +48,13 @@ private final class Node: EmbeddedNode {
     Self.count += 1
     Self.state = ["phase": "running", "baseUrl": Self.origin, "token": "fixture"]
   }
-  func currentState() -> [String: Any] { Self.state }
+  func currentState() -> [String: Any] { Self.holdStart ? ["phase": "starting"] : Self.state }
   func events() -> [[String: Any]] { [] }
-  func stop() { Self.state = ["phase": Self.holdStop ? "stopping" : "exited", "exitCode": 0] }
+  func stop() {
+    // Host::Stop leaves a terminal state and its exit code intact.
+    guard let phase = Self.state["phase"] as? String, ["starting", "running", "stopping"].contains(phase) else { return }
+    Self.state = ["phase": Self.holdStop ? "stopping" : "exited", "exitCode": 0]
+  }
 }
 
 private final class Lifecycle: EmbeddedLifecycle {
@@ -61,6 +66,8 @@ private final class Lifecycle: EmbeddedLifecycle {
   var failure: String?
   var revision = 0
   var acknowledged = 0
+  var observing: (() -> Void)?
+  var connected = false
 
   required init(queue: DispatchQueue, updateNative: @escaping (Bool, Bool) -> Void,
                 changed: @escaping () -> Void, lostServer: @escaping () -> Void) {
@@ -72,8 +79,10 @@ private final class Lifecycle: EmbeddedLifecycle {
   func observe(foreground: Bool) {
     self.foreground = foreground
     revision += 1
+    observing?()
   }
   func runtime(baseUrl: String?, token: String?) {
+    connected = baseUrl != nil
     precondition(baseUrl == nil || baseUrl == "http://127.0.0.1:12345")
   }
   func status() -> [String: Any?] { ["revision": revision, "acknowledgedRevision": acknowledged] }
@@ -154,10 +163,54 @@ private final class Lifecycle: EmbeddedLifecycle {
     }
     _ = wait("idle")
     precondition(check("credentials")["token"] == nil)
+    // The listener becomes ready while the app is entering the background,
+    // before the next poll. Only this pause's ACK may release the task.
+    lifecycle.queue.sync {
+      Node.holdStart = true
+      lifecycle.observing = { Node.holdStart = false }
+    }
+    _ = check("start")
+    engine.observe(foreground: false) { pauses += 1 }
+    lifecycle.queue.sync {
+      lifecycle.observing = nil
+      lifecycle.changed()
+      precondition(lifecycle.connected && pauses == 1, "Pause released before the running engine acknowledged it")
+      lifecycle.acknowledged = lifecycle.revision
+      lifecycle.changed()
+      precondition(pauses == 2)
+    }
+    lifecycle.queue.sync {
+      lifecycle.observing = { Node.state = ["phase": "exited", "exitCode": 70] }
+    }
+    engine.observe(foreground: true)
+    lifecycle.queue.sync {
+      lifecycle.observing = nil
+      precondition(!lifecycle.connected, "Foreground collection kept an exited listener")
+    }
+    precondition(wait("idle")["error"] as? String == "mobile/ios-memory")
+    precondition(check("credentials")["token"] == nil)
     _ = check("start")
     _ = wait("ready")
-    lifecycle.queue.sync { Node.state = ["phase": "exited", "exitCode": 70] }
-    precondition(wait("idle")["error"] as? String == "mobile/ios-memory")
+    let runs = Node.count
+    lifecycle.queue.sync {
+      // A transport failure can arrive before the next poll sees the heap-limit exit.
+      Node.state = ["phase": "exited", "exitCode": 70]
+      lifecycle.lostServer()
+    }
+    precondition(check()["error"] as? String == "mobile/ios-memory" && Node.count == runs,
+                 "A dead listener must not restart an exited engine")
+    precondition(check("credentials")["token"] == nil)
+    // A heap-limit exit can also win after recovery has requested a stop.
+    _ = check("start")
+    _ = wait("ready")
+    lifecycle.queue.sync {
+      Node.holdStop = true
+      lifecycle.lostServer()
+      Node.state = ["phase": "exited", "exitCode": 70]
+      Node.holdStop = false
+    }
+    precondition(check()["error"] as? String == "mobile/ios-memory" && Node.count == runs + 1,
+                 "Heap pressure must cancel automatic recovery")
     precondition(check("credentials")["token"] == nil)
     Node.origin = "http://outside.invalid:12345"
     _ = check("start")
