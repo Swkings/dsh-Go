@@ -174,7 +174,32 @@ describe("会话同步", () => {
     expect(find(".streaming details").textContent).toContain("流式")
     expect(find(".todo-dock").hidden).toBe(false)
     expect(chat.panels.button.hidden).toBe(false)
-    expect(find(".chat-status").textContent).toBe("正在运行…")
+    expect(find(".chat-status").textContent).toBe("正在生成…")
+  })
+
+  it("仅当前轮更新速度，隐藏鲸尾或用量不影响阶段，切换会话清空计量", () => {
+    chat.open("a")
+    const target = { sessionId: "a", scope: "current" }
+    const status = find(".chat-status")
+    emit({ ...target, type: "snapshot", running: true, compacting: true })
+    expect(status.textContent).toBe("正在压缩上下文…")
+    emit({ ...target, type: "pulse", scope: "stale", pulse: { kind: "thinking", units: 450 } })
+    emit({ ...target, type: "pulse", compacting: false })
+    expect(status.textContent).toBe("正在运行…")
+    emit({ ...target, type: "pulse", pulse: { kind: "tool", units: 150 } })
+    expect(status.textContent).toBe("正在调用工具…≈30 tokens/秒")
+    const update = subscribe.mock.calls.find(([topic]) => topic === "chatUI")![2]
+    update({ whaleTail: true })
+    expect(find(".run-tail").hidden).toBe(true)
+    expect(status.textContent).toContain("tokens")
+    update({ tokenCount: true })
+    expect(find(".run-tail").hidden).toBe(false)
+    expect(status.textContent).toBe("正在调用工具…")
+    chat.open("b")
+    emit({ sessionId: "b", scope: "next", type: "snapshot", running: true })
+    expect(status.textContent).toBe("正在运行…")
+    emit({ sessionId: "b", scope: "next", type: "status", running: false })
+    expect(status.textContent).toBe("")
   })
 
   it("待办与用量和时间线共存，切换订阅后忽略旧清单", () => {

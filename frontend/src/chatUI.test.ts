@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest"
-import { ChatActivity, ChatUI, type HiddenChatUI } from "./chatUI"
+import { ChatActivity } from "./chatActivity"
+import { ChatUI, type HiddenChatUI } from "./chatUI"
 import { tr } from "./i18n"
 
 const subscribe = vi.hoisted(() => vi.fn())
