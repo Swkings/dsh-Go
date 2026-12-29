@@ -543,7 +543,24 @@
   ;(await wait(".tavern-script-body button", "返回列表")).click()
   await wait('[data-source="character"] .tavern-script-button', "Board")
   if (document.querySelector(".tavern-script-sent")) return
-  document.querySelector("dialog[open].tavern-scripts").close()
+  const openPanel = async () => {
+    ;(await wait('[data-source="character"] .tavern-script-panel-open')).click()
+    await wait(".tavern-script-source", "eventOnButton")
+    ;(await wait(".tavern-script-confirm:enabled")).click()
+  }
+  const pressMark = async (n) => {
+    ;(await wait(".tavern-script-panel-button", "Mark")).click()
+    ;(await wait(".tavern-script-panel-confirm:enabled")).click()
+    await wait(".tavern-script-echo", "mark " + n)
+  }
+  await openPanel()
+  await pressMark(1)
+  await pressMark(2)
+  ;(await wait(".tavern-script-panel-close")).click()
+  ;(await wait(".tavern-scripts-open:enabled")).click()
+  await openPanel()
+  await pressMark(1)
+  ;(await wait(".tavern-script-panel-close")).click()
   ;(await wait(".tavern-library button:enabled", "新建对话")).click()
   while (document.querySelector(".tavern-bubble.mine")) await new Promise((resolve) => setTimeout(resolve, 50))
   await wait(".tavern-bubble", "At anchor")

@@ -522,8 +522,8 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 	card := filepath.Join(t.TempDir(), "voyage.json")
 	if err = os.WriteFile(card, []byte(`{"spec":"chara_card_v3","data":{"name":"Voyage","first_mes":"At anchor","extensions":{
 "tavern_helper":{"scripts":[{"id":"aboard","name":"Crew","enabled":true,
-"button":{"buttons":[{"name":"Board"}]},
-"content":"eventOn('MESSAGE_SENT', () => triggerSlash('/echo log: ' + getChatMessages(-1)[0].message));eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"}]},
+"button":{"buttons":[{"name":"Board"},{"name":"Mark"}]},
+"content":"let n = 0;eventOnButton('Mark', () => triggerSlash('/echo mark ' + ++n));eventOn('MESSAGE_SENT', () => triggerSlash('/echo log: ' + getChatMessages(-1)[0].message));eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"}]},
 "dshgo":{"v":1,"state":{"schema":{"type":"object","properties":{
 "cargo":{"type":"integer","default":0,"x-dsh-step":5},
 "hiddenRoute":{"type":"string","default":"Moon reef","x-dsh-hidden":true}}},
