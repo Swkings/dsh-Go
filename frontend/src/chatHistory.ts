@@ -3,6 +3,7 @@ import { api, type Message, type ChatEvent } from "./api"
 import { tr } from "./i18n"
 import { ThinkingBlock } from "./translation"
 import { TurnFootnotes } from "./turnFootnotes"
+import type { HiddenChatUI } from "./chatUI"
 import { CommandLog } from "./commandLog"
 import { TurnProcesses } from "./turnProcess"
 import { ToolGroups } from "./toolGroups"
@@ -201,6 +202,19 @@ export class ChatHistory {
   relabel() {
     this.live?.relabel()
     this.paint()
+  }
+
+  setHidden(hidden: HiddenChatUI) {
+    this.footnotes.hidden = hidden
+    if (this.root.inert) return
+    const top = this.scroll.getBoundingClientRect().top
+    const rows = this.root.querySelectorAll<HTMLElement>(
+      ":scope > .message:not([hidden],.turn-hidden,.tool-hidden)",
+    )
+    const anchor = Array.from(rows).find(row => row.getBoundingClientRect().bottom > top)
+    const before = anchor?.getBoundingClientRect().top
+    this.footnotes.paint(this.processes.edges)
+    if (anchor && before !== undefined) this.scroll.scrollTop += anchor.getBoundingClientRect().top - before
   }
 
   snapshot(event: ChatEvent) {

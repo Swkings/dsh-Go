@@ -23,7 +23,7 @@ const api = vi.hoisted(() => ({
   cancel: vi.fn(),
 }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
-vi.mock("../api", () => ({ api }))
+vi.mock("../api", () => ({ api, subscribe: () => vi.fn() }))
 vi.mock("./voiceCapture", async importOriginal => ({
   ...(await importOriginal<typeof import("./voiceCapture")>()),
   microphone: vi.fn(),

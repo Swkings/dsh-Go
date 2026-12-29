@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
   send: vi.fn(),
 }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
-vi.mock("../api", () => ({ api }))
+vi.mock("../api", () => ({ api, subscribe: () => vi.fn() }))
 
 class Source {
   start = vi.fn()

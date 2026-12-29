@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
   updateInbox: vi.fn(),
   cancel: vi.fn(),
 }))
-vi.mock("./api", () => ({ api }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
 vi.mock("@wailsio/runtime", () => ({ System: { IsMobile: () => false } }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 

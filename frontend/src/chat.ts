@@ -20,6 +20,7 @@ import { Compaction } from "./compaction"
 import { Timeline } from "./timeline"
 import { TodoDock } from "./todos"
 import { ChatHistory } from "./chatHistory"
+import { ChatUI } from "./chatUI"
 import { streamMarkdown } from "./streamMarkdown"
 import { Usage } from "./usage"
 import { SessionPanels } from "./sessionPanels"
@@ -63,6 +64,10 @@ export class Chat {
   private draft = el("div", "streaming")
   private pending = el("div", "requests")
   private status = el("div", "chat-status")
+  private chatUI = new ChatUI(hidden => {
+    this.history.setHidden(hidden)
+    this.bottom()
+  })
   private jump = iconButton(tr("回到底部"), ArrowDown)
   private requests = new Map<string, HTMLElement>()
   private updateQuestions = () => this.composer.setQuestions(pendingQuestions(this.requests))
@@ -397,6 +402,7 @@ export class Chat {
     this.active = id
     this.root.classList.toggle("is-new", !id)
     this.history.clear(id)
+    this.chatUI.close()
     this.usage.update()
     this.pending.inert = false
     this.timeline.reset()
@@ -684,6 +690,7 @@ export class Chat {
     this.clearRequests()
     this.draft.replaceChildren()
     this.history.suspend()
+    this.chatUI.close()
     this.pending.inert = true
     this.composer.syncing(true)
     this.status.textContent = tr("正在同步对话…")
@@ -723,6 +730,7 @@ export class Chat {
         this.pending.inert = false
         this.composer.syncing(false)
         this.history.snapshot(event)
+        this.chatUI.bind(this.active, this.scope)
         this.todos.update(event.todos, !!event.running)
         this.inbox.open(this.active, !!event.running)
         this.draft.replaceChildren()

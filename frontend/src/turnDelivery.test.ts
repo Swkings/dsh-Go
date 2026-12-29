@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
   stagePromptFile: vi.fn(),
   discardPromptFile: vi.fn(),
 }))
-vi.mock("./api", () => ({ api }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
 let chat: Chat

@@ -38,9 +38,10 @@ function outcome(edge: TurnBoundary) {
   }
 }
 
-function label(trace: TurnTrace) {
+function label(trace: TurnTrace, hideTokens = false) {
   const items = [duration(trace.duration)]
   if (trace.steps) items.push(tr("{0} 步", trace.steps))
+  if (hideTokens) return items.join(" · ")
   if (trace.total != null) items.push(formatTokens(trace.total) + " tokens")
   if (trace.speed != null)
     items.push(tr("{0} tokens/秒", trace.speed < 9.95 ? trace.speed.toFixed(1) : Math.round(trace.speed)))
@@ -105,6 +106,7 @@ function show(trace: TurnTrace, edge: TurnBoundary) {
 
 export class TurnFootnotes {
   marks: TurnMark[] = []
+  hidden = { turnFooter: false, tokenCount: false }
   private dialog?: HTMLDialogElement
   constructor(private root: HTMLElement) {}
   close() {
@@ -114,6 +116,10 @@ export class TurnFootnotes {
 
   paint(edges: TurnBoundary[]) {
     for (const old of this.root.querySelectorAll(":scope > .turn-footnote")) old.remove()
+    if (this.hidden.turnFooter) {
+      this.close()
+      return
+    }
     if (!edges.length) return
     const rows = this.root.querySelectorAll<HTMLElement>(":scope > .message[data-seq]")
     let cursor = 0
@@ -121,7 +127,7 @@ export class TurnFootnotes {
       while (cursor < rows.length && Number(rows[cursor].dataset.seq) < edge.seq) cursor++
       const last = rows[cursor - 1]
       if (!last || Number(last.dataset.seq) < first.seq) continue
-      const text = label(trace)
+      const text = label(trace, this.hidden.tokenCount)
       const note = button("", undefined, "turn-footnote")
       note.append(el("span", "", text), icon(ChevronRight, 15))
       note.setAttribute("aria-label", [tr("本轮轨迹"), outcome(edge), text].filter(Boolean).join(" · "))

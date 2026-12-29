@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
   onChat: vi.fn(),
   inbox: vi.fn(async () => ({ items: [] })),
 }))
-vi.mock("./api", () => ({ api }))
+vi.mock("./api", () => ({ api, subscribe: () => vi.fn() }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
 let chat: Chat
