@@ -63,7 +63,10 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 	case "emit":
 		switch frame["event"] {
 		case "cordis/dynamic-package", "cordis/dynamic-retract", "cordis/request-run", "cordis/request-run-resolved":
-			m.invalidateCordis()
+			m.invalidatePlugins(&m.cordisWake)
+			return
+		case "plugin-manager/changed":
+			m.invalidatePlugins(&m.pluginsWake)
 			return
 		}
 		if frame["event"] == "commands/change" || frame["event"] == "skills/change" {

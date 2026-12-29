@@ -33,6 +33,7 @@ type Client struct {
 	cancel context.CancelFunc
 
 	mu          sync.Mutex
+	pluginMu    sync.Mutex
 	mux         *mux
 	routes      map[string]subagent
 	search      searchCache
