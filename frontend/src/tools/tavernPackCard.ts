@@ -16,6 +16,11 @@ import "./tavernPacks.css"
 
 const scopes = translatedLabels({ global: "全局玩法包", character: "角色玩法包", chat: "对话玩法包" })
 const kinds = translatedLabels({ lorebook: "世界书", regex: "正则规则", asset: "图片", cast: "清单角色" })
+const imageUses = translatedLabels({
+  background: "背景图片",
+  cast: "清单角色图片",
+  shared: "背景与清单角色共用的图片",
+})
 const stale = "tavern/pack-card-stale"
 
 function check(label: string, style: string, changed: () => void) {
@@ -29,8 +34,8 @@ function check(label: string, style: string, changed: () => void) {
 
 function summary(result: PackCardPreview, definitions: number, selected: PackCardOffer[], copyCard: boolean) {
   const count = (kind: string) => selected.reduce((n, x) => n + (x.kind === kind ? x.entries : 0), 0)
-  // Shared references can point to a single image in the exported card.
-  const images = copyCard || selected.some(x => x.kind === "asset")
+  // One offer per pack resource. The host card has a separate consent for all its images.
+  const packImages = selected.filter(x => x.kind === "asset").length
   if (
     !result.previewId ||
     result.definitions !== definitions ||
@@ -39,7 +44,7 @@ function summary(result: PackCardPreview, definitions: number, selected: PackCar
     result.regexes !== count("regex") ||
     result.cast !== count("cast") ||
     !Number.isSafeInteger(result.images) ||
-    (images ? result.images < 1 : result.images !== 0)
+    (copyCard ? result.images <= packImages : result.images !== packImages)
   )
     throw new Error(stale)
   return [
@@ -110,6 +115,7 @@ export function packCard(dialog: HTMLDialogElement, card: Card, chat?: Chat) {
         throw new Error(stale)
       if (!options.definitions && !options.offers?.length) throw new Error("tavern/pack-card-empty")
       const ids = new Set<string>()
+      const cast = options.offers?.some(x => x.kind === "cast")
       offers = (options.offers ?? []).map((offer, i) => {
         const kind = kinds[offer.kind]
         const area = scopes[offer.scope]
@@ -120,6 +126,9 @@ export function packCard(dialog: HTMLDialogElement, card: Card, chat?: Chat) {
           !Number.isSafeInteger(offer.entries) ||
           offer.entries < 0 ||
           (offer.kind === "cast" && (!offer.required || !offer.entries)) ||
+          (offer.kind === "asset" && !offer.required) ||
+          (offer.imageUse && (offer.kind !== "asset" || !imageUses[offer.imageUse])) ||
+          (!cast && (offer.imageUse === "cast" || offer.imageUse === "shared")) ||
           !offer.id ||
           ids.has(offer.id)
         )
@@ -127,6 +136,7 @@ export function packCard(dialog: HTMLDialogElement, card: Card, chat?: Chat) {
         ids.add(offer.id)
         let detail = kind
         if (offer.kind === "cast") detail = tr("清单角色 · {0}", offer.entries)
+        else if (offer.imageUse) detail = imageUses[offer.imageUse]
         else if (offer.kind !== "asset") detail += " · " + tr("条目 {0}", offer.entries)
         const label = tr("资源 {0} · {1} · {2}", i + 1, area, detail)
         const choice = check(
@@ -141,6 +151,8 @@ export function packCard(dialog: HTMLDialogElement, card: Card, chat?: Chat) {
           )
         return { offer, input: choice.input }
       })
+      if (offers.some(x => x.offer.kind === "asset"))
+        choices.append(el("p", "muted", tr("所选图片将嵌入导出的角色卡。同一包资源用在多处时只计一张。")))
       source = options
       reload.disabled = false
       definitions.textContent = tr("生效的玩法包声明来源 · {0}", options.definitions)
