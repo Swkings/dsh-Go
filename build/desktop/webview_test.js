@@ -1188,6 +1188,12 @@
   ;(await wait(".artifact-review[open] .artifact-preview")).click()
   await wait(".artifact-review[open] .artifact-stage pre", "native file read")
   reviewFile.close()
+  const footnote = await wait('.history .turn-footnote[aria-haspopup="dialog"]')
+  if (!footnote.getClientRects().length || !footnote.getAttribute("aria-label").includes("本轮轨迹")) return
+  footnote.click()
+  const trace = await wait(".turn-trace[open]", "用时")
+  if (!trace.querySelector(".turn-steps li") || trace.textContent.includes("消息预览测试")) return
+  trace.close()
   await step()
   ;(await wait(".composer .usage-trigger:not([hidden])")).click()
   const usage = await wait(".usage-dialog[open]", "累计输入")
