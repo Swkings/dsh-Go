@@ -156,6 +156,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"TavernGlobalScripts", "TavernImportGlobalScripts", "TavernExportGlobalScripts",
 		"TavernSetGlobalScriptEnabled", "TavernSetGlobalScriptOrder", "TavernDeleteGlobalScript",
 		"TavernChatScripts", "TavernRunScript", "TavernRunReplyScript", "TavernRunSentScript",
+		"TavernStartScriptPanel", "TavernPressScriptPanel", "TavernCloseScriptPanel",
 		"TavernState", "TavernSetStateValue", "TavernSetStateEnabled", "TavernAgentRuns",
 		"SaveConversation", "SaveReplay", "DownloadFile", "ExportSession",
 		"TerminalInput", "TeamBoard", "TeamInbox", "SetTeamEnabled", "DecodeReplay",

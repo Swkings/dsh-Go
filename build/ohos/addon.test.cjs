@@ -152,6 +152,37 @@ if (target?.ssh) {
     await assert.rejects(next.call("ConnectSaved", key, false), /gateway\/not-paired/)
   })
 } else if (!launch) {
+  test("Tavern keeps one reviewed script instance until its panel closes", {timeout: 10000}, async t => {
+    const {document} = await drafts(t)
+    const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))
+    const page = document(null, {
+      filesDir: fs.mkdtempSync(path.join(process.env.HOME, "files-")), cacheDir,
+      async select(raw) {
+        const {dir, kind} = JSON.parse(raw)
+        assert.equal(kind, "card")
+        const input = {name: "Logbook", first_mes: "Here", extensions: {TavernHelper_scripts: [{
+          id: "count", enabled: true, name: "Count", button: {buttons: [{name: "Add"}]},
+          content: "let n = 0; eventOnButton('Add', () => triggerSlash('/echo ' + ++n))",
+        }]}}
+        fs.writeFileSync(path.join(cacheDir, dir, "input"), JSON.stringify(input), {flag: "wx"})
+        return {name: "Logbook.json", error: ""}
+      },
+    })
+    const {id} = await page.call("TavernImportCard")
+    const chat = await page.call("TavernNewChat", id, "Sailor")
+    const [script] = (await page.call("TavernChatScripts", id, chat.id)).scripts
+    const panel = await page.call("TavernStartScriptPanel", id, chat.id, script.digest, "panel-one")
+    assert.deepEqual(panel.buttons.map(b => b.name), ["Add"])
+    const press = receipt => page.call("TavernPressScriptPanel", panel.panelId, receipt, "Add")
+    const first = await press(panel.receipt)
+    assert.deepEqual(first.result.echoes, ["1"])
+    await assert.rejects(press(panel.receipt), /tavern\/script-stale/)
+    const second = await press(first.receipt)
+    assert.deepEqual(second.result.echoes, ["2"])
+    await page.call("TavernCloseScriptPanel", panel.panelId)
+    await assert.rejects(press(second.receipt), /tavern\/script-stale/)
+  })
+
   test("Tavern reopens the private library and exports original files after a streamed turn", {timeout: 10000}, async t => {
     const {document} = await drafts(t)
     const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))
