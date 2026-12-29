@@ -800,6 +800,7 @@ export class Chat {
           this.history.artifacts.finish(this.history.root, event.artifacts)
         this.todos.update(event.todos, !!event.running)
         if (event.message?.forkSeq != null) this.history.finish(event.message)
+        this.history.turnStatus(event)
         this.inbox.refresh(!!event.running)
         if (this.running && !event.running) this.refresh()
         this.setRunning(!!event.running, this.running && this.working, event.turnEnd)

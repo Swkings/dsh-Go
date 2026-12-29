@@ -4,6 +4,7 @@ import * as service from "../bindings/github.com/Swkings/dsh-Go/internal/desktop
 import type {
   Session,
   TurnArtifacts,
+  TurnBoundary,
   Image,
   Message,
   Answer as WireAnswer,
@@ -65,6 +66,7 @@ export interface TodoItem {
 export interface ChatEvent {
   sessionId: string
   artifacts?: TurnArtifacts[] | null
+  turns?: TurnBoundary[] | null
   type:
     | "reset"
     | "snapshot"

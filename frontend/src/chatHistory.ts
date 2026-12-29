@@ -3,6 +3,7 @@ import { api, type Message, type ChatEvent } from "./api"
 import { tr } from "./i18n"
 import { ThinkingBlock } from "./translation"
 import { CommandLog } from "./commandLog"
+import { TurnProcesses } from "./turnProcess"
 import { FileChanges } from "./fileChanges"
 import { Artifacts } from "./artifacts"
 import { Continuation } from "./continuation"
@@ -77,6 +78,7 @@ export class ChatHistory {
   readonly reading = new ReadAloud()
   readonly continuation = new Continuation()
   readonly root = el("div", "history")
+  private processes = new TurnProcesses(this.root)
   readonly commands = new CommandLog()
   readonly changes = new FileChanges()
   readonly artifacts = new Artifacts()
@@ -109,6 +111,7 @@ export class ChatHistory {
     private sendReply?: SendReply,
   ) {
     this.root.setAttribute("role", "log")
+    this.root.addEventListener("turn-preference", () => this.processes.rebuild(this.records))
     if (openReply) this.versions = new ReplyVersions(this.root, openReply)
   }
 
@@ -173,6 +176,7 @@ export class ChatHistory {
     this.exportButton.hidden = true
     this.commands.clear()
     this.records = []
+    this.processes.reset()
     this.artifacts.groups = []
     this.cursor = -1
     this.hasMore = false
@@ -203,13 +207,16 @@ export class ChatHistory {
     if (this.cursor >= 0 && event.hasMore && first > this.before && (event.cursor ?? -1) >= this.cursor) {
       this.records = this.records.filter(row => row.seq < first).concat(rows)
       this.artifacts.groups = this.artifacts.groups.filter(group => group.endSeq < first)
+      this.processes.edges = this.processes.edges.filter(edge => edge.seq < first)
     } else {
       this.records = rows.slice()
+      this.processes.edges = []
       this.artifacts.groups = []
       this.before = first
       this.hasMore = !!event.hasMore
     }
     this.artifacts.groups.push(...(event.artifacts ?? []))
+    this.processes.edges.push(...(event.turns ?? []))
     this.cursor = event.cursor ?? -1
     this.root.inert = false
     this.paint(!!event.running, sameScope)
@@ -229,7 +236,8 @@ export class ChatHistory {
       row.querySelectorAll("details").forEach((detail, index) => {
         if (detail.open) expanded.add(row.dataset.seq + ":" + index)
       })
-      if (!anchor && row.getBoundingClientRect().bottom > viewport.top) anchor = row
+      if (!anchor && !row.classList.contains("turn-hidden") && row.getBoundingClientRect().bottom > viewport.top)
+        anchor = row
     }
     const top = anchor?.getBoundingClientRect().top
     this.root.replaceChildren(
@@ -244,6 +252,7 @@ export class ChatHistory {
     )
     this.changes.rebuild(this.root, this.records, this.hasMore, running)
     this.paintArtifacts()
+    this.processes.rebuild(this.records)
     this.updateVersions()
     this.setIdle(this.idle)
     if (this.hasMore) this.olderButton(this.before)
@@ -256,6 +265,12 @@ export class ChatHistory {
 
   private paintArtifacts() {
     this.artifacts.rebuild(this.root, this.active, this.subagent ? "" : this.scope, this.hasMore)
+  }
+
+  turnStatus(event: ChatEvent) {
+    if (!event.turns?.length || event.scope !== this.scope) return
+    this.processes.edges.push(...event.turns)
+    if (event.turns.some(edge => edge.completed)) this.processes.rebuild(this.records)
   }
 
   append(message: Message) {
@@ -359,7 +374,9 @@ export class ChatHistory {
       if (more.disabled || !(await this.loadOlder(more, this.before))) return
     }
     const seq = afterReply ? (replyAnchors(this.records).get(promptSeq) ?? promptSeq) : promptSeq
-    this.root.querySelector('[data-seq="' + seq + '"]')?.scrollIntoView({ block: "center" })
+    const row = this.root.querySelector<HTMLElement>('[data-seq="' + seq + '"]')
+    if (row) this.processes.reveal(row)
+    row?.scrollIntoView({ block: "center" })
   }
 
   private olderButton(beforeSeq: number) {
@@ -381,6 +398,7 @@ export class ChatHistory {
       const older = page.messages ?? []
       this.records.unshift(...older)
       this.artifacts.groups.unshift(...(page.artifacts ?? []))
+      this.processes.edges.unshift(...(page.turns ?? []))
       more.replaceWith(
         ...older.flatMap(message =>
           message.role === "command" ? (this.commands.record(message) ?? []) : this.render(message),
@@ -391,6 +409,7 @@ export class ChatHistory {
       this.hasMore = page.hasMore
       this.changes.rebuild(this.root, this.records, this.hasMore)
       this.paintArtifacts()
+      this.processes.rebuild(this.records)
       this.updateVersions()
       this.setIdle(this.idle)
       if (this.hasMore) this.olderButton(page.beforeSeq)

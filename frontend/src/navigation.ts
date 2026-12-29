@@ -1,3 +1,4 @@
+import { turnProcessSwitch } from "./turnProcess"
 import { chatSuggestionsSwitch } from "./chatSuggestions"
 import { chatTextSizeButton, restoreChatTextSize, showChatTextSize } from "./chatTextSize"
 import { tr } from "./i18n"
@@ -263,7 +264,7 @@ export class Navigation {
         if (!this.shade.hidden) this.toggle()
         this.trackSettings(showChatTextSize())
       }
-      appearance.append(chatSuggestionsSwitch(dialog), size)
+      appearance.append(chatSuggestionsSwitch(dialog), turnProcessSwitch(dialog), size)
     }
     dialog.showModal()
   }
