@@ -48,7 +48,7 @@ func TestArtifactScopedPreviewAndSave(t *testing.T) {
 			value := object{"records": []any{}}
 			if page["throughSeq"] == float64(2) || page["beforeSeq"] == float64(3) {
 				var files []object
-				for _, p := range []string{"doc.md", "secret.txt", "image.png", "bad.png", "pending.txt", "denied.txt"} {
+				for _, p := range []string{"doc.md", "secret.txt", "image.png", "bad.png", "pending.txt", "denied.txt", "report.PDF", "renamed.pdf", "changed.docx"} {
 					files = append(files, object{"path": p})
 				}
 				value["records"] = []any{
@@ -90,7 +90,19 @@ func TestArtifactScopedPreviewAndSave(t *testing.T) {
 				if args["path"] == "/ws/image.png" {
 					data = "iVBORw0KGgo="
 				}
-				result["value"] = object{"data": data, "version": "1", "eof": true}
+				switch args["path"] {
+				case "/ws/report.PDF":
+					result["value"] = object{"data": "JVBERi0xLjcK", "version": "1", "eof": true}
+				case "/ws/changed.docx":
+					first := args["options"].(object)["range"].(object)["offset"] == float64(0)
+					if first {
+						result["value"] = object{"data": "UEsDBAAAAAA=", "version": "1", "eof": false}
+					} else {
+						result["value"] = object{"data": data, "version": "2", "eof": true}
+					}
+				default:
+					result["value"] = object{"data": data, "version": "1", "eof": true}
+				}
 			default:
 				t.Error("unrecognized RPC")
 			}
@@ -157,6 +169,7 @@ func TestArtifactScopedPreviewAndSave(t *testing.T) {
 	if saved, err = s.DownloadArtifact(ctx, "s", scope, 2, doc); saved || err != nil || reads.Load() != before {
 		t.Fatal("cancellation read bytes")
 	}
+	testArtifactDocuments(t, s, scope, &reads)
 	done := make(chan error, 1)
 	go func() { _, err := s.PreviewArtifact(ctx, "s", scope, 2, "/ws/pending.txt"); done <- err }()
 	select {
@@ -167,5 +180,83 @@ func TestArtifactScopedPreviewAndSave(t *testing.T) {
 	s.updateChatScope(st, "s", "reset")
 	if err = <-done; !errors.Is(err, errDisconnected) {
 		t.Fatal("preview survived reconnect")
+	}
+}
+
+func testArtifactDocuments(t *testing.T, s *Service, scope string, reads *atomic.Int32) {
+	t.Helper()
+	const report = "/ws/report.PDF"
+	open := func(name string, chooser bool) error {
+		return s.OpenArtifact(t.Context(), "s", scope, 2, name, chooser)
+	}
+	before := reads.Load()
+	s.openDoc = nil
+	if err := open(report, false); !errors.Is(err, errArtifactUnavailable) {
+		t.Fatal("document feature available on unsupported host", err)
+	}
+	var modes []bool
+	s.openDoc = func(ctx context.Context, base string, chooser bool, write func(string) error) error {
+		target := filepath.Join(t.TempDir(), base)
+		if err := write(target); err != nil {
+			return err
+		}
+		data, err := os.ReadFile(target)
+		if base != "report.PDF" || err != nil || string(data) != "%PDF-1.7\n" {
+			t.Fatal("staged wrong file", err)
+		}
+		modes = append(modes, chooser)
+		return nil
+	}
+	if err := s.OpenArtifact(t.Context(), "s", "obsolete", 2, report, false); !errors.Is(err, errDisconnected) {
+		t.Fatal("opened on stale connection", err)
+	}
+	for _, name := range []string{"/ws/missing.pdf", "/ws/secret.txt", "/ws/doc.md"} {
+		if err := open(name, true); !errors.Is(err, errArtifactUnavailable) {
+			t.Fatal("opened unsupported or unauthorized file", err)
+		}
+	}
+	if reads.Load() != before {
+		t.Fatal("read before checking authority and type")
+	}
+	for _, name := range []string{"/ws/changed.docx", "/ws/renamed.pdf"} {
+		if err := open(name, true); !errors.Is(err, errArtifactUnavailable) {
+			t.Fatal("opened unstable or disguised document", err)
+		}
+	}
+	for _, chooser := range []bool{false, true} {
+		if err := open(report, chooser); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(modes) != 2 || modes[0] || !modes[1] {
+		t.Fatal("unexpected system chooser")
+	}
+}
+
+func TestArtifactDocumentHeader(t *testing.T) {
+	const office = "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+	const zipped = "PK\x03\x04\x14\x00\x06\x00"
+	file := filepath.Join(t.TempDir(), "synthetic")
+	for _, tc := range []struct {
+		ext, header string
+		accepted    bool
+	}{
+		{".pdf", "%PDF-1.7", true},
+		{".doc", office, true},
+		{".xlsx", office, true},
+		{".xlsx", zipped, true},
+		{".pptx", zipped, true},
+		{".docx", zipped, true},
+		{".pdf", zipped, false},
+		{".docx", "%PDF-1.7", false},
+		{".xls", "plain text", false},
+		{".pdf", "short", false},
+	} {
+		if err := os.WriteFile(file, []byte(tc.header), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := documentHeader(file, tc.ext); (err == nil) != tc.accepted {
+			t.Fatal(tc.ext, err)
+		}
 	}
 }
