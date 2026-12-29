@@ -67,3 +67,11 @@ func (s *Service) TavernPressScriptPanel(ctx context.Context, panelID, receipt, 
 func (s *Service) TavernCloseScriptPanel(panelID string) error {
 	return s.tavern.CloseScriptPanel(panelID)
 }
+
+func (s *Service) TavernListenScript(ctx context.Context, cardID, id, digest, listenerID, reply, sent string, resume bool) (tavern.ScriptListenerResult, error) {
+	return s.tavern.ListenScript(ctx, cardID, id, digest, listenerID, reply, sent, resume)
+}
+
+func (s *Service) TavernCloseScriptListener(listenerID string) error {
+	return s.tavern.CloseScriptListener(listenerID)
+}

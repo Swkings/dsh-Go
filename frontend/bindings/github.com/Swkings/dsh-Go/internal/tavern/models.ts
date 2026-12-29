@@ -104,6 +104,10 @@ export interface Character {
 }
 
 export interface Chat {
+    /**
+     * Only the next reviewed event may inherit a foreground listener.
+     */
+    "scriptContinuation"?: string;
     "scriptReply"?: string;
     "scriptSent"?: string;
     "rememberPending"?: number;
@@ -608,6 +612,12 @@ export interface ScriptIssue {
     "source": string;
     "path": string;
     "code": string;
+}
+
+export interface ScriptListenerResult {
+    "result": ScriptResult;
+    "retained": boolean;
+    "chat"?: Chat | null;
 }
 
 export interface ScriptPanel {

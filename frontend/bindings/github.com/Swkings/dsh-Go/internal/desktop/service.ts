@@ -937,6 +937,10 @@ export function TavernChatScripts(cardID: string, id: string): $CancellablePromi
     return $Call.ByID(2675895007, cardID, id);
 }
 
+export function TavernCloseScriptListener(listenerID: string): $CancellablePromise<void> {
+    return $Call.ByID(385859646, listenerID);
+}
+
 export function TavernCloseScriptPanel(panelID: string): $CancellablePromise<void> {
     return $Call.ByID(2472846928, panelID);
 }
@@ -1091,6 +1095,10 @@ export function TavernImportPreset(): $CancellablePromise<tavern$0.Preset | null
 
 export function TavernLegacyEventPrompts(cardID: string, id: string): $CancellablePromise<tavern$0.LegacyEventQueue> {
     return $Call.ByID(3100262231, cardID, id);
+}
+
+export function TavernListenScript(cardID: string, id: string, digest: string, listenerID: string, reply: string, sent: string, resume: boolean): $CancellablePromise<tavern$0.ScriptListenerResult> {
+    return $Call.ByID(1903590323, cardID, id, digest, listenerID, reply, sent, resume);
 }
 
 export function TavernNarrate(cardID: string, id: string, text: string, speaker: string | null): $CancellablePromise<tavern$0.Chat> {
