@@ -28,6 +28,7 @@ function suffixes(kind: string): string {
     case 'script':
     case 'preset': return '.json';
     case 'pack': return '.dshpack';
+    case 'plugin': return '.tgz';
     case 'backup': return '.zip';
     case 'preferences': return '.json,.xml';
     default: return '';
