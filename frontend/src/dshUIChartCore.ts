@@ -3,6 +3,8 @@
 // Adapted the axes and stacks from dsh_ui_chart.dart and dsh_ui_chart_xy.dart for read-only SVG.
 // See THIRD_PARTY_NOTICES.md.
 import { tr } from "./i18n"
+import { expandDetail } from "./dshUIDetail"
+import { detailChart } from "./dshUIDetailChart"
 import { copyGrid, type Grid } from "./dshUICsv"
 import { el } from "./ui"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
@@ -98,8 +100,13 @@ export function chartFigure(
 ) {
   const figure = el("figure", "dsh-ui-chart")
   figure.dataset.kind = kind
-  figure.append(el("figcaption", "", title), ...content)
-  if (raw.caption != null) figure.append(el("small", "", text(raw.caption)))
+  figure.append(el("figcaption", "", title))
+  const parts = raw.caption == null ? content : [...content, el("small", "", text(raw.caption))]
+  if (kind !== "donut" && kind !== "gauge" && kind !== "plot") {
+    figure.classList.add("dsh-ui-expandable")
+    figure.append(expandDetail(title, () => detailChart(parts, table(), grid?.())))
+  }
+  figure.append(...parts)
   const details = el("details", "dsh-ui-chart-data")
   details.append(el("summary", "", tr("查看数据表")))
   // A restored snapshot sets open directly, without clicking the summary.

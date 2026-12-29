@@ -107,6 +107,7 @@ function horizontal(categories: string[], series: Series[], axis: number[], stac
         b = x(from + n)
       plot.append(
         svg("rect", {
+          "data-row": i,
           x: Math.min(a, b),
           y: top + 5 + (stack ? 0 : j * bar),
           width: Math.abs(a - b),
@@ -182,6 +183,7 @@ export function axes(categories: string[], series: Series[], type: string, stack
           top = vertical(from + value)
         plot.append(
           svg("rect", {
+            "data-row": i,
             x: x(i) + offset - size / 2,
             y: Math.min(top, bottom),
             width: size,
@@ -202,7 +204,7 @@ export function axes(categories: string[], series: Series[], type: string, stack
       const px = x(i)
       const py = (row.right ? y2 : y)(value + (stack?.bases[j][i] ?? 0))
       if (!stack || !stacks(row)) path += (row.values[i - 1] == null ? "M" : "L") + px + " " + py
-      plot.append(svg("circle", { cx: px, cy: py, r: 3, fill }))
+      plot.append(svg("circle", { "data-row": i, cx: px, cy: py, r: 3, fill }))
     })
     if (path) plot.append(svg("path", { d: path, fill: "none", stroke: fill, "stroke-width": 2 }))
   })

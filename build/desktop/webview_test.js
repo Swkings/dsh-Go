@@ -40,6 +40,16 @@
   await wait(".replay-body .reply .dsh-ui-metric strong", "7")
   const plot = await wait(".replay-body .dsh-ui-plot svg")
   if (plot.querySelectorAll("rect").length !== 2) return
+  ;(await wait(".replay-body [data-kind=bar] .dsh-ui-expand")).click()
+  const detail = await wait("dialog.dsh-ui-detail[open]")
+  detail.querySelector('button[aria-label="放大图表"]').click()
+  if (Number(detail.querySelector(".dsh-ui-detail-graph").style.getPropertyValue("--detail-scale")) <= 1) return
+  ;(await wait(".dsh-ui-detail[open] .dsh-ui-chart-tools button", "查看数据表")).click()
+  const filter = await wait(".dsh-ui-detail[open] .dsh-ui-filter input")
+  filter.value = "-2"
+  filter.dispatchEvent(new Event("input"))
+  if (detail.querySelectorAll("tbody tr").length !== 1 || !detail.querySelector("tbody").textContent.includes("-2")) return
+  detail.querySelector('button[aria-label="关闭"]').click()
   const tableToggle = await wait(".replay-body .dsh-ui-chart-data summary")
   if (tableToggle.parentElement.querySelector("table")) return
   tableToggle.click()

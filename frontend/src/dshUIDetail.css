@@ -1,0 +1,101 @@
+.dsh-ui-expand {
+  display: flex;
+  margin: 0 0 6px auto;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--accent);
+  min-height: 44px;
+}
+.dsh-ui-expandable { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px }
+.dsh-ui-expandable > :nth-child(n+3) { grid-column: 1 / -1; min-width: 0 }
+dialog.dsh-ui-detail[open] {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  width: 100vw;
+  max-width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100%;
+  border: none;
+  border-radius: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  font-size: 15px;
+  overscroll-behavior: contain;
+}
+.dsh-ui-detail > header { margin-bottom: 6px; gap: 12px }
+.dsh-ui-detail > header h2 { margin: 0; max-height: 4.4em; overflow: auto; font-size: 17px }
+.dsh-ui-detail button { min-height: 44px; min-width: 44px }
+.dsh-ui-data-pane, .dsh-ui-chart-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100px;
+}
+.dsh-ui-filter, .dsh-ui-chart-tools, .dsh-ui-zoom, .dsh-ui-data-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dsh-ui-filter input { flex: 1 1 10rem; font-size: 16px }
+.dsh-ui-filter output, .dsh-ui-data-foot output { font-size: 13px; color: var(--muted) }
+.dsh-ui-grid, .dsh-ui-detail-graph {
+  flex: 1;
+  min-height: 80px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dsh-ui-grid { border: 1px solid var(--line); border-radius: 10px; scroll-padding: 3.5em 0 0 min(40vw, 15em) }
+.dsh-ui-detail .dsh-ui-table { display: table; overflow: visible; border-collapse: separate; border-spacing: 0; min-width: 100%; max-width: none }
+.dsh-ui-grid :is(th,td) {
+  background: var(--bg);
+  padding: 9px 12px;
+  min-width: 7.5em;
+  max-width: 24em;
+  text-align: start;
+  border: none;
+  border-bottom: 1px solid var(--line);
+}
+.dsh-ui-grid tbody tr:nth-child(even) > * { background: var(--panel) }
+.dsh-ui-grid tr > :first-child {
+  position: sticky;
+  left: 0;
+  min-width: min(8em, 40vw);
+  max-width: min(15em, 40vw);
+  border-right: 1px solid var(--line);
+  z-index: 1;
+}
+.dsh-ui-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 0 }
+.dsh-ui-grid thead th:first-child { z-index: 3 }
+.dsh-ui-grid th button {
+  display: block;
+  width: 100%;
+  border: none;
+  max-height: min(21vh, 7rem);
+  overflow: auto;
+  text-align: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  background: transparent;
+  overflow-wrap: anywhere;
+  outline-offset: -3px;
+}
+.dsh-ui-data-foot:empty, .dsh-ui-readout:empty { display: none }
+.dsh-ui-data-foot .dsh-ui-csv { margin: 0; max-width: 100% }
+.dsh-ui-data-foot textarea { height: 4em }
+.dsh-ui-chart-tools { justify-content: end; margin-left: auto }
+.dsh-ui-chart-tools > button { padding: 4px 6px; font-size: 14px }
+.dsh-ui-zoom { gap: 0 }
+.dsh-ui-zoom button { padding: 0; width: 58px; font-size: 13px }
+.dsh-ui-zoom .icon-button { width: 44px }
+.dsh-ui-detail-graph .dsh-ui-plot { overflow: visible }
+.dsh-ui-detail-graph .dsh-ui-plot svg {
+  width: calc(max(var(--detail-width), min(100%, 58rem)) * var(--detail-scale));
+  max-width: none;
+}
+.dsh-ui-detail-graph .dsh-ui-heatmap { font-size: calc(14px * var(--detail-scale)) }
+.dsh-ui-detail-graph :is([data-row], .dsh-ui-point, td[title]) { cursor: pointer }
+.dsh-ui-detail-graph circle[data-row] { stroke: transparent; stroke-width: 10 }
+.dsh-ui-readout { max-height: 25vh; overflow: auto; color: var(--accent); font-size: 14px }

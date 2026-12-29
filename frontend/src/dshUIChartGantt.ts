@@ -85,6 +85,7 @@ export function gantt(raw: Data) {
     if (t.milestone)
       plot.append(
         svg("rect", {
+          "data-row": i,
           x: start - 6,
           y: y - 6,
           width: 12,
@@ -96,6 +97,7 @@ export function gantt(raw: Data) {
     else {
       plot.append(
         svg("rect", {
+          "data-row": i,
           x: start,
           y: y - 8,
           width: size,
@@ -106,16 +108,12 @@ export function gantt(raw: Data) {
         }),
       )
       if (t.progress != null)
-        plot.append(svg("rect", { x: start, y: y - 8, width: size * t.progress, height: 16, rx: 4, fill }))
+        plot.append(
+          svg("rect", { "data-row": i, x: start, y: y - 8, width: size * t.progress, height: 16, rx: 4, fill }),
+        )
     }
     const label = t.progress == null ? null : Number((t.progress * 100).toFixed(2)) + "%"
-    return [
-      t.name,
-      t.group,
-      format(t.from),
-      t.milestone ? tr("里程碑") : format(timed ? t.to : t.to - day),
-      label,
-    ]
+    return [t.name, t.group, format(t.from), t.milestone ? tr("里程碑") : format(timed ? t.to : t.to - day), label]
   })
   return chartFigure(raw, "gantt", title, [scroll], () =>
     chartTable(title, [tr("任务"), tr("分组"), tr("开始时间"), tr("结束时间"), tr("进度")], rows),

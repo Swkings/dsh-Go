@@ -1,6 +1,8 @@
 import { lexer, walkTokens } from "marked"
 import { tr } from "./i18n"
 import { copyGrid } from "./dshUICsv"
+import { expandDetail } from "./dshUIDetail"
+import { detailTable } from "./dshUIDetailTable"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { chart } from "./dshUIChart"
 import { plot } from "./dshUIPlot"
@@ -99,7 +101,11 @@ function table(raw: Data) {
     row.forEach((value, i) => line.append(el("td", aligns[i], value)))
   }
   const view = el("div")
-  view.append(table, copyGrid([labels, ...rows]))
+  const grid = [labels, ...rows]
+  if (labels.length > 3 || rows.length > 6) {
+    view.append(expandDetail(tr("全屏表格"), () => detailTable(table.cloneNode(true) as HTMLTableElement, grid)))
+  }
+  view.append(table, copyGrid(grid))
   return view
 }
 

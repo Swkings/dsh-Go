@@ -22,7 +22,7 @@ export function seriesGrid(labels: string[], series: Series[]): Grid {
   ]
 }
 
-export function copyGrid(grid: Grid) {
+export function copyGrid(grid: Grid, report = notify) {
   const actions = el("div", "dsh-ui-csv")
   const copy = button(tr("复制 CSV"), Copy)
   actions.append(copy)
@@ -31,7 +31,7 @@ export function copyGrid(grid: Grid) {
     try {
       await navigator.clipboard.writeText(csv)
       actions.replaceChildren(copy)
-      if (copy.isConnected) notify(tr("已复制"))
+      if (copy.isConnected) report(tr("已复制"))
     } catch {
       if (!copy.isConnected) return
       const manual = el("textarea")
@@ -41,7 +41,7 @@ export function copyGrid(grid: Grid) {
       actions.replaceChildren(copy, manual)
       manual.focus()
       manual.select()
-      notify(tr("无法访问剪贴板，请选中文本手动复制"))
+      report(tr("无法访问剪贴板，请选中文本手动复制"))
     }
   }
   return actions
