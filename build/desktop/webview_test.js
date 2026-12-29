@@ -910,7 +910,19 @@
   await wait(".timeline-sheet[open] .timeline-task", "Inspect window")
   document.querySelector(".timeline-sheet[open]").close()
   await step()
+  await tool("技能与预设")
+  const projectSession = await wait('.tool-page select[aria-label="选择会话"] option', "WebView session")
+  const projectChoices = projectSession.parentElement
+  projectChoices.value = projectSession.value
+  projectChoices.dispatchEvent(new Event("change"))
+  ;(await wait('button[aria-label="/project-guide · 详情"]')).click()
+  const skill = await wait("dialog[open]", "Local skill fixture")
+  if (skill.textContent.includes("Private skill contents.")) return
+  ;(await wait("dialog[open] button:enabled", "在对话里用")).click()
   const ask = await wait('.composer textarea[aria-autocomplete="list"]')
+  while (ask.value.trim() !== "/project-guide") await new Promise((resolve) => setTimeout(resolve, 50))
+  if (document.querySelector(".history").textContent.includes("/project-guide")) return
+  await step()
   ask.focus()
   ask.value = "@webv"
   ask.setSelectionRange(5, 5)
@@ -946,16 +958,21 @@
   picker.dispatchEvent(new Event("change"))
   await wait(".previews img")
   await wait(".file-preview", "brief.txt")
+  await step()
   ask.value = "消息预览测试"
   ask.dispatchEvent(new Event("input"))
   await wait(".composer button[type=submit]:not(:disabled)")
   ask.form.requestSubmit()
   await wait(".message-attachment", "brief.txt")
+  await step()
   ;(await wait("button.message-attachment", "dot.png")).click()
   const image = await wait("dialog[open] .attachment-zoom img")
   await image.decode()
   if (image.naturalWidth !== 4 || image.naturalHeight !== 4) return
   image.closest("dialog").close()
+  await step()
+  const weather = await wait(".history .dsh-plugin-view", "东京 · 今天")
+  if (!weather.querySelector(".dsh-ui-metric") || !weather.textContent.includes("14°")) return
   await step()
   ;(await wait(".artifact-card .artifact-file", "webview.txt")).click()
   const reviewFile = await wait(".artifact-review[open]")
@@ -1114,6 +1131,17 @@
   await step()
   await wait(".tool-page [role=status]", "已移除")
   if (document.querySelector(".tool-page .tool-list").textContent.includes(pluginOwner)) return
+  await step()
+  plugins.value = "panels"
+  plugins.dispatchEvent(new Event("change"))
+  const panel = await wait(".tool-page .tool-card", "dsh-go-example-usage")
+  panel.querySelector("button").click()
+  const usagePanel = await wait(".native-panel[open]")
+  await wait(".native-panel .dsh-ui-metric", "今日")
+  await wait(".native-panel .dsh-ui-chart", "tokens")
+  ;(await wait(".native-panel button:enabled", "刷新")).click()
+  await wait(".native-panel .dsh-ui-metric", "缓存命中")
+  usagePanel.close()
   const login = await (await fetch("/test-cloud")).json()
   if (login) {
     await step()

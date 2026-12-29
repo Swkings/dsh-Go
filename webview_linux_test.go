@@ -59,6 +59,14 @@ func TestWebView(t *testing.T) {
 	checkPacks := webviewPacks(t)
 	base, secret := testengine.Start(t, "--patch", webviewPatch(t))
 	workspace := t.TempDir()
+	skills := filepath.Join(workspace, ".dsh", "skills")
+	if err := os.MkdirAll(skills, 0700); err != nil {
+		t.Fatal(err)
+	}
+	skill := "---\nname: project-guide\ndescription: Local skill fixture\ndisable-model-invocation: true\n---\nPrivate skill contents.\n"
+	if err := os.WriteFile(filepath.Join(skills, "project-guide.md"), []byte(skill), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(workspace, "webview.txt"), []byte("native file read"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -347,13 +355,18 @@ func webviewPatch(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plugins := []map[string]string{
+	usage, err := filepath.Abs("examples/plugins/dsh-go-example-usage/lib/index.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugins := []map[string]any{
+		{"id": "usage", "name": usage, "config": map[string]any{"ledgerPath": nil}},
 		{"id": "interop-cordis", "name": cordis},
 		{"id": "timeline-experimental", "name": "@deepseek-ai/dsh-timeline"},
 		{"id": "webview-present", "name": fixture},
 	}
-	for _, feature := range []string{"speech", "companion"} {
-		plugins = append(plugins, map[string]string{
+	for _, feature := range []string{"speech", "companion", "native"} {
+		plugins = append(plugins, map[string]any{
 			"id":   "dsh-go-" + feature,
 			"name": filepath.Join(dir, "lib", "web-"+feature+"-plugin.js"),
 		})
@@ -545,8 +558,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"guide draft", "profile preview", "profile readback", "profile code roundtrip", "default permission roundtrip", "discover and save provider", "remove provider key and route", "create disabled MCP", "find disabled MCP", "probe disabled MCP", "enable and remove MCP", "restore Agent preset",
 			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin and archive",
 			"workspace archive actions",
-			"timeline checkpoint", "insert workspace reference", "run plan commands", "send file and preview image", "preview presented workspace file", "session usage", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
-			"confirm plugin removal", "verify plugin removal",
+			"timeline checkpoint", "apply project skill to draft", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "session usage", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
+			"confirm plugin removal", "verify plugin removal", "native usage panel",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
 		}[step.Load()])
 	}
