@@ -6,9 +6,25 @@ import (
 	"encoding/xml"
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+// Only an authenticated, remembered pairing has the same public key hash
+// on both clients. Names, addresses and a Relay ID cannot identify a Host.
+func legacyHostPreference(owner, prefix string) string {
+	switch owner {
+	case "local":
+		return prefix + ".computer.this"
+	case "mobile":
+		return prefix + ".local.local"
+	}
+	if id, ok := strings.CutPrefix(owner, "pair:"); ok && id != "" {
+		return prefix + ".computer." + id
+	}
+	return ""
+}
 
 // Only decode the selected preference, including the JSON string stored in
 // SharedPreferences on desktop and the Android XML representation.

@@ -78,7 +78,7 @@ func (s *Service) LoadSessionFolders() (SessionFolders, error) {
 		return SessionFolders{}, errDisconnected
 	}
 	page.Folders = cleanSessionFolders(record.Folders[target.owner])
-	page.CanImport = legacyDrawerKey(target.owner) != ""
+	page.CanImport = legacyHostPreference(target.owner, "drawer.view") != ""
 	if record.ByCreated[target.owner] {
 		page.Sort = "created"
 	}

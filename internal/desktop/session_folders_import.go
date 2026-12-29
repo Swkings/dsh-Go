@@ -33,21 +33,6 @@ type pendingFolderImport struct {
 	page SessionFolders
 }
 
-// Only an authenticated, remembered pairing has the same public key hash
-// on both clients. Names, addresses and a Relay ID cannot identify a Host.
-func legacyDrawerKey(owner string) string {
-	switch owner {
-	case "local":
-		return "drawer.view.computer.this"
-	case "mobile":
-		return "drawer.view.local.local"
-	}
-	if id, ok := strings.CutPrefix(owner, "pair:"); ok && id != "" {
-		return "drawer.view.computer." + id
-	}
-	return ""
-}
-
 func legacyDrawer(data []byte, key string) (SessionFolders, error) {
 	raw, err := preferenceValue(data, key, errDrawerFile)
 	var view map[string]any
@@ -109,7 +94,7 @@ func (s *Service) previewLegacySessionFolders(ctx context.Context, scope string,
 	if scope == "" || scope != target.key {
 		return nil, errDisconnected
 	}
-	key := legacyDrawerKey(target.owner)
+	key := legacyHostPreference(target.owner, "drawer.view")
 	if key == "" {
 		return nil, errDrawerUnavailable
 	}
@@ -197,7 +182,7 @@ func (s *Service) ApplyLegacySessionFolders(ctx context.Context, scope, previewI
 	if scope == "" || scope != target.key {
 		return errDisconnected
 	}
-	if legacyDrawerKey(target.owner) == "" {
+	if legacyHostPreference(target.owner, "drawer.view") == "" {
 		return errDrawerUnavailable
 	}
 	record, err := s.drafts.read()
