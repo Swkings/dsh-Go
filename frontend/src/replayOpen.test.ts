@@ -3,11 +3,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { watchReplayOpen } from "./replayOpen"
 
 const api = vi.hoisted(() => ({ pendingReplay: vi.fn(), resolveReplay: vi.fn(), openHosted: vi.fn() }))
+const service = vi.hoisted(() => ({
+  PreviewOpenedProfile: vi.fn(),
+  ApplyProfile: vi.fn(),
+  DiscardOpenedProfile: vi.fn(),
+}))
+vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 const on = vi.hoisted(() => vi.fn())
 vi.mock("./api", () => ({ api }))
 vi.mock("@wailsio/runtime", () => ({ Events: { On: on }, System: { IsMobile: () => true } }))
 
 let show: () => void
+let owner: { host: string; generation: number } | undefined
+const target = () => owner
 const wake = () => on.mock.calls[0][1]()
 const prompt = () => document.querySelector<HTMLDialogElement>("dialog[open]")!
 const submit = () => prompt().querySelector<HTMLButtonElement>("button.primary")!
@@ -21,6 +29,8 @@ const replay = {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  owner = undefined
+  service.DiscardOpenedProfile.mockResolvedValue(undefined)
   Object.defineProperty(document, "hidden", { value: false, configurable: true })
   document.body.innerHTML = '<div id="notice"></div><textarea>draft</textarea>'
   HTMLDialogElement.prototype.showModal = function () {
@@ -41,9 +51,9 @@ afterEach(() => {
 })
 
 it("confirms a cold file open once and renders locally with no external targets", async () => {
-  api.resolveReplay.mockResolvedValue(replay)
-  show = watchReplayOpen(() => false)
-  await vi.waitFor(() => expect(prompt()?.textContent).toContain("不会导入设置"))
+  api.resolveReplay.mockResolvedValue({ replay })
+  show = watchReplayOpen(() => false, target)
+  await vi.waitFor(() => expect(prompt()?.textContent).toContain("不会上传文件"))
   expect(on.mock.calls[0][0]).toBe("mobile:replay")
   expect(api.resolveReplay).not.toHaveBeenCalled()
   const open = submit()
@@ -61,7 +71,7 @@ it("waits for a preceding dialog and host switch, and discards a declined hot of
   const editor = document.createElement("dialog")
   document.body.append(editor)
   editor.showModal()
-  show = watchReplayOpen(() => busy)
+  show = watchReplayOpen(() => busy, target)
   api.pendingReplay.mockResolvedValue("second")
   await wake()
   busy = false
@@ -75,17 +85,17 @@ it("waits for a preceding dialog and host switch, and discards a declined hot of
 })
 
 it("never substitutes a newer document into an earlier confirmation", async () => {
-  let finish!: (value: typeof replay) => void
-  const waiting = new Promise<typeof replay>(resolve => {
+  let finish!: (value: { replay: typeof replay }) => void
+  const waiting = new Promise<{ replay: typeof replay }>(resolve => {
     finish = resolve
   })
   api.resolveReplay.mockReturnValueOnce(waiting)
-  show = watchReplayOpen(() => false)
+  show = watchReplayOpen(() => false, target)
   await vi.waitFor(() => expect(submit()).toBeTruthy())
   submit().click()
   api.pendingReplay.mockResolvedValue("replacement")
   await wake()
-  finish(replay)
+  finish({ replay })
   await waiting
   expect(prompt().textContent).not.toContain("Preview")
   expect(submit()).toBeTruthy()
@@ -96,11 +106,94 @@ it("never substitutes a newer document into an earlier confirmation", async () =
   expect(api.resolveReplay.mock.calls[1]).toEqual(["replacement", false])
 })
 
-it("rejects a profile without importing it or exposing an untrusted error", async () => {
+it("rejects an unsupported document without exposing an untrusted error", async () => {
   api.resolveReplay.mockRejectedValue(new Error("share/kind untrusted detail"))
-  show = watchReplayOpen(() => false)
+  show = watchReplayOpen(() => false, target)
   await vi.waitFor(() => expect(submit()).toBeTruthy())
   submit().click()
-  await vi.waitFor(() => expect(prompt()?.textContent).toContain("不是对话回放"))
+  await vi.waitFor(() => expect(prompt()?.textContent).toContain("请选择有效的"))
   expect(prompt().textContent).not.toContain("untrusted")
+})
+
+it("does not queue a profile opened offline to preview after connecting", async () => {
+  api.resolveReplay.mockRejectedValue(new Error("dsh/disconnected"))
+  show = watchReplayOpen(() => false, target)
+  await vi.waitFor(() => expect(submit()).toBeTruthy())
+  submit().click()
+  await vi.waitFor(() => expect(prompt()?.textContent).toContain("请连接目标主机后重新打开"))
+  owner = { host: "Test host", generation: 1 }
+  show()
+  expect(service.PreviewOpenedProfile).not.toHaveBeenCalled()
+  expect(service.ApplyProfile).not.toHaveBeenCalled()
+})
+
+async function reviewSettings() {
+  owner = { host: "Test host", generation: 1 }
+  api.resolveReplay.mockResolvedValue({ profile: true })
+  show = watchReplayOpen(() => false, target)
+  await vi.waitFor(() => expect(submit()).toBeTruthy())
+  submit().click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain("Test host"))
+  expect(prompt().querySelector("textarea, input[type=file]")).toBeNull()
+  expect(service.PreviewOpenedProfile).not.toHaveBeenCalled()
+  service.PreviewOpenedProfile.mockResolvedValue({
+    id: "review",
+    changes: [
+      { id: "theme", namespace: "ui-theme", path: ["preference"], current: "light", value: "dark" },
+      { id: "limit", namespace: "ui-workspace", path: ["recentViewLimit"], current: 8, value: 16 },
+    ],
+  })
+  prompt().querySelector<HTMLButtonElement>(".tool-row button")!.click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain("light → dark"))
+  expect(service.PreviewOpenedProfile.mock.calls).toEqual([["first"]])
+  expect(submit().disabled).toBe(true)
+  prompt().querySelector<HTMLInputElement>("input[type=checkbox]")!.click()
+  expect(service.ApplyProfile).not.toHaveBeenCalled()
+  return submit()
+}
+
+it("requires an explicit preview, selection and confirmation on the displayed host", async () => {
+  const apply = await reviewSettings()
+  service.ApplyProfile.mockResolvedValue([{ namespace: "ui-theme", count: 1, status: "applied" }])
+  apply.click()
+  apply.click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain("写入后已核对"))
+  expect(service.ApplyProfile.mock.calls).toEqual([["review", ["theme"]]])
+  prompt().close()
+  expect(service.DiscardOpenedProfile.mock.calls).toEqual([["first"]])
+})
+
+it.each(["close", "replace", "reconnect"])("invalidates the previous profile on %s", async reason => {
+  const stale = await reviewSettings()
+  if (reason === "close") prompt().close()
+  if (reason === "replace") {
+    api.pendingReplay.mockResolvedValue("replacement")
+    await wake()
+    expect(prompt()?.textContent).toContain("在本机读取此文件")
+  }
+  if (reason === "reconnect") {
+    owner = { host: "Test host", generation: 2 }
+    show()
+    expect(prompt()).toBeNull()
+  }
+  stale.click()
+  expect(service.ApplyProfile).not.toHaveBeenCalled()
+  expect(service.DiscardOpenedProfile.mock.calls).toEqual([["first"]])
+})
+
+it("discards a profile that resolves after closing its file prompt", async () => {
+  owner = { host: "Test host", generation: 1 }
+  let finish!: (value: { profile: boolean }) => void
+  const waiting = new Promise<{ profile: boolean }>(resolve => {
+    finish = resolve
+  })
+  api.resolveReplay.mockReturnValueOnce(waiting)
+  show = watchReplayOpen(() => false, target)
+  await vi.waitFor(() => expect(submit()).toBeTruthy())
+  submit().click()
+  prompt().close()
+  finish({ profile: true })
+  await vi.waitFor(() => expect(service.DiscardOpenedProfile.mock.calls).toEqual([["first"]]))
+  expect(prompt()).toBeNull()
+  expect(service.PreviewOpenedProfile).not.toHaveBeenCalled()
 })
