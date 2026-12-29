@@ -1,7 +1,8 @@
 (input => {
   "use strict"
-  const { ID, Name, Button, Buttons, MessageReceived, MessageSent, PanelButtons, Content, Messages, Variables } = input
-  const rows = Messages || []
+  const { ID, Name, Button, Buttons, MessageReceived, MessageSent, Listen, PanelButtons, Content, Messages, Variables } = input
+  const parse = JSON.parse
+  let rows = Messages || []
   function clone(value) {
     if (value === undefined || value === null || typeof value === "string" || typeof value === "boolean") return value
     if (typeof value === "number") return Number.isFinite(value) ? value || 0 : null
@@ -211,22 +212,31 @@
   Object.assign(globalThis, TavernHelper, { $, TavernHelper, SillyTavern, window: globalThis })
   const AsyncFunction = (async () => {}).constructor
   // Only the host holds this closure. No global dispatch hook is installed.
-  const dispatch = async button => {
+  const dispatch = async argument => {
     result = { Echo: [] }
     notices.clear()
-    if (button === undefined) {
+    let button = argument
+    let received = MessageReceived, sent = MessageSent
+    if (argument === undefined) {
       await new AsyncFunction(Content)()
       for (const fn of ready) await fn()
       await settle()
-      const event = MessageSent ? "MESSAGE_SENT" : MessageReceived ? "MESSAGE_RECEIVED" : ""
-      if (event) {
-        // Both native callbacks take no arguments. The selected floor is visible
-        // through the snapshot, never a raw node id or an extra script argument.
-        if (!handlers.get(event)?.length) return '{"NoListener":true}'
-        await eventEmit(event)
-        await settle()
-      }
       button = Button
+    } else if (Listen) {
+      // Only the host can advance the snapshot after a new reviewed receipt.
+      const next = parse(argument)
+      rows = next.Messages || []
+      variables = next.Variables || {}
+      received = next.MessageReceived
+      sent = next.MessageSent
+      button = ""
+    }
+    const event = sent ? "MESSAGE_SENT" : received ? "MESSAGE_RECEIVED" : ""
+    if (event) {
+      // Native callbacks have no arguments. The floor is in the visible snapshot.
+      if (!handlers.get(event)?.length) return '{"NoListener":true}'
+      await eventEmit(event)
+      await settle()
     }
     if (button) {
       if (PanelButtons && !PanelButtons.includes(button)) throw new Error()
@@ -238,8 +248,9 @@
       await settle()
     }
     if (notices.size) result.Toasts = [...notices.values()]
+    if (Listen) result.Listening = ["MESSAGE_RECEIVED", "MESSAGE_SENT"].filter(name => handlers.get(name)?.length)
     if (PanelButtons) result.Listening = PanelButtons.filter(name => handlers.get(getButtonEvent(name))?.length)
     return JSON.stringify(result)
   }
-  return PanelButtons ? dispatch : dispatch()
+  return Listen || PanelButtons ? dispatch : dispatch()
 })

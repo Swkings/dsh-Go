@@ -65,7 +65,7 @@ func Run(ctx context.Context, in Input) (Result, error) {
 	if in.MessageReceived && in.MessageSent || (in.MessageReceived || in.MessageSent) && in.Button != "" {
 		return Result{}, errFailed
 	}
-	source, err := scriptSource(in, nil)
+	source, err := scriptSource(in, nil, false)
 	if err != nil {
 		return Result{}, err
 	}
@@ -78,23 +78,32 @@ func Run(ctx context.Context, in Input) (Result, error) {
 	return result, err
 }
 
-func scriptSource(in Input, buttons []string) (string, error) {
+func scriptData(in Input, buttons []string, listen bool) (string, error) {
 	if len(in.Content) > maxInput {
 		return "", errLimit
 	}
 	raw, err := json.Marshal(struct {
 		Input
 		PanelButtons []string `json:",omitempty"`
-	}{in, buttons})
+		Listen       bool     `json:",omitempty"`
+	}{in, buttons, listen})
 	if err != nil {
 		return "", errFailed
 	}
 	if len(raw) > maxInput {
 		return "", errLimit
 	}
+	return string(raw), nil
+}
+
+func scriptSource(in Input, buttons []string, listen bool) (string, error) {
+	raw, err := scriptData(in, buttons, listen)
+	if err != nil {
+		return "", err
+	}
 	// Keep code and user data out of the wrapper's lexical scope, including
 	// object keys such as __proto__ which have special literal semantics.
-	data, _ := json.Marshal(string(raw))
+	data, _ := json.Marshal(raw)
 	return helper + "(JSON.parse(" + string(data) + "))", nil
 }
 

@@ -19,7 +19,7 @@ func StartPanel(ctx context.Context, in Input, buttons []string) (*Panel, Result
 	if len(buttons) == 0 || in.Button != "" || in.MessageReceived || in.MessageSent {
 		return nil, Result{}, errFailed
 	}
-	source, err := scriptSource(in, buttons)
+	source, err := scriptSource(in, buttons, false)
 	if err != nil {
 		return nil, Result{}, err
 	}
@@ -46,10 +46,10 @@ func (p *Panel) Close() {
 	}
 }
 
-func (p *Panel) invoke(ctx context.Context, source, button string, keep bool) (Result, error) {
+func (p *Panel) invoke(ctx context.Context, source, argument string, keep bool) (Result, error) {
 	run, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	out, err := p.call(run, source, button, keep)
+	out, err := p.call(run, source, argument, keep)
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	} else if run.Err() != nil {
@@ -64,7 +64,7 @@ func (p *Panel) invoke(ctx context.Context, source, button string, keep bool) (R
 	return out, nil
 }
 
-func (p *Panel) call(ctx context.Context, source, button string, keep bool) (Result, error) {
+func (p *Panel) call(ctx context.Context, source, argument string, keep bool) (Result, error) {
 	if source != "" {
 		r, code := engine()
 		if r == nil {
@@ -84,7 +84,7 @@ func (p *Panel) call(ctx context.Context, source, button string, keep bool) (Res
 		p.js = vm.call("JS_NewContext", p.rt)
 	}
 	// Scratch space is reused for the argument, job context and result size.
-	buf := vm.call("malloc", uint64(max(8, len(source)+1, len(button))))
+	buf := vm.call("malloc", uint64(max(8, len(source)+1, len(argument))))
 	if vm.err != nil || p.js == 0 || buf == 0 {
 		return Result{}, errFailed
 	}
@@ -106,10 +106,10 @@ func (p *Panel) call(ctx context.Context, source, button string, keep bool) (Res
 			promise = value
 		}
 	} else {
-		if !mem.WriteString(uint32(buf), button) {
+		if !mem.WriteString(uint32(buf), argument) {
 			return Result{}, errFailed
 		}
-		arg := vm.call("JS_NewStringLen", p.js, buf, uint64(len(button)))
+		arg := vm.call("JS_NewStringLen", p.js, buf, uint64(len(argument)))
 		if vm.err != nil || vm.call("JS_HasException", p.js) != 0 || !mem.WriteUint64Le(uint32(buf), arg) {
 			return Result{}, errFailed
 		}
