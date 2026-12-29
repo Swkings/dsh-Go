@@ -29,6 +29,13 @@
   await wait(".desktop-autostart:enabled:not(:checked)")
   if ((await registration()) !== "off") return
   await step()
+  ;(await wait(".desktop-close-to-tray:enabled:checked")).click()
+  await wait(".desktop-close-to-tray:enabled:not(:checked)")
+  await tool("桌面设置")
+  ;(await wait(".desktop-close-to-tray:enabled:not(:checked)")).click()
+  await wait(".desktop-close-to-tray:enabled:checked")
+  if ((await registration()) !== "off") return
+  await step()
   await tool("对话回放")
   const localFile = await (await fetch("/test-replay")).blob()
   const localPicker = await wait('.tool-page input[accept=".dshgo"]')
