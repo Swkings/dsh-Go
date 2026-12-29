@@ -18,6 +18,14 @@
   await step()
   const registration = async () => (await fetch("/test-desktop-login", { method: "POST" })).text()
   await tool("桌面设置")
+  const client = await wait(".desktop-client-version", "DSH Go (Wails)")
+  if (!client.textContent.includes("Linux")) return
+  const checksum = await wait(".desktop-package-sha256")
+  checksum.value = "not a checksum"
+  ;(await wait(".desktop-package-check:enabled")).click()
+  await wait('.tool-card [role=status].problem', "sha256sum")
+  if (document.activeElement !== checksum) return
+  ;(await wait(".desktop-enter-sends:checked")).click()
   const startup = await wait(".desktop-autostart:enabled:not(:checked)")
   await step()
   startup.click()
@@ -25,6 +33,7 @@
   if ((await registration()) !== "on") return
   await step()
   await tool("桌面设置")
+  await wait(".desktop-enter-sends:not(:checked)")
   ;(await wait(".desktop-autostart:enabled:checked")).click()
   await wait(".desktop-autostart:enabled:not(:checked)")
   if ((await registration()) !== "off") return
@@ -69,6 +78,17 @@
   const agentText = await wait(".agent-chat .composer textarea")
   agentText.value = "Review sample"
   agentText.dispatchEvent(new Event("input"))
+  await wait(".agent-chat .enter-hint", "Ctrl + Enter")
+  const sendKey = (options) => agentText.dispatchEvent(
+    new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true, ...options}),
+  )
+  if (!sendKey({}) || !sendKey({ isComposing: true })) return
+  agentText.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true, bubbles: true, cancelable: true }))
+  const enter = await wait("dialog[open] .desktop-enter-sends:not(:checked)")
+  enter.click()
+  enter.closest("dialog").close()
+  await wait(".agent-chat .enter-hint", "Shift + Enter")
+  if (agentText.value !== "Review sample" || sendKey({ repeat: true })) return
   ;(await wait(".agent-chat .composer button[type=submit]:enabled")).click()
   await wait(".agent-chat .composer .problem", "最多发送 1 张图片")
   if (agentText.value !== "Review sample") return
