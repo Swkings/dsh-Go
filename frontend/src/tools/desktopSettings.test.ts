@@ -4,6 +4,8 @@ import type { ToolContext } from "../shell"
 import { desktopSettings } from "./desktopSettings"
 
 const service = vi.hoisted(() => ({
+  DesktopClientVersion: vi.fn(),
+  VerifyDesktopPackage: vi.fn(),
   DesktopAutostart: vi.fn(),
   SetDesktopAutostart: vi.fn(),
   DesktopCloseToTray: vi.fn(),
@@ -21,6 +23,7 @@ beforeEach(() => {
   document.body.replaceChildren(root)
   service.DesktopAutostart.mockResolvedValue({ supported: true, on: false })
   service.DesktopCloseToTray.mockResolvedValue(true)
+  service.DesktopClientVersion.mockResolvedValue({ version: "2.3.3", platform: "linux", arch: "amd64", supported: true })
   desktopSettings.mount(root, {} as ToolContext)
 })
 

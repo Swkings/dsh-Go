@@ -8,6 +8,7 @@ import {
 import { tr } from "../i18n"
 import type { Tool } from "../shell"
 import { button, el } from "../ui"
+import { mountClientVersion } from "./clientVersion"
 import { card, row } from "./common"
 
 export const desktopSettings: Tool = {
@@ -61,6 +62,7 @@ export const desktopSettings: Tool = {
     }
     refresh.onclick = () => update()
     void update()
+    return mountClientVersion(root)
   },
 }
 

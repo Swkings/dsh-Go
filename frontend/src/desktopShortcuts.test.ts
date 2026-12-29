@@ -4,6 +4,8 @@ import type { Tool, ToolContext } from "./shell"
 import { desktopSettings } from "./tools/desktopSettings"
 
 const native = vi.hoisted(() => ({
+  DesktopClientVersion: vi.fn(),
+  VerifyDesktopPackage: vi.fn(),
   DesktopAutostart: vi.fn(),
   DesktopCloseToTray: vi.fn(),
   SetDesktopAutostart: vi.fn(),
@@ -23,6 +25,7 @@ beforeEach(() => {
   }
   native.DesktopAutostart.mockResolvedValue({ supported: true, on: false })
   native.DesktopCloseToTray.mockResolvedValue(true)
+  native.DesktopClientVersion.mockResolvedValue({ version: "2.3.3", platform: "linux", arch: "amd64", supported: true })
 })
 
 afterEach(() => {
