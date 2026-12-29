@@ -51,7 +51,7 @@ func (l *Library) DeleteChat(cardID, id string) error {
 	// Hide the shelf entry first. Removing a tree before its original would
 	// make readTree silently fall back to the initial, unedited conversation.
 	var targets []string
-	for _, suffix := range []string{".jsonl", ".tree", ".director"} {
+	for _, suffix := range []string{".jsonl", ".tree", ".director", ".rolls"} {
 		name := path + suffix
 		entry, err := os.Lstat(name)
 		if errors.Is(err, os.ErrNotExist) {

@@ -28,6 +28,8 @@ type node struct {
 	Director       *directorSettings            `json:",omitempty"`
 	Memories       *directorMemories            `json:",omitempty"`
 	Remember       *rememberCollection          `json:",omitempty"`
+	RollEnabled    bool                         `json:",omitempty"`
+	RollTurns      []string                     `json:",omitempty"`
 	DirectorEvent  string                       `json:",omitempty"`
 	Usage          *ReportedUsage               `json:",omitempty"`
 	Revision       uint64                       `json:",omitempty"` // Tree operations only, kept on the header.
@@ -281,6 +283,7 @@ func (l *Library) Change(cardID, id string, target int, op, text string) (Chat, 
 			leaf = target
 		} else {
 			t.forgetSource(target)
+			n.RollTurns = nil
 			n.Row["mes"] = encoded(text)
 			n.Swipe = text
 		}
