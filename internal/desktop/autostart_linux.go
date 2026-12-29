@@ -27,8 +27,45 @@ var escapeExec = strings.NewReplacer(
 	"\\", "\\\\\\\\", "\"", "\\\\\"", "$", "\\\\$", "\x60", "\\\\\x60", "%", "%%",
 )
 
+// AppImage's runtime mounts or extracts to a transient directory. Other
+// launchers can pass these environment variables to an unrelated client.
+func linuxLoginExecutable(exe string) (string, error) {
+	dir, image := os.Getenv("APPDIR"), os.Getenv("APPIMAGE")
+	if !filepath.IsAbs(dir) || image == "" {
+		return exe, nil
+	}
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil || dir == "/" || filepath.Join(dir, "usr/lib/dsh-go/dsh-go") != exe {
+		return exe, nil
+	}
+	// Never fall back to the disposable executable if the image moved.
+	if !filepath.IsAbs(image) {
+		return "", errLoginItem
+	}
+	image, err = filepath.EvalSymlinks(image)
+	if err != nil || strings.HasPrefix(image, dir+"/") {
+		return "", errLoginItem
+	}
+	info, err := os.Stat(image)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return "", errLoginItem
+	}
+	f, err := os.Open(image)
+	if err != nil {
+		return "", errLoginItem
+	}
+	defer f.Close()
+	// A Type 2 runtime has its AI marker in the ELF identification bytes.
+	var header [11]byte
+	if _, err := f.ReadAt(header[:], 0); err != nil || string(header[:4]) != "\x7fELF" || string(header[8:]) != "AI\x02" {
+		return "", errLoginItem
+	}
+	return image, nil
+}
+
 func linuxLoginItem(path, exe string, set *bool) (LoginItem, error) {
-	if strings.ContainsAny(exe, "\r\n") {
+	exe, err := linuxLoginExecutable(exe)
+	if err != nil || strings.ContainsAny(exe, "\r\n") {
 		return LoginItem{}, errLoginItem
 	}
 	command := "\"" + escapeExec.Replace(exe) + "\" --minimized"
