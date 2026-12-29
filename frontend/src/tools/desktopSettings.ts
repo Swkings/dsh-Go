@@ -1,6 +1,8 @@
 import { MonitorCog } from "lucide"
 import {
   DesktopAutostart,
+  DesktopCloseToTray,
+  SetDesktopCloseToTray,
   SetDesktopAutostart,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { tr } from "../i18n"
@@ -27,7 +29,7 @@ export const desktopSettings: Tool = {
     status.setAttribute("role", "status")
     const refresh = button(tr("重新读取"))
     panel.append(label, status, row(refresh))
-    root.append(panel)
+    root.append(panel, closePreference())
     async function update(set?: boolean) {
       check.disabled = refresh.disabled = true
       status.className = "muted"
@@ -60,4 +62,45 @@ export const desktopSettings: Tool = {
     refresh.onclick = () => update()
     void update()
   },
+}
+
+function closePreference() {
+  const panel = card(tr("窗口行为"))
+  const label = el("label", "tool-row")
+  const check = el("input", "desktop-close-to-tray")
+  check.type = "checkbox"
+  label.append(check, tr("关闭窗口时收进托盘"))
+  const status = el("p", "muted")
+  status.setAttribute("role", "status")
+  const retry = button(tr("重新读取"))
+  panel.append(label, status, retry)
+  async function update(set?: boolean) {
+    retry.hidden = true
+    check.disabled = true
+    status.className = "muted"
+    status.textContent = set === undefined ? tr("正在读取…") : tr("正在执行操作…")
+    try {
+      const on = set === undefined ? await DesktopCloseToTray() : await SetDesktopCloseToTray(set)
+      if (on === null) {
+        label.remove()
+        status.textContent = tr("当前桌面没有可用托盘，关闭窗口会退出客户端。")
+        return
+      }
+      check.checked = on
+      check.disabled = false
+      status.textContent = tr("从托盘可以重新打开窗口。关闭此选项后，关闭窗口会退出客户端。")
+    } catch {
+      status.className = "problem"
+      status.textContent = tr("无法读写关闭设置，请检查配置目录的权限。")
+      retry.hidden = false
+    }
+  }
+  retry.onclick = () => update()
+  check.onchange = () => {
+    const requested = check.checked
+    check.checked = !requested
+    void update(requested)
+  }
+  void update()
+  return panel
 }

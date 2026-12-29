@@ -3,7 +3,12 @@ import { beforeEach, expect, it, vi } from "vitest"
 import type { ToolContext } from "../shell"
 import { desktopSettings } from "./desktopSettings"
 
-const service = vi.hoisted(() => ({ DesktopAutostart: vi.fn(), SetDesktopAutostart: vi.fn() }))
+const service = vi.hoisted(() => ({
+  DesktopAutostart: vi.fn(),
+  SetDesktopAutostart: vi.fn(),
+  DesktopCloseToTray: vi.fn(),
+  SetDesktopCloseToTray: vi.fn(),
+}))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
 vi.mock("../api", () => ({ api: {} }))
 
@@ -15,6 +20,7 @@ beforeEach(() => {
   root.replaceChildren()
   document.body.replaceChildren(root)
   service.DesktopAutostart.mockResolvedValue({ supported: true, on: false })
+  service.DesktopCloseToTray.mockResolvedValue(true)
   desktopSettings.mount(root, {} as ToolContext)
 })
 
@@ -60,4 +66,35 @@ it("makes no writes on an unbundled build or inaccessible registration", async (
   expect(root.textContent).not.toContain("private error")
   expect(check().disabled).toBe(true)
   expect(service.SetDesktopAutostart).not.toHaveBeenCalled()
+})
+
+const tray = () => root.querySelector<HTMLInputElement>(".desktop-close-to-tray")!
+it("only changes the tray setting after a successful write and readback", async () => {
+  await vi.waitFor(() => expect(tray().checked).toBe(true))
+  expect(service.SetDesktopCloseToTray).not.toHaveBeenCalled()
+  service.SetDesktopCloseToTray.mockResolvedValueOnce(false)
+  tray().click()
+  expect(tray().checked).toBe(true)
+  expect(tray().disabled).toBe(true)
+  await vi.waitFor(() => expect(tray().checked).toBe(false))
+  expect(service.SetDesktopCloseToTray).toHaveBeenCalledWith(false)
+  service.SetDesktopCloseToTray.mockRejectedValueOnce(new Error("private path"))
+  tray().click()
+  await vi.waitFor(() => expect(root.textContent).toContain("配置目录的权限"))
+  expect(root.textContent).not.toContain("private path")
+  expect(tray().checked).toBe(false)
+  expect(tray().disabled).toBe(true)
+  root.querySelectorAll("button")[1].click()
+  await vi.waitFor(() => expect(tray().checked).toBe(true))
+  expect(service.SetDesktopAutostart).not.toHaveBeenCalled()
+})
+
+it("omits the tray switch on desktops without a registered tray", async () => {
+  service.DesktopCloseToTray.mockResolvedValueOnce(null)
+  root.replaceChildren()
+  desktopSettings.mount(root, {} as ToolContext)
+  await vi.waitFor(() => expect(root.textContent).toContain("没有可用托盘"))
+  expect(tray()).toBeNull()
+  expect(check().disabled).toBe(false)
+  expect(service.SetDesktopCloseToTray).not.toHaveBeenCalled()
 })
