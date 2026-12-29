@@ -10,6 +10,7 @@ import { el, errorText, icon, iconButton, notify, setIconTitle } from "./ui"
 import { requestID } from "./requestID"
 import type { PendingQuestions } from "./requests"
 import { insertSkillToken, skillPosition } from "./composerSkill"
+import { enterHint, enterSends } from "./composerKeys"
 import { TurnDelivery } from "./turnDelivery"
 
 export class Draft {
@@ -31,6 +32,7 @@ export class Draft {
 export class Composer {
   readonly root = el("div", "composer")
   private message = el("textarea")
+  private composing = false
   private directory = el("input")
   private workspace = ""
   private previews = el("div", "previews")
@@ -103,11 +105,15 @@ export class Composer {
       this.changed()
       this.resize()
     }
+    this.message.addEventListener("compositionstart", () => (this.composing = true))
+    this.message.addEventListener("compositionend", () => (this.composing = false))
+    this.message.addEventListener("blur", () => (this.composing = false))
     this.message.onkeydown = e => {
+      if (e.defaultPrevented || this.composing || e.isComposing || e.keyCode === 229) return
       if (this.references?.keydown(e) || this.slash?.keydown(e)) return
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (!e.shiftKey && !e.altKey && enterSends()))) {
         e.preventDefault()
-        form.requestSubmit()
+        if (!e.repeat) form.requestSubmit()
       }
     }
     this.message.onpaste = e => {
@@ -167,7 +173,7 @@ export class Composer {
       }
     }
     if (options.call) bar.append(options.call)
-    bar.append(folder, el("span", "enter-hint", tr("Shift + Enter 换行")))
+    bar.append(folder, el("span", "enter-hint", enterHint()))
     if (options.usage) bar.append(options.usage)
     bar.append(this.cancel, this.submit)
     if (this.references) form.append(this.references.root)
@@ -268,6 +274,7 @@ export class Composer {
   fill(draft: Draft, isNew: boolean) {
     this.closeSpeech?.()
     this.closeSpeech = undefined
+    this.composing = false
     this.draft = draft
     this.message.value = draft.text
     this.directory.value = this.workspace || draft.cwd
@@ -334,7 +341,7 @@ export class Composer {
     this.message.setAttribute("aria-label", tr("消息"))
     this.directory.placeholder = tr("默认工作目录")
     this.directory.setAttribute("aria-label", tr("主机工作目录"))
-    this.root.querySelector(".enter-hint")!.textContent = tr("Shift + Enter 换行")
+    this.root.querySelector(".enter-hint")!.textContent = enterHint()
     setIconTitle(this.cancel, tr("停止生成"))
     setIconTitle(this.microphone, tr("语音输入"))
     setIconTitle(this.attach, this.allowFiles ? tr("添加图片或文件") : tr("添加图片"))

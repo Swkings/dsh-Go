@@ -5,6 +5,7 @@ import {
   SetDesktopCloseToTray,
   SetDesktopAutostart,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { commandKey, enterSends, setEnterSends } from "../composerKeys"
 import { tr } from "../i18n"
 import type { Tool } from "../shell"
 import { button, el } from "../ui"
@@ -30,7 +31,7 @@ export const desktopSettings: Tool = {
     status.setAttribute("role", "status")
     const refresh = button(tr("重新读取"))
     panel.append(label, status, row(refresh))
-    root.append(panel, closePreference())
+    root.append(panel, closePreference(), inputPreference())
     async function update(set?: boolean) {
       check.disabled = refresh.disabled = true
       status.className = "muted"
@@ -104,5 +105,30 @@ function closePreference() {
     void update(requested)
   }
   void update()
+  return panel
+}
+
+function inputPreference() {
+  const panel = card(
+    tr("聊天输入"),
+    tr("开启后，Enter 发送，Shift + Enter 换行。关闭后，Enter 换行，{0} + Enter 发送。", commandKey),
+  )
+  const label = el("label", "tool-row")
+  const check = el("input", "desktop-enter-sends")
+  check.type = "checkbox"
+  check.checked = enterSends()
+  label.append(check, tr("按 Enter 发送"))
+  const problem = el("p", "problem")
+  problem.setAttribute("role", "alert")
+  check.onchange = () => {
+    try {
+      setEnterSends(check.checked)
+      problem.textContent = ""
+    } catch {
+      check.checked = enterSends()
+      problem.textContent = tr("无法保存键盘设置，请检查本机存储权限。")
+    }
+  }
+  panel.append(label, problem)
   return panel
 }

@@ -1,4 +1,5 @@
 import { tr } from "./i18n"
+import { commandKey as mod, enterSends, isMac } from "./composerKeys"
 import { ChevronsUpDown, Keyboard, LayoutGrid, MessageCircle, Moon, PanelLeft, Plus, Sun } from "lucide"
 import type { Tool, ToolContext } from "./shell"
 import { button, el, icon, iconButton, modal } from "./ui"
@@ -23,8 +24,6 @@ function themeSwitch(signal: AbortSignal) {
   return toggle
 }
 
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
-const mod = isMac ? "⌘" : "Ctrl"
 function shortcuts(settings?: Tool) {
   const dialog = modal(tr("键盘快捷键"))
   for (const [label, code] of [
@@ -39,6 +38,14 @@ function shortcuts(settings?: Tool) {
     const row = el("div", "shortcut", label)
     row.append(el("kbd", "", mod + " + " + code))
     dialog.append(row)
+  }
+  if (settings) {
+    const plain = enterSends()
+    const send = el("div", "shortcut", tr("发送"))
+    send.append(el("kbd", "", plain ? "Enter" : mod + " + Enter"))
+    const newline = el("div", "shortcut", tr("换行"))
+    newline.append(el("kbd", "", plain ? "Shift + Enter" : "Enter"))
+    dialog.append(send, newline)
   }
   dialog.showModal()
 }

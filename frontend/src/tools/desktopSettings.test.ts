@@ -101,3 +101,19 @@ it("omits the tray switch on desktops without a registered tray", async () => {
   expect(check().disabled).toBe(false)
   expect(service.SetDesktopCloseToTray).not.toHaveBeenCalled()
 })
+
+it("preserves the actual keyboard setting if local persistence fails", () => {
+  const setting = root.querySelector<HTMLInputElement>(".desktop-enter-sends")!
+  const save = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+    throw new Error("private error")
+  })
+  try {
+    expect(setting.checked).toBe(true)
+    setting.click()
+    expect(setting.checked).toBe(true)
+    expect(root.textContent).toContain("无法保存键盘设置")
+    expect(root.textContent).not.toContain("private error")
+  } finally {
+    save.mockRestore()
+  }
+})
