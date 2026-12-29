@@ -3,6 +3,7 @@ import type { DirectorState } from "../../bindings/github.com/Swkings/dsh-Go/int
 import { tr } from "../i18n"
 import { button, el } from "../ui"
 import { row } from "./common"
+import { legacyEventPrompts } from "./tavernLegacyEvents"
 
 type Write = () => Promise<DirectorState>
 
@@ -94,7 +95,10 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
     ),
   )
 
+  const legacy = legacyEventPrompts(cardID, id, write => save(true, write))
+
   function controls(saving: boolean, running: boolean) {
+    legacy.root.disabled = saving || running || !!review.parentElement
     review.disabled = saving || running
     for (const { toggle } of [memory, stateEvents, prompts])
       toggle.disabled = saving || (!toggle.checked && (running || !!review.parentElement))
@@ -102,6 +106,7 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
 
   function display(next: DirectorState) {
     dismiss()
+    legacy.display(next)
     memory.show(
       !!next.memoryCount,
       next.memoryEnabled,
@@ -142,5 +147,10 @@ export function directorPermissions(cardID: string, id: string, save: (enabled: 
       : tr("以下授权仅适用于玩法包事件。撤销后，角色卡事件仍按原规则处理，已排队的角色卡提示仍可能发送给主模型。")
   }
 
-  return { sections: [memory.root, scope, stateEvents.root, prompts.root], controls, display }
+  return {
+    sections: [memory.root, scope, stateEvents.root, prompts.root, legacy.root],
+    controls,
+    display,
+    close: () => legacy.root.replaceChildren(),
+  }
 }

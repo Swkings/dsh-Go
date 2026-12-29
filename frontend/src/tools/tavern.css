@@ -6,7 +6,8 @@
   padding: 0;
   border: 0;
 }
-.tavern-card-drafts .tool-card p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; user-select: text }
+.tavern-card-drafts .tool-card p,
+.tavern-legacy-prompts { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; user-select: text }
 .tavern-editor textarea, .tavern-editor input { width: 100%; margin-bottom: 12px }
 .tavern-editor textarea { min-height: 90px; resize: vertical }
 .tavern-notes summary, .tavern-channel summary { font-weight: 600 }

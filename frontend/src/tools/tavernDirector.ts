@@ -210,6 +210,7 @@ export function showDirector(
   stop.onclick = () => cancel?.()
   dialog.addEventListener("close", () => {
     window.clearTimeout(timer)
+    permissions.close()
     cancel?.()
   })
   dialog.classList.add("tavern-director")
