@@ -44,8 +44,9 @@ function edit(text: string) {
   message().value = text
   message().dispatchEvent(new Event("input"))
 }
-function key(key: string, options?: KeyboardEventInit) {
+function key(key: string, options?: KeyboardEventInit, timeStamp?: number) {
   const event = new KeyboardEvent("keydown", { key, cancelable: true, bubbles: true, ...options })
+  if (timeStamp !== undefined) Object.defineProperty(event, "timeStamp", { value: timeStamp })
   message().dispatchEvent(event)
   return event.defaultPrevented
 }
@@ -235,4 +236,103 @@ it("cancels pending suggestions before expanding and folds a draft when synchron
   composer.syncing(false)
   expand().click()
   expect(dialog()).toBeTruthy()
+})
+
+it("requires two separate Esc presses within 500 ms and ignores holds and an in-flight stop", () => {
+  const { composer } = setup()
+  expect(key("Escape")).toBe(false)
+  composer.running(true)
+  edit("unsent")
+  const escape = (ms: number, repeat = false) => key("Escape", { repeat }, ms)
+  expect(escape(0)).toBe(true)
+  escape(200, true)
+  expect(escape(600)).toBe(true)
+  expect(api.cancel).not.toHaveBeenCalled()
+  expect(escape(900)).toBe(true)
+  escape(950)
+  escape(980)
+  expect(api.cancel).toHaveBeenCalledOnce()
+  expect(message().value).toBe("unsent")
+  expect(document.activeElement).toBe(message())
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it("disarms Esc on other keys, blur, composition, suggestions, full-screen editing and synchronization", () => {
+  const { composer } = setup()
+  composer.running(true)
+  key("Escape")
+  key("ArrowLeft")
+  key("Escape")
+  message().blur()
+  composer.focus()
+  key("Escape")
+  message().dispatchEvent(new Event("compositionstart"))
+  message().dispatchEvent(new Event("compositionend"))
+  key("Escape")
+  expect(key("Escape", { isComposing: true })).toBe(false)
+  key("Escape")
+  lookup.mockImplementation(() => Object.assign(new Promise(() => {}), { cancel: vi.fn() }))
+  edit("@work")
+  expect(key("Escape")).toBe(true)
+  expect(composer.references!.root.hidden).toBe(true)
+  edit("draft")
+  key("Escape")
+  expand().click()
+  key("Escape")
+  expect(dialog()).toBeNull()
+  key("Escape")
+  composer.syncing(true)
+  key("Escape")
+  composer.syncing(false)
+  key("Escape")
+  expect(api.cancel).not.toHaveBeenCalled()
+})
+
+it("never carries an Esc press to another chat, subscription or turn", () => {
+  const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  const emit = api.onChat.mock.calls[0][0] as (event: ChatEvent) => void
+  document.body.append(chat.root)
+  chat.open("one")
+  emit({ type: "snapshot", sessionId: "one", scope: "A", running: true })
+  key("Escape")
+  chat.open("two")
+  emit({ type: "snapshot", sessionId: "two", scope: "B", running: true })
+  key("Escape")
+  emit({ type: "snapshot", sessionId: "two", scope: "C", running: true })
+  key("Escape")
+  emit({ type: "status", sessionId: "two", scope: "C", running: false })
+  emit({ type: "status", sessionId: "two", scope: "C", running: true })
+  key("Escape", {}, 100)
+  expect(api.cancel).not.toHaveBeenCalled()
+  key("Escape", {}, 600)
+  expect(api.cancel).toHaveBeenCalledExactlyOnceWith("two")
+})
+
+it("pairs Esc across Agent stream updates only for the same active turn", async () => {
+  const agent = vi.fn().mockResolvedValue({})
+  const frame = { key: "example", instanceId: "one", backendId: "local", events: [], capabilities: {} }
+  const view = agentChat(
+    document.body,
+    { ...frame, activeTurn: { turnToken: 6 } },
+    vi.fn(),
+    { agent, onAgent: vi.fn() },
+    { backends: [], handoff: vi.fn(), draft: "handoff" },
+  )
+  const notice = document.createElement("div")
+  notice.id = "notice"
+  document.body.append(notice)
+  key("Escape")
+  const next = { ...frame, activeTurn: { turnToken: 7 } }
+  view.apply(next)
+  key("Escape")
+  expect(agent).not.toHaveBeenCalled()
+  view.apply({ ...next, events: [{ type: "assistant.delta", attemptId: "1", delta: { kind: "text", text: "ok" } }] })
+  key("Escape")
+  expect(agent).toHaveBeenCalledExactlyOnceWith("cancel", {
+    key: frame.key,
+    target: { instanceId: "one", turnToken: 7 },
+  })
+  await Promise.resolve()
+  expect(message().value).toBe("handoff")
+  view.dispose()
 })

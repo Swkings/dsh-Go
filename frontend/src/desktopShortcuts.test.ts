@@ -145,6 +145,7 @@ it("changes the send key offline and reflects the persisted choice in the shortc
   press(meta, "/")
   expect(dialog()?.textContent).toContain("发送⌘ + Enter")
   expect(dialog()?.textContent).toContain("换行Enter")
+  expect(dialog()?.textContent).toContain("在输入框中停止生成500 毫秒内连按两次 Esc")
   dialog()!.close()
   press(meta)
   setting().click()
