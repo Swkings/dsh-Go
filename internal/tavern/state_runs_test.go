@@ -36,6 +36,7 @@ func checkStateRuns(t *testing.T, l *Library, card, id string, want ...AgentRun)
 			t.Fatal("missing timestamp")
 		}
 		r.At = 0
+		r.Audit = nil // This helper compares the summary, not individual receipts.
 		got = append(got, r)
 	}
 	if !slices.Equal(got, want) {
