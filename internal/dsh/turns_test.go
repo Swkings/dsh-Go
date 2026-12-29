@@ -43,7 +43,7 @@ func TestTurnBoundaries(t *testing.T) {
 	start := object{"seq": 4.0, "type": "turn/start", "data": object{"turn": 2.0}}
 	for _, kind := range []string{"completed", "error", "aborted", "max-tokens", "blocked", ""} {
 		end := object{"seq": 5.0, "type": "turn/end", "data": object{"turn": 2.0, "reason": object{"kind": kind}}}
-		want := []TurnBoundary{{Seq: 4, Turn: 2, Start: true}, {Seq: 5, Turn: 2, Completed: kind == "completed"}}
+		want := []TurnBoundary{{Seq: 4, Turn: 2, Start: true}, {Seq: 5, Turn: 2, Reason: kind, Completed: kind == "completed"}}
 		var live []TurnBoundary
 		stream := transcript{emit: func(e Event) { live = append(live, e.Turns...) }}
 		initial := object{"type": "snapshot", "cursor": 4.0, "records": []any{object{"event": start}}}
