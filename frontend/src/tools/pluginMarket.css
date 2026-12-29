@@ -1,0 +1,10 @@
+.market-disclaimer { white-space: pre-line; line-height: 1.65 }
+.market-details p { line-height: 1.6 }
+.market-details code { overflow-wrap: anywhere; user-select: text }
+.market-details button { max-width: 100% }
+.market-filters > summary { cursor: pointer; padding-block: 8px }
+.market-tag { font-size: 13px; border-radius: 18px; padding: 6px 12px }
+.market-tag[aria-pressed="true"] { color: var(--accent); border-color: currentColor; background: var(--soft) }
+.market-entry { width: 100%; height: 100%; text-align: start; display: flex; flex-direction: column; align-items: start; gap: 8px; white-space: normal; overflow-wrap: anywhere }
+.market-entry small, .market-entry span { font-weight: 400 }
+.market-entry small:last-child { margin-top: auto }

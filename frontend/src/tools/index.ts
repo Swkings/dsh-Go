@@ -17,6 +17,7 @@ import { remoteAccount } from "./remoteAccount"
 import { cloudAccount } from "./cloudAccount"
 import { backups } from "./backup"
 import { speech } from "./speech"
+import { pluginMarket } from "./pluginMarket"
 import { community } from "./community"
 import { guide } from "./guide"
 import { forum } from "./forum"
@@ -52,6 +53,7 @@ const common = [
   runtimeSettings,
   profile,
   plugins,
+  pluginMarket,
   mcp,
   skills,
   companion,
@@ -80,6 +82,7 @@ export const tools: Tool[] = ohos
       runtimeSettings,
       profile,
       plugins,
+      pluginMarket,
       mcp,
       skills,
       companion,

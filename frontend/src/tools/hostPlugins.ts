@@ -8,6 +8,7 @@ import { tr, translatedLabels } from "../i18n"
 import { maskSecrets } from "../privacy"
 import type { ToolContext } from "../shell"
 import { button, el, modal } from "../ui"
+import { withdrawn } from "./pluginCatalog"
 import { card, row } from "./common"
 
 type View =
@@ -58,6 +59,11 @@ export function mountHostPlugins(root: HTMLElement, ctx: ToolContext, view: View
   const live = el("small", "muted")
   const list = el("div", view.kind === "bot" ? "tool-row" : "tool-list")
   root.replaceChildren(status, problem, live, list)
+  if (view.kind === "bundle") {
+    const market = button(tr("插件市场"))
+    market.onclick = () => ctx.open("plugin-market")
+    root.prepend(market)
+  }
   let connection: string | undefined
   let bundles = view.kind !== "plugin"
   let items: HostPlugin[] | undefined
@@ -117,6 +123,8 @@ export function mountHostPlugins(root: HTMLElement, ctx: ToolContext, view: View
         const label = reason === "not-installed" ? tr("尚未安装") : [tr("只读"), reason].filter(Boolean).join(" · ")
         controls.append(el("span", "muted", label))
       }
+      if (bundles && p.installed && withdrawn(p.name, p.version))
+        item.append(el("p", "problem", tr("此版本已下架，建议卸载")))
       if (p.issue) item.append(el("small", "problem", p.issue))
       item.append(controls)
       list.append(item)

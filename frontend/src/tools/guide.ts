@@ -95,6 +95,15 @@ function highlight(node: HTMLElement, text: string, query: string) {
   return node
 }
 
+export function askPluginGuide(ctx: ToolContext, data: Reader) {
+  const harmony = import.meta.env.MODE === "ohos"
+  const book = data.readGuide(locale(), harmony)
+  const intro = book.sections.find(
+    section => section.page === "08-plugins.md" && section.title === section.chapter,
+  )!
+  return ask(ctx, intro, harmony, book.version + " · " + (harmony ? "HarmonyOS" : "Android / iOS"))
+}
+
 function reader(root: HTMLElement, ctx: ToolContext, data: Reader) {
   const harmony = import.meta.env.MODE === "ohos"
   let book = data.readGuide(locale(), harmony)
