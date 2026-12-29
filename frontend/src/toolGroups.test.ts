@@ -238,3 +238,35 @@ it("settles empty results using Host activity even when no output rows were emit
   history.append(call(8))
   expect([4, 5, 6, 7, 8].map(hidden)).toEqual([true, true, true, true, false])
 })
+
+it("anchors a prepended page to the surviving group", async () => {
+  const { history, scroll } = setup(batch(6), { beforeSeq: 6, hasMore: true })
+  row(6).getBoundingClientRect = () => ({ top: 12 }) as DOMRect
+  const bounds = HTMLElement.prototype.getBoundingClientRect
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.seq === "2" ? ({ top: 32 } as DOMRect) : bounds.call(this)
+  })
+  api.history.mockResolvedValueOnce({ messages: batch(2, 2), beforeSeq: 2, hasMore: false })
+  history.root.querySelector<HTMLButtonElement>(".older")!.click()
+  await vi.waitFor(() => expect(history.hasMore).toBe(false))
+  expect(scroll.scrollTop).toBe(20)
+  expect(groups()).toHaveLength(1)
+})
+
+it("keeps a folded turn anchored to its rebuilt summary instead of a detached button", async () => {
+  const { history, scroll } = setup(batch(2), { beforeSeq: 1, hasMore: true, turns: [start, end] })
+  const old = history.root.querySelector<HTMLElement>(".turn-process")!
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return { top: !this.classList.contains("turn-process") ? 0 : this === old ? 12 : 32 } as DOMRect
+  })
+  api.history.mockResolvedValueOnce({
+    messages: [{ role: "user", seq: 0, text: "prev" }],
+    beforeSeq: 0,
+    hasMore: false,
+  })
+  history.root.querySelector<HTMLButtonElement>(".older")!.click()
+  await vi.waitFor(() => expect(history.hasMore).toBe(false))
+  expect(scroll.scrollTop).toBe(20)
+  expect(old.isConnected).toBe(false)
+  expect(groups()[0].closest(".turn-hidden")).toBeTruthy()
+})
