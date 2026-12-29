@@ -541,7 +541,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
 			"Tavern pack draft preview", "Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
 			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "Tavern chat pack links", "Tavern alias edit",
-			"workshop theme and pet", "login and language switch", "optional speech bundle",
+			"workshop theme and pet", "login and language switch", "optional speech bundle", "confirm voice bundle", "verify voice bundle", "voice service",
 			"guide draft", "profile preview", "profile readback", "profile code roundtrip", "default permission roundtrip", "discover and save provider", "remove provider key and route", "create disabled MCP", "find disabled MCP", "probe disabled MCP", "enable and remove MCP", "restore Agent preset",
 			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin and archive",
 			"workspace archive actions",

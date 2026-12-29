@@ -2,9 +2,9 @@ import { tr } from "../i18n"
 import { Bot as BotIcon } from "lucide"
 import { Bots, ChangeBot } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type { Bot, BotTeam } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/models"
-import { rpc } from "../api"
+import { mountHostPlugins } from "./hostPlugins"
 import type { Tool } from "../shell"
-import { el, errorText, modal, notify } from "../ui"
+import { el, errorText, modal } from "../ui"
 import { action, card, confirmAction, field, row } from "./common"
 import "./bots.css"
 
@@ -62,41 +62,6 @@ function editor(team: BotTeam, reload: () => Promise<void>, bot?: Bot) {
   dialog.showModal()
 }
 
-interface BotPlugin {
-  name?: string
-  moduleName?: string
-  entryId?: string
-  installed?: boolean
-  enabled: boolean
-  readOnlyReason?: string
-}
-
-async function pluginControl(head: HTMLElement, reload: () => Promise<void>) {
-  try {
-    const bundles = await rpc<BotPlugin[]>("pluginManager/listBundles")
-    const bundle = bundles.find(item => item.name === "ds-bot" && item.installed)
-    const item =
-      bundle ?? (await rpc<BotPlugin[]>("pluginManager/listPlugins")).find(p => p.moduleName === "ds-bot")
-    if (!item || item.readOnlyReason) return
-    const enabled = !item.enabled
-    const label = enabled ? tr("启用插件") : tr("停用插件")
-    head.append(
-      action(label, () =>
-        confirmAction(label + "？", tr("将更改本主机上所有设备的 DS Bot 可用性。"), async () => {
-          const result = bundle
-            ? await rpc("pluginManager/setBundleEnabled", { name: bundle.name, enabled })
-            : await rpc("pluginManager/setPluginEnabled", { id: item.entryId, enabled })
-          if (result.application === "restart-required") notify(tr("需要重启主机后生效"))
-          else if (result.application !== "applied") throw new Error(result.error?.code || result.application)
-          await reload()
-        }),
-      ),
-    )
-  } catch (e) {
-    head.append(el("small", "muted", tr("插件管理不可用 · {0}", errorText(e))))
-  }
-}
-
 export const bots: Tool = {
   id: "bots",
   label: "DS Bot",
@@ -107,6 +72,7 @@ export const bots: Tool = {
     const list = el("div", "tool-list")
     root.append(menu, list)
     let generation = 0
+    let control: ReturnType<typeof mountHostPlugins> | undefined
 
     function panel(team: BotTeam, bot: Bot) {
       const item = card(
@@ -170,6 +136,7 @@ export const bots: Tool = {
 
     async function load() {
       const current = ++generation
+      control?.close()
       const head = row(
         el("strong", "", "DS Bot"),
         action(tr("刷新"), load),
@@ -181,7 +148,9 @@ export const bots: Tool = {
         const team = await Bots()
         if (current !== generation) return
         list.replaceChildren()
-        void pluginControl(head, load)
+        const shortcut = row()
+        head.append(shortcut)
+        control = mountHostPlugins(shortcut, ctx, { kind: "bot", reload: load })
         if (team.availability !== "ready") {
           const tip = card(
             team.availability === "missing" ? tr("当前主机未启用 DS Bot") : tr("此版本不支持移动端 API"),
@@ -202,6 +171,7 @@ export const bots: Tool = {
     void load()
     return () => {
       generation++
+      control?.close()
     }
   },
 }

@@ -4,12 +4,16 @@ import { applyLanguage } from "../i18n"
 import type { ToolContext } from "../shell"
 import { plugins } from "./extensions"
 
-const wire = vi.hoisted(() => ({ CordisInventory: vi.fn(), StopCordisPlugin: vi.fn(), RemoveCordisPlugin: vi.fn() }))
+const wire = vi.hoisted(() => ({
+  CordisInventory: vi.fn(),
+  StopCordisPlugin: vi.fn(),
+  RemoveCordisPlugin: vi.fn(),
+  ReadHostPlugins: vi.fn(),
+}))
 const api = vi.hoisted(() => ({ promptConnection: vi.fn(), sessions: vi.fn() }))
-const rpc = vi.hoisted(() => vi.fn())
 const subscribe = vi.hoisted(() => vi.fn())
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => wire)
-vi.mock("../api", () => ({ api, subscribe, rpc }))
+vi.mock("../api", () => ({ api, subscribe }))
 
 const clock = {
   name: "Clock", pluginId: "clock-1", agentId: "s1", purpose: "Display time", versions: 2,
@@ -37,7 +41,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   root.replaceChildren()
   document.body.replaceChildren(root)
-  rpc.mockResolvedValue([])
+  wire.ReadHostPlugins.mockResolvedValue({ items: [] })
   subscribe.mockReturnValue(stop)
   api.promptConnection.mockResolvedValue("host-1")
   api.sessions.mockResolvedValue([{ sessionId: "s1", title: "Make a clock" }])
@@ -111,7 +115,7 @@ it("confirms each verb with the owner and uses the verified new revision after a
   expect(wire.RemoveCordisPlugin).toHaveBeenCalledExactlyOnceWith("host-1", "second")
   expect(root.textContent).toContain("已移除")
   expect(root.textContent).toContain("还没有动态插件")
-  expect(rpc).toHaveBeenCalledExactlyOnceWith("pluginManager/listBundles")
+  expect(wire.ReadHostPlugins).not.toHaveBeenCalled()
 })
 
 it("invalidates an open confirmation on a revised inventory and blocks a replacement host", async () => {
@@ -140,7 +144,7 @@ it("does not issue a late mutation after navigation or replace static plugins wi
   api.promptConnection.mockReturnValueOnce(new Promise(resolve => (finish = resolve)))
   click(".tool-card button")
   click("dialog .danger")
-  rpc.mockResolvedValueOnce([{ entryId: "static", moduleName: "Local", enabled: true }])
+  wire.ReadHostPlugins.mockResolvedValueOnce({ items: [{ id: "static", name: "Local", enabled: true }] })
   await select("plugin")
   expect(query("dialog")).toBeNull()
   finish("host-1")
@@ -155,7 +159,7 @@ it("does not issue a late mutation after navigation or replace static plugins wi
   complete({ plugins: [clock] })
   await settle()
   expect(root.textContent).not.toContain("Clock")
-  expect(subscribe).toHaveBeenCalledOnce()
+  expect(subscribe.mock.calls.map(call => call[0])).toEqual(["cordis", "plugins", "plugins"])
 })
 
 it("coalesces invalidations during a write and does not replay a lost mutation", async () => {

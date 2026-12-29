@@ -88,3 +88,37 @@ func TestHostPluginsEngine(t *testing.T) {
 		t.Fatal("watch did not detach", err)
 	}
 }
+
+func TestHostPluginsSpeechBundle(t *testing.T) {
+	base, token := testengine.Start(t)
+	ctx := t.Context()
+	c, err := Login(ctx, base, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	const name = "@deepseek-ai/dsh-experimental-voice-input-bundle"
+	current := func() HostPlugin {
+		t.Helper()
+		catalog, err := c.ReadHostPlugins(ctx, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range catalog.Items {
+			if p.ID == name {
+				return p
+			}
+		}
+		t.Fatal("missing bundled speech fixture")
+		return HostPlugin{}
+	}
+	before := current()
+	if before.Enabled || before.Revision == "" {
+		t.Fatal("unexpected initial speech plugin state", before.Enabled, before.Installed, before.ReadOnlyReason)
+	}
+	result, err := c.SetHostPlugin(ctx, true, before.Revision, true)
+	after := current()
+	if err != nil || result.Application != "applied" || !after.Enabled {
+		t.Error("unverified speech bundle change", err, before.Installed, after.Installed, after.Enabled, before.identity == after.identity)
+	}
+}

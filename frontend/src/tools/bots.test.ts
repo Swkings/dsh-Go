@@ -1,21 +1,23 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { rpc } from "../api"
 import type { ToolContext } from "../shell"
 import { bots } from "./bots"
 import { logins } from "./logins"
 
 const service = vi.hoisted(() => ({
   Bots: vi.fn(),
+  ReadHostPlugins: vi.fn(),
+  SetHostPlugin: vi.fn(),
   ChangeBot: vi.fn(),
   Logins: vi.fn(),
   LogoutDevice: vi.fn(),
 }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
-vi.mock("../api", () => ({ rpc: vi.fn() }))
+const promptConnection = vi.hoisted(() => vi.fn())
+vi.mock("../api", () => ({ api: { promptConnection }, subscribe: () => vi.fn() }))
 
 const root = document.createElement("section")
-const ctx = { openSession: vi.fn() } as unknown as ToolContext
+const ctx = { openSession: vi.fn(), notify: vi.fn() } as unknown as ToolContext
 let dispose: void | (() => void)
 beforeEach(() => {
   document.body.append(root)
@@ -25,7 +27,8 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () {
     this.remove()
   }
-  vi.mocked(rpc).mockResolvedValue([])
+  promptConnection.mockResolvedValue("host")
+  service.ReadHostPlugins.mockResolvedValue({ items: [] })
 })
 afterEach(() => {
   if (dispose) dispose()
@@ -70,16 +73,33 @@ test("stop targets the displayed boot and backing session, then reloads", async 
 
 test("a missing DS Bot route offers enable for an installed bundle after confirmation", async () => {
   service.Bots.mockResolvedValue({ availability: "missing" })
-  vi.mocked(rpc)
-    .mockResolvedValueOnce([{ name: "ds-bot", installed: true, enabled: false }])
-    .mockResolvedValueOnce({ application: "applied" })
+  const bundle = { id: "ds-bot", name: "ds-bot", installed: true, enabled: false, revision: "first" }
+  service.ReadHostPlugins.mockResolvedValueOnce({ items: [bundle] })
+  service.SetHostPlugin.mockResolvedValueOnce({ application: "applied", items: [{ ...bundle, enabled: true }] })
   dispose = bots.mount(root, ctx)
   await vi.waitFor(() => expect(root.textContent).toContain("启用插件"))
   click("启用插件")
-  expect(rpc).toHaveBeenCalledTimes(1)
+  expect(service.SetHostPlugin).not.toHaveBeenCalled()
+  expect(document.querySelector("dialog")!.textContent).toContain("所有设备")
   click("确定")
   await vi.waitFor(() => expect(service.Bots).toHaveBeenCalledTimes(2))
-  expect(rpc).toHaveBeenNthCalledWith(2, "pluginManager/setBundleEnabled", { name: "ds-bot", enabled: true })
+  expect(service.SetHostPlugin).toHaveBeenCalledExactlyOnceWith("host", true, "first", true)
+  expect(ctx.notify).toHaveBeenCalledWith("已启用")
+})
+
+test("the Bot shortcut addresses a unique Loader entry and rejects a stale Host", async () => {
+  const item = { id: "include:bot", name: "ds-bot", enabled: true, revision: "loader" }
+  service.Bots.mockResolvedValue({ availability: "missing" })
+  service.ReadHostPlugins.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({ items: [item] })
+  dispose = bots.mount(root, ctx)
+  await vi.waitFor(() => expect(root.textContent).toContain("停用插件"))
+  expect(service.ReadHostPlugins).toHaveBeenLastCalledWith("host", false)
+  click("停用插件")
+  expect(document.querySelector("dialog")!.textContent).toContain("include:bot")
+  promptConnection.mockResolvedValue("other")
+  click("确定")
+  await vi.waitFor(() => expect(root.textContent).toContain("重新打开"))
+  expect(service.SetHostPlugin).not.toHaveBeenCalled()
 })
 
 test("current device cannot be logged out, failed remote logout is never retried", async () => {
