@@ -86,6 +86,9 @@ func (s *Service) Agent(ctx context.Context, op string, args map[string]any) (ma
 	if err != nil {
 		return nil, err
 	}
+	if op == "preview" {
+		return agentPreview(ctx, ch, args)
+	}
 	if op == "auth-open" || op == "auth-copy" {
 		return agentChallenge(ctx, ch, op, args)
 	}
