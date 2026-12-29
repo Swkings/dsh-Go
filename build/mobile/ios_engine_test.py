@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
+import build
 import ios_engine as engine
 
 HERE = Path(__file__).resolve().parent
@@ -46,6 +48,25 @@ class IOSEngineTest(unittest.TestCase):
             engine.require_prepared()
             with self.assertRaisesRegex(SystemExit, "NodeMobile"):
                 engine.embed(self.root, self.root, "iphoneos")
+
+    def test_document_framework_in_both_hosts(self):
+        # c-archive link flags are not carried into the final native link.
+        for embedded in (False, True):
+            stage = self.root / ("embedded" if embedded else "remote")
+            stage.mkdir()
+            (stage / "icons.plist").write_bytes(plistlib.dumps({}))
+            info = {"MinimumOSVersion": "16.4", "CFBundleExecutable": "dsh-go"}
+            with (patch.object(build, "BIN", self.root),
+                  patch.object(build, "ios_host", return_value=(stage, info, "overlay")),
+                  patch.object(shutil, "which", return_value="xcrun"),
+                  patch.object(subprocess, "check_output", return_value="sdk"),
+                  patch.object(build, "run") as run,
+                  patch.object(engine, "require_prepared"), patch.object(engine, "link") as link):
+                build.ios(stage, "device", embedded)
+            args = link.call_args.args[-1] if embedded else next(
+                call.args for call in run.call_args_list if "clang" in call.args
+            )
+            self.assertIn(("-framework", "QuickLook"), zip(args, args[1:]))
 
     def test_bundle_layout(self):
         directory = self.root / "Engine"
