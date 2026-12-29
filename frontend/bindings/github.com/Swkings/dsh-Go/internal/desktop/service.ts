@@ -64,6 +64,10 @@ export function Bots(): $CancellablePromise<$models.BotTeam> {
     return $Call.ByID(785645363);
 }
 
+export function BuildPresetFiles(connection: string, draft: dsh$0.PresetDraft, sessionID: string): $CancellablePromise<dsh$0.PresetFiles> {
+    return $Call.ByID(3722714215, connection, draft, sessionID);
+}
+
 export function CanDelete(): $CancellablePromise<boolean> {
     return $Call.ByID(4082252342);
 }
@@ -500,6 +504,10 @@ export function ReadAgentPresets(connection: string): $CancellablePromise<dsh$0.
 
 export function ReadPermissionDefaults(connection: string): $CancellablePromise<dsh$0.PermissionDefaults> {
     return $Call.ByID(58616560, connection);
+}
+
+export function ReadPresetTemplate(connection: string, baseID: string, edit: boolean): $CancellablePromise<dsh$0.PresetTemplate> {
+    return $Call.ByID(2509917908, connection, baseID, edit);
 }
 
 export function ReadProfileExport(): $CancellablePromise<$models.ProfileExport | null> {
