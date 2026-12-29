@@ -612,6 +612,8 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 
 在对话中打开「脚本」，按全局、当前预设和当前角色查看可用脚本。群聊不带入主持角色脚本。较早的 Go 客户端保存预设时已丢弃脚本的，需从原文件重新导入。导入、启用、打开对话和收发消息均不运行脚本。
 
+普通单聊的新回复成功保存后，可在「脚本」中选择一个当时可用的脚本，点击「处理刚收到的回复」。核对本轮回复、脚本源码和作用域后确认。脚本和就绪回调执行完毕，再触发一次无参数的 `MESSAGE_RECEIVED`。脚本可以用 `getChatMessages(-1)` 读取本轮原文。没有注册监听或执行失败时不会写回，确认后不能重试。回执只在内存中保留，重开对话或开始下一回合后失效。群聊、导入、手动编辑和重写不会产生本轮回执。
+
 选择脚本或助手按钮后先检查来源、摘要、源码与权限。确认一次运行一次。Go 在运行前和写回前均核对脚本、按钮和会话快照。切换分支或变更内容后需要重新打开列表。受保护的剧情状态拒绝运行。脚本失败、取消或快照过期时不保存变量。
 
 | 可用能力 | 范围 |
@@ -620,7 +622,7 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 | `getVariables`、`replaceVariables`、`updateVariablesWith` | 只读写当前分支局部变量。后续宏可引用并发送给模型。脚本自带数据仅随库保存和导出 |
 | `insertVariables`、`insertOrAssignVariables`、`deleteVariable` | 前两者分别补齐缺项和递归合并，覆盖数组时整体替换。删除支持点路径和方括号下标。异步写入失败时取消整次写回 |
 | `$(fn)`、`eventOnButton`、`eventOn(getButtonEvent(...))` | 运行脚本正文和就绪回调，再触发选定的按钮。脚本不能通过 `eventEmit` 代按按钮 |
-| `eventOn`、`eventOnce`、`eventEmit`、`eventEmitAndWait`、`SillyTavern.eventSource` | 在本次运行中分发脚本自己触发的事件，可排序、移除和清空监听。一次性监听在回调前移除。等待嵌套分发完成后才写回，监听异常会取消整次写回。`tavern_events` 只提供名称，不能订阅实际收发消息或其他脚本 |
+| `eventOn`、`eventOnce`、`eventEmit`、`eventEmitAndWait`、`SillyTavern.eventSource` | 在本次运行中分发脚本自己触发的事件，可排序、移除和清空监听。一次性监听在回调前移除。等待嵌套分发完成后才写回，监听异常会取消整次写回。`tavern_events` 提供事件名称。来自客户端的回复事件仅按上述流程触发，不跨回合或跨脚本分发 |
 | `triggerSlash` | 仅支持单条 `/echo` 纯文本回显和 `/setinput` 草稿预览。用户再次点击才替换或清空草稿，发送仍由用户操作 |
 
 每次使用独立的 QuickJS-NG WebAssembly 实例，wazero 解释执行。脚本无法直接调用 Wails、DOM、文件、网络和模块加载器。单次限时 2 秒，线性内存 32 MiB，JavaScript 堆 16 MiB，栈 256 KiB。输入 JSON 包括脚本、可见历史和局部变量，最多 1 MiB。输出 JSON 最多 256 KiB。
