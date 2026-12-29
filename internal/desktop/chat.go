@@ -30,22 +30,6 @@ func (s *Service) Rename(ctx context.Context, id, title string) error {
 	return c.Rename(ctx, id, title)
 }
 
-func (s *Service) CanDelete(ctx context.Context) (bool, error) {
-	c, err := s.active()
-	if err != nil {
-		return false, err
-	}
-	return c.CanDelete(ctx)
-}
-
-func (s *Service) Delete(ctx context.Context, id string) error {
-	c, err := s.active()
-	if err != nil {
-		return err
-	}
-	return c.Delete(ctx, id)
-}
-
 func (s *Service) Send(ctx context.Context, id, text, requestID string, images []dsh.Image) error {
 	c, err := s.active()
 	if err != nil {

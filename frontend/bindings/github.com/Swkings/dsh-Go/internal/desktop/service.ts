@@ -76,8 +76,8 @@ export function BuildPresetFiles(connection: string, draft: dsh$0.PresetDraft, s
     return $Call.ByID(3722714215, connection, draft, sessionID);
 }
 
-export function CanDelete(): $CancellablePromise<boolean> {
-    return $Call.ByID(4082252342);
+export function CanDelete(connection: string): $CancellablePromise<boolean> {
+    return $Call.ByID(4082252342, connection);
 }
 
 export function Cancel(id: string): $CancellablePromise<void> {
@@ -246,8 +246,12 @@ export function DecodeReplay(text: string): $CancellablePromise<share$0.Replay |
     return $Call.ByID(3790059196, text);
 }
 
-export function Delete(id: string): $CancellablePromise<void> {
-    return $Call.ByID(4252702662, id);
+/**
+ * A session deletion uses direct HTTP. A reconnect of the same client's
+ * event stream can re-probe support without inheriting another Host's consent.
+ */
+export function Delete(connection: string, id: string): $CancellablePromise<string> {
+    return $Call.ByID(4252702662, connection, id);
 }
 
 export function DeleteHosted(id: string, confirmed: boolean): $CancellablePromise<share$0.HostedItem> {

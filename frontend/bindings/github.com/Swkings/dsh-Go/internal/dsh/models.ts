@@ -387,6 +387,7 @@ export interface Session {
     "blank": boolean;
     "origin": string;
     "parentSessionId": string;
+    "deletionUnknown"?: boolean;
 }
 
 /**

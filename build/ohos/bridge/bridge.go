@@ -108,12 +108,16 @@ func permitted(name string, args []json.RawMessage) bool {
 		// pairedAgent's session-scoped routes may reach it from ArkWeb.
 		var route string
 		return len(args) == 2 && json.Unmarshal(args[0], &route) == nil && (route == "paired" || route == "paired-info")
+	case "CanDelete":
+		return len(args) == 1
+	case "Delete":
+		return len(args) == 2
 	case "HasMobileEngine", "MobileEngine", "ConnectMobile",
 		"ConnectPair", "ConnectSaved", "SavedComputers", "ForgetComputer",
 		"ConnectSSH", "SSHProfiles", "PendingSSHKey", "SaveSSHProfile", "ForgetSSHProfile",
 		"Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "CreateWithPreset", "ApplyChatOption",
 		"Rename", "ArchiveSessions", "UnarchiveSession", "SetSessionsPinned", "Fork", "ForkPrompt", "ReplyVersions",
-		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "CanDelete", "Delete", "Watch", "Unwatch",
+		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "Watch", "Unwatch",
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "SendDuringTurn", "References",
 		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts", "LoadSessionSeen", "SaveSessionSeen",
 		"LoadWorkspaceSelection", "SaveWorkspaceSelection", "LoadSessionFolders", "SaveSessionFolders", "SessionCreatedAt",
