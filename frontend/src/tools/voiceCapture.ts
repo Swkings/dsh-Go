@@ -2,11 +2,43 @@ import { base64Audio, toWave } from "./speechMedia"
 
 declare global {
   interface Window {
-    dshVoiceScreen?: { postMessage(message: string): void }
+    dshVoiceScreen?: {
+      postMessage(message: string): void
+      onmessage: ((event: MessageEvent<string>) => void) | null
+    }
   }
 }
 
 let callNumber = 0
+
+// An Activity can pause while its document stays visible. Register only after
+// getUserMedia succeeds so the permission dialog itself cannot end the call.
+function watchAndroidCall(signal: AbortSignal, interrupted: () => void) {
+  const bridge = window.dshVoiceScreen
+  if (!bridge) return
+  const call = ++callNumber
+  const receive = (event: MessageEvent<string>) => {
+    if (!signal.aborted && event.data === "cancel:" + call) interrupted()
+  }
+  const post = (op: "hold" | "release") => {
+    try {
+      bridge.postMessage(op + ":" + call)
+    } catch {
+      // The Activity may already have retired this document.
+    }
+  }
+  bridge.onmessage = receive
+  signal.addEventListener(
+    "abort",
+    () => {
+      if (bridge.onmessage === receive) bridge.onmessage = null
+      post("release")
+    },
+    { once: true },
+  )
+  bridge.postMessage("watch:" + call)
+  return () => post("hold")
+}
 
 export type CaptureMode = boolean | "playback"
 
@@ -106,7 +138,7 @@ export async function microphone(
   const size = Math.round(audio.sampleRate / 50)
   const echoCancelled = tracks[0].getSettings?.().echoCancellation === true
   const gate = new Utterance(Math.min(seconds, 110), pauseMs, echoCancelled)
-  let screen = window.dshVoiceScreen
+  let hold = watchAndroidCall(signal, interrupted)
   let enabled = false
   let frame = new Float32Array(size)
   let offset = 0
@@ -116,24 +148,14 @@ export async function microphone(
     // Android keeps the screen on for a live call, never for a permission
     // prompt or a recorder that has yet to deliver any audio.
     if (
-      screen &&
+      hold &&
       input.length &&
       !document.hidden &&
       audio.state === "running" &&
       tracks.some(track => track.kind === "audio" && track.readyState === "live" && track.enabled && !track.muted)
     ) {
-      const bridge = screen
-      screen = undefined
-      const call = ++callNumber
-      const post = (op: "hold" | "release") => {
-        try {
-          bridge.postMessage(op + ":" + call)
-        } catch {
-          // The Activity may already have released the screen and retired its bridge.
-        }
-      }
-      signal.addEventListener("abort", () => post("release"), { once: true })
-      post("hold")
+      hold()
+      hold = undefined
     }
     for (const sample of input) {
       frame[offset++] = sample

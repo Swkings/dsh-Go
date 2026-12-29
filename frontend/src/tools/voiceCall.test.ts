@@ -232,56 +232,105 @@ it("stops late permission grants without attaching a microphone", async () => {
   expect(postMessage).not.toHaveBeenCalled()
 })
 
-it.each(["hangup", "switch", "hidden", "ended"] as const)(
+function androidBridge() {
+  return { postMessage: vi.fn(), onmessage: null as ((event: MessageEvent<string>) => void) | null }
+}
+
+async function androidCall(bridge = androidBridge()) {
+  const original = await vi.importActual<typeof import("./voiceCapture")>("./voiceCapture")
+  const track = Object.assign(new EventTarget(), {
+    kind: "audio",
+    enabled: false,
+    readyState: "live",
+    muted: true,
+    stop: vi.fn(),
+  })
+  const node = { connect: vi.fn(), disconnect: vi.fn() }
+  const tap = { ...node, onaudioprocess: null as ((event: unknown) => void) | null }
+  class Capture extends Audio {
+    state = "running"
+    sampleRate = 16000
+    createMediaStreamSource = () => node
+    createScriptProcessor = () => tap
+  }
+  vi.stubGlobal("dshVoiceScreen", bridge)
+  vi.stubGlobal("AudioContext", Capture)
+  vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue({
+    getTracks: () => [track],
+  } as unknown as MediaStream)
+  mic.mockImplementationOnce(original.microphone)
+  await confirm()
+  await vi.waitFor(() => expect(track.enabled).toBe(true))
+  const receive = tap.onaudioprocess!
+  const frame = () => receive({ inputBuffer: { getChannelData: () => new Float32Array(1024) } })
+  const watch = bridge.postMessage.mock.lastCall?.[0]
+  expect(watch).toMatch(/^watch:[1-9]\d*$/)
+  const cancel = new MessageEvent("message", { data: watch.replace("watch:", "cancel:") })
+  return { bridge, track, frame, watch, cancel }
+}
+
+it("ends an Android call before the first frame and ignores stale cancellations on the next call", async () => {
+  const first = await androidCall()
+  const receive = first.bridge.onmessage!
+  receive(first.cancel)
+  expect(first.track.stop).toHaveBeenCalledOnce()
+  expect(first.bridge.onmessage).toBeNull()
+  expect(first.bridge.postMessage.mock.calls).toEqual([[first.watch], [first.watch.replace("watch:", "release:")]])
+
+  const next = await androidCall(first.bridge)
+  expect(next.watch).not.toBe(first.watch)
+  receive(first.cancel)
+  next.bridge.onmessage!(first.cancel)
+  expect(next.track.stop).not.toHaveBeenCalled()
+  next.bridge.onmessage!(next.cancel)
+  expect(next.track.stop).toHaveBeenCalledOnce()
+  expect(service.SpeechTranscribe).not.toHaveBeenCalled()
+})
+
+it("drops pending recognition on native pause even if the Android document stays visible", async () => {
+  const task = pending<string>()
+  service.SpeechTranscribe.mockReturnValue(task.promise)
+  const { bridge, track, frame, cancel } = await androidCall()
+  track.muted = false
+  frame()
+  finishSpeech()
+  await vi.waitFor(() => expect(service.SpeechTranscribe).toHaveBeenCalledOnce())
+  expect(document.hidden).toBe(false)
+  bridge.onmessage!(cancel)
+  expect(track.stop).toHaveBeenCalledOnce()
+  expect(task.promise.cancel).toHaveBeenCalledOnce()
+  task.resolve("must not send")
+  await task.promise
+  await Promise.resolve()
+  expect(service.SpeechSend).not.toHaveBeenCalled()
+})
+
+it.each(["hangup", "switch", "hidden", "ended", "paused"] as const)(
   "keeps the Android screen on only after a live call frame, then releases it on %s",
   async reason => {
-    const original = await vi.importActual<typeof import("./voiceCapture")>("./voiceCapture")
-    const track = Object.assign(new EventTarget(), {
-      kind: "audio",
-      enabled: false,
-      readyState: "live",
-      muted: true,
-      stop: vi.fn(),
-    })
-    const node = { connect: vi.fn(), disconnect: vi.fn() }
-    const tap = { ...node, onaudioprocess: null as ((event: unknown) => void) | null }
-    class Capture extends Audio {
-      state = "running"
-      sampleRate = 16000
-      createMediaStreamSource = () => node
-      createScriptProcessor = () => tap
-    }
-    const postMessage = vi.fn()
-    vi.stubGlobal("dshVoiceScreen", { postMessage })
-    vi.stubGlobal("AudioContext", Capture)
-    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue({
-      getTracks: () => [track],
-    } as unknown as MediaStream)
-    mic.mockImplementationOnce(original.microphone)
-    await confirm()
-    await vi.waitFor(() => expect(track.enabled).toBe(true))
-    const receive = tap.onaudioprocess!
-    const frame = () => receive({ inputBuffer: { getChannelData: () => new Float32Array(1024) } })
+    const { bridge, track, frame, watch, cancel } = await androidCall()
+    const { postMessage } = bridge
     frame()
-    expect(postMessage).not.toHaveBeenCalled()
+    expect(postMessage.mock.calls).toEqual([[watch]])
     track.muted = false
     frame()
     frame()
-    const held = postMessage.mock.calls[0][0]
-    expect(held).toMatch(/^hold:[1-9]\d*$/)
+    const held = watch.replace("watch:", "hold:")
     get(".voice-call button[aria-label=静音]").click()
     frame()
-    expect(postMessage).toHaveBeenCalledOnce()
+    expect(postMessage.mock.calls).toEqual([[watch], [held]])
     if (reason === "hangup") get(".voice-call button[aria-label=挂断]").click()
     if (reason === "switch") chat.open("other")
     if (reason === "ended") track.dispatchEvent(new Event("ended"))
+    if (reason === "paused") bridge.onmessage!(cancel)
     if (reason === "hidden") {
       const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
       document.dispatchEvent(new Event("visibilitychange"))
       hidden.mockRestore()
     }
     frame()
-    expect(postMessage.mock.calls).toEqual([[held], [held.replace("hold:", "release:")]])
+    expect(postMessage.mock.calls).toEqual([[watch], [held], [held.replace("hold:", "release:")]])
+    expect(bridge.onmessage).toBeNull()
     expect(track.stop).toHaveBeenCalledOnce()
     expect(service.SpeechTranscribe).not.toHaveBeenCalled()
   },

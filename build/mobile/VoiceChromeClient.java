@@ -52,7 +52,7 @@ class VoiceChromeClient extends WebChromeClient implements DefaultLifecycleObser
                             && source.isShown();
                     boolean permitted = activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                             == PackageManager.PERMISSION_GRANTED;
-                    keepScreenOn(screen.update(message.getData(), foreground, permitted));
+                    keepScreenOn(screen.update(message.getData(), foreground, permitted, reply::postMessage));
                 });
         }
     }
@@ -81,6 +81,10 @@ class VoiceChromeClient extends WebChromeClient implements DefaultLifecycleObser
     @Override public void onPause(LifecycleOwner owner) {
         screen.pause();
         keepScreenOn(false);
+    }
+
+    @Override public void onStop(LifecycleOwner owner) {
+        onPause(owner);
     }
 
     @Override public void onDestroy(LifecycleOwner owner) {
