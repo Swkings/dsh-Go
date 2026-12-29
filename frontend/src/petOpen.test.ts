@@ -5,6 +5,8 @@ const api = vi.hoisted(() => ({
   connect: vi.fn(async () => "Test host"),
   connectLocal: vi.fn(),
   connectMobile: vi.fn(),
+  savedComputers: vi.fn(),
+  connectPetComputer: vi.fn(),
   disconnect: vi.fn(async () => {}),
   hasMobileEngine: async () => false,
   onChat: vi.fn(),
@@ -50,6 +52,8 @@ beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
   api.promptConnection.mockResolvedValue("1")
+  api.savedComputers.mockResolvedValue([{ id: computerID, name: "Desk" }])
+  api.connectPetComputer.mockResolvedValue({ name: "Desk", dsh: true })
   vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: true }))
   vi.stubGlobal(
     "ResizeObserver",
@@ -60,7 +64,8 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
   }
-  HTMLDialogElement.prototype.close = function () {
+  HTMLDialogElement.prototype.close = function (value?: string) {
+    if (value !== undefined) this.returnValue = value
     this.open = false
     this.dispatchEvent(new Event("close"))
   }
@@ -79,6 +84,7 @@ it("does not install the pet listener on other mobile hosts", async () => {
   android.mockReturnValueOnce(false)
   await import("./main")
   expect(listener()).toBeUndefined()
+  expect(computerListener()).toBeUndefined()
 })
 
 it("opens the last Android tap after resume and dialog close without sending or replacing the draft", async () => {
@@ -158,4 +164,114 @@ it("ignores malformed taps, foreign connections and a delayed check from a previ
   expect(title()).toBe("新对话")
   expect(api.watch).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
+})
+
+const computerID = "abcde98765432100"
+const computerListener = () => on.mock.calls.find(([name]) => name === "pet:computer")?.[1]
+const choose = (overrides: Record<string, unknown> = {}) =>
+  computerListener()!({
+    data: { connection: "1", ticket: "choice", id: computerID, until: Date.now() + 60_000, ...overrides },
+  })
+const confirmButton = () => document.querySelector<HTMLButtonElement>("dialog[open] button.danger")
+
+it("requires confirmation after resume and passes only the selected saved identity to the gateway", async () => {
+  await import("./main")
+  await connect()
+  const draft = document.querySelector<HTMLTextAreaElement>(".composer textarea")!
+  draft.value = "only for the old host"
+  draft.dispatchEvent(new Event("input"))
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+  api.savedComputers.mockResolvedValueOnce([{ id: computerID, name: "Desk password=private-marker" }])
+  const pending = choose()
+  expect(api.savedComputers).not.toHaveBeenCalled()
+  hidden.mockReturnValue(false)
+  document.dispatchEvent(new Event("visibilitychange"))
+  await vi.waitFor(() => expect(confirmButton()).not.toBeNull())
+  const text = document.querySelector("dialog")!.textContent
+  expect(text).toContain(computerID)
+  expect(text).toContain("Desk")
+  expect(text).not.toContain("private-marker")
+  expect(text).toContain("附件和临时配对的草稿会丢失")
+  expect(text).not.toContain("choice")
+  expect(api.connectPetComputer).not.toHaveBeenCalled()
+  confirmButton()!.click()
+  await pending
+  expect(api.connectPetComputer).toHaveBeenCalledExactlyOnceWith("choice", computerID)
+  expect(document.querySelector(".host-label strong")?.textContent).toBe("Desk")
+  expect(draft.value).toBe("")
+  expect(api.send).not.toHaveBeenCalled()
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.disconnect).not.toHaveBeenCalled()
+})
+
+it("drops a malformed, stale, forgotten or superseded selection and never queues behind an editor", async () => {
+  await import("./main")
+  await choose()
+  await connect()
+  await choose({ id: "not a fingerprint" })
+  await choose({ ticket: "" })
+  await choose({ until: Date.now() - 1 })
+  await choose({ connection: "2" })
+  host()
+  const editor = document.querySelector("dialog")!
+  await choose()
+  editor.close()
+  expect(api.savedComputers).not.toHaveBeenCalled()
+  api.savedComputers.mockResolvedValueOnce([])
+  await choose()
+  let release!: (hosts: unknown[]) => void
+  api.savedComputers.mockReturnValueOnce(new Promise(resolve => (release = resolve)))
+  const earlier = choose()
+  await vi.waitFor(() => expect(api.savedComputers).toHaveBeenCalledTimes(2))
+  await tap("target")
+  release([{ id: computerID, name: "Desk" }])
+  await earlier
+  expect(confirmButton()).toBeNull()
+  expect(api.connectPetComputer).not.toHaveBeenCalled()
+})
+
+it("keeps the old host after a cancellation, backgrounding or refused connection", async () => {
+  await import("./main")
+  await connect()
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false)
+  const first = choose()
+  await vi.waitFor(() => expect(confirmButton()).not.toBeNull())
+  document.querySelector("dialog")!.close()
+  await first
+  const second = choose()
+  await vi.waitFor(() => expect(confirmButton()).not.toBeNull())
+  hidden.mockReturnValue(true)
+  document.dispatchEvent(new Event("visibilitychange"))
+  await second
+  expect(api.connectPetComputer).not.toHaveBeenCalled()
+  expect(confirmButton()).toBeNull()
+  hidden.mockReturnValue(false)
+  api.connectPetComputer.mockRejectedValueOnce(new Error("sensitive transport diagnostic"))
+  const third = choose()
+  await vi.waitFor(() => expect(confirmButton()).not.toBeNull())
+  confirmButton()!.click()
+  await third
+  expect(api.connectPetComputer).toHaveBeenCalledOnce()
+  expect(document.querySelector(".host-label strong")?.textContent).toBe("Test host")
+  expect(document.querySelector("#notice")?.textContent).toContain("无法切换电脑")
+  expect(document.body.textContent).not.toContain("sensitive transport diagnostic")
+  expect(api.disconnect).not.toHaveBeenCalled()
+})
+
+it("rechecks the selection after flushing the old draft and never connects while hidden", async () => {
+  await import("./main")
+  await connect()
+  const { Chat } = await import("./chat")
+  let release!: () => void
+  const flush = vi.spyOn(Chat.prototype, "flushDrafts").mockReturnValueOnce(new Promise<void>(done => (release = done)))
+  const pending = choose()
+  await vi.waitFor(() => expect(confirmButton()).not.toBeNull())
+  confirmButton()!.click()
+  await vi.waitFor(() => expect(flush).toHaveBeenCalled())
+  expect(api.connectPetComputer).not.toHaveBeenCalled()
+  vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+  release()
+  await pending
+  expect(api.connectPetComputer).not.toHaveBeenCalled()
+  expect(document.querySelector(".host-label strong")?.textContent).toBe("Test host")
 })
