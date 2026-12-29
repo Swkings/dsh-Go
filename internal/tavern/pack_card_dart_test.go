@@ -35,7 +35,20 @@ func TestDartTavernPackCardExport(t *testing.T) {
 	_, picture := draftMediaFixture(t, exportRuleHost)
 	source := filepath.Join(dir, "source")
 	wantFile := filepath.Join(dir, "dart.json")
-	run(source, write("host.json", []byte(exportRuleHost)), write("scene.dshpack", exportRulesFixture(t, picture)), wantFile)
+	pack, err := decodePack(exportRulesFixture(t, picture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(pack.files, packRoot)
+	pack.manifest["dshgo"].(storyObject)["cast"] = []any{
+		authorObject(`{"id":"pilot","card":{"name":"Pilot","description":"Steers the ship","extensions":{}}}`),
+		authorObject(`{"id":"mate","card":{"name":"First mate","alternate_greetings":["Welcome aboard"]}}`),
+	}
+	archive, err := encodePack(pack.manifest, pack.files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(source, write("host.json", []byte(exportRuleHost)), write("scene.dshpack", archive), wantFile)
 	wantRaw, err := os.ReadFile(wantFile)
 	if err != nil {
 		t.Fatal(err)
@@ -43,19 +56,46 @@ func TestDartTavernPackCardExport(t *testing.T) {
 	l := &Library{dir: filepath.Join(dir, "migrated")}
 	t.Cleanup(l.Close)
 	m, err := l.Preview(t.Context(), source)
-	if err != nil || m.Cards != 1 || m.EnabledBindings != 1 {
+	if err != nil || m.Cards != 2 || m.EnabledBindings != 1 {
 		t.Fatal("missing Dart source", err)
 	}
 	if err := l.ConfirmMigration(t.Context(), m.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	cards, err := l.Shelf()
-	if err != nil || len(cards) != 1 {
-		t.Fatal("expected the source card", err)
+	if err != nil || len(cards) != 2 {
+		t.Fatal("expected the source card and original adoption", err)
 	}
-	req := exportSelection(t, l, cards[0].Card.ID, "")
+	var host string
+	for _, item := range cards {
+		if item.Card.Name == "Harbour" {
+			host = item.Card.ID
+		}
+	}
+	// Migration cannot transfer another library's grants. Recreate one
+	// confirmed association here to compare like for like with Dart.
+	scope := PackTarget{Kind: "character", CardID: host}
+	view, err := l.Bindings(scope)
+	if err != nil || len(view.Bindings) != 1 || len(view.Bindings[0].CastImports) != 0 {
+		t.Fatal("expected the binding without the original grant", err)
+	}
+	b := view.Bindings[0]
+	pilot, err := l.ImportPackMember(b.PackRef, "pilot", view.Token.DomainID, "local-pilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	editBound(t, l, scope, PackEdit{Kind: "setCastImports", BindingID: b.BindingID,
+		Imports: map[string]PackCastRef{"pilot": {pilot.DomainID, pilot.OperationID}}})
+	options, err := l.PackCardSources(host, "")
+	if err != nil || len(options.Offers) != 5 || options.Offers[4].Kind != "cast" {
+		t.Fatal("missing cast selection", err)
+	}
+	req := PackCardRequest{CardID: host, SourceID: options.SourceID}
+	for _, index := range []int{0, 1, 2, 4} {
+		req.ResourceIDs = append(req.ResourceIDs, options.Offers[index].ID)
+	}
 	preview, err := l.PreviewPackCard(req)
-	if err != nil || preview.Images != 1 || preview.Entries != 1 || preview.Regexes != 1 {
+	if err != nil || preview.Images != 1 || preview.Entries != 1 || preview.Regexes != 1 || preview.Cast != 2 {
 		t.Fatal("incorrect merged preview", err)
 	}
 	raw, err := l.ExportPackCard(req, preview.PreviewID)

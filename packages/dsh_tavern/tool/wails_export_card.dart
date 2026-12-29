@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dsh_tavern/dsh_tavern.dart';
@@ -20,15 +21,38 @@ Future<void> main(List<String> args) async {
           (next.snapshot.values as Map)['cargo'] != 5) {
         throw StateError('Failed to read event registry or settle the exported once rule.');
       }
+      final draft = await engine.createAuthoringDraft([
+        TavernAuthoringTarget(kind: TavernAuthoringTargetKind.character, id: card.id),
+      ]);
+      final source = TavernCastSource.card(card: draft.sources.single);
+      for (final entry in const {'pilot': 'Pilot', 'mate': 'First mate'}.entries) {
+        final adopted = await engine.importDshgoCastMember(source, entry.key, operationId: 'standalone-${entry.key}');
+        final child = await engine.exportCard(adopted.mapping!.characterId, format: TavernCardFormat.json);
+        if (adopted.receipt.committed != true || jsonDecode(utf8.decode(child))['data']['name'] != entry.value) {
+          throw StateError('Could not adopt an exported cast member.');
+        }
+      }
       return;
     }
     final pack = await engine.importGameplayPack(await File(args[2]).readAsBytes());
+    final adopted = await engine.importDshgoCastMember(
+      TavernCastSource.pack(packRef: pack.ref),
+      'pilot',
+      operationId: 'original-pilot',
+    );
+    final mapping = adopted.mapping!;
     final scope = TavernPackScopeTarget(kind: TavernGameplayScope.character, targetId: card.id);
     final result = await engine.updateGameplayBindings(
       scope,
       expected: (await engine.readGameplayBindings(scope)).token,
       operationId: 'bind',
-      edits: [TavernPackBindingCreate(clientKey: 'pack', packRef: pack.ref)],
+      edits: [
+        TavernPackBindingCreate(
+          clientKey: 'pack',
+          packRef: pack.ref,
+          castImports: {'pilot': TavernCastImportRef(domainId: mapping.domainId, operationId: mapping.operationId)},
+        ),
+      ],
     );
     final request = TavernGameplayExportRequest.character(
       context: TavernGameplayContext(characterId: card.id),
