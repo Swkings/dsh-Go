@@ -482,6 +482,10 @@ export function ReadAgentPresets(connection: string): $CancellablePromise<dsh$0.
     return $Call.ByID(1002534070, connection);
 }
 
+export function ReadPermissionDefaults(connection: string): $CancellablePromise<dsh$0.PermissionDefaults> {
+    return $Call.ByID(58616560, connection);
+}
+
 export function ReadProfileExport(): $CancellablePromise<$models.ProfileExport | null> {
     return $Call.ByID(2972456256);
 }
@@ -637,6 +641,10 @@ export function SetMCPServerEnabled(connection: string, revision: number, name: 
 
 export function SetNativeLabels(labels: $models.NativeLabels): $CancellablePromise<void> {
     return $Call.ByID(3995696963, labels);
+}
+
+export function SetPermissionDefault(connection: string, revision: number, value: string, reset: boolean): $CancellablePromise<dsh$0.PermissionDefaults> {
+    return $Call.ByID(2863090213, connection, revision, value, reset);
 }
 
 export function SetProviderKey(connection: string, revision: number, id: string, key: string): $CancellablePromise<dsh$0.ProviderSettings> {

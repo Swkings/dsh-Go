@@ -155,6 +155,21 @@ export interface Page {
     "hasMore": boolean;
 }
 
+export interface PermissionDefaults {
+    "options": PermissionPreset[] | null;
+    "defaultOptions": PermissionPreset[] | null;
+    "defaultPreset": string;
+    "revision": number;
+    "writable": boolean;
+    "invalidDefault": boolean;
+}
+
+export interface PermissionPreset {
+    "value": string;
+    "name": string;
+    "description"?: string;
+}
+
 export interface ProfileChange {
     "id": string;
     "namespace": string;

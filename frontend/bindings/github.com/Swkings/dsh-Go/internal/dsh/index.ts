@@ -20,6 +20,8 @@ export type {
     MCPSettings,
     Message,
     Page,
+    PermissionDefaults,
+    PermissionPreset,
     ProfileChange,
     ProfileResult,
     ProviderDiscovery,
