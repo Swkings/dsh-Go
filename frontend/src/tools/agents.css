@@ -35,6 +35,12 @@
 .agent-history p { margin: 0; }
 .agent-saved { max-height: 56vh; overflow: auto; }
 .agent-saved button { flex-direction: column; align-items: flex-start; text-align: start; overflow-wrap: anywhere; }
+.agent-activities { overflow-wrap: anywhere; }
+.agent-task-details h3 { margin: 0; font-size: 16px; }
+.agent-task-details :is(small, p):empty { display: none; }
+.agent-task-details .plain, .agent-task-output { white-space: pre-wrap; user-select: text; }
+.agent-task-output { max-height: 42vh; overflow: auto; }
+.agent-task-stop[hidden] { display: none; }
 .agent-config { width: min(540px, calc(100vw - 26px)); max-height: 88vh; }
 .agent-config p, .agent-config h3 { margin: 0; line-height: 1.6; }
 .agent-config h3 { font-size: 15px; }

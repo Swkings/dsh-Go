@@ -4,6 +4,7 @@ import { Composer, Draft } from "../composer"
 import { button, el, errorText, markdown, notify } from "../ui"
 import { action, confirmAction, field, rename, row } from "./common"
 import { AgentTranscript, type Frame } from "./agentTranscript"
+import { agentTaskPanel } from "./agentTaskPanel"
 import { agentTransfer, type Transfer } from "./agentTransfer"
 import { agentFiles, agentInput } from "./agentFiles"
 import { agentImageLimits, fitAgentImages, type AgentImage } from "./agentImages"
@@ -92,6 +93,7 @@ export function agentChat(
   const title = el("h2")
   const status = el("p", "muted")
   const controls = row()
+  const tasks = agentTaskPanel(controls, snapshot, target, state.tasks)
   const log = el("div", "agent-log")
   log.setAttribute("role", "log")
   const requests = el("div", "tool-list")
@@ -194,6 +196,7 @@ export function agentChat(
     prepared = undefined
     files?.dispose()
     stopTransfer()
+    tasks.dispose()
   }
   const pane = el("div", "agent-chat")
   pane.append(top, status, controls, log, requests, composer.root)
@@ -204,6 +207,7 @@ export function agentChat(
   function apply(frame: Frame) {
     const follow = log.scrollHeight - log.clientHeight - log.scrollTop < 50
     const changed = state.apply(frame)
+    tasks.refresh()
     title.textContent = state.title || snapshot.backendId
     composer.running(!!state.target)
     const info = [state.target ? tr("运行中") : tr("空闲"), state.model, snapshot.cwd]

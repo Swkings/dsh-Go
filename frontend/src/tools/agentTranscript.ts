@@ -1,4 +1,5 @@
 import { tr } from "../i18n"
+import { AgentTasks } from "./agentTasks"
 export type Frame = Record<string, any>
 type Message = {
   role: "assistant" | "user" | "tool" | "notice"
@@ -12,6 +13,7 @@ type Target = { instanceId: string; turnToken: number }
 // Match agent_transcript.dart. Every attempt owns one row even when the final
 // message arrives after a stream of deltas or replaces a replayed draft.
 export class AgentTranscript {
+  readonly tasks = new AgentTasks()
   readonly messages = new Map<string, Message>()
   readonly requests = new Map<string, Frame>()
   target?: Target
@@ -27,6 +29,7 @@ export class AgentTranscript {
       changed.add(id)
     }
     for (const e of frame.events as Frame[]) {
+      if (this.tasks.accept(e)) continue
       const attempt = "a." + e.attemptId
       const tool = "t." + e.callId
       switch (e.type) {

@@ -6,14 +6,14 @@ import type { Frame } from "./agentTranscript"
 import { action, row } from "./common"
 
 type SavedSession = { id: string; title?: string; cwd?: string }
-type Preview = {
+export type Preview = {
   messages: ({ role: "user" | "assistant" | "tool"; text: string } | { role: "request"; text?: never })[]
   hasEarlier: boolean
   omitted: boolean
 }
 type Connect = (op: "attach" | "open", args: Frame, origin?: HTMLDialogElement) => Promise<void>
 
-function showPreview(body: HTMLElement, page: Preview) {
+export function showPreview(body: HTMLElement, page: Preview, lane = false) {
   if (page.hasEarlier) body.append(el("small", "muted", tr("仅显示最近的记录，更早的内容未加载。")))
   if (page.omitted) body.append(el("small", "muted", tr("部分内容已隐藏。")))
   if (!page.messages.length) {
@@ -28,7 +28,10 @@ function showPreview(body: HTMLElement, page: Preview) {
       log.append(el("div", "agent-message notice", tr("工具") + " · " + maskSecrets(text)))
     } else {
       const item = el("div", "agent-message " + role)
-      item.append(el("small", "muted", role === "user" ? tr("你") : "Agent"), el("div", "plain", maskSecrets(text)))
+      item.append(
+        el("small", "muted", role === "user" ? (lane ? tr("任务") : tr("你")) : lane ? tr("子代理") : "Agent"),
+        el("div", "plain", maskSecrets(text)),
+      )
       log.append(item)
     }
   }
@@ -85,7 +88,8 @@ export function agentHistory({ agent, peer }: AgentTarget, backend: string, conn
     } catch (error) {
       if (!dialog.open || !status.isConnected) return
       const code = error instanceof Error ? error.message : error
-      if (code === "unsupported" || code === "unknown-op") status.textContent = tr("此 Agent 或主机不支持历史预览。")
+      if (code === "unsupported" || code === "unknown-op")
+        status.textContent = tr("此 Agent 或主机不支持历史预览。")
       else if (code === "agent-preview-unreadable") status.textContent = tr("无法读取此会话的历史记录。")
       else {
         status.textContent = errorText(error)
