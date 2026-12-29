@@ -22,6 +22,8 @@ func (s *Service) Tool(ctx context.Context, method string, args map[string]any) 
 		"pluginManager/listPlugins", "pluginManager/listBundles",
 		"llm/listConfigurableProviders", "models/catalog",
 		"session/selectModel", "permissionPresets/catalog":
+	case "hostTerminal/capabilities", "hostTerminal/list", "hostTerminal/create", "hostTerminal/close", "hostTerminal/rename", "hostTerminal/environment":
+		return s.hostTerminal(ctx, method, args)
 	case "commands/execute":
 		return s.permissionCommand(ctx, args)
 	default:

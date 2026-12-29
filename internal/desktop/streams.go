@@ -98,21 +98,26 @@ func (s *Service) Subscribe(id, method string, args map[string]any) error {
 		if session, _ := args["sessionId"].(string); session == "" {
 			return errors.New("skills/unavailable")
 		}
+	case "hostTerminal/follow", "hostTerminal/retain":
 	case "cordis", "plugins", "sessions", "goal", "terminal/attach", "terminal/retain", "job/list", "job/follow", "workspace/follow", "workspaceFiles/changes", "mcpManager/watch":
 	default:
 		return errors.New("dsh/unsupported-stream")
 	}
 	key := "tool:" + id
-	return s.subscribe(key, method == "terminal/attach", func(c *dsh.Client, st *stream) error {
+	return s.subscribe(key, method == "terminal/attach" || method == "hostTerminal/follow", func(c *dsh.Client, st *stream) error {
 		emit := func(data any) {
 			if st.ctx.Err() == nil {
 				s.emit(key, map[string]any{"value": data})
 			}
 		}
-		if method == "cordis" || method == "plugins" || method == "skills" {
+		if method == "cordis" || method == "plugins" || method == "skills" || method == "hostTerminal/follow" || method == "hostTerminal/retain" {
 			connection, _ := args["connection"].(string)
 			if c != s.clientForConnection(connection) {
 				return errDisconnected
+			}
+			if method == "hostTerminal/follow" || method == "hostTerminal/retain" {
+				terminalID, _ := args["id"].(string)
+				return c.WatchHostTerminal(st.ctx, terminalID, st.inputs, emit)
 			}
 			if method == "skills" {
 				return c.WatchSkills(st.ctx, args["sessionId"].(string), emit)

@@ -26,13 +26,18 @@ func (c *Client) tunnelTerminal(ctx context.Context, args object, inputs <-chan 
 	if agentID == "" || id == "" {
 		return errProtocol
 	}
+	return c.followTerminal(ctx, "terminal", object{"agentId": agentID, "id": id}, inputs, emit)
+}
+
+// Host terminals use the same ordered unary input even on direct connections.
+func (c *Client) followTerminal(ctx context.Context, namespace string, target object, inputs <-chan any, emit func(any)) error {
 	ctx, cancel := c.scoped(ctx)
 	defer cancel()
-	target := object{"agentId": agentID, "id": id, "attachmentId": uuid()}
+	target["attachmentId"] = uuid()
 	frames := make(chan object)
 	done := make(chan error, 1)
 	go func() {
-		done <- c.Subscribe(ctx, "terminal/follow", target, func(item any) {
+		done <- c.Subscribe(ctx, namespace+"/follow", target, func(item any) {
 			select {
 			case frames <- obj(item):
 			case <-ctx.Done():
@@ -53,6 +58,9 @@ func (c *Client) tunnelTerminal(ctx context.Context, args object, inputs <-chan 
 			case "snapshot", "state":
 				info := obj(frame["info"])
 				writable = info["controllerId"] == target["attachmentId"] && info["state"] == "running"
+				if namespace == "hostTerminal" && frame["writable"] != true {
+					writable = false
+				}
 				frame["writable"] = writable
 			}
 			emit(frame)
@@ -78,7 +86,7 @@ func (c *Client) tunnelTerminal(ctx context.Context, args object, inputs <-chan 
 			default:
 				return errProtocol
 			}
-			if _, err := c.Call(ctx, "terminal/"+op, cmd); err != nil {
+			if _, err := c.Call(ctx, namespace+"/"+op, cmd); err != nil {
 				return err
 			}
 			emit(ack)
