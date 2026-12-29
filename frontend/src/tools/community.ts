@@ -4,8 +4,6 @@ import {
   CalendarDays,
   ChartColumn,
   CodeXml,
-  Copy,
-  ExternalLink,
   FileText,
   GraduationCap,
   Image,
@@ -24,18 +22,16 @@ import {
   type IconNode,
 } from "lucide"
 import QRCode from "qrcode"
-import { OpenCommunityLink } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { locale, tr } from "../i18n"
 import type { Tool } from "../shell"
 import { button, el, icon, modal } from "../ui"
 import { row } from "./common"
-import { due, localFeed, refreshFeed, webLink, type Feed } from "./communityFeed"
+import { communityLink, copy } from "./communityActions"
+import { catalog, label } from "./pluginCatalog"
+import { enterMarket, marketDetails } from "./pluginMarketDetails"
+import { due, localFeed, refreshFeed, type Feed } from "./communityFeed"
 import "./community.css"
 
-type Label = { zh: string; en: string }
-type Plugin = { title: Label; name: string; version: string; summary: Label; homepage?: string }
-const plugins = import.meta.glob<Plugin>("../../../market/plugins/*.json", { import: "default", eager: true })
-const catalog = new Map(Object.values(plugins).map(p => [p.name, p]))
 const promptIcons = new Map<string, IconNode>([
   ["doc", FileText],
   ["code", CodeXml],
@@ -60,19 +56,6 @@ function tile(symbol: IconNode, title: string, subtitle = "") {
   text.append(el("strong", "", title))
   if (subtitle) text.append(el("small", "", subtitle))
   b.append(mark, text)
-  return b
-}
-
-function copy(text: string, label = tr("复制")) {
-  const b = button(label, Copy)
-  b.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      b.textContent = tr("已复制")
-    } catch {
-      b.textContent = tr("无法访问剪贴板，请选中文本手动复制")
-    }
-  }
   return b
 }
 
@@ -112,17 +95,7 @@ export const community: Tool = {
       return dialog
     }
 
-    function link(url: string, label?: string) {
-      const b = button(label || tr("打开 {0}", new URL(url).hostname), ExternalLink)
-      b.onclick = async () => {
-        try {
-          await OpenCommunityLink(url)
-        } catch {
-          ctx.notify(tr("无法打开该链接。"))
-        }
-      }
-      return b
-    }
+    const link = (url: string, label?: string) => communityLink(ctx, url, label)
 
     function prompt(item: Feed["prompts"][number]) {
       const d = popup(item.title)
@@ -180,7 +153,9 @@ export const community: Tool = {
       const project = link("https://github.com/ccch1mneyyy/dsh-go", "GitHub")
       const forum = button(tr("社区论坛"), MessagesSquare, "primary")
       forum.onclick = () => ctx.open("forum")
-      const intro = row(el("span", "brand-tile"), el("strong", "", "DSH Go"), project, forum)
+      const market = button(tr("插件市场"), Blocks)
+      market.onclick = () => ctx.open("plugin-market")
+      const intro = row(el("span", "brand-tile"), el("strong", "", "DSH Go"), project, market, forum)
       if (feed.tagline) intro.insertBefore(el("span", "muted", feed.tagline), project)
       intro.classList.add("community-project")
       body.replaceChildren(intro)
@@ -194,25 +169,23 @@ export const community: Tool = {
         }),
       )
 
-      const language = locale() === "zh" ? "zh" : "en"
       const picks: HTMLButtonElement[] = []
+      const seen = new Set<string>()
       for (const pick of feed.plugins) {
         const plugin = catalog.get(pick.name)
-        if (!plugin) continue
-        const title = plugin.title[language] || plugin.name
-        const description = plugin.summary[language]
-        const b = tile(Blocks, title, language === "zh" ? pick.note || description : description || pick.note)
+        if (!plugin || seen.has(plugin.name)) continue
+        seen.add(plugin.name)
+        const summary = label(plugin.summary)
+        const b = tile(
+          Blocks,
+          label(plugin.title),
+          locale() === "zh" ? pick.note || summary : summary || pick.note,
+        )
         b.onclick = () => {
-          const d = popup(title)
-          const url =
-            webLink(plugin.homepage) ??
-            "https://www.npmjs.com/package/" + plugin.name + "/v/" + encodeURIComponent(plugin.version)
-          d.append(
-            el("code", "", plugin.name + " · " + plugin.version),
-            el("p", "", description),
-            row(copy(plugin.name, tr("复制包名")), link(url)),
-          )
-          d.showModal()
+          const gate = enterMarket(() => {
+            dialog = marketDetails(plugin, ctx)
+          })
+          if (gate) dialog = gate
         }
         picks.push(b)
       }

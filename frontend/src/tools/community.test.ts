@@ -167,10 +167,21 @@ it("群组链接只在主动打开时交给系统，二维码取 HTTPS 地址，
 })
 
 it("推荐仅匹配真实市场条目，打开版本对应详情，不执行安装", async () => {
-  read.mockResolvedValueOnce(JSON.stringify(sample))
+  read.mockResolvedValueOnce(
+    JSON.stringify({ ...sample, plugins: [...sample.plugins, { name: "@liustack/modsearch", note: "重复推荐" }] }),
+  )
   await mount()
   expect(root.textContent).not.toContain("not-in-market")
+  expect(root.textContent).not.toContain("重复推荐")
+  click("插件市场")
+  expect(navigate).toHaveBeenCalledWith("plugin-market")
   click("联网搜索")
+  expect(document.querySelector("dialog")?.textContent).toContain("插件市场风险提示与免责声明")
+  click("暂不进入")
+  expect(document.querySelector("dialog")).toBeNull()
+  expect(open).not.toHaveBeenCalled()
+  click("联网搜索")
+  click("我已阅读，进入市场")
   expect(document.querySelector("dialog")?.textContent).toContain("@liustack/modsearch")
   click("复制包名")
   expect(clipboard).toHaveBeenCalledWith("@liustack/modsearch")
