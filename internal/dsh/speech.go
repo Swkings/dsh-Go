@@ -145,6 +145,10 @@ func (c *Client) SpeechTranscribe(ctx context.Context, provider, location, langu
 	if err != nil {
 		return "", err
 	}
+	return c.transcribe(ctx, catalog, provider, location, language, encoded)
+}
+
+func (c *Client) transcribe(ctx context.Context, catalog *SpeechCatalog, provider, location, language, encoded string) (string, error) {
 	if catalog == nil || catalog.Selection.ProviderID != provider || catalog.Selection.Language != language ||
 		(location != "host-local" && location != "cloud") {
 		return "", ErrSpeechChanged
