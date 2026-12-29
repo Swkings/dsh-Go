@@ -50,6 +50,16 @@
   chunk[0] = 255
   chunk[chunk.length - 1] = 42
   agentData.items.add(new File([chunk, "tail"], "webview.bin"))
+  const agentCanvas = document.createElement("canvas")
+  agentCanvas.width = 3200
+  agentCanvas.height = 1800
+  const agentContext = agentCanvas.getContext("2d")
+  agentContext.fillStyle = "#4783ad"
+  agentContext.fillRect(0, 0, agentCanvas.width, agentCanvas.height)
+  const agentImage = await new Promise(resolve => agentCanvas.toBlob(resolve, "image/png"))
+  agentCanvas.width = agentCanvas.height = 0
+  agentData.items.add(new File([agentImage], "scaled.png", { type: "image/png" }))
+  agentData.items.add(new File([agentImage], "extra.png", { type: "image/png" }))
   agentPicker.files = agentData.files
   agentPicker.dispatchEvent(new Event("change"))
   await wait(".agent-chat .previews .file-preview", "webview.bin")
@@ -59,6 +69,11 @@
   const agentText = await wait(".agent-chat .composer textarea")
   agentText.value = "Review sample"
   agentText.dispatchEvent(new Event("input"))
+  ;(await wait(".agent-chat .composer button[type=submit]:enabled")).click()
+  await wait(".agent-chat .composer .problem", "最多发送 1 张图片")
+  if (agentText.value !== "Review sample") return
+  ;(await wait('.agent-chat .composer button[aria-label="移除 extra.png"]')).click()
+  await step()
   ;(await wait(".agent-chat .composer button[type=submit]:enabled")).click()
   await wait(".agent-chat .agent-log .agent-message.user .file-preview span", "webview.bin")
   await wait(".agent-chat .agent-file-actions[hidden]")

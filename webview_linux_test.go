@@ -245,7 +245,7 @@ func webviewAgent(t *testing.T) func() {
 	}
 	cmd := exec.CommandContext(t.Context(), "node", script)
 	cmd.Dir = home
-	cmd.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=" + home, "DSH_GO_NO_HOST_ENV_PROBE=1", "DSH_GO_GATEWAY_HOST=127.0.0.1"}
+	cmd.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "TMPDIR=" + home, "PATH=" + home, "DSH_GO_NO_HOST_ENV_PROBE=1", "DSH_GO_GATEWAY_HOST=127.0.0.1"}
 	output, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -277,11 +277,24 @@ func webviewAgent(t *testing.T) func() {
 		if err != nil || !bytes.Equal(data, want) {
 			t.Fatal("Agent file differs from the selected bytes")
 		}
-		var delivery struct{ ClientMessageID, Placement, Text string }
+		var delivery struct {
+			ClientMessageID, Placement, Text string
+			Images                           []struct {
+				Width, Height int
+				MediaType     string
+			}
+		}
 		data, err = os.ReadFile(filepath.Join(home, "deliveries"))
 		if err != nil || json.Unmarshal(data, &delivery) != nil || delivery.ClientMessageID == "" || delivery.Placement != "turn" ||
 			delivery.Text != "Review sample\n\nAttached file: "+path {
 			t.Fatal("expected exactly one Agent delivery with the published file")
+		}
+		if len(delivery.Images) != 1 || delivery.Images[0].Width != 1600 || delivery.Images[0].Height != 900 ||
+			delivery.Images[0].MediaType != "image/jpeg" {
+			t.Fatal("expected a single resized Agent image within the advertised limits")
+		}
+		if files, err := os.ReadDir(filepath.Dir(path)); err != nil || len(files) != 1 {
+			t.Fatal("expected only the submitted file in the session folder")
 		}
 	}
 }
@@ -635,7 +648,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
 			"language", "desktop settings", "login item registration", "login item removal", "tray preference",
-			"Agent history preview", "Agent resume and attach", "Agent file delivery",
+			"Agent history preview", "Agent resume and attach", "Agent image limit", "Agent file delivery",
 			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "settings without losing draft", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
 			"Tavern pack draft preview", "Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
