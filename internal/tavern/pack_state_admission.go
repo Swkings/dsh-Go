@@ -78,7 +78,9 @@ func (cfg *packStateConfig) permits(previous *packStateConfig, saved fields, ini
 					}
 				}
 			}
-			return cfg.snapshot.Host != nil && cfg.events.validHostValue(saved)
+			// Without a saved pack configuration only the original card
+			// can attest an existing value. A child field needs its own owner.
+			return cfg.snapshot.Host != nil && len(cfg.snapshot.eventOwners(cfg.composition)) == 1 && cfg.events.validHostValue(saved)
 		}
 		return cfg.sameEventState(previous, saved)
 	}
