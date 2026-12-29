@@ -1,4 +1,5 @@
 import { tr } from "../i18n"
+import { hostTerminalButton } from "./terminal"
 import type { AgentTarget } from "./agentTarget"
 import { Composer, Draft } from "../composer"
 import { button, el, errorText, markdown, notify } from "../ui"
@@ -110,6 +111,7 @@ export function agentChat(
   )
   const top = row(action(tr("返回列表"), leave), title, close)
   if (peer) top.prepend(el("span", "muted", tr("远端 · {0}", peer)))
+  const closeTerminal = peer ? undefined : hostTerminalButton(top, { cwd: snapshot.cwd })
   const files = agentFiles(snapshot, target)
   const limits = agentImageLimits(caps.images)
   let disposed = false
@@ -195,6 +197,7 @@ export function agentChat(
     disposed = true
     prepared = undefined
     files?.dispose()
+    closeTerminal?.()
     stopTransfer()
     tasks.dispose()
   }

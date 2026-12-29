@@ -32,3 +32,4 @@ label.tool-row { display: grid; grid-template-columns: auto minmax(0, 1fr) }
 .tool-page .qr, dialog .qr { display: block; max-width: min(100%, 270px); height: auto !important; border-radius: 10px }
 .tool-page .pty-panel { height: clamp(260px, 60vh, 850px); padding: 12px; background: #15181e; border-radius: 12px; overflow: hidden }
 .tool-page .pty-panel textarea { min-height: 0 }
+dialog.host-terminal { width: min(1040px, 96vw); padding: clamp(12px, 2vw, 20px); }
