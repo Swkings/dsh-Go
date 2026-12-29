@@ -45,6 +45,8 @@ func resolveReplay(id string, accept bool) ([]byte, error) {
 			return result[1:], nil
 		case 2:
 			return nil, errors.New("share/too-large")
+		case 3:
+			return nil, errors.New("share/too-many")
 		}
 	}
 	return nil, errors.New("share/read")

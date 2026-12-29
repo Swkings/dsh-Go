@@ -27,10 +27,12 @@ var replayInbox struct {
 // Profiles and shared text still need explicit review. A later file or
 // withdrawal invalidates both without retaining any document in the inbox.
 type OpenedFile struct {
-	Replay  *share.Replay
-	Profile *share.Profile
-	Text    string
-	Revoked <-chan struct{}
+	PhotoCount int
+	photos     *sharedPhotos
+	Replay     *share.Replay
+	Profile    *share.Profile
+	Text       string
+	Revoked    <-chan struct{}
 }
 
 func (f *OpenedFile) Current() bool {
@@ -121,18 +123,24 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 	}
 	replayInbox.claimed = true
 	replayInbox.Unlock()
+	images := strings.HasPrefix(id, "photos:")
+	keep := false
+	if accept && images {
+		defer func() {
+			if !keep {
+				_, _ = read(id, false)
+			}
+		}()
+	}
 	raw, err := read(id, accept)
 	var result *OpenedFile
 	if accept && err == nil {
 		result = new(OpenedFile)
-		if strings.HasPrefix(id, "text:") {
-			result.Text = strings.TrimSpace(string(raw))
-			switch {
-			case result.Text == "" || !utf8.ValidString(result.Text) || strings.ContainsRune(result.Text, 0):
-				err = errors.New("share/invalid")
-			case privacy.Sensitive(result.Text) || share.ContainsSocialInvite(result.Text):
-				err = errors.New("share/private")
+		if images || strings.HasPrefix(id, "text:") {
+			if images {
+				result.photos = &sharedPhotos{id: id, read: read}
 			}
+			err = result.readShare(raw)
 		} else {
 			result.Replay, result.Profile, err = share.DecodeDocument(raw)
 		}
@@ -154,5 +162,27 @@ func (p *ReplayPage) resolve(id string, accept bool, read func(string, bool) ([]
 		replayInbox.revoke = make(chan struct{})
 		result.Revoked = replayInbox.revoke
 	}
+	keep = true
 	return result, nil
+}
+
+func (f *OpenedFile) readShare(raw []byte) error {
+	if f.photos != nil {
+		if len(raw) == 0 || raw[0] == 0 {
+			return errors.New("share/read")
+		}
+		if raw[0] > 9 {
+			return errors.New("share/too-many")
+		}
+		f.PhotoCount = int(raw[0])
+		raw = raw[1:]
+	}
+	f.Text = strings.TrimSpace(string(raw))
+	if (f.photos == nil && f.Text == "") || !utf8.ValidString(f.Text) || strings.ContainsRune(f.Text, 0) {
+		return errors.New("share/invalid")
+	}
+	if privacy.Sensitive(f.Text) || share.ContainsSocialInvite(f.Text) {
+		return errors.New("share/private")
+	}
+	return nil
 }

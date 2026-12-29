@@ -8,3 +8,9 @@ export interface PetStatus {
     "showing": boolean;
     "issue": string;
 }
+
+export interface PhotoChunk {
+    "data": string;
+    "mediaType": string;
+    "end": boolean;
+}

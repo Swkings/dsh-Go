@@ -278,6 +278,10 @@ export function DiscardPromptFile(upload: string): $CancellablePromise<void> {
     return $Call.ByID(2406037813, upload);
 }
 
+export function DiscardSharedPhotos(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2568049377, id);
+}
+
 export function Disconnect(): $CancellablePromise<void> {
     return $Call.ByID(1204396135);
 }
@@ -603,6 +607,10 @@ export function ReadSessionPanel(id: string, scope: string, locale: string, revi
 
 export function ReadSessionPanels(id: string, scope: string, locale: string): $CancellablePromise<dsh$0.NativePanels> {
     return $Call.ByID(1544390680, id, scope, locale);
+}
+
+export function ReadSharedPhoto(id: string): $CancellablePromise<mobile$0.PhotoChunk | null> {
+    return $Call.ByID(1626861524, id);
 }
 
 export function ReadSubagentModels(connection: string, includeCatalog: boolean): $CancellablePromise<dsh$0.SubagentModels> {

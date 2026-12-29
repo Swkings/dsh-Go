@@ -3,6 +3,7 @@ package desktop
 import (
 	"errors"
 
+	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/Swkings/dsh-Go/internal/share"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -61,9 +62,10 @@ func (s *Service) PendingReplay() string {
 // The profile itself stays on this side of the bridge. Reading a document
 // never contacts the host; only an explicit preview may request its schema.
 type OpenedShare struct {
-	Replay  *share.Replay `json:"replay,omitempty"`
-	Profile bool          `json:"profile,omitempty"`
-	Text    string        `json:"text,omitempty"`
+	PhotoCount int           `json:"photoCount,omitempty"`
+	Replay     *share.Replay `json:"replay,omitempty"`
+	Profile    bool          `json:"profile,omitempty"`
+	Text       string        `json:"text,omitempty"`
 }
 
 func (s *Service) ResolveReplay(id string, accept bool) (*OpenedShare, error) {
@@ -77,13 +79,46 @@ func (s *Service) ResolveReplay(id string, accept bool) (*OpenedShare, error) {
 	if file.Replay != nil {
 		return &OpenedShare{Replay: file.Replay}, nil
 	}
-	if file.Text != "" {
+	if file.Text != "" || file.PhotoCount > 0 {
 		s.mu.Lock()
-		defer s.mu.Unlock()
 		if _, err := s.activeLocked(); err != nil || generation != s.connectionGeneration || !file.Current() {
+			s.mu.Unlock()
+			file.ClosePhotos()
 			return nil, errDisconnected
 		}
-		return &OpenedShare{Text: file.Text}, nil
+		if file.PhotoCount > 0 {
+			s.sharedPhotos = file
+		}
+		s.mu.Unlock()
+		return &OpenedShare{Text: file.Text, PhotoCount: file.PhotoCount}, nil
 	}
 	return s.holdOpenedProfile(id, generation, file)
+}
+
+func (s *Service) ReadSharedPhoto(id string) (*mobile.PhotoChunk, error) {
+	s.mu.Lock()
+	source := s.sharedPhotos
+	s.mu.Unlock()
+	if !source.OwnsPhotos(id) {
+		return nil, errors.New("share/stale")
+	}
+	chunk, err := source.NextPhoto()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sharedPhotos != source || !source.Current() {
+		return nil, errors.New("share/stale")
+	}
+	return chunk, err
+}
+
+func (s *Service) DiscardSharedPhotos(id string) {
+	s.mu.Lock()
+	source := s.sharedPhotos
+	if !source.OwnsPhotos(id) {
+		s.mu.Unlock()
+		return
+	}
+	s.sharedPhotos = nil
+	s.mu.Unlock()
+	source.ClosePhotos()
 }
