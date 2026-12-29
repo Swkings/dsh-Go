@@ -1,0 +1,76 @@
+package com.wails.app;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+// Only plain text from the sending app. Never coerce ClipData (which may
+// fetch a content URI), render its HTML, or resolve a URL.
+final class ShareInput {
+    static final int MAX_TEXT = 200_000;
+
+    static boolean external(String authority, String own) {
+        if (authority == null || authority.isEmpty()) return false;
+        for (String part : authority.split(";")) {
+            String provider = part.substring(part.lastIndexOf('@') + 1);
+            if (provider.equals(own) || provider.startsWith(own + ".")) return false;
+        }
+        return true;
+    }
+
+    // Android normally copies EXTRA_STREAM into ClipData. Two different
+    // resources must not be collapsed into a single document confirmation.
+    static <T> T stream(Object extra, List<T> clip, Class<T> type) {
+        if (extra instanceof List<?>) {
+            List<?> list = (List<?>) extra;
+            if (list.size() > 1) throw new IllegalArgumentException();
+            extra = list.isEmpty() ? null : list.get(0);
+        }
+        T uri = type.cast(extra);
+        for (T item : clip) {
+            if (uri != null && !uri.equals(item)) throw new IllegalArgumentException();
+            uri = item;
+        }
+        return uri;
+    }
+
+    static String text(Object extra, List<CharSequence> clip, String subject) {
+        StringBuilder out = new StringBuilder();
+        if (extra instanceof List<?>) {
+            List<?> list = (List<?>) extra;
+            append(out, list);
+        } else if (extra instanceof CharSequence) {
+            append(out, java.util.Collections.singletonList(extra));
+        }
+        if (out.length() == 0) append(out, clip);
+        String body = out.toString();
+        String title = subject == null ? "" : subject.trim();
+        if (body.isEmpty() || title.isEmpty() || body.contains(title)) return body;
+        try {
+            URI url = URI.create(body);
+            if (url.getHost() != null && ("https".equalsIgnoreCase(url.getScheme())
+                    || "http".equalsIgnoreCase(url.getScheme()))) return title + "\n" + body;
+        } catch (IllegalArgumentException notALink) {
+            // Ordinary prose can contain spaces or incomplete URI escapes.
+        }
+        return body;
+    }
+
+    private static void append(StringBuilder out, List<?> parts) {
+        for (Object part : parts) {
+            if (!(part instanceof CharSequence)) continue;
+            String text = part.toString().trim();
+            if (text.isEmpty()) continue;
+            if (out.length() != 0) out.append("\n\n");
+            out.append(text);
+            if (out.length() > MAX_TEXT) break;
+        }
+    }
+
+    static byte[] read(String text) {
+        if (text.length() > MAX_TEXT) return ReplayFile.TOO_LARGE;
+        // Same JNI status byte as ReplayFile. The native ticket, not the
+        // contents of this text, selects the reader.
+        return ("\0" + text).getBytes(StandardCharsets.UTF_8);
+    }
+}

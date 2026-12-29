@@ -11,11 +11,12 @@ import android.os.CancellationSignal;
 import android.os.Process;
 import android.provider.OpenableColumns;
 
+import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-// Offered grants belong to one foreground Wails document. Only a native UUID
-// crosses the bridge before the user chooses to read the file.
+// Offered grants belong to one foreground Wails document. Only the native
+// ticket and source kind cross the bridge before explicit preview.
 final class ReplayIntake {
     private static native void notice(String id, boolean withdraw);
     private static final AtomicReference<Request> current = new AtomicReference<>();
@@ -24,24 +25,52 @@ final class ReplayIntake {
     private boolean ready, resumed;
 
     void receive(Activity activity, Intent intent) {
-        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())
-                || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String action = intent.getAction();
+        boolean view = Intent.ACTION_VIEW.equals(action);
+        if (!view && !Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
         clear();
         try {
-            Uri uri = intent.getData();
-            if (uri == null || uri.getAuthority() == null || intent.hasExtra(Intent.EXTRA_STREAM)) return;
-            ClipData clip = intent.getClipData();
-            if (clip != null && (clip.getItemCount() != 1 || !uri.equals(clip.getItemAt(0).getUri()))) return;
-            int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
-            boolean grant = (intent.getFlags() & read) != 0
-                    && activity.checkUriPermission(uri, Process.myPid(), Process.myUid(), read) == PackageManager.PERMISSION_GRANTED;
-            if (!ReplayFile.accepts(uri.getScheme(), intent.getType(), grant)) return;
-            pending = new Request(activity.getApplicationContext().getContentResolver(), uri,
-                    ReplayFile.TYPE.equals(intent.getType()));
+            pending = parse(activity, intent, view);
         } catch (RuntimeException malformed) {
             return;
         }
         publish();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Request parse(Activity activity, Intent intent, boolean view) {
+        Uri uri = intent.getData();
+        ClipData clip = intent.getClipData();
+        String type = intent.getType();
+        if (view) {
+            if (uri == null || intent.hasExtra(Intent.EXTRA_STREAM)) return null;
+            if (clip != null && (clip.getItemCount() != 1 || !uri.equals(clip.getItemAt(0).getUri()))) return null;
+        } else {
+            if (uri != null) return null;
+            ArrayList<Uri> streams = new ArrayList<>();
+            ArrayList<CharSequence> texts = new ArrayList<>();
+            if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) {
+                ClipData.Item item = clip.getItemAt(i);
+                if (item.getIntent() != null) return null;
+                if (item.getUri() != null) streams.add(item.getUri());
+                else if (item.getText() != null) texts.add(item.getText());
+            }
+            android.os.Bundle extras = intent.getExtras();
+            uri = ShareInput.stream(extras == null ? null : extras.get(Intent.EXTRA_STREAM), streams, Uri.class);
+            if (uri == null) {
+                if (type == null || !type.startsWith("text/")) return null;
+                String text = ShareInput.text(extras == null ? null : extras.get(Intent.EXTRA_TEXT),
+                        texts, intent.getStringExtra(Intent.EXTRA_SUBJECT));
+                return text.isEmpty() ? null : new Request(null, null, false, text);
+            }
+        }
+        if (!ShareInput.external(uri.getAuthority(), activity.getPackageName())) return null;
+        int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        boolean grant = (intent.getFlags() & read) != 0
+                && activity.checkUriPermission(uri, Process.myPid(), Process.myUid(), read) == PackageManager.PERMISSION_GRANTED;
+        if (!ReplayFile.accepts(uri.getScheme(), type, grant)) return null;
+        return new Request(activity.getApplicationContext().getContentResolver(), uri, ReplayFile.TYPE.equals(type), null);
     }
 
     void page(boolean trusted) {
@@ -88,19 +117,23 @@ final class ReplayIntake {
     }
 
     private static final class Request {
-        final String id = UUID.randomUUID().toString();
+        final String id;
+        final String text;
         final CancellationSignal stop = new CancellationSignal();
         final ContentResolver resolver;
         final Uri uri;
         final boolean typed;
 
-        Request(ContentResolver resolver, Uri uri, boolean typed) {
+        Request(ContentResolver resolver, Uri uri, boolean typed, String text) {
+            this.id = (text == null ? "" : "text:") + UUID.randomUUID();
+            this.text = text;
             this.resolver = resolver;
             this.uri = uri;
             this.typed = typed;
         }
 
         byte[] read() throws Exception {
+            if (text != null) return ShareInput.read(text);
             String[] columns = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
             String name = null;
             long size = -1;

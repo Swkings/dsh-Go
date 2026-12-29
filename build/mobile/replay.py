@@ -1,4 +1,4 @@
-"""Single document VIEW support in both generated Wails Android clients."""
+"""Document VIEW and share-sheet intake in both generated Wails Android clients."""
 
 import shutil
 import xml.etree.ElementTree as ET
@@ -15,7 +15,13 @@ def install(source, app, android):
     ET.SubElement(view, "data", {android + "scheme": "content"})
     for mime in ("application/vnd.dshgo+json", "application/octet-stream"):
         ET.SubElement(view, "data", {android + "mimeType": mime})
-    for name in ("ReplayIntake.java", "ReplayFile.java"):
+    send = ET.SubElement(activity, "intent-filter")
+    for action in ("SEND", "SEND_MULTIPLE"):
+        ET.SubElement(send, "action", {android + "name": "android.intent.action." + action})
+    ET.SubElement(send, "category", {android + "name": "android.intent.category.DEFAULT"})
+    for mime in ("text/*", "application/vnd.dshgo+json", "application/octet-stream"):
+        ET.SubElement(send, "data", {android + "mimeType": mime})
+    for name in ("ReplayIntake.java", "ReplayFile.java", "ShareInput.java"):
         shutil.copyfile(Path(__file__).with_name(name), source / "java/com/wails/app" / name)
 
 
