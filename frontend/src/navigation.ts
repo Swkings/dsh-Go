@@ -1,3 +1,4 @@
+import { chatTextSizeButton, restoreChatTextSize, showChatTextSize } from "./chatTextSize"
 import { tr } from "./i18n"
 import { commandKey as mod, enterSends, isMac } from "./composerKeys"
 import { ChevronsUpDown, Keyboard, LayoutGrid, MessageCircle, Moon, PanelLeft, Plus, Sun } from "lucide"
@@ -79,6 +80,7 @@ export class Navigation {
     search: () => void,
     mobile = false,
   ) {
+    restoreChatTextSize()
     const brand = el("div", "brand")
     brand.append(el("i", "brand-tile"), "DSH Go", this.close)
     const chat = button(tr("对话"), MessageCircle)
@@ -142,8 +144,12 @@ export class Navigation {
     const dialog = modal(settings.label)
     const content = el("section", "tool-list")
     dialog.append(content)
+    this.trackSettings(dialog, settings.mount(content, context))
+    dialog.showModal()
+  }
+
+  private trackSettings(dialog: HTMLDialogElement, dispose?: void | (() => void)) {
     this.settingsDialog = dialog
-    const dispose = settings.mount(content, context)
     dialog.addEventListener(
       "close",
       () => {
@@ -152,7 +158,6 @@ export class Navigation {
       },
       { once: true },
     )
-    dialog.showModal()
   }
 
   destroy() {
@@ -245,6 +250,16 @@ export class Navigation {
         this.open(tool.id)
       }
       list.append(entry)
+    }
+    const appearance = groups.get(tr("个性化"))
+    if (appearance) {
+      const size = chatTextSizeButton()
+      size.onclick = () => {
+        dialog.close()
+        if (!this.shade.hidden) this.toggle()
+        this.trackSettings(showChatTextSize())
+      }
+      appearance.append(size)
     }
     dialog.showModal()
   }
