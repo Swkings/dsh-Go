@@ -16,6 +16,11 @@ import (
 // profile, credentials or upstream connection is necessary.
 func managedWeb(t *testing.T, basePath string, paths ...string) (context.Context, *dsh.Client) {
 	t.Helper()
+	return managedWebOverlay(t, "", basePath, paths...)
+}
+
+func managedWebOverlay(t *testing.T, overlay, basePath string, paths ...string) (context.Context, *dsh.Client) {
+	t.Helper()
 	prefix := os.Getenv("DSH_PREFIX")
 	if prefix == "" {
 		t.Skip("DSH_PREFIX is unset, managed web was not run")
@@ -30,7 +35,9 @@ func managedWeb(t *testing.T, basePath string, paths ...string) (context.Context
 	}
 	t.Setenv("DSH_TEST_ENGINE", engine)
 	t.Setenv("DSH_TEST_NODE", node)
+	t.Setenv("DSH_TEST_OVERLAY", overlay)
 	const script = `#!/bin/sh
+if [ "$1" = web ] && [ -n "$DSH_TEST_OVERLAY" ]; then shift; set -- web --patch "$DSH_TEST_OVERLAY" "$@"; fi
 exec /usr/bin/env -i HOME="$HOME" DSH_HOME="$DSH_HOME" PATH="$PATH" "$DSH_TEST_NODE" "$DSH_TEST_ENGINE" "$@"
 `
 	if err = os.WriteFile(filepath.Join(filepath.Dir(root), "dsh"), []byte(script), 0700); err != nil {
