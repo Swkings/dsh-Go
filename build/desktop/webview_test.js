@@ -108,7 +108,13 @@
   const grid = await wait("dialog.dsh-ui-detail[open] .dsh-ui-grid")
   if (grid.querySelector("td:nth-child(2)").textContent !== "3") return
   grid.closest("dialog").close()
+  await wait(".replay-body .dsh-ui-reply-chip", "已选择：Harbor")
+  await wait('.replay-body .dsh-ui-choice[aria-pressed="true"]:disabled', "Harbor")
   const seek = await wait(".replay-controls input")
+  seek.value = "2"
+  seek.dispatchEvent(new Event("input"))
+  await wait(".replay-body .dsh-ui-choice:disabled", "Pier")
+  await wait(".replay-body .dsh-ui-reply-submit[hidden]")
   seek.value = "1"
   seek.dispatchEvent(new Event("input"))
   if (document.querySelector(".replay-body .reply")) return

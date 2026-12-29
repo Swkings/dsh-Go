@@ -479,7 +479,9 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 								`{"v":2,"type":"stack","data":{"price":5000,"qty":2},"calc":{"total":"price*qty"},"children":[` +
 								`{"type":"metric","label":"Total","value":{"=":"total","prefix":"¥","digits":0}},` +
 								`{"type":"stepper","label":"Qty","bind":"qty","min":1,"max":9},` +
-								`{"type":"table","columns":["Item","Qty","Unit","Total"],"rows":[["A",{"$":"data.qty"},5000,{"=":"total","digits":0}]]}]}` + "\n~~~"}}})
+								`{"type":"table","columns":["Item","Qty","Unit","Total"],"rows":[["A",{"$":"data.qty"},5000,{"=":"total","digits":0}]]}]}` + "\n~~~\n\n~~~dsh-ui\n" +
+								`{"type":"options","title":"Dock","options":["Harbor","Pier"]}` + "\n~~~"},
+								{Type: "user", T: 500, Text: "[dsh-ui reply] Dock\nSelect: Harbor"}}})
 						if err != nil {
 							w.WriteHeader(http.StatusInternalServerError)
 							return

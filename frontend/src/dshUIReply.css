@@ -1,0 +1,29 @@
+.dsh-ui-options { display: grid; gap: 8px; min-width: 0 }
+.dsh-ui-choice {
+  display: grid;
+  justify-content: stretch;
+  text-align: start;
+  gap: 4px;
+  padding: 9px 12px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.dsh-ui-choice[aria-pressed=true] {
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  opacity: 1;
+}
+.dsh-ui-choice[aria-pressed=true] > span::before { content: "✓ " }
+.dsh-ui-reply-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); padding: 8px 12px; border-radius: 8px }
+.dsh-ui-reply-submit { min-height: 44px; justify-self: end; overflow-wrap: anywhere }
+.message.user .dsh-ui-reply-chip, .replay-row.user .dsh-ui-reply-chip {
+  display: inline-block;
+  max-width: 100%;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+}
+.dsh-ui-reply-chip::before { content: "✓ " }

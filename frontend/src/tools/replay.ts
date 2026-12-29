@@ -6,6 +6,7 @@ import { hostedError, hostedHistory } from "../hosted"
 import { tr } from "../i18n"
 import { maskSecrets, withoutAppNotes } from "../privacy"
 import { assistantMarkdown, disposeCards } from "../dshUI"
+import { markReply, replyMessage, showReplies } from "../dshUIReplyHistory"
 import { elapsed, replayError } from "../replayReview"
 import type { Tool } from "../shell"
 import { button, el, icon, iconButton, setIconTitle } from "../ui"
@@ -50,13 +51,22 @@ function entryRow(e: Entry, replay: Replay) {
     row.append(details)
   }
   if (e.type === "reply") {
-    if (e.text) row.append(assistantMarkdown(maskSecrets(e.text)))
-    else line(e.plain)
+    const text = maskSecrets(e.text || e.plain || "")
+    if (text) {
+      const body = e.text ? assistantMarkdown(text) : el("div", "plain", text)
+      replyMessage(row, body, text)
+      row.append(body)
+    }
   } else {
     line(e.name)
     line(e.line)
     line(e.summary)
-    line(e.type === "user" ? withoutAppNotes(e.text ?? "") : e.text)
+    if (e.type === "user" && e.text) {
+      const text = maskSecrets(withoutAppNotes(e.text))
+      const bubble = el("div", "plain", text)
+      markReply(row, bubble, text)
+      row.append(bubble)
+    } else line(e.text)
     if (e.args) row.append(el("pre", "", maskSecrets(e.args)))
     line(e.result)
     line(e.error)
@@ -127,6 +137,7 @@ export function mountReplay(parent: HTMLElement, replay: Replay) {
       first++
     }
     while (position < to) body.append(entryRow(entries[position++], replay))
+    showReplies(body)
     earlier.hidden = first === 0
     count.textContent = position + " / " + entries.length
     progress.value = String(position)
@@ -137,6 +148,7 @@ export function mountReplay(parent: HTMLElement, replay: Replay) {
     const top = body.scrollHeight
     const before = Math.max(0, first - 80)
     earlier.after(...entries.slice(before, first).map(e => entryRow(e, replay)))
+    showReplies(body)
     first = before
     earlier.hidden = !first
     body.scrollTop += body.scrollHeight - top

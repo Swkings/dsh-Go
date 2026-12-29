@@ -1,5 +1,6 @@
 import { lexer, walkTokens } from "marked"
 import { tr } from "./i18n"
+import { fenceBareReply, replyControls } from "./dshUIReply"
 import { copyGrid } from "./dshUICsv"
 import { expandDetail } from "./dshUIDetail"
 import { detailTable } from "./dshUIDetailTable"
@@ -189,6 +190,9 @@ function drawCard({ root, data, incomplete }: ReturnType<typeof resolveCard>, ch
         picks.set(nodes, state)
         return view
       }
+      case "options":
+      case "confirm":
+        return replyControls(node, root.title)
       case "steps":
         return steps(node)
       case "chart":
@@ -272,6 +276,7 @@ export function disposeCards(root: Element) {
 // Marked also emits a code block at EOF for an interrupted fence. Inspect
 // the original tokens only for possible cards, leaving ordinary Markdown alone.
 export function assistantMarkdown(masked: string, previous?: Element) {
+  masked = fenceBareReply(masked)
   const body = markdown(masked)
   if (!masked.includes("dsh-ui")) return body
   const blocks = body.querySelectorAll("pre > code")

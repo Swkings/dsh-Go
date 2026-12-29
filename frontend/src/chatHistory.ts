@@ -15,6 +15,7 @@ import { maskSecrets, withoutAppNotes } from "./privacy"
 import { ReadAloud } from "./tools/speechRead"
 import { button, copyButton, el, errorText, icon, iconButton } from "./ui"
 import { assistantMarkdown, disposeCards } from "./dshUI"
+import { markReply, replyMessage, ReplyHistory, type SendReply } from "./dshUIReplyHistory"
 
 function renderMessage(
   message: Message,
@@ -51,10 +52,12 @@ function renderMessage(
   if (text) actions.append(copyButton(() => text))
   if (text && message.role === "user") {
     const { bubble, source, body } = userBubble(text)
+    markReply(row, source, text)
     row.append(bubble)
     if (quote && body.trim()) actions.append(quoteButton(source, body, quote))
   } else if (text && message.role === "assistant") {
     const content = assistantMarkdown(text, previous)
+    replyMessage(row, content, text, previous)
     row.append(content)
     if (quote && text.trim()) actions.append(quoteButton(content, text, quote))
   } else if (text) row.append(el("div", "plain", text))
@@ -86,6 +89,7 @@ export class ChatHistory {
   private live?: ThinkingBlock
   private subagent = false
   private idle = false
+  private cardReplies = new ReplyHistory(this.root, () => this.syncReplies())
   private versions?: ReplyVersions
   private index?: ReplyIndex
   private available?: ReadonlySet<string>
@@ -96,6 +100,7 @@ export class ChatHistory {
     private status: (text: string) => void,
     openReply?: (target: ReplyTarget) => void,
     private quote?: (text: string) => void,
+    private sendReply?: SendReply,
   ) {
     this.root.setAttribute("role", "log")
     if (openReply) this.versions = new ReplyVersions(this.root, openReply)
@@ -150,6 +155,7 @@ export class ChatHistory {
     this.root.inert = true
     this.idle = false
     this.scope = ""
+    this.syncReplies()
   }
 
   clear(id: string) {
@@ -289,11 +295,16 @@ export class ChatHistory {
     return row
   }
 
+  private syncReplies() {
+    this.cardReplies.sync(this.active, this.scope, this.idle, this.subagent ? undefined : this.sendReply)
+  }
+
   setIdle(value: boolean) {
     let last = this.records.length - 1
     while (last >= 0 && this.records[last].role === "command") last--
     this.continuation.sync(this.root, this.active, this.scope, value, this.records[last], this.status)
     this.idle = value
+    this.syncReplies()
     this.root.querySelector(".regenerate")?.remove()
     if (!value || !this.scope || this.subagent) return
     const latest = latestReply(this.records)

@@ -46,6 +46,7 @@ export class Chat {
     passage => {
       if (!this.composer.quote(passage)) notify(tr("草稿正在发送，请稍后重试。"))
     },
+    (id, scope, text, key) => this.replyToCard(id, scope, text, key),
   )
   private timeline = new Timeline()
   private todos = new TodoDock()
@@ -490,6 +491,36 @@ export class Chat {
     if (this.drafts.get(id) !== input) return
     this.store?.change(id, "", input.setup)
     void this.flushDrafts()
+  }
+
+  private async replyToCard(id: string, scope: string, text: string, key: string) {
+    const current = () => this.active === id && this.scope === scope
+    if (
+      !current() ||
+      this.subagent ||
+      this.root.hidden ||
+      this.running ||
+      this.call ||
+      this.draft.childElementCount ||
+      this.requests.size ||
+      this.drafts.get(id)?.sending
+    ) {
+      this.status.textContent = tr("当前暂时无法回复")
+      return false
+    }
+    this.stopReading()
+    try {
+      // The scoped endpoint checks the active host/session and takes the inbox write lock.
+      const mode = await api.sendDuringTurn(id, scope, "idle", text, key, [], [])
+      if (mode !== "queue") throw new Error("unconfirmed")
+      if (current()) this.bottom(true)
+      return true
+    } finally {
+      if (current()) {
+        this.inbox.refresh()
+        this.refresh()
+      }
+    }
   }
 
   private async send(input: Draft) {
