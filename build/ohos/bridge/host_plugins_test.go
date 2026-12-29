@@ -15,6 +15,7 @@ func TestHostPluginsBindings(t *testing.T) {
 		message(t, b, "ReadHostPlugins", "retired", true),
 		message(t, b, "ReadNativePanels", "retired", "en"),
 		message(t, b, "ReadNativePanel", "retired", "en", "revision"),
+		message(t, b, "InvokeNativePanelCopy", "retired", "en", "revision", "preview"),
 		message(t, b, "SetHostPlugin", "retired", false, "revision", true),
 	} {
 		if !b.send(payload) || companionFrame[response](t, replies).Error != "dsh/disconnected" {

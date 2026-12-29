@@ -203,14 +203,30 @@ export interface Message {
     "forkSeq"?: number | null;
 }
 
+export interface NativeCopyPreview {
+    "text": string;
+}
+
 export interface NativePanel {
     "package": string;
     "title": string;
     "revision": string;
 }
 
+/**
+ * These are the only details shown outside the read-only component tree.
+ * The WebView cannot supply a package, an action name or its arguments.
+ */
+export interface NativePanelCopy {
+    "panelId": string;
+    "version": string;
+    "label": string;
+    "ticket": string;
+}
+
 export interface NativePanelView {
     "view": { [_ in string]?: any } | null;
+    "copyAction"?: NativePanelCopy | null;
 }
 
 export interface NativePanels {

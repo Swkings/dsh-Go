@@ -16,6 +16,9 @@ func TestNativePanelsPinnedConnection(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"v":1,"plugins":[]}`))
 	})
+	if _, err := s.InvokeNativePanelCopy(t.Context(), "retired", "zh", "revision", "preview"); err != errDisconnected {
+		t.Fatal("unscoped action", err)
+	}
 	if _, err := s.ReadNativePanel(t.Context(), "retired", "zh", "revision"); err != errDisconnected {
 		t.Fatal("unscoped panel", err)
 	}

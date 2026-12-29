@@ -374,6 +374,10 @@ export function ImportDeepSeek(id: string, workspaceID: string, locale: string, 
     return $Call.ByID(891846414, id, workspaceID, locale, account);
 }
 
+export function InvokeNativePanelCopy(connection: string, locale: string, revision: string, ticket: string): $CancellablePromise<dsh$0.NativeCopyPreview> {
+    return $Call.ByID(3549893201, connection, locale, revision, ticket);
+}
+
 /**
  * A revision identifies the model the user reviewed. A stage ticket identifies
  * just one open frame, so a late close cannot retire its replacement.
