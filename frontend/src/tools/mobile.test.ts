@@ -362,3 +362,131 @@ it("停用偏好写入失败，即使内存已关也允许手动重试停用", a
   expect(root.textContent).not.toContain("更新失败")
   expect(root.textContent).toContain("未启用")
 })
+
+const ready = { phase: "ready", method: "proot", restartRevision: 7, safe: true }
+
+it("只在确认后重启当前运行，保留安全模式，远端连接不受影响", async () => {
+  engine
+    .mockResolvedValueOnce(ready)
+    .mockResolvedValueOnce({ phase: "stopping", safe: true })
+    .mockResolvedValueOnce({ phase: "starting", safe: true })
+    .mockResolvedValue({ ...ready, restartRevision: 8 })
+  const root = await mount()
+  await click("重启引擎")
+  expect(document.querySelector("dialog[open]")!.textContent).toContain("手动重新连接")
+  await click("取消")
+  expect(engine.mock.calls).toEqual([["status"]])
+  await click("重启引擎")
+  await click("确定")
+  expect(engine.mock.calls).toEqual([["status"], ["restart:7"]])
+  expect(root.textContent).toContain("正在停止")
+  expect(root.textContent).not.toContain("连接本机")
+  await vi.advanceTimersByTimeAsync(700)
+  expect(root.textContent).toContain("正在启动")
+  expect(root.textContent).not.toContain("重启引擎")
+  await vi.advanceTimersByTimeAsync(700)
+  expect(root.textContent).toContain("本次启动使用安全模式")
+  expect(root.textContent).toContain("连接本机")
+  expect(disconnect).not.toHaveBeenCalled()
+  expect(connectMobile).not.toHaveBeenCalled()
+})
+
+it("NodeMobile 仅在本机引擎接受重启后断开，不自动连接", async () => {
+  engine
+    .mockResolvedValueOnce({ phase: "ready", method: "ios-embedded", restartRevision: 12 })
+    .mockResolvedValueOnce({ phase: "stopping" })
+  await mount(true)
+  await click("重启引擎")
+  expect(disconnect).not.toHaveBeenCalled()
+  await click("确定")
+  expect(engine.mock.calls).toEqual([["status"], ["restart:12"]])
+  expect(disconnect).toHaveBeenCalledOnce()
+  expect(connectMobile).not.toHaveBeenCalled()
+})
+
+it.each([
+  { phase: "ready", method: "ios-embedded" },
+  { phase: "ready", method: "ohos-embedded", restartRevision: 1 },
+  { phase: "ready", method: "direct", restartRevision: 1.2 },
+  { phase: "starting", method: "proot", restartRevision: 1 },
+])("不向旧版、鸿蒙或未就绪的引擎提供重启 %j", async state => {
+  engine.mockResolvedValueOnce(state).mockResolvedValue(eligible)
+  const root = await mount()
+  expect(root.textContent).not.toContain("重启引擎")
+})
+
+it("换代和离开页面都让旧重启确认失效", async () => {
+  engine.mockResolvedValueOnce(ready).mockResolvedValue({ ...ready, restartRevision: 8 })
+  await mount(true)
+  await click("重启引擎")
+  const old = document.querySelector<HTMLDialogElement>("dialog[open]")!
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(old.open).toBe(false)
+  old.querySelector<HTMLButtonElement>("button.danger")!.click()
+  await click("重启引擎")
+  const current = document.querySelector<HTMLDialogElement>("dialog[open]")!
+  dispose?.()
+  dispose = undefined
+  expect(current.open).toBe(false)
+  current.querySelector<HTMLButtonElement>("button.danger")!.click()
+  expect(engine.mock.calls).toEqual([["status"], ["status"]])
+  expect(disconnect).not.toHaveBeenCalled()
+})
+
+it("原生拒绝过期重启后重新展示真实状态，不断开连接或发起后续启动", async () => {
+  engine.mockResolvedValueOnce(ready).mockResolvedValue({
+    phase: "stopping",
+    error: "mobile/restart-stale",
+  })
+  const root = await mount(true)
+  await click("重启引擎")
+  await click("确定")
+  expect(root.textContent).toContain("状态已变化")
+  expect(engine.mock.calls).toEqual([["status"], ["restart:7"]])
+  expect(disconnect).not.toHaveBeenCalled()
+})
+
+it("退出超时后不启动，显示手动恢复提示", async () => {
+  engine
+    .mockResolvedValueOnce(ready)
+    .mockResolvedValueOnce({ phase: "stopping" })
+    .mockResolvedValue({ phase: "idle", current: true, error: "mobile/restart-timeout" })
+  const root = await mount()
+  await click("重启引擎")
+  await click("确定")
+  await vi.advanceTimersByTimeAsync(3500)
+  expect(root.textContent).toContain("已取消重启")
+  expect(root.textContent).toContain("启动 PRoot")
+  expect(engine.mock.calls).toEqual([["status"], ["restart:7"], ["status"]])
+})
+
+it("重启回执不明时要求重新检查，不显示原始错误或自动重试", async () => {
+  engine.mockResolvedValueOnce(ready).mockRejectedValueOnce(new Error("private failure"))
+  const root = await mount(true)
+  await click("重启引擎")
+  await click("确定")
+  await vi.advanceTimersByTimeAsync(3500)
+  expect(root.textContent).toContain("未能确认重启")
+  expect(root.textContent).not.toContain("private failure")
+  expect(engine.mock.calls).toEqual([["status"], ["restart:7"]])
+  expect(disconnect).not.toHaveBeenCalled()
+})
+
+it("离开页面时关闭等待回执的确认框，迟到的受理结果不能断开新连接", async () => {
+  let complete!: (value: { phase: string }) => void
+  engine
+    .mockResolvedValueOnce(ready)
+    .mockReturnValueOnce(new Promise(resolve => (complete = resolve)))
+  await mount(true)
+  await click("重启引擎")
+  await click("确定")
+  await click("确定")
+  expect(engine.mock.calls).toEqual([["status"], ["restart:7"]])
+  dispose?.()
+  dispose = undefined
+  expect(document.querySelector("dialog[open]")).toBeNull()
+  complete({ phase: "stopping" })
+  await vi.advanceTimersByTimeAsync(3500)
+  expect(disconnect).not.toHaveBeenCalled()
+  expect(engine).toHaveBeenCalledTimes(2)
+})

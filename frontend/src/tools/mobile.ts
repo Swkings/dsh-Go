@@ -11,6 +11,8 @@ const errors = translatedLabels({
   "mobile/invalid-runtime": "无法读取内置运行时，请检查安装包与手机架构。",
   "mobile/service": "无法启动前台服务，请在应用内重试。",
   "mobile/install": "安装失败。请检查手机可用空间和内置资源完整性后重试。",
+  "mobile/restart-stale": "引擎状态已变化，请重新确认重启。",
+  "mobile/restart-timeout": "等待引擎停止超时，已取消重启。请在停止后手动启动。",
   "mobile/timeout": "等待引擎就绪超时，请使用 PRoot 重试。",
   "mobile/start": "启动失败，请使用 PRoot 重试。",
   "mobile/safe-unavailable": "无法准备安全模式，请检查内置运行时和恢复目录。",
@@ -60,7 +62,7 @@ export const mobileEngine: Tool = {
     let last = ""
     let generation = 0
     let stopping = false
-    let safePrompt: HTMLDialogElement | undefined
+    let prompt: HTMLDialogElement | undefined
     let protection: MobileProtection | undefined
 
     function showProtection(visible: boolean) {
@@ -73,9 +75,18 @@ export const mobileEngine: Tool = {
       }
     }
 
+    function confirmEngine(title: string, detail: string, command: string) {
+      const dialog = confirmAction(title, detail, async () => {
+        if (closed || !dialog.open || prompt !== dialog) return
+        await update(command)
+      })
+      prompt = dialog
+    }
+
     async function update(command = "status") {
       clearTimeout(timer)
       const id = ++generation
+      const restarting = command.startsWith("restart:")
       try {
         if (command === "install" || command === "start" || command === "safe") {
           last = ""
@@ -84,12 +95,21 @@ export const mobileEngine: Tool = {
           controls.replaceChildren()
           error.textContent = ""
         }
+        if (restarting) {
+          controls.replaceChildren()
+          phone.hidden = true
+          last = ""
+        }
         const state = await api.mobileEngine(command)
         if (closed || generation !== id) return
         showProtection(
           state.method === "ohos-embedded" &&
             (state.phase === "ready" || (state.phase === "idle" && state.current)),
         )
+        if (restarting && state.phase === "stopping" && !state.error && ctx.connectedMobile) {
+          await ctx.disconnect()
+          return
+        }
         if (command === "stop") stopping = ["stopping", "idle", "restart"].includes(state.phase)
         if (stopping && (state.phase === "idle" || state.phase === "restart")) {
           stopping = false
@@ -103,6 +123,7 @@ export const mobileEngine: Tool = {
         }
         const revision = JSON.stringify(state)
         if (last === revision) return
+        prompt?.close()
         last = revision
         const phase = state.phase
         const ios = state.method === "ios-embedded"
@@ -150,12 +171,12 @@ export const mobileEngine: Tool = {
           if (state.safeAvailable) {
             controls.append(
               action(tr("以安全模式启动"), () => {
-                safePrompt = confirmAction(
+                confirmEngine(
                   tr("以安全模式启动本机引擎？"),
                   tr(
                     "本次使用 PRoot 和独立配置，停用用户插件与手机操作。引擎仍能访问原目录。停止后可按常规方式启动。",
                   ),
-                  () => update("safe"),
+                  "safe",
                 )
               }),
             )
@@ -188,6 +209,18 @@ export const mobileEngine: Tool = {
             ),
           )
           controls.append(action(tr("连接本机"), ctx.connectMobile, "primary"))
+          const launch = state.restartRevision
+          if (!ohos && Number.isSafeInteger(launch) && launch > 0) {
+            controls.append(
+              action(tr("重启引擎"), () =>
+                confirmEngine(
+                  tr("重启手机引擎？"),
+                  tr("本机任务将被中断。引擎会沿用原启动设置。就绪后请手动重新连接。"),
+                  `restart:${launch}`,
+                ),
+              ),
+            )
+          }
           if (["off", "confirming", "ready", "pending"].includes(state.phone)) {
             phone.hidden = false
             phone.replaceChildren(
@@ -210,16 +243,17 @@ export const mobileEngine: Tool = {
           controls.append(
             action(
               tr("停止引擎"),
-              () => confirmAction(tr("停止手机引擎？"), tr("本机正在运行的任务将被中断。"), () => update("stop")),
+              () => confirmEngine(tr("停止手机引擎？"), tr("本机正在运行的任务将被中断。"), "stop"),
               "danger",
             ),
           )
         }
       } catch (e) {
         if (closed || generation !== id) return
+        prompt?.close()
         showProtection(false)
         last = ""
-        error.textContent = errorText(e)
+        error.textContent = restarting ? tr("未能确认重启，请重新检查引擎状态。") : errorText(e)
         phone.hidden = true
         controls.replaceChildren(action(tr("重新检查"), () => update()))
       }
@@ -227,7 +261,7 @@ export const mobileEngine: Tool = {
     void update()
     return () => {
       closed = true
-      safePrompt?.close()
+      prompt?.close()
       showProtection(false)
       clearTimeout(timer)
     }
