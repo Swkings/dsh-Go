@@ -138,3 +138,20 @@ func readAssets(raw json.RawMessage, entries []Entry) map[string]Asset {
 	}
 	return assets
 }
+
+// DecodeDocument accepts only a file envelope. A pasted code remains an
+// explicit option of the settings tool, never a system file-open request.
+func DecodeDocument(file []byte) (*Replay, *Profile, error) {
+	if len(file) > maxFile {
+		return nil, nil, tooLarge
+	}
+	file = bytes.TrimPrefix(file, []byte("\ufeff"))
+	replay, err := Decode(file)
+	if !errors.Is(err, wrongKind) {
+		return replay, nil, err
+	}
+	// A profile has tighter limits for both code and expanded JSON, and a
+	// separate allowlist. Never use the unauthenticated header's kind.
+	profile, err := DecodeProfile(file)
+	return nil, profile, err
+}

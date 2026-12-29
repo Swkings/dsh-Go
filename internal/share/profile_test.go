@@ -137,3 +137,33 @@ func TestProfileExport(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeDocument(t *testing.T) {
+	// The untrusted envelope can label a profile "conversation". Only
+	// the verified body decides what can reach the preview.
+	const body = `{"v":1,"kind":"profile","plugins":[{"command":"hidden"}],"settings":{"account":{"name":"private"},"ui-theme":{"preference":"dark"}}}`
+	envelope := func(code string) []byte {
+		return []byte("\ufeff" + `{"dshgo":1,"kind":"conversation","code":"` + code + `"}`)
+	}
+	code := profileCode(t, body)
+	replay, prefs, err := DecodeDocument(envelope(code))
+	if err != nil || replay != nil || prefs.Skipped != 2 || !reflect.DeepEqual(prefs.Settings(), []ProfileSetting{{"ui-theme", "preference", "dark"}}) {
+		t.Fatal("unexpected system-open projection", err)
+	}
+	for _, tc := range []struct {
+		data []byte
+		want error
+	}{
+		{[]byte(code), invalid},
+		{envelope(code + "x"), invalid},
+		{envelope(profileCode(t, `{"v":1,"kind":"unknown"}`)), wrongKind},
+		{envelope(profileCode(t, `{"v":2,"kind":"profile"}`)), newer},
+		{envelope(profileCode(t, `{"v":1,"kind":"profile","settings":"wrong"}`)), invalid},
+		{envelope(profileCode(t, body+strings.Repeat(" ", profileLimit))), tooLarge},
+	} {
+		r, p, err := DecodeDocument(tc.data)
+		if r != nil || p != nil || err != tc.want {
+			t.Fatal("system open accepted an invalid file", err)
+		}
+	}
+}
