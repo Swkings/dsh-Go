@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock("../api", () => ({ api }))
 
-test("ArkWeb offers pairing and local QR images without desktop controls, camera or config import", () => {
+test("ArkWeb offers pairing and legacy computer checks without desktop controls or camera", () => {
   vi.stubEnv("MODE", "ohos")
   try {
     const ctx = { open: vi.fn(), connectPair: vi.fn() }
@@ -22,7 +22,7 @@ test("ArkWeb offers pairing and local QR images without desktop controls, camera
     expect(ctx.open).toHaveBeenCalledExactlyOnceWith("pair")
     const root = document.createElement("div")
     const dispose = pair.mount(root, ctx as unknown as ToolContext)
-    expect(root.textContent).not.toMatch(/核对旧版电脑/)
+    expect(root.textContent).toContain("核对旧版电脑")
     expect(root.textContent).toContain("从图片识别")
     const image = root.querySelector<HTMLInputElement>("input[type=file]")!
     expect(image.accept).toBe("image/png,image/jpeg,image/webp")

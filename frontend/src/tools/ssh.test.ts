@@ -49,12 +49,13 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it("ArkWeb allows only existing loopback sessions and saved SSH metadata", async () => {
+it("ArkWeb previews SSH metadata and connects only to existing loopback sessions", async () => {
   vi.stubEnv("MODE", "ohos")
   service.SSHProfiles.mockResolvedValue([home])
   const [, address, user, password, link] = mount(true)
   await vi.waitFor(() => expect(document.body.textContent).toContain("Home · demo@example.test:22"))
-  expect(document.body.textContent).not.toMatch(/导入旧版|主机启动 DSH|known_hosts|SSH Agent/)
+  expect(document.body.textContent).toContain("导入旧版 SSH 主机")
+  expect(document.body.textContent).not.toMatch(/主机启动 DSH|known_hosts|SSH Agent/)
   expect(document.querySelector("select")).toBeNull()
   click("Home · demo@example.test:22")
   expect([address.value, user.value]).toEqual([home.address, home.user])
@@ -65,9 +66,10 @@ it("ArkWeb allows only existing loopback sessions and saved SSH metadata", async
   expect([password.value, link.value]).toEqual(["", ""])
 })
 
-it("previews legacy SSH entries without saving secrets or connecting", async () => {
+it.each(["desktop", "ohos"])("%s previews legacy SSH entries safely", async mode => {
+  vi.stubEnv("MODE", mode)
   service.PreviewSSHProfiles.mockResolvedValue([home])
-  const [name, address, user, password, link] = mount(false)
+  const [name, address, user, password, link] = mount(mode === "ohos")
   password.value = "transient"
   link.value = "transient"
   click("导入旧版 SSH 主机")

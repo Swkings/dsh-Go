@@ -74,12 +74,39 @@ async function drafts(t) {
   return {fixture, vault, DraftChannel, document}
 }
 
+function preferences(read) {
+  const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "preferences-"))
+  return {
+    cacheDir,
+    async select(raw, current) {
+      const {dir, kind} = JSON.parse(raw)
+      assert.ok(current())
+      assert.equal(kind, "preferences")
+      assert.match(dir, /^dsh-import-\d+$/)
+      const picked = read()
+      if (!picked) return {name: "", error: ""}
+      fs.writeFileSync(path.join(cacheDir, dir, "input"), picked, {flag: "wx"})
+      return {name: "settings.json", error: ""}
+    },
+  }
+}
+
 const target = launch.startsWith("{") ? JSON.parse(launch) : null
 if (target?.ssh) {
   test("a verified SSH key survives reload and rejects a changed host before password auth", {timeout: 20000}, async t => {
     const {ssh, fingerprint} = target
     const {document, vault} = await drafts(t)
-    const initial = document()
+    const [host, port] = ssh.split(":")
+    const rows = [{id: "old", name: "Desk", host, port: Number(port), user: "test",
+      password: "ignored", fingerprint, command: "ignored"}]
+    const picker = preferences(() =>
+      `<map><string name="flutter.remote_ssh_hosts">${JSON.stringify(rows)}</string></map>`)
+    const initial = document(null, picker)
+    assert.deepEqual(await initial.call("PreviewSSHProfiles"), [
+      {name: "Desk", address: ssh, user: "test", fingerprint: ""},
+    ])
+    assert.deepEqual(fs.readdirSync(picker.cacheDir), [])
+    assert.equal(await vault.read("wails.ssh-profiles-v1", () => {}), null)
     const connect = web => web.call("ConnectSSH", target.launch, ssh, "test", "once")
     await assert.rejects(connect(initial), /ssh\/verify-host/)
     assert.equal(await initial.call("PendingSSHKey", ssh, "other"), "")
@@ -99,13 +126,23 @@ if (target?.ssh) {
   const {link, remember} = target
   test("loopback Noise pairing reaches DSH and scopes Agent and Hive to one document", {timeout: 30000}, async t => {
     const {document, fixture, vault} = await drafts(t)
-    const web = document()
+    const peer = new URL(link).searchParams.get("k")
+    const fp = require("node:crypto").createHash("sha256").update(Buffer.from(peer, "base64url")).digest("hex")
+    const picker = preferences(() => JSON.stringify({"flutter.paired_computers": JSON.stringify([
+      {name: "Desk", key: peer, addresses: ["ignored"], relayToken: "ignored"},
+    ])}))
+    const web = document(null, picker)
+    assert.deepEqual(await web.call("PreviewLegacyComputers"), [{name: "Desk", fingerprint: fp}])
+    assert.deepEqual(fs.readdirSync(picker.cacheDir), [])
+    assert.equal(fs.existsSync(fixture.vaultPath), false)
+    const match = pin => web.call("ConnectLegacyPair", link, "ArkWeb", "", remember, pin)
+    await assert.rejects(match(fp.slice(0, -1) + "x"), /gateway\/computer-changed/)
     // A storage failure must not consume a single-use code. Guests still work
     // without consulting the native vault.
     fixture.change({keyQueryError: 12000005})
     await assert.rejects(web.call("ConnectPair", link, "ArkWeb", "", true), /vault\/unavailable/)
     if (remember) fixture.change({keyQueryError: undefined})
-    const connected = await web.call("ConnectPair", link, "ArkWeb", "", remember)
+    const connected = remember ? await match(fp) : await web.call("ConnectPair", link, "ArkWeb", "", false)
     assert.equal(connected.dsh, true)
     assert.deepEqual(Object.keys(connected).sort(), ["dsh", "name"])
     assert.ok(Array.isArray(await web.call("Sessions")))
@@ -152,6 +189,20 @@ if (target?.ssh) {
     await assert.rejects(next.call("ConnectSaved", key, false), /gateway\/not-paired/)
   })
 } else if (!launch) {
+  test("cancelled or invalid computer and SSH preferences leave no vault or private copy", async t => {
+    const {document, fixture} = await drafts(t)
+    let picked = ""
+    const picker = preferences(() => picked)
+    const web = document(null, picker)
+    assert.equal(await web.call("PreviewLegacyComputers"), null)
+    assert.equal(await web.call("PreviewSSHProfiles"), null)
+    picked = "{}"
+    await assert.rejects(web.call("PreviewLegacyComputers"), /gateway\/invalid-computers-file/)
+    await assert.rejects(web.call("PreviewSSHProfiles"), /ssh\/invalid-hosts-file/)
+    assert.deepEqual(fs.readdirSync(picker.cacheDir), [])
+    assert.equal(fs.existsSync(fixture.vaultPath), false)
+  })
+
   test("Tavern keeps one reviewed script instance until its panel closes", {timeout: 10000}, async t => {
     const {document} = await drafts(t)
     const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))
@@ -622,8 +673,9 @@ if (target?.ssh) {
       assert.rejects(call("Engine", "start"), /ohos\/unsupported/),
       assert.rejects(call("Credential", "", ""), /ohos\/unsupported/),
       assert.rejects(call("Gateway", {action: "pair"}), /ohos\/unsupported/),
-      assert.rejects(call("PreviewSSHProfiles"), /ohos\/unsupported/),
-      assert.rejects(call("PreviewLegacyComputers"), /ohos\/unsupported/),
+      assert.rejects(call("PreviewSSHProfiles", "path"), /ohos\/unsupported/),
+      assert.rejects(call("ConnectLegacyPair", "", "", "", false), /ohos\/unsupported/),
+      assert.rejects(call("PreviewLegacyComputers", "path"), /ohos\/unsupported/),
       assert.rejects(call("PreviewLegacyDraft", "", ""), /dsh\/disconnected/),
       assert.rejects(call("PreviewLegacyReplyVersions", ""), /dsh\/disconnected/),
       assert.rejects(call("ApplyLegacyReplyVersions", "", ""), /dsh\/disconnected/),
@@ -789,20 +841,9 @@ if (target?.ssh) {
     assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from("草稿")), false)
     remote.channel.close()
 
-    const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "preferences-"))
     let picked = ""
-    const prefs = {
-      cacheDir,
-      async select(raw, current) {
-        const {dir, kind} = JSON.parse(raw)
-        assert.ok(current())
-        assert.equal(kind, "preferences")
-        assert.match(dir, /^dsh-import-\d+$/)
-        if (!picked) return {name: "", error: ""}
-        fs.writeFileSync(path.join(cacheDir, dir, "input"), picked, {flag: "wx"})
-        return {name: "settings.json", error: ""}
-      },
-    }
+    const prefs = preferences(() => picked)
+    const {cacheDir} = prefs
     const local = document(raw => {
       const {id, action} = JSON.parse(raw)
       assert.equal(action, "credentials")
