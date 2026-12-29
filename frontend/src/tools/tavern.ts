@@ -304,9 +304,9 @@ export const tavern: Tool = {
     const scripts = button(tr("脚本"), undefined, "tavern-scripts-open")
     scripts.onclick = () => {
       const owner = character
-      const id = chat?.id
-      if (!owner || !id || library.disabled || cancel || disposed) return
-      showScripts(dialog(tr("脚本")), owner.card.id, id, message, () => refreshSavedChat(owner, id))
+      const selected = chat
+      if (!owner || !selected || library.disabled || cancel || disposed) return
+      showScripts(dialog(tr("脚本")), owner.card.id, selected, message, () => refreshSavedChat(owner, selected.id))
     }
     const state = button(tr("状态"), undefined, "tavern-state-open")
     state.onclick = () => {
@@ -737,6 +737,7 @@ export const tavern: Tool = {
       more.inert = groupBar.inert = nextTurn.hidden = channels.root.inert = true
       stop.hidden = false
       error.textContent = ""
+      delete selected.scriptReply
       const turn = startTurn(transcript, owner, selected, target, text, speaker.value, models, mode === "continue")
       let stopped: Promise<void> | undefined
       cancel = () => {

@@ -10,6 +10,7 @@ const service = vi.hoisted(() => ({
   TavernSend: vi.fn(),
   TavernChatScripts: vi.fn(),
   TavernRunScript: vi.fn(),
+  TavernRunReplyScript: vi.fn(),
   TavernGlobalScripts: vi.fn(),
   TavernImportGlobalScripts: vi.fn(),
   TavernExportGlobalScripts: vi.fn(),
@@ -185,6 +186,91 @@ it("keeps late results out of another dialog and masks secrets in the source, ou
   expect(q(".tavern-script-echo").textContent).toBe(masked)
   await press("填入草稿")
   expect(draft().value).toBe(masked)
+})
+
+async function sendWithReply() {
+  await mount()
+  service.TavernSend.mockResolvedValueOnce({
+    ...room,
+    messages: [{ role: "assistant", content: '<i>original</i> password="sample-only"' }],
+    branches: [{ node: 3, choices: [], display: "display only" }],
+    scriptReply: "single-review",
+  })
+  service.TavernChatScripts.mockResolvedValue({
+    scripts: [
+      { ...script, replyAvailable: true },
+      { ...script, source: "character", digest: "added-later" },
+    ],
+  })
+  q<HTMLInputElement>("input[type=url]").value = "https://example.invalid"
+  q<HTMLInputElement>("[aria-label=模型名称]").value = "local"
+  draft().value = "hello"
+  const send = [...document.querySelectorAll("button")].find(b => b.textContent === "发送")!
+  send.click()
+  await tick()
+  expect(service.TavernSend).toHaveBeenCalledOnce()
+  expect(service.TavernChatScripts).not.toHaveBeenCalled()
+  expect(service.TavernRunReplyScript).not.toHaveBeenCalled()
+  await click(".tavern-scripts-open")
+}
+
+it("reviews the raw just-received reply and chosen source, consumes before dispatch and never runs a button", async () => {
+  await sendWithReply()
+  expect(dialog().querySelectorAll(".tavern-script-receive")).toHaveLength(1)
+  await click(".tavern-script-receive")
+  expect(dialog().textContent).toContain("MESSAGE_RECEIVED")
+  expect(dialog().textContent).not.toContain("single-review")
+  expect(dialog().textContent).not.toContain("display only")
+  expect(q(".tavern-script-source").textContent).toBe(script.content)
+  expect(q(".tavern-script-reply").textContent).toBe('<i>original</i> password="••••••"')
+  expect(dialog().querySelector("img,i,script")).toBeNull()
+  await press("取消")
+  expect(service.TavernRunReplyScript).not.toHaveBeenCalled()
+  await click(".tavern-script-receive")
+  service.TavernRunReplyScript.mockResolvedValueOnce({
+    echoes: ["processed"],
+    input: "suggestion",
+    changed: false,
+  })
+  const confirm = q(".tavern-script-confirm")
+  confirm.click()
+  confirm.click()
+  await tick()
+  expect(service.TavernRunReplyScript).toHaveBeenCalledExactlyOnceWith(
+    "card",
+    "room",
+    script.digest,
+    "single-review",
+  )
+  expect(service.TavernRunScript).not.toHaveBeenCalled()
+  expect(q(".tavern-script-echo").textContent).toBe("processed")
+  expect(draft().value).toBe("")
+  await press("返回列表")
+  expect(q(".tavern-script-receive")).toBeNull()
+  dialog().close()
+  await click(".tavern-scripts-open")
+  expect(q(".tavern-script-receive")).toBeNull()
+})
+
+it("does not reoffer a consumed receipt after a missing listener", async () => {
+  await sendWithReply()
+  service.TavernRunReplyScript.mockRejectedValueOnce(new Error("tavern/script-no-listener"))
+  await click(".tavern-script-receive")
+  await click(".tavern-script-confirm")
+  expect(dialog().textContent).toContain("未监听 MESSAGE_RECEIVED")
+  await press("刷新")
+  expect(q(".tavern-script-receive")).toBeNull()
+  expect(service.TavernRunReplyScript).toHaveBeenCalledOnce()
+  expect(service.TavernRunScript).not.toHaveBeenCalled()
+})
+
+it("does not infer reply eligibility from reopened history or script flags", async () => {
+  service.TavernChat.mockResolvedValueOnce({ ...room, messages: [{ role: "assistant", content: "history" }] })
+  service.TavernChatScripts.mockResolvedValue({ scripts: [{ ...script, replyAvailable: true }] })
+  await mount()
+  await click(".tavern-scripts-open")
+  expect(q(".tavern-script-run")).not.toBeNull()
+  expect(q(".tavern-script-receive")).toBeNull()
 })
 
 const first = { id: "a", name: "First", enabled: false, folder: false }
