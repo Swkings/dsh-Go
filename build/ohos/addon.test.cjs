@@ -1025,6 +1025,17 @@ if (target?.ssh) {
     const frame = (await baseline).value
     assert.equal(frame.type, "baseline")
     assert.ok(!frame.value.archivedSessionIds.includes(id))
+    await assert.rejects(call("SetSessionsPinned", "stale", [id], true), /dsh\/disconnected/)
+    for (const pin of [true, false]) {
+      assert.equal(await call("SetSessionsPinned", generation, [id], pin), 1)
+      const stream = "pins-" + pin
+      const read = event("tool:" + stream)
+      await call("Subscribe", stream, "workspace/follow", {})
+      const next = (await read).value
+      assert.equal(next.type, "baseline")
+      assert.equal((next.value.pinnedSessionIds ?? []).includes(id), pin)
+      await call("Unsubscribe", stream)
+    }
     await call("Unsubscribe", "work")
     const chat = event("chat", "snapshot")
     await call("Watch", id, -1)
