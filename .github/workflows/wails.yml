@@ -29,6 +29,7 @@ on:
       - 'examples/plugins/dsh-go-example-usage/**'
       - 'examples/plugins/dsh-go-example-styles/**'
       - 'sdk/plugin-kit/test/parity/inputs.json'
+      - 'sdk/plugin-kit/test/parity/style-inputs.json'
       - 'sdk/plugin-kit/test/parity/controls-*.json'
       - 'app/test/plugins/view/fixtures/live_tool_card.jsonl'
       - 'app/test/chat/fixtures/follow_file_changes.jsonl'
