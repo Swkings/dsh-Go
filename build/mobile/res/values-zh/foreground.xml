@@ -5,4 +5,7 @@
     <string name="foreground_dial">打开拨号盘并填入 %1$s？需要你手动拨出。</string>
     <string name="foreground_calendar">打开日程编辑页并填入以下草稿？需要你手动保存。\n%1$s\n%2$s 至 %3$s\n%4$s</string>
     <string name="foreground_daily">全天</string>
+    <string name="foreground_timed">指定时间</string>
+    <string name="foreground_location">地点 · %1$s</string>
+    <string name="foreground_description">说明 · %1$s</string>
 </resources>

@@ -48,11 +48,12 @@ internal data class DraftPlan(
 }
 
 private val dialFields = setOf("kind", "number")
-private val calendarFields = setOf("kind", "title", "begin", "end")
+private val calendarFields = setOf("kind", "title", "begin", "end", "all_day", "location", "description")
 private val mapFields = setOf("kind", "destination")
 private val restrictedIntent = PhoneToolCatalog.Tool(
     PhoneToolCatalog.INTENT,
-    "Request the foreground Android dial pad (number), calendar event editor (title, begin, optional end), " +
+    "Request the foreground Android dial pad (number), calendar event editor " +
+        "(title, begin, optional end, all_day, location and description), " +
         "or navigate (destination, map search only, no route). " +
         "Local native confirmation required. Never places a call or saves an event. Do not retry.",
     mapOf(
@@ -62,6 +63,9 @@ private val restrictedIntent = PhoneToolCatalog.Tool(
         "title" to mapOf("type" to "string"),
         "begin" to mapOf("type" to "string", "description" to "Local YYYY-MM-DDThh:mm or YYYY-MM-DD"),
         "end" to mapOf("type" to "string", "description" to "Local YYYY-MM-DDThh:mm or YYYY-MM-DD"),
+        "all_day" to mapOf("type" to "boolean", "description" to "Defaults to true for a date-only begin"),
+        "location" to mapOf("type" to "string", "description" to "Calendar event location"),
+        "description" to mapOf("type" to "string", "description" to "Calendar event notes"),
     ), listOf("kind"),
 ).toJson()
 
@@ -77,7 +81,11 @@ private fun validFields(args: Map<String, Any?>): Boolean {
         else -> return false
     }
     return args.all { (key, value) ->
-        key in allowed && value is String && value.isNotBlank() && value.length <= 256 && !control.containsMatchIn(value)
+        when {
+            key !in allowed -> false
+            key == "all_day" -> value is Boolean
+            else -> value is String && value.isNotBlank() && value.length <= 256 && !control.containsMatchIn(value)
+        }
     }
 }
 

@@ -139,6 +139,8 @@ internal class ForegroundPhone private constructor(private val app: Context, pri
                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, spec.beginMs)
                 .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, spec.endMs)
                 .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, spec.allDay)
+            spec.location?.let { draft.putExtra(CalendarContract.Events.EVENT_LOCATION, it) }
+            spec.description?.let { draft.putExtra(CalendarContract.Events.DESCRIPTION, it) }
         }
         return draft
     }
@@ -171,8 +173,13 @@ internal class ForegroundPhone private constructor(private val app: Context, pri
             is IntentSpec.Navigate -> app.getString(R.string.foreground_map, spec.destination)
             is IntentSpec.Calendar -> {
                 val fmt = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.systemDefault())
+                val details = listOfNotNull(
+                    app.getString(if (spec.allDay) R.string.foreground_daily else R.string.foreground_timed),
+                    spec.location?.let { app.getString(R.string.foreground_location, it) },
+                    spec.description?.let { app.getString(R.string.foreground_description, it) },
+                ).joinToString("\n")
                 app.getString(R.string.foreground_calendar, spec.title, fmt.format(Instant.ofEpochMilli(spec.beginMs)),
-                    fmt.format(Instant.ofEpochMilli(spec.endMs)), if (spec.allDay) app.getString(R.string.foreground_daily) else "")
+                    fmt.format(Instant.ofEpochMilli(spec.endMs)), details)
             }
             else -> error("Unsupported draft")
         }

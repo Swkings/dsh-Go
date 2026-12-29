@@ -134,6 +134,50 @@ internal class ForegroundCoreTest : ForegroundSurface {
         assertNull(spec.description)
     }
 
+    @Test fun calendarDetailsAndAllDayFlagReachTheReviewedEditorOnly() {
+        enable()
+        val catalog = controller.server.dispatch("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")
+        val schema = (catalog as McpServer.Dispatch.Reply).line
+        for (field in listOf("all_day", "location", "description")) assertTrue(schema.contains(field))
+        val draft = mapOf("kind" to "calendar", "title" to "Team sync", "begin" to "2027-02-03",
+            "location" to "Hall A & B", "description" to "Review 50% <literal>")
+        onDraft = { p ->
+            assertTrue(attempts.isEmpty())
+            assertTrue(p.ticket.content.text.contains("Hall A & B"))
+            assertTrue(p.ticket.content.text.contains("Review 50% <literal>"))
+            assertTrue(p.choose(PromptChoice.ALLOW_ONCE))
+        }
+        val result = submit(Json.write(draft + ("all_day" to false)))
+        val timed = attempts.single() as IntentSpec.Calendar
+        assertFalse(timed.allDay)
+        assertEquals(3_600_000L, timed.endMs - timed.beginMs)
+        assertEquals("Hall A & B", timed.location)
+        assertEquals("Review 50% <literal>", timed.description)
+        assertFalse(result.contains("Hall A"))
+        assertFalse(result.contains("Review 50%"))
+        assertTrue(result.contains("Requested editor only"))
+        enable()
+        onDraft = { it.choose(PromptChoice.ALLOW_ONCE) }
+        submit(Json.write(draft + ("all_day" to true)), valid.replace("\"run\"", "\"daily\""))
+        val daily = attempts.last() as IntentSpec.Calendar
+        assertTrue(daily.allDay)
+        assertEquals(86_400_000L, daily.endMs - daily.beginMs)
+    }
+
+    @Test fun calendarRejectsHiddenFieldsLooseBooleansAndExtrasBeforeAdmission() {
+        enable()
+        val draft = mapOf("kind" to "calendar", "title" to "Meeting", "begin" to "2027-01-02")
+        for (extra in listOf(
+            mapOf("all_day" to 1), mapOf("all_day" to "false"), mapOf("location" to false),
+            mapOf("location" to "A\u202eB"), mapOf("description" to "A\nB"),
+            mapOf("description" to "x".repeat(257)), mapOf("attendees" to "someone"),
+        )) submit(Json.write(draft + extra))
+        submit(Json.write(mapOf("kind" to "dial", "number" to "123", "all_day" to true)))
+        assertEquals("ready", controller.state())
+        assertEquals(1, shown.size)
+        assertTrue(attempts.isEmpty())
+    }
+
     @Test fun mapSearchExposesOnlyAReviewedEncodedTextQuery() {
         fun catalog() = (controller.server.dispatch("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")
             as McpServer.Dispatch.Reply).line

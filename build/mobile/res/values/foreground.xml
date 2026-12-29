@@ -5,4 +5,7 @@
     <string name="foreground_dial">Open the dial pad with %1$s? You must place the call yourself.</string>
     <string name="foreground_calendar">Open the calendar editor with this draft? You must save it yourself.\n%1$s\n%2$s – %3$s\n%4$s</string>
     <string name="foreground_daily">All day</string>
+    <string name="foreground_timed">Timed event</string>
+    <string name="foreground_location">Location · %1$s</string>
+    <string name="foreground_description">Notes · %1$s</string>
 </resources>

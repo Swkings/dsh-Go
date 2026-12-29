@@ -5,4 +5,7 @@
     <string name="foreground_dial">¿Abrir el marcador con el número %1$s? Tendrás que llamar manualmente.</string>
     <string name="foreground_calendar">¿Abrir el editor del calendario con este borrador? Tendrás que guardarlo manualmente.\n%1$s\n%2$s – %3$s\n%4$s</string>
     <string name="foreground_daily">Todo el día</string>
+    <string name="foreground_timed">Con horario</string>
+    <string name="foreground_location">Lugar · %1$s</string>
+    <string name="foreground_description">Notas · %1$s</string>
 </resources>

@@ -5,4 +5,7 @@
     <string name="foreground_dial">Открыть экран набора с номером %1$s? Для звонка потребуется ваше действие.</string>
     <string name="foreground_calendar">Открыть редактор календаря с этим черновиком? Сохраните событие вручную.\n%1$s\n%2$s – %3$s\n%4$s</string>
     <string name="foreground_daily">Весь день</string>
+    <string name="foreground_timed">С указанием времени</string>
+    <string name="foreground_location">Место · %1$s</string>
+    <string name="foreground_description">Заметки · %1$s</string>
 </resources>

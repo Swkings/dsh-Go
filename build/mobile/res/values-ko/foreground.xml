@@ -5,4 +5,7 @@
     <string name="foreground_dial">다이얼 패드에 %1$s을(를) 입력할까요? 전화는 직접 걸어야 합니다.</string>
     <string name="foreground_calendar">다음 초안을 일정 편집 화면에 입력할까요? 저장은 직접 해야 합니다.\n%1$s\n%2$s – %3$s\n%4$s</string>
     <string name="foreground_daily">하루 종일</string>
+    <string name="foreground_timed">시간 지정</string>
+    <string name="foreground_location">장소 · %1$s</string>
+    <string name="foreground_description">설명 · %1$s</string>
 </resources>

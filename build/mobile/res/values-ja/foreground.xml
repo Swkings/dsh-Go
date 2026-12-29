@@ -5,4 +5,7 @@
     <string name="foreground_dial">ダイヤル画面に %1$s を入力しますか？ 発信は手動で行ってください。</string>
     <string name="foreground_calendar">予定の編集画面に次の下書きを入力しますか？ 保存は手動で行ってください。\n%1$s\n%2$s ～ %3$s\n%4$s</string>
     <string name="foreground_daily">終日</string>
+    <string name="foreground_timed">時間指定</string>
+    <string name="foreground_location">場所 · %1$s</string>
+    <string name="foreground_description">メモ · %1$s</string>
 </resources>
