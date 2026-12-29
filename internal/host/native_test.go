@@ -31,4 +31,7 @@ func TestHostManagedPanels(t *testing.T) {
 	if err != nil || len(page.View) == 0 {
 		t.Fatal("missing usage view", err)
 	}
+	if page.CopyAction != nil {
+		t.Fatal("managed bridge exposed an action without invoke support")
+	}
 }

@@ -27,6 +27,7 @@ func TestNativePanelsEngine(t *testing.T) {
 		{"id": "desktop-product-telemetry", "disabled": true},
 		{"insert": []object{
 			{"id": "dsh-go-bridge", "name": module("runtime/bridge/dsh-go-bridge")},
+			{"id": "focus", "name": module("examples/plugins/dsh-go-example-styles")},
 			{"id": "usage", "name": module("examples/plugins/dsh-go-example-usage"), "config": object{"ledgerPath": nil}},
 		}},
 	})
@@ -45,10 +46,13 @@ func TestNativePanelsEngine(t *testing.T) {
 	}
 	defer c.Close()
 	catalog, err := c.ReadNativePanels(ctx, "en")
-	if err != nil || len(catalog.Items) != 1 {
+	if err != nil || len(catalog.Items) != 2 {
 		t.Fatal("usage panel unavailable", err)
 	}
-	p := catalog.Items[0]
+	p, focus := catalog.Items[0], catalog.Items[1]
+	if focus.Package == "dsh-go-example-usage" {
+		p, focus = focus, p
+	}
 	if p.Package != "dsh-go-example-usage" || p.Title != "Usage" || p.Revision == "" {
 		t.Fatal("wrong contribution")
 	}
@@ -63,11 +67,61 @@ func TestNativePanelsEngine(t *testing.T) {
 		if obj(lead)["label"] != "Today" || obj(lead)["value"] != "0" || len(values) != 7 {
 			t.Fatal("usage metric or chart did not resolve with the global scope")
 		}
-		encoded, _ := json.Marshal(snapshot)
+		encoded, _ := json.Marshal(snapshot.View)
 		for _, field := range []string{"Copy summary", "actions", "data.today", "This chat"} {
 			if strings.Contains(string(encoded), field) {
 				t.Fatal("unsafe or unbound usage snapshot")
 			}
 		}
+		action := snapshot.CopyAction
+		if action == nil || action.Label != "Copy summary" || action.PanelID != "usage" || action.Version != "0.1.0" || action.Ticket == "" {
+			t.Fatal("missing declared copy action")
+		}
+		result, err := c.InvokeNativePanelCopy(ctx, "en", p.Revision, action.Ticket)
+		if err != nil || !strings.HasPrefix(result.Text, "Today: 0 tokens, Cache hits ") {
+			t.Fatal("missing global usage preview", err)
+		}
+		if _, err := c.InvokeNativePanelCopy(ctx, "en", p.Revision, action.Ticket); err != errCopyStale {
+			t.Fatal("reused confirmation")
+		}
+	}
+
+	// This v2 panel has a second action which would open a web address.
+	// The only exposed choice must remain the literal copy action.
+	snapshot, err := c.ReadNativePanel(ctx, "en", focus.Revision)
+	if err != nil || snapshot.CopyAction == nil || snapshot.CopyAction.PanelID != "focus" {
+		t.Fatal("missing second plugin", err)
+	}
+	encoded, _ := json.Marshal(snapshot)
+	if strings.Contains(string(encoded), "guide") {
+		t.Fatal("unsupported action escaped")
+	}
+	type outcome struct {
+		preview *NativeCopyPreview
+		err     error
+	}
+	results := make(chan outcome, 2)
+	for range 2 {
+		go func() {
+			preview, err := c.InvokeNativePanelCopy(ctx, "en", focus.Revision, snapshot.CopyAction.Ticket)
+			results <- outcome{preview, err}
+		}()
+	}
+	copied := 0
+	for range 2 {
+		result := <-results
+		switch result.err {
+		case nil:
+			if result.preview.Text != "Weekly focus: 12.4 h · Completed: 7 / 10" {
+				t.Fatal("wrong plugin result")
+			}
+			copied++
+		case errCopyStale, errPluginsBusy:
+		default:
+			t.Fatal(result.err)
+		}
+	}
+	if copied != 1 {
+		t.Fatal("confirmation not consumed exactly once")
 	}
 }

@@ -31,10 +31,11 @@ var (
 )
 
 type NativePanel struct {
-	Package  string `json:"package"`
-	Title    string `json:"title"`
-	Revision string `json:"revision"`
-	id       string
+	Package         string `json:"package"`
+	Title           string `json:"title"`
+	Revision        string `json:"revision"`
+	id              string
+	bridge, version string
 }
 
 type NativePanels struct {
@@ -42,7 +43,8 @@ type NativePanels struct {
 }
 
 type NativePanelView struct {
-	View map[string]any `json:"view"`
+	View       map[string]any   `json:"view"`
+	CopyAction *NativePanelCopy `json:"copyAction,omitempty"`
 }
 
 func nativePanelQuery(locale string) string {
@@ -152,6 +154,11 @@ func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePa
 			blocked[b.ID] = true
 		}
 	}
+	// A repeated package or panel ID has no unambiguous action target.
+	packages := make(map[string]int)
+	for _, raw := range plugins {
+		packages[str(obj(raw)["pkg"])]++
+	}
 	for _, raw := range plugins {
 		p := obj(raw)
 		pkg := str(p["pkg"])
@@ -164,7 +171,8 @@ func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePa
 		}
 		identity := pluginKey(directory, pkg, str(p["version"]))
 		ids := map[string]bool{}
-		for _, entry := range list(obj(p["contributes"])["panels"]) {
+		panels := list(obj(p["contributes"])["panels"])
+		for _, entry := range panels {
 			panel := obj(entry)
 			id := str(panel["id"])
 			if !panelID.MatchString(id) || ids[id] || id == "settings.items" || (panel["ready"] != nil && panel["ready"] != true) {
@@ -194,12 +202,17 @@ func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePa
 				continue
 			}
 			chars := []rune(title)
-			result.Items = append(result.Items, NativePanel{
+			item := NativePanel{
 				Package:  pkg,
 				Title:    string(chars[:min(16, len(chars))]),
 				id:       id,
 				Revision: pluginKey(identity, panel),
-			})
+			}
+			if str(body["rev"]) != "" && p["state"] == "ok" && p["native"] == true && panel["ready"] == true &&
+				packages[pkg] == 1 && uniquePanelID(panels, id) {
+				item.bridge, item.version = str(body["bridge"]), str(p["version"])
+			}
+			result.Items = append(result.Items, item)
 		}
 	}
 	return result, nil
@@ -207,7 +220,7 @@ func (c *Client) ReadNativePanels(ctx context.Context, locale string) (*NativePa
 
 // Resolve the opaque selection on a fresh inventory. Only the Host supplies
 // the two route components, never the WebView.
-func (c *Client) ReadNativePanel(ctx context.Context, locale, revision string) (*NativePanelView, error) {
+func (c *Client) readNativePanel(ctx context.Context, locale, revision string) (*NativePanelView, error) {
 	catalog, err := c.ReadNativePanels(ctx, locale)
 	if err != nil {
 		return nil, err
@@ -227,7 +240,7 @@ func (c *Client) ReadNativePanel(ctx context.Context, locale, revision string) (
 		if view == nil {
 			return nil, errPanelView
 		}
-		return &NativePanelView{View: view}, nil
+		return &NativePanelView{View: view, CopyAction: c.nativeCopyAction(ctx, p, body)}, nil
 	}
 	return nil, errPanelStale
 }

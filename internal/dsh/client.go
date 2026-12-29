@@ -34,6 +34,7 @@ type Client struct {
 
 	mu          sync.Mutex
 	pluginMu    sync.Mutex
+	panelCopy   NativePanelCopy
 	mux         *mux
 	routes      map[string]subagent
 	search      searchCache
