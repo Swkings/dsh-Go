@@ -20,6 +20,7 @@ type mux struct {
 	tunnel   *remote.Session
 	socket   *websocket.Conn
 	clientID string
+	home     string
 	eventsID string
 	ready    chan struct{}
 	done     chan struct{}
@@ -114,6 +115,7 @@ func (m *mux) serve(c *Client) error {
 		return errProtocol
 	}
 	m.clientID = str(value["clientId"])
+	m.home = str(obj(value["host"])["home"])
 	close(m.ready)
 	cancel()
 	for {
