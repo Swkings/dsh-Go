@@ -1167,6 +1167,11 @@
   if (!listing.querySelector("code").textContent.startsWith(mediaPackage + "@")) return
   listing.close()
   await step()
+  ;(await wait(".market-archive summary")).click()
+  ;(await wait(".market-archive button:enabled")).click()
+  const archiveInfo = await wait(".market-archive [role=status]", "dsh-go-example-usage@")
+  if (!archiveInfo.textContent.includes("根清单未声明安装脚本。") || !archiveInfo.textContent.includes("尚未核对主机。")) return
+  await step()
   ;(await wait(".tool-page button:enabled", "核对主机版本")).click()
   await wait(".tool-page [role=status]", "最近核对的主机")
   ;(await wait(".market-entry", mediaPackage)).click()

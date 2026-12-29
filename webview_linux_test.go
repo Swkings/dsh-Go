@@ -3,8 +3,10 @@
 package main
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -384,6 +386,26 @@ func webviewPatch(t *testing.T) string {
 
 // Substitute only the native file selection. The archive and the frontend's
 // preview, confirmation and read-back all use production code.
+func webviewPlugin(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	example := os.DirFS("examples/plugins/dsh-go-example-usage")
+	if err := os.CopyFS(filepath.Join(root, "package"), example); err != nil {
+		t.Fatal(err)
+	}
+	var data bytes.Buffer
+	compressed := gzip.NewWriter(&data)
+	writer := tar.NewWriter(compressed)
+	if err := errors.Join(writer.AddFS(os.DirFS(root)), writer.Close(), compressed.Close()); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "usage.tgz")
+	if err := os.WriteFile(path, data.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func webviewHistory(t *testing.T) desktop.TavernPicker {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "export.zip")
@@ -424,7 +446,11 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 "story":{"acts":[{"id":"out","title":"Departure","goal":"Sail together","maxTurns":1},{"id":"in","title":"Arrival"}],"endings":[{"id":"port","title":"Safe port","when":true}]}}}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	plugin := webviewPlugin(t)
 	return func(_ context.Context, kind string) (string, string, func(), error) {
+		if kind == "plugin" {
+			return plugin, filepath.Base(plugin), func() {}, nil
+		}
 		if kind == "card" {
 			return card, filepath.Base(card), func() {}, nil
 		}
@@ -559,7 +585,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "session rename", "pin and archive",
 			"workspace archive actions",
 			"timeline checkpoint", "apply project skill to draft", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "session usage", "native panel scoped to the current chat", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
-			"confirm plugin removal", "verify plugin removal", "native usage panel", "browse bundled market", "compare installed plugins",
+			"confirm plugin removal", "verify plugin removal", "native usage panel", "browse bundled market", "inspect local plugin archive", "compare installed plugins",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
 		}[step.Load()])
 	}
