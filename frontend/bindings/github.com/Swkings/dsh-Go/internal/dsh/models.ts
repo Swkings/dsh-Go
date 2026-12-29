@@ -307,6 +307,27 @@ export interface SpeechSelection {
     "language": string;
 }
 
+export interface SubagentCandidate {
+    "route": SubagentRoute;
+    "providerName": string;
+    "modelName": string;
+}
+
+export interface SubagentModels {
+    "available": boolean;
+    "revision": number;
+    "enabled": boolean;
+    "writable": boolean;
+    "allowedModels": SubagentRoute[] | null;
+    "catalog": SubagentCandidate[] | null;
+    "catalogUnavailable": boolean;
+}
+
+export interface SubagentRoute {
+    "provider": string;
+    "model": string;
+}
+
 export interface TeamBoard {
     "rootId": string;
     "seq": number;

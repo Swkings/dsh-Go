@@ -262,6 +262,10 @@ export function EditRuntimeSetting(connection: string, edit: dsh$0.RuntimeEdit):
     return $Call.ByID(3153455425, connection, edit);
 }
 
+export function EditSubagentModels(connection: string, revision: number, kind: string, provider: string, model: string): $CancellablePromise<dsh$0.SubagentModels> {
+    return $Call.ByID(3077548016, connection, revision, kind, provider, model);
+}
+
 export function Engine(action: string): $CancellablePromise<host$0.DSHStatus> {
     return $Call.ByID(1859362031, action);
 }
@@ -492,6 +496,10 @@ export function ReadProfileExport(): $CancellablePromise<$models.ProfileExport |
 
 export function ReadRuntimeSettings(): $CancellablePromise<$models.RuntimeSettings | null> {
     return $Call.ByID(419560554);
+}
+
+export function ReadSubagentModels(connection: string, includeCatalog: boolean): $CancellablePromise<dsh$0.SubagentModels> {
+    return $Call.ByID(970943420, connection, includeCatalog);
 }
 
 /**
