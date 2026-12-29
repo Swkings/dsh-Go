@@ -580,7 +580,7 @@ export PUB_HOSTED_URL=https://pub.flutter-io.cn
 export DSH_DART_TAVERN="$PWD/packages/dsh_tavern"
 export DSH_DART_PACKAGES="$PWD/packages/dsh_client/.dart_tool/package_config.json"
 export DSH_DART_REMOTE_PACKAGES="$PWD/packages/dsh_remote/.dart_tool/package_config.json"
-go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPackEvents|TavernPacks|TavernPackDraft|TavernAuthorDraft|TavernAuthorDraftMedia|TavernPackCardExport|TavernDirectorMemory|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
+go test -race -count=1 -run '^TestDart(ScriptLibrary|TavernState|TavernEvents|TavernPackEvents|TavernPacks|TavernPackDraft|TavernAuthorDraft|TavernAuthorDraftMedia|TavernPackCardExport|TavernRolls|TavernDirectorMemory|TavernPackHistory|TavernPackStateHistory|TavernBindings|TavernBindingReferences)$' ./internal/tavern
 go test -race -p 1 -count=1 -run '^TestDart(Interop|Approval|Pair)Engine$' ./internal/dsh ./internal/desktop
 ```
 
