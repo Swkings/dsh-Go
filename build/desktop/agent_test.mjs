@@ -36,6 +36,31 @@ const codexBackend = {
       cwd,
       status: "idle",
       capabilities: {
+        tasks: {
+          async readOutput(id) {
+            if (id !== "compile") throw new Error("unexpected output target")
+            return "Compilation progress"
+          },
+          async stop(id) {
+            if (id !== "compile") throw new Error("unexpected stop target")
+            emit([{ type: "task.end", taskId: id, status: "stopped", summary: "Stopped by owner" }])
+            return true
+          },
+        },
+        subagents: {
+          async history(id, window) {
+            if (id !== "child") throw new Error("unexpected child")
+            if (!window) return {
+              events: [{ type: "assistant.message", text: "Latest child reply" }],
+              hasOlder: true,
+              skippedFromStart: 2,
+              sourceCursor: "fixture-previous",
+            }
+            if (window.sourceCursor !== "fixture-previous" || window.skipFromStart !== 2)
+              throw new Error("unexpected history cursor")
+            return { events: [{ type: "user.message", text: "Earlier child instruction" }], hasOlder: false }
+          },
+        },
         images: {
           limits: {
             mediaTypes: ["image/png", "image/jpeg"],
@@ -47,7 +72,11 @@ const codexBackend = {
           },
         },
       },
-      history: async () => [],
+      history: async () => [
+        { type: "task.start", taskId: "compile", description: "Build sample" },
+        { type: "task.start", taskId: "ignored", hidden: true, description: "Hidden job" },
+        { type: "subagent.start", agentId: "child", parentCallId: "dispatch", description: "Inspect code" },
+      ],
       subscribe(listener) {
         emit = listener
         return () => { emit = undefined }
