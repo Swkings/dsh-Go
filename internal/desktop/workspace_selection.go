@@ -15,6 +15,10 @@ type WorkspaceOrganization struct {
 	Recent []string          `json:"recent,omitempty"`
 }
 
+func (o WorkspaceOrganization) equal(other WorkspaceOrganization) bool {
+	return slices.Equal(o.Pinned, other.Pinned) && maps.Equal(o.Groups, other.Groups) && slices.Equal(o.Recent, other.Recent)
+}
+
 func (o WorkspaceOrganization) clean() WorkspaceOrganization {
 	var out WorkspaceOrganization
 	pinned := make(map[string]bool)
@@ -48,6 +52,7 @@ func (o WorkspaceOrganization) clean() WorkspaceOrganization {
 type WorkspaceSelection struct {
 	Scope       string `json:"scope"`
 	WorkspaceID string `json:"workspaceId"`
+	CanImport   bool   `json:"canImport,omitempty"`
 	// Omitted by selection-only callers. An explicit empty object clears the layout.
 	Organization *WorkspaceOrganization `json:"organization,omitempty"`
 }
@@ -66,7 +71,10 @@ func (s *Service) LoadWorkspaceSelection() (WorkspaceSelection, error) {
 	if target != s.draftTarget() {
 		return WorkspaceSelection{}, errDisconnected
 	}
-	result := WorkspaceSelection{Scope: target.key, WorkspaceID: record.Workspace[target.owner]}
+	result := WorkspaceSelection{
+		Scope: target.key, WorkspaceID: record.Workspace[target.owner],
+		CanImport: legacyHostSuffix(target.owner) != "",
+	}
 	if saved, ok := record.Organization[target.owner]; ok {
 		org := saved.clean()
 		result.Organization = &org
@@ -93,8 +101,7 @@ func (s *Service) SaveWorkspaceSelection(update WorkspaceSelection) error {
 	if update.Organization != nil {
 		before := record.Organization[target.owner]
 		next := update.Organization.clean()
-		changed = !slices.Equal(before.Pinned, next.Pinned) || !maps.Equal(before.Groups, next.Groups) ||
-			!slices.Equal(before.Recent, next.Recent)
+		changed = !before.equal(next)
 		if len(next.Pinned)+len(next.Groups)+len(next.Recent) == 0 {
 			delete(record.Organization, target.owner)
 		} else {

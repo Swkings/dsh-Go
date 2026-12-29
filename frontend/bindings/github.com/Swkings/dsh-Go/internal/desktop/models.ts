@@ -161,6 +161,13 @@ export interface LegacySessionFolders {
     "sort": string;
 }
 
+export interface LegacyWorkspaceOrganization {
+    "previewId": string;
+    "pinned": number;
+    "grouped": number;
+    "skipped": number;
+}
+
 export interface LoginDevice {
     "id": string;
     "kind": string;
@@ -351,6 +358,7 @@ export interface WorkspaceOrganization {
 export interface WorkspaceSelection {
     "scope": string;
     "workspaceId": string;
+    "canImport"?: boolean;
 
     /**
      * Omitted by selection-only callers. An explicit empty object clears the layout.

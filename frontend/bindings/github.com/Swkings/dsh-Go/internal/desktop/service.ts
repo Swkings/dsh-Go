@@ -53,6 +53,10 @@ export function ApplyLegacySessionFolders(scope: string, previewID: string, incl
     return $Call.ByID(3707747777, scope, previewID, includeSort);
 }
 
+export function ApplyLegacyWorkspaceOrganization(scope: string, previewID: string): $CancellablePromise<$models.WorkspaceOrganization | null> {
+    return $Call.ByID(708340130, scope, previewID);
+}
+
 export function ApplyProfile(id: string, selected: string[] | null): $CancellablePromise<dsh$0.ProfileResult[] | null> {
     return $Call.ByID(3823343048, id, selected);
 }
@@ -539,6 +543,10 @@ export function PreviewLegacyReplyVersions(scope: string): $CancellablePromise<$
 
 export function PreviewLegacySessionFolders(scope: string): $CancellablePromise<$models.LegacySessionFolders | null> {
     return $Call.ByID(65416045, scope);
+}
+
+export function PreviewLegacyWorkspaceOrganization(scope: string): $CancellablePromise<$models.LegacyWorkspaceOrganization | null> {
+    return $Call.ByID(1444027374, scope);
 }
 
 export function PreviewOpenedProfile(id: string): $CancellablePromise<$models.ProfilePreview | null> {
