@@ -3,6 +3,7 @@ package com.wails.app
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import io.github.ccch1mneyyy.dsh_app.phone.AppVisibility
 import io.github.ccch1mneyyy.dsh_app.phone.ForegroundPhone
 import io.github.ccch1mneyyy.dsh_app.runtime.*
@@ -28,6 +29,7 @@ object RuntimeBridge : DshProcess.Listener {
     private var canDirect = false
     private var canSafe = false
     private var requested = ""
+    private val restart = EngineRestart()
     @Volatile private var phone: ForegroundPhone? = null
     private var token = ""
 
@@ -64,6 +66,7 @@ object RuntimeBridge : DshProcess.Listener {
     }
 
     @JvmStatic @Synchronized fun command(action: String): String {
+        var stale = false
         when (action) {
             "start", "direct", "safe", "install" -> {
                 val install = action == "install"
@@ -84,13 +87,22 @@ object RuntimeBridge : DshProcess.Listener {
             "stop" -> requestStop()
             "phone-enable" -> if (phase == "ready" && process?.phoneMounted == true) phone?.enable()
             "phone-stop" -> phone?.stop()
+            else -> if (action.startsWith("restart:")) {
+                if (restart.request(action, phase, SystemClock.elapsedRealtime())) requestStop(restarting = true)
+                else stale = true
+            }
         }
         val status = JSONObject()
-            .put("phase", phase).put("error", error)
+            .put("phase", phase).put("error", when {
+                stale -> "mobile/restart-stale"
+                restart.expired(SystemClock.elapsedRealtime()) -> "mobile/restart-timeout"
+                else -> error
+            })
             .put("phone", if (phase == "ready" && process?.phoneMounted == true) phone?.state() ?: "unavailable" else "unavailable")
             .put("current", current).put("direct", canDirect)
             .put("safeAvailable", canSafe).put("safe", requested == "safe")
             .put("progress", progress).put("method", process?.executionMode.orEmpty())
+        if (phase == "ready") status.put("restartRevision", restart.revision)
         if (::manifest.isInitialized) {
             status.put("dsh", manifest.dshVersion).put("node", manifest.nodeVersion)
         }
@@ -114,14 +126,18 @@ object RuntimeBridge : DshProcess.Listener {
                     finish("mobile/install")
                 }
             }
-            "starting" -> {
-                val source = DshProcess(app, manifest, installer.rootfs, this)
-                process = source
-                val launch = requested
-                worker.execute { start(source, launch) }
-            }
+            "starting" -> launch()
             else -> finish()
         }
+    }
+
+    private fun launch() {
+        phase = "starting"
+        val source = DshProcess(app, manifest, installer.rootfs, this)
+        process = source
+        restart.launched()
+        val mode = requested
+        worker.execute { start(source, mode) }
     }
 
     private fun start(source: DshProcess, launch: String) {
@@ -161,7 +177,8 @@ object RuntimeBridge : DshProcess.Listener {
         if (owner === service) requestStop()
     }
 
-    private fun requestStop() {
+    private fun requestStop(restarting: Boolean = false) {
+        if (!restarting) restart.cancel()
         if (phase != "starting" && phase != "ready") return
         phase = "stopping"
         phone?.stop()
@@ -169,11 +186,16 @@ object RuntimeBridge : DshProcess.Listener {
         process?.let { source -> worker.execute { source.stop() } }
     }
 
-    @Synchronized private fun finish(failure: String = "") {
+    private fun releaseGuest() {
         phone?.close()
         phone = null
         token = ""
         process = null
+    }
+
+    @Synchronized private fun finish(failure: String = "") {
+        releaseGuest()
+        restart.cancel()
         requested = ""
         phase = if (::installer.isInitialized) "idle" else "missing"
         error = failure
@@ -204,6 +226,17 @@ object RuntimeBridge : DshProcess.Listener {
 
     @Synchronized override fun onExit(source: DshProcess, code: Int, expected: Boolean) {
         if (source !== process) return
+        if (restart.expired(SystemClock.elapsedRealtime())) {
+            finish("mobile/restart-timeout")
+            return
+        }
+        if (expected && restart.pending) {
+            // The waiter has reaped the guest. Keep the foreground service and
+            // launch mode, never the old phone grant.
+            releaseGuest()
+            launch()
+            return
+        }
         finish(when {
             expected -> ""
             source.startupTokenTimedOut -> "mobile/timeout"
