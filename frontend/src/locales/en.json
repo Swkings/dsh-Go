@@ -2089,6 +2089,7 @@
   "倒计时": "Countdown",
   "已经过去": "Time elapsed",
   "时间到仅在卡片内提示，不发送系统通知。": "When time’s up, you’ll see it on this card only. No system notification will be sent.",
+  "富文本超出上限，已截断": "Rich text was shortened to fit the limit",
   "公式无效或超出上限": "Invalid formula or formula limit exceeded",
   "图表无法显示": "Can’t display chart",
   "只显示前 {0} 个点": "Showing only the first {0} points",

@@ -7,7 +7,7 @@ import { listIcon } from "./dshUIListIcons"
 import { invalid, items, object, text, type Data } from "./dshUIFields"
 import { point, svg } from "./dshUIChartCore"
 import { record } from "./dshUILive"
-import { spacing, styleText } from "./dshUIStyle"
+import { spacing, styleText, type Shades } from "./dshUIStyle"
 import "./dshUIDisplay.css"
 
 export function tone(value: unknown) {
@@ -149,12 +149,13 @@ function keyValue(node: Data) {
   return dl
 }
 
-export function displayBlock(node: Data, accent?: unknown, styled = true) {
+export function displayBlock(node: Data, accent?: unknown, styled = true, background?: Shades) {
   switch (node.type) {
     case "metric": {
       const value = typeof node.value === "boolean" ? (node.value ? tr("是") : tr("否")) : text(node.value)
       const metric = el("div", "dsh-ui-metric")
-      const number = styleText(el("strong", "", value), styled ? node.style : undefined, accent)
+      const number = styleText(el("strong", "", value), styled ? node.style : undefined, accent, background)
+      if (background) metric.style.textAlign = number.style.textAlign
       if (node.tone) number.dataset.tone = tone(node.tone)
       metric.append(el("small", "", text(node.label)), number)
       const spark = styled && trend(node.trend)

@@ -11,13 +11,14 @@ import { inlinePicture } from "./dshUIInlinePicture"
 import { layoutView } from "./dshUILayout"
 import { hasSections, sectionLimit } from "./dshUILayoutData"
 import { listIcon } from "./dshUIListIcons"
-import { richText, styleLayout, styleText } from "./dshUIStyle"
+import { layoutFill, styleLayout, surface, type Shades } from "./dshUIStyle"
+import { pluginText, pluginTypography } from "./dshUIPluginText"
 import "./dshUIPlugin.css"
 
 type Profile = "toolCard" | "panel"
 const limits = {
-  toolCard: { nodes: 40, depth: 6, children: 16, pictures: 8 },
-  panel: { nodes: 120, depth: 8, children: 32, pictures: 24 },
+  toolCard: { nodes: 40, depth: 6, children: 16, pictures: 8, spans: 64 },
+  panel: { nodes: 120, depth: 8, children: 32, pictures: 24, spans: 256 },
 }
 
 // Bindings have already been projected by the host. Native plugin text is
@@ -29,34 +30,40 @@ export function pluginView(raw: unknown, profile: Profile): HTMLElement | undefi
   try {
     const root = object(raw)
     const v2 = root.v === 2
-    function render(node: Data, depth: number): HTMLElement {
+    const accent = root.accent === "app" ? "#4b67b4" : root.accent
+    const rich = { remaining: budget.spans, truncated: root.richTruncated === true }
+    function render(node: Data, depth: number, background?: Shades): HTMLElement {
       if (depth > budget.depth || ++count > budget.nodes) throw invalid
-      const child = (entry: Data) => render(entry, depth + 1)
+      const child = (entry: Data) => render(entry, depth + 1, background)
       switch (node.type) {
         case "row":
         case "stack": {
           if (Array.isArray(node.children) && !node.children.length) return emptyBlock()
+          if (v2) background = layoutFill(node.style, accent) ?? background
           const layout = el("div", node.type === "row" ? "dsh-ui-row" : "dsh-ui-stack")
           for (const entry of items(node.children, budget.children)) layout.append(child(object(entry)))
-          return v2 ? styleLayout(layout, node.style, root.accent) : layout
+          return v2 ? styleLayout(layout, node.style, accent) : layout
         }
         case "text":
         case "callout": {
-          const body =
-            v2 && node.type === "text" && Array.isArray(node.spans) && node.spans.length
-              ? richText(node.spans, root.accent)
-              : el("div", "dsh-ui-rich", text(node.text, 2000))
-          if (node.type === "callout") {
+          const body = pluginText(node, accent, background, rich)
+          if (!v2 && node.type === "callout") {
             body.classList.add("dsh-ui-callout")
             body.dataset.tone = tone(node.tone)
-          } else if (node.tone === "muted" || node.tone === "secondary") body.classList.add("muted")
-          return v2 ? styleText(body, node.style, root.accent) : body
+          }
+          return body
         }
         case "metric":
+          return displayBlock(
+            v2 ? { ...node, style: pluginTypography(node, accent) } : node,
+            accent,
+            v2,
+            background,
+          )
         case "list":
         case "keyValue":
         case "progress":
-          return displayBlock(node, root.accent, v2)
+          return displayBlock(node, accent, v2)
         case "chart": {
           const figure = pluginChart(node)
           if (figure) return figure
@@ -106,9 +113,11 @@ export function pluginView(raw: unknown, profile: Profile): HTMLElement | undefi
     }
 
     const view = el("section", "markdown dsh-ui-card dsh-plugin-view")
+    if (v2) view.classList.add("dsh-plugin-v2")
     if (profile === "toolCard") view.append(el("small", "muted", tr("插件") + " · " + tr("只读")))
     if (root.title && root.type !== "emptyState") view.append(el("strong", "dsh-ui-title", text(root.title, 80)))
-    view.append(render(root, 1))
+    view.append(render(root, 1, v2 ? surface : undefined))
+    if (v2 && rich.truncated) view.append(el("small", "dsh-ui-incomplete", tr("富文本超出上限，已截断")))
     if (v2 && root.invalidFormula === true) view.append(el("small", "dsh-ui-incomplete", tr("公式无效或超出上限")))
     return view
   } catch {

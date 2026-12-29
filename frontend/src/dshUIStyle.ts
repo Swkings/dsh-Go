@@ -18,7 +18,7 @@ const palette: Record<string, number> = {
   gray: 0x697382,
 }
 
-function color(value: unknown, accent?: unknown): number | undefined {
+export function color(value: unknown, accent?: unknown): number | undefined {
   if (typeof value !== "string") return
   if (/^#[0-9a-fA-F]{6}$/.test(value)) return Number.parseInt(value.slice(1), 16)
   if (Object.hasOwn(palette, value)) return palette[value]
@@ -39,10 +39,10 @@ function luminance(rgb: number) {
   return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
 }
 
-// The strongest allowed tint bounds the background even inside nested panels.
-// Correct the final eight-bit colour, not an unrounded interpolation.
-function readable(request: number, dark: boolean) {
-  const base = luminance(dark ? mix(0x272a33, 0xffffff, 0.16) : mix(0xf8fafe, 0, 0.1)) + 0.05
+// Native views track the actual backdrop. Model cards retain the bound for
+// the strongest allowed tint even when nested.
+function readable(request: number, dark: boolean, background?: number) {
+  const base = luminance(background ?? (dark ? mix(0x272a33, 0xffffff, 0.16) : mix(0xf8fafe, 0, 0.1))) + 0.05
   function passes(rgb: number) {
     const foreground = luminance(rgb) + 0.05
     return (dark ? foreground / base : base / foreground) >= 4.5
@@ -59,12 +59,22 @@ function readable(request: number, dark: boolean) {
   return mix(request, target, hi)
 }
 
-function pair(light: number, dark: number) {
+export type Shades = readonly [number, number]
+export const surface: Shades = [0xf8fafe, 0x272a33]
+
+export function pair(light: number, dark: number) {
   const hex = (n: number) => "#" + n.toString(16).padStart(6, "0")
   return "light-dark(" + hex(light) + ", " + hex(dark) + ")"
 }
-function tint(rgb: number) {
-  return pair(mix(0xf8fafe, rgb, 0.1), mix(0x272a33, rgb, 0.16))
+export function tint(rgb: number): Shades {
+  return [mix(surface[0], rgb, 0.1), mix(surface[1], rgb, 0.16)]
+}
+
+export function layoutFill(style: unknown, accent?: unknown): Shades | undefined {
+  if (!record(style)) return
+  const rgb = color(style.background, accent) ?? (style.card === "tinted" ? color("accent", accent) : undefined)
+  if (rgb != null) return tint(rgb)
+  if (style.card === "surface") return [0xf0f3f9, 0x30343f]
 }
 
 function choice(value: unknown, options: Record<string, number>) {
@@ -75,15 +85,12 @@ export const spacing = (size: unknown) => choice(size, { S: 8, M: 12, L: 16 })
 
 export function styleLayout(layout: HTMLElement, style: unknown, accent?: unknown) {
   if (!record(style)) return layout
-  const background =
-    color(style.background, accent) ?? (style.card === "tinted" ? color("accent", accent) : undefined)
-  const surface = style.card === "surface"
+  const background = layoutFill(style, accent)
   const outlined = style.card === "outlined"
-  if (background != null || surface || outlined) {
+  if (background || outlined) {
     layout.classList.add("dsh-ui-panel")
     if (outlined) layout.classList.add("outlined")
-    if (background != null || surface)
-      layout.style.backgroundColor = background == null ? pair(0xf0f3f9, 0x30343f) : tint(background)
+    if (background) layout.style.backgroundColor = pair(...background)
   }
   const padding = spacing(style.padding),
     gap = spacing(style.gap)
@@ -105,10 +112,16 @@ export function styleLayout(layout: HTMLElement, style: unknown, accent?: unknow
   return layout
 }
 
-export function styleText(view: HTMLElement, style: unknown, accent?: unknown) {
+export function styleText(view: HTMLElement, style: unknown, accent?: unknown, background?: Shades) {
   if (!record(style)) return view
   const rgb = color(style.color, accent)
-  if (rgb != null) view.style.color = pair(readable(rgb, false), readable(rgb, true))
+  if (rgb != null)
+    view.style.color = pair(readable(rgb, false, background?.[0]), readable(rgb, true, background?.[1]))
+  const count = style.maxLines
+  if (background && typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= 20) {
+    view.classList.add("dsh-plugin-clamp")
+    view.style.webkitLineClamp = String(count)
+  }
   const size = choice(style.size, { display: 28, title: 24, subtitle: 20, body: 16, caption: 13, mono: 14 })
   const weight = choice(style.weight, { regular: 400, medium: 500, semibold: 600, bold: 700 })
   if (size) view.style.fontSize = size + "px"
@@ -133,7 +146,7 @@ export function richText(raw: unknown, accent: unknown) {
     remaining -= value.length
     const span = styleText(el("span", "", value), spec, accent)
     const background = color(spec.background, accent)
-    if (background != null) span.style.backgroundColor = tint(background)
+    if (background != null) span.style.backgroundColor = pair(...tint(background))
     body.append(span)
   }
   return body

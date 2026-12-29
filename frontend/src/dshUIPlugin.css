@@ -4,6 +4,17 @@
   container-type: inline-size;
 }
 .dsh-plugin-view > small:first-child { display: block; margin-bottom: 8px }
+.dsh-plugin-view.dsh-plugin-v2 { background: light-dark(#f8fafe, #272a33); color: light-dark(#20242b, #f1f4f9) }
+.dsh-plugin-v2 :is(.dsh-ui-stack,.dsh-ui-row) { gap: 12px }
+.dsh-plugin-v2 > :is(.dsh-ui-stack,.dsh-ui-row) { gap: 16px }
+.dsh-plugin-v2 .dsh-ui-metric { background: transparent; padding: 0 }
+.dsh-plugin-v2 .dsh-ui-rich { line-height: 1.5 }
+.dsh-plugin-view .dsh-plugin-clamp, .dsh-plugin-view .dsh-ui-metric strong.dsh-plugin-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dsh-plugin-view .dsh-plugin-code { font-family: monospace }
 .dsh-plugin-view .dsh-ui-empty-state { display: grid; justify-items: center; text-align: center; padding: 16px; gap: 6px }
 .dsh-plugin-view .dsh-ui-picture { margin: 0; min-width: 0; text-align: center }
 .dsh-plugin-view .dsh-ui-picture :is(img,span) {

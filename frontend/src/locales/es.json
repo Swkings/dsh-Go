@@ -2089,6 +2089,7 @@
   "倒计时": "Cuenta atrás",
   "已经过去": "Tiempo transcurrido",
   "时间到仅在卡片内提示，不发送系统通知。": "El aviso de fin solo aparece en esta tarjeta. No se enviarán notificaciones del sistema.",
+  "富文本超出上限，已截断": "Se truncó el texto enriquecido porque supera el límite",
   "公式无效或超出上限": "Fórmula no válida o límite superado",
   "图表无法显示": "No se puede mostrar el gráfico",
   "只显示前 {0} 个点": "Mostrando solo los primeros {0} puntos",
