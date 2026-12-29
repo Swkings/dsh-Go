@@ -58,6 +58,10 @@ export class TurnProcesses {
     this.owners.clear()
   }
 
+  anchor(row: HTMLElement) {
+    return row.classList.contains("turn-hidden") ? this.owners.get(row) ?? row : row
+  }
+
   reveal(row: HTMLElement) {
     if (row.classList.contains("turn-hidden")) this.owners.get(row)?.click()
   }

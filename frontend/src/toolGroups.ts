@@ -156,6 +156,10 @@ export class ToolGroups {
     this.running = false
   }
 
+  anchor(row: HTMLElement) {
+    return row.classList.contains("tool-hidden") ? (this.groups.get(row)?.first ?? row) : row
+  }
+
   reveal(row: HTMLElement) {
     this.groups.get(row)?.reveal()
   }

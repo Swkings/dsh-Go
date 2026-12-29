@@ -268,8 +268,8 @@ export class ChatHistory {
     if (this.hasMore) this.olderButton(this.before)
     this.exportButton.hidden = !this.messages.length
     if (anchor && top !== undefined) {
-      const current = this.root.querySelector('[data-seq="' + anchor.dataset.seq + '"]')
-      if (current) this.scroll.scrollTop += current.getBoundingClientRect().top - top
+      const current = this.root.querySelector<HTMLElement>('[data-seq="' + anchor.dataset.seq + '"]')
+      if (current) this.scroll.scrollTop += this.anchorTop(current) - top
     }
   }
 
@@ -400,6 +400,10 @@ export class ChatHistory {
     row?.scrollIntoView({ block: "center" })
   }
 
+  private anchorTop(row: HTMLElement) {
+    return this.processes.anchor(this.tools.anchor(row)).getBoundingClientRect().top
+  }
+
   private olderButton(beforeSeq: number) {
     const more = button(tr("加载更早消息"), History, "older")
     this.root.prepend(more)
@@ -414,8 +418,8 @@ export class ChatHistory {
       const page = await api.history(id, beforeSeq)
       // A later snapshot replaces the whole history, even within one session.
       if (!this.root.contains(more) || scope !== this.scope) return false
-      const anchor = this.root.children[1]
-      const top = anchor?.getBoundingClientRect().top
+      const anchor = this.root.querySelector<HTMLElement>(":scope > .message[data-seq]:not([hidden])")
+      const top = anchor && this.anchorTop(anchor)
       const older = page.messages ?? []
       this.records.unshift(...older)
       this.artifacts.groups.unshift(...(page.artifacts ?? []))
@@ -436,7 +440,7 @@ export class ChatHistory {
       this.updateVersions()
       this.setIdle(this.idle)
       if (this.hasMore) this.olderButton(page.beforeSeq)
-      if (anchor) this.scroll.scrollTop += anchor.getBoundingClientRect().top - top
+      if (anchor && top !== null) this.scroll.scrollTop += this.anchorTop(anchor) - top
       return true
     } catch (error) {
       more.disabled = false
