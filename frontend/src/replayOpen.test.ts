@@ -460,3 +460,93 @@ it("shows large files by name and size, without treating contents as text or an 
   expect(append).not.toHaveBeenCalled()
   expect(service.DiscardSharedAttachments.mock.calls).toEqual([["documents:large"]])
 })
+
+it("requires explicit mixed selection, reading photos and documents on the same ticket", async () => {
+  owner = { host: "Target", generation: 1 }
+  api.pendingReplay.mockResolvedValue("mixed:one")
+  api.resolveReplay.mockResolvedValue({ photoCount: 2, documentCount: 2, text: "caption" })
+  service.ReadSharedAttachment.mockResolvedValueOnce({ mediaType: "image/png", data: "iVBORw==", end: true })
+    .mockResolvedValueOnce({ mediaType: "image/jpeg", data: "/9j/", end: true })
+    .mockResolvedValueOnce({ mediaType: "text/plain", data: btoa("note"), name: "sample.txt", end: true })
+    .mockResolvedValueOnce({
+      mediaType: "application/pdf",
+      data: "",
+      name: "sample.pdf",
+      size: 10240,
+      handle: "opaque",
+      end: true,
+    })
+  append.mockResolvedValue("")
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit().textContent).toBe("预览附件"))
+  expect(service.ReadSharedAttachment).not.toHaveBeenCalled()
+  submit().click()
+  await vi.waitFor(() => expect(prompt().querySelectorAll("input")).toHaveLength(4))
+  expect(api.resolveReplay.mock.calls).toEqual([["mixed:one", true]])
+  expect(service.ReadSharedAttachment.mock.calls).toEqual(Array(4).fill(["mixed:one"]))
+  const checks = Array.from(prompt().querySelectorAll("input"))
+  expect(checks.some(item => item.checked)).toBe(false)
+  expect(submit().disabled).toBe(true)
+  checks[1].click()
+  expect(submit().disabled).toBe(false)
+  checks[3].click()
+  checks[1].click()
+  expect(submit().disabled).toBe(false)
+  checks[3].click()
+  expect(submit().disabled).toBe(true)
+  checks[1].click()
+  checks[3].click()
+  expect(append).not.toHaveBeenCalled()
+  submit().click()
+  await vi.waitFor(() => expect(prompt()).toBeNull())
+  expect(append.mock.calls).toEqual([
+    [
+      "caption",
+      expect.any(Function),
+      [{ mediaType: "image/jpeg", name: "image-2.jpg", data: "/9j/" }],
+      [{ name: "sample.pdf", type: "application/pdf", size: 10240, handle: "opaque" }],
+    ],
+  ])
+  expect(service.DiscardSharedAttachments.mock.calls).toEqual([["mixed:one"]])
+})
+
+it("does not expose a partial mixed batch after a document permission failure", async () => {
+  owner = { host: "Target", generation: 1 }
+  api.pendingReplay.mockResolvedValue("mixed:bad")
+  api.resolveReplay.mockResolvedValue({ photoCount: 1, documentCount: 1, text: "caption" })
+  service.ReadSharedAttachment.mockResolvedValueOnce({
+    mediaType: "image/png",
+    data: "iVBORw==",
+    end: true,
+  }).mockRejectedValueOnce(new Error("untrusted details"))
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit()).toBeTruthy())
+  submit().click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain("检查附件访问权限"))
+  expect(prompt().textContent).not.toContain("untrusted")
+  expect(prompt().querySelector("img,input,textarea,button.primary")).toBeNull()
+  prompt().close()
+  expect(append).not.toHaveBeenCalled()
+  expect(service.DiscardSharedAttachments.mock.calls).toEqual([["mixed:bad"]])
+})
+
+it("abandons pending MIME checks when the host switches before the first mixed receipt", async () => {
+  owner = { host: "Target", generation: 1 }
+  api.pendingReplay.mockResolvedValue("mixed:pending")
+  let finish!: () => void
+  const receipt = new Promise(resolve => {
+    finish = () => resolve({ photoCount: 1, documentCount: 1 })
+  })
+  api.resolveReplay.mockReturnValueOnce(receipt)
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit().textContent).toBe("预览附件"))
+  submit().click()
+  owner = { host: "Target", generation: 2 }
+  show()
+  expect(prompt()).toBeNull()
+  expect(service.DiscardSharedAttachments).toHaveBeenCalledWith("mixed:pending")
+  finish()
+  await receipt
+  expect(service.ReadSharedAttachment).not.toHaveBeenCalled()
+  expect(append).not.toHaveBeenCalled()
+})

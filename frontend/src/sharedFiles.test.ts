@@ -111,3 +111,28 @@ it("checks capacity before adopting handles and drops a claim that completes aft
   expect(service.ReleaseSharedDocument).toHaveBeenCalledExactlyOnceWith("shared")
   expect(find(".file-preview")).toBeNull()
 })
+
+it("counts re-encoded photos and files together, then sends only after a manual click", async () => {
+  const photos = [{ name: "image-1.png", mediaType: "image/png", data: "iVBORw==" }]
+  const other = { ...file, handle: "other" }
+  expect(await chat.appendSharedText("over", () => true, photos, [file, other])).toContain("400 MiB")
+  expect(service.KeepSharedDocuments).not.toHaveBeenCalled()
+  expect(text()).toBe("saved  ")
+  const note = new File(["ok"], "example.txt")
+  expect(await chat.appendSharedText("caption", () => true, photos, [note, file])).toBe("")
+  expect(service.KeepSharedDocuments).toHaveBeenCalledExactlyOnceWith(["shared"])
+  expect(api.create).not.toHaveBeenCalled()
+  expect(service.StageSharedDocument).not.toHaveBeenCalled()
+  expect(api.stagePromptFile).not.toHaveBeenCalled()
+  api.stagePromptFile.mockResolvedValue("small")
+  find("button[type=submit]").click()
+  await vi.waitFor(() => expect(service.ReleaseSharedDocument).toHaveBeenCalledExactlyOnceWith("shared"))
+  expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith(
+    "connection",
+    "chat",
+    "saved  \n\ncaption",
+    expect.any(String),
+    photos,
+    ["small", "receipt"],
+  )
+})
