@@ -38,6 +38,7 @@ on:
       - 'app/test/share_hosted/fixtures/**'
       - 'app/android/app/src/**'
       - 'app/ios/Runner/Engine*.swift'
+      - 'app/ios/ShareExtension/**'
       - 'app/ios/Runner/Info.plist'
       - 'app/ios/Runner/Assets.xcassets/AppIcon.appiconset/**'
       - 'app/windows/runner/resources/app_icon.ico'
@@ -284,11 +285,15 @@ jobs:
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
           wails3 task mobile:ios
-          codesign --verify --strict bin/dsh-go-simulator.app
+          test -x bin/dsh-go-simulator.app/PlugIns/Share.appex/Share
+          codesign --verify --deep --strict bin/dsh-go-simulator.app
       - name: Link NodeMobile and verify both SDKs
         run: |
           bash tooling/ios/prepare-engine.sh
           python3 build/mobile/build.py ios-engine simulator
+          test -x bin/dsh-go-engine-simulator.app/PlugIns/Share.appex/Share
           codesign --verify --deep --strict bin/dsh-go-engine-simulator.app
           python3 build/mobile/build.py ios-engine device
           test -f bin/dsh-go-engine-device.app/dsh-runtime/runtime.zip
+          test -x bin/dsh-go-engine-device.app/PlugIns/Share.appex/Share
+          test -f bin/dsh-go-engine-device.entitlements
