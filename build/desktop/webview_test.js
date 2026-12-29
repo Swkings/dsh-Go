@@ -36,6 +36,35 @@
   await wait(".desktop-close-to-tray:enabled:checked")
   if ((await registration()) !== "off") return
   await step()
+  await tool("Agent")
+  ;(await wait(".tool-page button:enabled", "查看历史")).click()
+  ;(await wait(".agent-history[open] .agent-saved button", "Saved local session")).click()
+  const agentPreview = await wait(".agent-history[open]", "Preview local history")
+  if (!agentPreview.textContent.includes("只读") || agentPreview.textContent.includes("excluded detail") ||
+      document.querySelector(".agent-chat")) return
+  await step()
+  ;(await wait(".agent-history[open] button:enabled", "启动并恢复")).click()
+  const agentPicker = await wait(".agent-chat .composer input[type=file]")
+  const agentData = new DataTransfer()
+  const chunk = new Uint8Array(2 * 1024 * 1024)
+  chunk[0] = 255
+  chunk[chunk.length - 1] = 42
+  agentData.items.add(new File([chunk, "tail"], "webview.bin"))
+  agentPicker.files = agentData.files
+  agentPicker.dispatchEvent(new Event("change"))
+  await wait(".agent-chat .previews .file-preview", "webview.bin")
+  await wait(".agent-chat .agent-file-actions:not([hidden])", "本机会话目录")
+  if (agentPreview.isConnected || document.querySelector(".agent-log .agent-message.user")) return
+  await step()
+  const agentText = await wait(".agent-chat .composer textarea")
+  agentText.value = "Review sample"
+  agentText.dispatchEvent(new Event("input"))
+  ;(await wait(".agent-chat .composer button[type=submit]:enabled")).click()
+  await wait(".agent-chat .agent-log .agent-message.user .file-preview span", "webview.bin")
+  await wait(".agent-chat .agent-file-actions[hidden]")
+  const agentMessage = await wait(".agent-chat .agent-log .agent-message.user", "Review sample")
+  if (agentText.value || agentMessage.textContent.includes(".dsh-go") || agentMessage.querySelector("a")) return
+  await step()
   await tool("对话回放")
   const localFile = await (await fetch("/test-replay")).blob()
   const localPicker = await wait('.tool-page input[accept=".dshgo"]')

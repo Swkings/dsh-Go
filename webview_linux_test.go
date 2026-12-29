@@ -5,6 +5,7 @@ package main
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -16,6 +17,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -60,6 +62,7 @@ func TestWebView(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	checkPacks := webviewPacks(t)
 	base, secret := testengine.Start(t, "--patch", webviewPatch(t))
+	checkAgent := webviewAgent(t)
 	workspace := t.TempDir()
 	skills := filepath.Join(workspace, ".dsh", "skills")
 	if err := os.MkdirAll(skills, 0700); err != nil {
@@ -221,11 +224,65 @@ data: [DONE]
 		t.Fatal(err)
 	}
 	checkPacks()
+	checkAgent()
 	if !planned.Load() || !eventPlanned.Load() {
 		t.Fatal("director tool request missing")
 	}
 	if account != nil && !account.Revoked.Load() {
 		t.Fatal("device revocation missing")
+	}
+}
+
+func webviewAgent(t *testing.T) func() {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DSH_GO_HOST_HOME", filepath.Join(home, ".dsh-go", "host"))
+	script, err := filepath.Abs("build/desktop/agent_test.mjs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "node", script)
+	cmd.Dir = home
+	cmd.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=" + home, "DSH_GO_NO_HOST_ENV_PROBE=1", "DSH_GO_GATEWAY_HOST=127.0.0.1"}
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Wait() })
+	ready := make(chan bool, 1)
+	go func() {
+		line, _ := bufio.NewReader(output).ReadString('\n')
+		ready <- line == "ready\n"
+	}()
+	select {
+	case ok := <-ready:
+		if !ok {
+			t.Fatal("isolated Agent Host failed to start")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("isolated Agent Host timed out")
+	}
+	return func() {
+		t.Helper()
+		path := filepath.Join(home, ".dsh-go", "uploads", "webview.bin")
+		want := make([]byte, (2<<20)+4)
+		want[0], want[(2<<20)-1] = 255, 42
+		copy(want[2<<20:], "tail")
+		data, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(data, want) {
+			t.Fatal("Agent file differs from the selected bytes")
+		}
+		var delivery struct{ ClientMessageID, Placement, Text string }
+		data, err = os.ReadFile(filepath.Join(home, "deliveries"))
+		if err != nil || json.Unmarshal(data, &delivery) != nil || delivery.ClientMessageID == "" || delivery.Placement != "turn" ||
+			delivery.Text != "Review sample\n\nAttached file: "+path {
+			t.Fatal("expected exactly one Agent delivery with the published file")
+		}
 	}
 }
 
@@ -577,7 +634,9 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	}
 	if !passed.Load() {
 		return errors.New("WebView did not complete " + []string{
-			"language", "desktop settings", "login item registration", "login item removal", "tray preference", "offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "settings without losing draft", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
+			"language", "desktop settings", "login item registration", "login item removal", "tray preference",
+			"Agent history preview", "Agent resume and attach", "Agent file delivery",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "settings without losing draft", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern script review and draft", "Tavern state edit and readback",
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
 			"Tavern pack draft preview", "Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
 			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "Tavern chat pack links", "Tavern alias edit",
