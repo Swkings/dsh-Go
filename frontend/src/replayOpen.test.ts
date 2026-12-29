@@ -424,9 +424,39 @@ it("discards the entire document preview on a rejected second item", async () =>
   show = watchReplayOpen(() => false, target, append)
   await vi.waitFor(() => expect(submit()).toBeTruthy())
   submit().click()
-  await vi.waitFor(() => expect(prompt().textContent).toContain("本次分享的文档合计超过 4 MiB"))
+  await vi.waitFor(() => expect(prompt().textContent).toContain("附件合计最大 400 MiB"))
   expect(prompt().querySelector("textarea, input, button.primary")).toBeNull()
   prompt().close()
   expect(append).not.toHaveBeenCalled()
   expect(service.DiscardSharedAttachments.mock.calls).toEqual([["documents:bad"]])
+})
+
+it("shows large files by name and size, without treating contents as text or an external target", async () => {
+  owner = { host: "Target", generation: 3 }
+  api.pendingReplay.mockResolvedValue("documents:large")
+  api.resolveReplay.mockResolvedValue({ documentCount: 1 })
+  service.ReadSharedAttachment.mockResolvedValueOnce({
+    handle: "opaque",
+    name: "slides.pptx",
+    size: 200 << 20,
+    mediaType: "application/octet-stream",
+    data: "",
+    end: true,
+  })
+  show = watchReplayOpen(() => false, target, append)
+  await vi.waitFor(() => expect(submit().textContent).toBe("预览文档"))
+  expect(prompt().textContent).toContain("200 MiB")
+  expect(prompt().textContent).toContain("400 MiB")
+  submit().click()
+  await vi.waitFor(() => expect(prompt().textContent).toContain("30 MiB"))
+  expect(prompt().textContent).toContain("slides.pptx")
+  expect(prompt().textContent).toContain("未预览")
+  expect(prompt().textContent).not.toContain("opaque")
+  expect(prompt().querySelector("a, img, iframe, script, textarea")).toBeNull()
+  expect(submit().disabled).toBe(true)
+  prompt().querySelector<HTMLInputElement>("input")!.click()
+  expect(submit().disabled).toBe(false)
+  prompt().close()
+  expect(append).not.toHaveBeenCalled()
+  expect(service.DiscardSharedAttachments.mock.calls).toEqual([["documents:large"]])
 })

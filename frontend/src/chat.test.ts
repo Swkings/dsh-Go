@@ -670,10 +670,10 @@ it("appends an Android share after restoring the new-chat draft and keeps the cu
   expect(await chat.appendSharedText("/example\nhttps://example.invalid/", () => true)).toBe("")
   expect(find<HTMLTextAreaElement>("textarea").value).toBe("existing chat")
   chat.open("")
-  expect(find<HTMLTextAreaElement>("textarea").value).toBe("saved\n\n/example\nhttps://example.invalid/")
+  expect(find<HTMLTextAreaElement>("textarea").value).toBe("saved  \n\n/example\nhttps://example.invalid/")
   await chat.flushDrafts()
   expect(api.saveDrafts.mock.calls).toEqual([
-    ["owner", [{ id: "", text: "saved\n\n/example\nhttps://example.invalid/", setup }]],
+    ["owner", [{ id: "", text: "saved  \n\n/example\nhttps://example.invalid/", setup }]],
   ])
   expect(api.send).not.toHaveBeenCalled()
   expect(api.create).not.toHaveBeenCalled()
