@@ -64,19 +64,20 @@ func (c legacyIdentity) matchesStateComposition(host storyObject, refs map[strin
 		}
 		owners[path] = field
 	}
-	match := func(path, binding, sourcePath string) bool {
-		field := owners[path]
-		delete(owners, path)
-		return stateEqual(field, storyObject{"path": path, "winner": refs[binding], "sourcePath": sourcePath, "shadowed": []any{}})
+	match := func(field packStateField) bool {
+		old := owners[field.path]
+		delete(owners, field.path)
+		return field.matchesLegacyOwner(old, refs)
 	}
 	if version, explicit := host["v"]; explicit {
-		if !match("/v", "", "/v") {
+		if !match(packStateField{path: "/v", sourcePath: "/v"}) {
 			return false
 		}
 		effective["v"] = version
 	}
 	for _, field := range actual.fields {
-		if len(field.shadowed) != 0 || !match(field.path, field.bindingID, field.sourcePath) {
+		// Only event compositions verify each displaced schema as public.
+		if len(field.shadowed) != 0 && cfg.events == nil || !match(field) {
 			return false
 		}
 	}
@@ -90,4 +91,14 @@ func (c legacyIdentity) matchesStateComposition(host storyObject, refs map[strin
 		rules = append(rules, fact)
 	}
 	return len(owners) == 0 && stateEqual(effective, x["effective"]) && stateEqual(rules, state["rules"])
+}
+
+func (f packStateField) matchesLegacyOwner(row storyObject, refs map[string]storyObject) bool {
+	shadowed := make([]any, len(f.shadowed))
+	for i, prior := range f.shadowed {
+		shadowed[i] = refs[prior]
+	}
+	return stateEqual(row, storyObject{
+		"path": f.path, "winner": refs[f.bindingID], "sourcePath": f.sourcePath, "shadowed": shadowed,
+	})
 }

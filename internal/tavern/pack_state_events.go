@@ -2,34 +2,59 @@ package tavern
 
 import (
 	"maps"
+	"slices"
 	"strings"
 )
 
-// Each explicit schema root owns its subtree. The card or a single root
-// binding defines the base. Child patches may add fields but never replace
-// one, nor override another source's initialization or summary.
-func (s packStateSnapshot) eventOwners(state packStateComposition) map[string]string {
+// A replacement may hide the very constraint that made the old value
+// private. Inspect original declarations as well as the effective schema.
+func publicEventPatch(node any) bool {
+	var compiler stateSchemaCompiler
+	root := compiler.compile(node, "/schema", 0)
+	return compiler.limit == nil && ordinaryEventState(root)
+}
+
+// Only the card or one binding can own the root, initialization and summary.
+// A child override retains its winner and all displaced sources in order.
+func (s packStateSnapshot) eventOwners(state packStateComposition) map[string][]string {
 	if s.Story != nil {
 		return nil
 	}
 	const schema = "/state/schema"
-	owners := map[string]string{}
+	owners := map[string][]string{}
+	overrides := false
 	for _, field := range state.fields {
 		if field.path != schema && !strings.HasPrefix(field.path, schema+"/") {
 			continue
 		}
-		if len(field.shadowed) != 0 {
+		overrides = overrides || len(field.shadowed) != 0
+		owners[field.path] = append([]string{field.bindingID}, field.shadowed...)
+	}
+	root := owners[schema]
+	if len(root) != 1 || (root[0] == "") != (s.Host != nil) {
+		return nil
+	}
+	if overrides && s.Host != nil {
+		host, _ := storyJSON(s.Host).(storyObject)
+		if !publicEventPatch(host["schema"]) {
 			return nil
 		}
-		owners[field.path] = field.bindingID
-	}
-	root, ok := owners[schema]
-	if !ok || (root == "") != (s.Host != nil) {
-		return nil
 	}
 	for _, row := range s.Bindings {
 		own, _ := storyJSON(row.State).(storyObject)
-		if row.BindingID != root {
+		patches := packRows(storyJSON(row.SchemaPatches))
+		if overrides {
+			for _, patch := range patches {
+				if !publicEventPatch(patch["node"]) {
+					return nil
+				}
+				// An explicit parent patch removes lower child paths from
+				// fieldSources. Keep the original paths for branch adoption.
+				path := "/schemaPatches" + patch["path"].(string)
+				owners[path] = append(owners[path], row.BindingID)
+			}
+		}
+		if row.BindingID != root[0] {
 			for key := range own {
 				if key != "rules" {
 					return nil
@@ -40,7 +65,6 @@ func (s packStateSnapshot) eventOwners(state packStateComposition) map[string]st
 		// Compare against the original root patch, before child fields
 		// from later declarations were attached to the effective schema.
 		if raw, declared := own["schema"]; declared {
-			patches := packRows(storyJSON(row.SchemaPatches))
 			if len(patches) != 1 || patches[0]["path"] != "" || !stateEqual(raw, patches[0]["node"]) {
 				return nil
 			}
@@ -88,7 +112,7 @@ func (cfg *packEventConfig) configID() string {
 func (cfg *packStateConfig) sameEventState(previous *packStateConfig, saved fields) bool {
 	a := previous.snapshot.eventOwners(previous.composition)
 	b := cfg.snapshot.eventOwners(cfg.composition)
-	if a == nil || !maps.Equal(a, b) || !stateEqual(storyJSON(previous.snapshot.Host), storyJSON(cfg.snapshot.Host)) {
+	if a == nil || !maps.EqualFunc(a, b, slices.Equal[[]string]) || !stateEqual(storyJSON(previous.snapshot.Host), storyJSON(cfg.snapshot.Host)) {
 		return false
 	}
 	for id, prior := range previous.active {
