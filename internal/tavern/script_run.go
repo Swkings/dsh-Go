@@ -41,6 +41,11 @@ func (t tree) scriptSnapshot(s Script, key scriptSelection) (scriptvm.Input, err
 		MessageReceived: key.reply != "", MessageSent: key.sent != "",
 		Variables: variables, Messages: []scriptvm.Message{},
 	}
+	// The helper reads the owner's whole declaration. Visibility and button
+	// enablement remain independent host-side checks for each press.
+	for _, button := range s.Buttons {
+		in.Buttons = append(in.Buttons, scriptvm.Button(button))
+	}
 	for i := t[0].Next; i != 0; i = t[i].Next {
 		n := t[i]
 		if n.visible() {

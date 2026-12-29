@@ -1,6 +1,6 @@
 (input => {
   "use strict"
-  const { ID, Name, Button, MessageReceived, MessageSent, PanelButtons, Content, Messages, Variables } = input
+  const { ID, Name, Button, Buttons, MessageReceived, MessageSent, PanelButtons, Content, Messages, Variables } = input
   const rows = Messages || []
   function clone(value) {
     if (value === undefined || value === null || typeof value === "string" || typeof value === "boolean") return value
@@ -131,6 +131,10 @@
   // One VM owns one script. These names are local, never subscriptions to
   // the host's lifecycle or a way to request another button from it.
   const handlers = new Map()
+  function getScriptButtons(id) {
+    if (id != null && String(id) !== ID) throw new Error()
+    return clone(Buttons || [])
+  }
   const getButtonEvent = name => "dsh_button__" + ID + "__" + name
   function eventKey(name) {
     const text = String(name)
@@ -196,6 +200,8 @@
   }
   const TavernHelper = {
     getScriptId: () => ID, getScriptName: () => Name,
+    // Tavern Helper's script identity string. No frame or page object.
+    getIframeName: () => "TH-script--" + Name + "--" + ID, getScriptButtons,
     getButtonEvent, eventOnButton, eventOn, eventOnce, eventMakeFirst, eventMakeLast,
     eventRemoveListener, eventClearEvent, eventClearListener, eventClearAll, eventEmit, eventEmitAndWait, tavern_events,
     getChatMessages, getLastMessageId, getContext: SillyTavern.getContext,

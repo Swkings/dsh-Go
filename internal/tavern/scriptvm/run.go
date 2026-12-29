@@ -21,10 +21,16 @@ type Message struct {
 	Message string `json:"message"`
 }
 
+type Button struct {
+	Name    string `json:"name"`
+	Visible bool   `json:"visible"`
+}
+
 type Input struct {
 	ID, Name, Content, Button string
-	MessageReceived           bool `json:",omitempty"`
-	MessageSent               bool `json:",omitempty"`
+	MessageReceived           bool     `json:",omitempty"`
+	MessageSent               bool     `json:",omitempty"`
+	Buttons                   []Button `json:",omitempty"`
 	Messages                  []Message
 	Variables                 map[string]any
 }
