@@ -789,3 +789,153 @@ it("consumes silent microphone frames locally and disconnects every node on rele
   expect(tap.disconnect).toHaveBeenCalledOnce()
   expect(tap.onaudioprocess).toBeNull()
 })
+
+async function keepCalling() {
+  const bridge = { postMessage: vi.fn(), onmessage: null as ((event: MessageEvent<string>) => void) | null }
+  vi.stubGlobal("dshVoiceBackground", bridge)
+  began()
+  await vi.waitFor(() => expect(get(".call-dialog .primary")).not.toBeNull())
+  const keep = document.querySelectorAll<HTMLInputElement>(".call-dialog input[type=checkbox]")[1]
+  expect(keep.checked).toBe(false)
+  expect(get(".call-dialog").textContent).toContain("自动发送和朗读")
+  keep.click()
+  get(".call-dialog .primary").click()
+  await vi.waitFor(() => expect(bridge.postMessage).toHaveBeenCalledOnce())
+  expect(mic).not.toHaveBeenCalled()
+  const id = bridge.postMessage.mock.calls[0][0].split(":")[1]
+  const emit = (op: string) => bridge.onmessage!(new MessageEvent("message", { data: op + ":" + id }))
+  return { bridge, id, emit }
+}
+
+async function recognizingAndroid() {
+  const task = pending<string>()
+  service.SpeechTranscribe.mockReturnValue(task.promise)
+  const { bridge, id, emit } = await keepCalling()
+  emit("ready")
+  await vi.waitFor(() => expect(bridge.postMessage).toHaveBeenLastCalledWith("listen:" + id + ":1"))
+  function block(sample: number) {
+    const data = btoa(String.fromCharCode(0, sample).repeat(1600))
+    bridge.onmessage!(new MessageEvent("message", { data: "pcm:" + id + ":1:" + data }))
+  }
+  block(64)
+  block(64)
+  for (let i = 0; i < 10; i++) block(0)
+  await vi.waitFor(() => expect(bridge.postMessage).toHaveBeenLastCalledWith("confirm:" + id + ":2"))
+  expect(service.SpeechTranscribe).not.toHaveBeenCalled()
+  bridge.onmessage!(new MessageEvent("message", { data: "confirmed:" + id + ":2" }))
+  await vi.waitFor(() => expect(service.SpeechTranscribe).toHaveBeenCalledOnce())
+  return { task, bridge, id, emit }
+}
+
+it("discards in-flight speech on a local Android mute before the asynchronous native receipt", async () => {
+  const { task, bridge, id, emit } = await recognizingAndroid()
+  const button = get(".voice-call button[aria-label=静音]")
+  button.click()
+  expect(button.disabled).toBe(true)
+  button.click()
+  task.resolve("discard before the native receipt")
+  await task.promise
+  await Promise.resolve()
+  expect(task.promise.cancel).toHaveBeenCalledOnce()
+  expect(service.SpeechSend).not.toHaveBeenCalled()
+  expect(bridge.postMessage).toHaveBeenCalledWith("mute:" + id)
+  emit("unmuted")
+  expect(button.disabled).toBe(true)
+  emit("muted")
+  expect(button.disabled).toBe(false)
+  get(".voice-call button[aria-label=取消静音]").click()
+  expect(bridge.postMessage).toHaveBeenCalledWith("unmute:" + id)
+  expect(bridge.postMessage).not.toHaveBeenCalledWith("listen:" + id + ":3")
+  emit("unmuted")
+  expect(bridge.postMessage).toHaveBeenLastCalledWith("listen:" + id + ":3")
+})
+
+it.each(["notification mute", "notification end", "session", "tool", "freeze"] as const)(
+  "drops late Android speech across %s",
+  async reason => {
+    const { task, bridge, id, emit } = await recognizingAndroid()
+    if (reason === "notification mute") {
+      emit("muted")
+      emit("unmuted")
+    } else if (reason === "notification end") emit("cancel")
+    else if (reason === "session") chat.open("other")
+    else if (reason === "tool") chat.leaveForeground()
+    else document.dispatchEvent(new Event("freeze"))
+    expect(task.promise.cancel).toHaveBeenCalledOnce()
+    task.resolve("must not send")
+    await task.promise
+    await Promise.resolve()
+    expect(service.SpeechSend).not.toHaveBeenCalled()
+    if (reason !== "notification mute") {
+      expect(bridge.postMessage).toHaveBeenLastCalledWith("stop:" + id)
+      expect(bridge.onmessage).toBeNull()
+    }
+  },
+)
+
+it("drops an Android permission request if the page hides before native ready", async () => {
+  const { bridge, id } = await keepCalling()
+  const late = bridge.onmessage!
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+  try {
+    chat.hideDocument()
+    document.dispatchEvent(new Event("visibilitychange"))
+    late(new MessageEvent("message", { data: "ready:" + id }))
+    await Promise.resolve()
+    expect(bridge.postMessage).toHaveBeenLastCalledWith("stop:" + id)
+    expect(bridge.onmessage).toBeNull()
+    expect(get(".voice-call")).toBeNull()
+  } finally {
+    hidden.mockRestore()
+  }
+})
+
+it("keeps only an acknowledged Android call while hidden and stops on native hangup", async () => {
+  const { bridge, id, emit } = await keepCalling()
+  emit("ready")
+  await vi.waitFor(() => expect(bridge.postMessage).toHaveBeenLastCalledWith("listen:" + id + ":1"))
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+  try {
+    chat.hideDocument()
+    document.dispatchEvent(new Event("visibilitychange"))
+    emit("muted")
+    expect(get(".voice-call").textContent).toContain("已静音")
+    emit("unmuted")
+    expect(bridge.postMessage).toHaveBeenLastCalledWith("listen:" + id + ":3")
+    emit("cancel")
+    expect(get(".voice-call")).toBeNull()
+    expect(bridge.postMessage).toHaveBeenLastCalledWith("stop:" + id)
+    expect(service.SpeechSend).not.toHaveBeenCalled()
+  } finally {
+    hidden.mockRestore()
+  }
+})
+
+it("ends a denied Android call without opening the browser microphone", async () => {
+  const { bridge, id, emit } = await keepCalling()
+  emit("denied")
+  await vi.waitFor(() => expect(notice()).toContain("允许麦克风和通话通知"))
+  expect(bridge.postMessage).toHaveBeenLastCalledWith("stop:" + id)
+  expect(mic).not.toHaveBeenCalled()
+})
+
+it.each(["ok", "cancel"] as const)(
+  "checks the recording interval on Android after recognition (%s)",
+  async result => {
+    const { task, bridge, id, emit } = await recognizingAndroid()
+    bridge.postMessage.mockClear()
+    task.resolve("only when authorized")
+    await vi.waitFor(() => expect(bridge.postMessage).toHaveBeenCalledWith("confirm:" + id + ":2"))
+    bridge.onmessage!(new MessageEvent("message", { data: "confirmed:" + id + ":1" }))
+    await Promise.resolve()
+    expect(service.SpeechSend).not.toHaveBeenCalled()
+    if (result === "ok") {
+      bridge.onmessage!(new MessageEvent("message", { data: "confirmed:" + id + ":2" }))
+      await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledOnce())
+    } else {
+      emit("cancel")
+      await Promise.resolve()
+      expect(service.SpeechSend).not.toHaveBeenCalled()
+    }
+  },
+)
