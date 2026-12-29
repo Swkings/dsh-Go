@@ -66,6 +66,8 @@ export interface TodoItem {
 }
 export interface ChatEvent {
   sessionId: string
+  pulse?: import("./runPulse").RunPulse
+  compacting?: boolean
   artifacts?: TurnArtifacts[] | null
   turns?: TurnBoundary[] | null
   marks?: TurnMark[] | null
@@ -79,6 +81,7 @@ export interface ChatEvent {
     | "resolved"
     | "status"
     | "activity"
+    | "pulse"
     | "inbox"
     | "commands"
     | "error"

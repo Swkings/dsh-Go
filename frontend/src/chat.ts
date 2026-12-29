@@ -22,7 +22,8 @@ import { Timeline } from "./timeline"
 import { TodoDock } from "./todos"
 import { GoalDock } from "./goalDock"
 import { ChatHistory } from "./chatHistory"
-import { ChatActivity, ChatUI } from "./chatUI"
+import { ChatActivity } from "./chatActivity"
+import { ChatUI } from "./chatUI"
 import { streamMarkdown } from "./streamMarkdown"
 import { Usage } from "./usage"
 import { SessionPanels } from "./sessionPanels"
@@ -70,7 +71,7 @@ export class Chat {
   private runningStatus = new ChatActivity(this.status)
   private chatUI = new ChatUI(hidden => {
     this.history.setHidden(hidden)
-    this.runningStatus.setHidden(!!hidden.activityStrip)
+    this.runningStatus.setHidden(!!hidden.activityStrip, !!hidden.whaleTail, hidden.tokenCount)
     this.todos.setHidden(!!hidden.todoPill)
     this.goal.setHidden(!!hidden.goalBar)
     this.panels.setHidden(!!hidden.pluginCapsule)
@@ -207,6 +208,7 @@ export class Chat {
 
   // A call handles document visibility itself. Navigation always hangs up.
   hideDocument() {
+    this.runningStatus.suspend(true)
     this.panels.close()
     this.settleSnapshot("")
     this.compaction.pause()
@@ -244,6 +246,7 @@ export class Chat {
   }
 
   enterForeground() {
+    this.runningStatus.suspend(!!this.root.hidden)
     if (!document.hidden && !this.root.hidden) this.compaction.resume()
   }
 
@@ -705,6 +708,7 @@ export class Chat {
   }
 
   private synchronizing() {
+    this.runningStatus.setRunning(false)
     this.composer.running(false)
     this.scope = ""
     this.panels.bind("", "")
@@ -745,7 +749,10 @@ export class Chat {
         this.synchronizing()
         break
       case "snapshot":
-        if (this.scope !== event.scope) this.usage.update()
+        if (this.scope !== event.scope) {
+          this.usage.update()
+          this.runningStatus.setRunning(false)
+        }
         this.scope = event.scope ?? ""
         this.panels.bind(this.active, this.cloud ? "" : this.scope)
         this.settleSnapshot(this.scope)
@@ -765,6 +772,8 @@ export class Chat {
         this.inbox.open(this.active, !!event.running)
         this.draft.replaceChildren()
         this.setRunning(!!event.running, event.toolActive)
+        this.runningStatus.idle(!!event.toolActive)
+        this.runningStatus.compact(!!event.compacting)
         this.bottom()
         break
       case "todos":
@@ -789,12 +798,20 @@ export class Chat {
       case "inbox":
         this.inbox.refresh()
         break
+      case "pulse":
+        if (event.scope && event.scope !== this.scope) break
+        if (event.pulse) this.runningStatus.observe(event.pulse)
+        else this.runningStatus.compact(!!event.compacting)
+        break
       case "activity":
+        if (event.pulse) this.runningStatus.observe(event.pulse)
+        else this.runningStatus.idle(!!event.toolActive)
         if (!event.toolActive) this.history.toolsIdle()
         this.activity(!!event.toolActive)
         break
       case "append":
         if (event.message?.role !== "command") {
+          this.runningStatus.idle(!!event.toolActive)
           this.activity(!!event.toolActive)
           this.draft.replaceChildren()
         }
@@ -804,6 +821,10 @@ export class Chat {
         break
       case "draft":
         if (event.message) {
+          if (event.pulse) this.runningStatus.observe(event.pulse)
+          else if (event.message.text || event.message.reasoning)
+            this.runningStatus.observe({ kind: event.message.text ? "writing" : "thinking" })
+          else this.runningStatus.idle(false)
           this.activity(!!event.message.text.trimStart())
           this.stream(event.message)
         }
@@ -846,6 +867,7 @@ export class Chat {
         this.setRunning(!!event.running, this.running && this.working, event.turnEnd)
         break
       case "error":
+        this.runningStatus.setRunning(false)
         this.status.textContent = maskSecrets(event.text || tr("无法同步对话"))
         break
       case "disconnected":
@@ -876,6 +898,9 @@ export class Chat {
   }
 
   private activity(working = this.working, end?: ChatEvent["turnEnd"]) {
+    this.runningStatus.pending(
+      this.requests.size ? (pendingQuestions(this.requests) ? "question" : "approval") : undefined,
+    )
     this.working = working
     updatePet(!this.running ? "idle" : working ? "working" : "thinking", this.requests.size > 0, end)
   }

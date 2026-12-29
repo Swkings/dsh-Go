@@ -1,0 +1,53 @@
+.run-activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.run-activity .truncate { min-width: 0; }
+.run-activity small { white-space: nowrap; font-size: 12px; }
+.run-tail {
+  width: 25px;
+  height: 20px;
+  flex: none;
+  overflow: hidden;
+  contain: paint;
+  color: var(--accent);
+  --rows: 4;
+  --row-time: 180ms;
+  --sheet: url("../../app/assets/whale/whale_2.png");
+}
+.run-tail[data-level="0"] { --row-time: 600ms; }
+.run-tail[data-level="1"] { --row-time: 360ms; }
+.run-tail[data-level="3"] {
+  --row-time: 120ms;
+  --sheet: url("../../app/assets/whale/whale_3.png");
+}
+.run-tail[data-level="4"] {
+  --row-time: 120ms;
+  --rows: 6;
+  --sheet: url("../../app/assets/whale/whale_4.png");
+}
+/* One row per six frames. Move the mask without redrawing the transcript. */
+.run-tail i {
+  display: block;
+  height: calc(100% * var(--rows));
+  animation: swim-rows calc(var(--row-time) * var(--rows)) steps(var(--rows)) infinite;
+}
+.run-tail i::before {
+  content: "";
+  display: block;
+  width: 600%;
+  height: 100%;
+  background-color: currentColor;
+  mask: var(--sheet) 0 0 / 100% 100% no-repeat;
+  animation: swim-frames var(--row-time) steps(6) infinite;
+}
+@keyframes swim-frames { to { transform: translateX(-100%); } }
+@keyframes swim-rows { to { transform: translateY(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .run-tail i, .run-tail i::before { animation: none; }
+  .run-tail i { height: 100%; }
+  .run-tail i::before { width: 100%; mask-image: url("../../app/assets/whale/whale_1.png"); }
+}

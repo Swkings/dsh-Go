@@ -1,5 +1,4 @@
 import { subscribe } from "./api"
-import { tr } from "./i18n"
 
 const optional = [
   "reasoningDetails",
@@ -82,31 +81,5 @@ export class ChatUI {
       active = false
       off()
     }
-  }
-}
-
-// Errors and retry controls share the status region. Hide only our own text.
-export class ChatActivity {
-  private label = document.createTextNode(tr("正在运行…"))
-  private hidden = false
-  private running = false
-
-  constructor(private status: HTMLElement) {}
-
-  relabel() {
-    this.label.data = tr("正在运行…")
-  }
-
-  setRunning(running: boolean) {
-    this.running = running
-    this.status.replaceChildren()
-    if (running && !this.hidden) this.status.append(this.label)
-  }
-
-  setHidden(hidden: boolean) {
-    if (this.hidden === hidden) return
-    this.hidden = hidden
-    if (hidden) this.label.remove()
-    else if (this.running && !this.status.hasChildNodes()) this.status.append(this.label)
   }
 }
