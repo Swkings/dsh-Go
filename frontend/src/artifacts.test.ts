@@ -4,7 +4,14 @@ import { ChatHistory } from "./chatHistory"
 import { applyLanguage } from "./i18n"
 import type { ChatEvent, Message } from "./api"
 
-const api = vi.hoisted(() => ({ history: vi.fn(), previewArtifact: vi.fn(), downloadArtifact: vi.fn() }))
+const ios = vi.hoisted(() => vi.fn(() => false))
+vi.mock("@wailsio/runtime", () => ({ System: { IsIOS: ios } }))
+const api = vi.hoisted(() => ({
+  history: vi.fn(),
+  previewArtifact: vi.fn(),
+  downloadArtifact: vi.fn(),
+  openArtifact: vi.fn(),
+}))
 vi.mock("./api", () => ({ api }))
 
 beforeAll(() => {
@@ -199,4 +206,70 @@ test("labels and details follow all six languages without confusing inferred lin
     find(".artifact-review header button").click()
   }
   expect(labels.size).toBe(6)
+})
+
+test("iOS system preview and app chooser only run on separate explicit actions", async () => {
+  ios.mockReturnValue(true)
+  historyOf({ artifacts: [group(2, 5, "/out/Price list.PDF")] })
+  find(".artifact-file").click()
+  expect(find(".artifact-review").textContent).toContain("系统预览不会遮挡敏感信息")
+  expect(api.openArtifact).not.toHaveBeenCalled()
+  api.openArtifact
+    .mockRejectedValueOnce(new Error("private detail"))
+    .mockRejectedValueOnce(new Error("private detail"))
+    .mockResolvedValueOnce(undefined)
+  find(".artifact-preview").click()
+  expect(find(".artifact-open-with").disabled).toBe(true)
+  expect(find(".artifact-save").disabled).toBe(true)
+  await vi.waitFor(() => expect(status().textContent).toContain("无法预览"))
+  expect(api.openArtifact).toHaveBeenCalledExactlyOnceWith("main", "first", 5, "/out/Price list.PDF", false)
+  find(".artifact-open-with").click()
+  await vi.waitFor(() => expect(status().textContent).toContain("无法用其他应用打开"))
+  expect(document.body.textContent).not.toContain("private detail")
+  expect(api.openArtifact).toHaveBeenLastCalledWith("main", "first", 5, "/out/Price list.PDF", true)
+  find(".artifact-open-with").click()
+  await vi.waitFor(() => expect(status().textContent).toBe(""))
+  expect(api.previewArtifact).not.toHaveBeenCalled()
+  expect(api.downloadArtifact).not.toHaveBeenCalled()
+  expect(document.querySelector("a,iframe,object,embed")).toBeNull()
+})
+
+test("system actions are limited to iOS PDF and Office files and cancelled on a scope change", async () => {
+  const history = historyOf({ artifacts: [group(2, 5, "quote.docx", "active.html", "archive.zip", "slides.ppt")] })
+  find(".artifact-file").click()
+  expect(document.querySelector(".artifact-preview,.artifact-open-with")).toBeNull()
+  find(".artifact-review header button").click()
+  ios.mockReturnValue(true)
+  const files = document.querySelectorAll<HTMLButtonElement>(".artifact-file")
+  for (const index of [1, 2]) {
+    files[index].click()
+    expect(document.querySelector(".artifact-open-with")).toBeNull()
+    find(".artifact-review header button").click()
+  }
+  const cancel = vi.fn()
+  let resolve!: () => void
+  const deferred = new Promise<void>(finish => (resolve = finish))
+  api.openArtifact.mockReturnValueOnce(Object.assign(deferred, { cancel }))
+  files[3].click()
+  find(".artifact-open-with").click()
+  history.snapshot({ type: "snapshot", sessionId: "main", scope: "rotated", messages: [] })
+  expect(cancel).toHaveBeenCalledOnce()
+  resolve()
+  await deferred
+  expect(document.querySelector("dialog")).toBeNull()
+})
+
+test("all six languages identify the iOS system actions and disclose original file access", async () => {
+  ios.mockReturnValue(true)
+  const history = historyOf({ artifacts: [group(2, 5, "book.xlsx")] })
+  const labels = [".artifact-preview", ".artifact-open-with", ".artifact-body > small"]
+  const seen = labels.map(() => new Set<string>())
+  for (const language of ["zh", "en", "es", "ja", "ko", "ru"]) {
+    await applyLanguage(language)
+    history.relabel()
+    find(".artifact-file").click()
+    labels.forEach((selector, i) => seen[i].add(find(selector).textContent))
+    find(".artifact-review header button").click()
+  }
+  for (const translations of seen) expect(translations.size).toBe(6)
 })
