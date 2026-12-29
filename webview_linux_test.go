@@ -76,6 +76,16 @@ func TestWebView(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(skills, "project-guide.md"), []byte(skill), 0600); err != nil {
 		t.Fatal(err)
 	}
+	uiSkill := filepath.Join(skills, "dsh-go-ui")
+	if err := os.Mkdir(uiSkill, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(uiSkill, "SKILL.md"), []byte("---\nname: dsh-go-ui\ndescription: UI fixture\n---\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(workspace, ".dsh", "dsh-go"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(workspace, "webview.txt"), []byte("native file read"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -651,6 +661,19 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 						w.Write(data)
 					case "/test-workspace":
 						w.Write([]byte(workspace))
+					case "/test-hide-footer", "/test-restore-footer":
+						file := filepath.Join(workspace, ".dsh", "dsh-go", "ui.json")
+						var err error
+						if r.URL.Path == "/test-hide-footer" {
+							err = os.WriteFile(file, []byte(`{"version":1,"hide":["turnFooter"]}`), 0600)
+						} else {
+							err = os.Remove(file)
+						}
+						if err != nil {
+							w.WriteHeader(http.StatusInternalServerError)
+						} else {
+							io.WriteString(w, "ok")
+						}
 					case "/test-file-change":
 						if err := os.WriteFile(filepath.Join(workspace, "webview.txt"), []byte("updated by native Host"), 0600); err != nil {
 							w.WriteHeader(http.StatusInternalServerError)
@@ -689,7 +712,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"guide draft", "profile preview", "profile readback", "profile code roundtrip", "default permission roundtrip", "discover and save provider", "remove provider key and route", "create disabled MCP", "find disabled MCP", "probe disabled MCP", "enable and remove MCP", "restore Agent preset",
 			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "workspace group and pin readback", "recent folder", "session rename", "pin and archive",
 			"workspace archive actions",
-			"timeline checkpoint", "list skill sessions", "load project skills", "read skill details", "open skill target", "apply project skill to draft", "open workspace references", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "session usage", "native panel scoped to the current chat", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
+			"timeline checkpoint", "list skill sessions", "load project skills", "read skill details", "open skill target", "apply project skill to draft", "open workspace references", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "hide turn footer", "restore turn footer", "session usage", "native panel scoped to the current chat", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
 			"confirm plugin removal", "verify plugin removal", "native usage panel", "browse bundled market", "inspect local plugin archive", "compare installed plugins",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
 		}[step.Load()])

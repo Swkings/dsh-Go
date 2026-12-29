@@ -1195,6 +1195,14 @@
   if (!trace.querySelector(".turn-steps li") || trace.textContent.includes("消息预览测试")) return
   trace.close()
   await step()
+  const displayed = await wait(".history .dsh-plugin-view", "东京 · 今天")
+  if ((await (await fetch("/test-hide-footer", { method: "POST" })).text()) !== "ok") return
+  while (document.querySelector(".history .turn-footnote")) await new Promise((resolve) => setTimeout(resolve, 50))
+  await step()
+  if ((await (await fetch("/test-restore-footer", { method: "POST" })).text()) !== "ok") return
+  await wait(".history .turn-footnote")
+  if (!displayed.isConnected) return
+  await step()
   ;(await wait(".composer .usage-trigger:not([hidden])")).click()
   const usage = await wait(".usage-dialog[open]", "累计输入")
   await wait(".usage-dialog[open] dt", "对话轮数")
