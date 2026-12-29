@@ -310,7 +310,18 @@ export interface UploadTarget {
     "hostName": string;
 }
 
+export interface WorkspaceOrganization {
+    "pinned"?: string[] | null;
+    "groups"?: { [_ in string]?: string } | null;
+    "recent"?: string[] | null;
+}
+
 export interface WorkspaceSelection {
     "scope": string;
     "workspaceId": string;
+
+    /**
+     * Omitted by selection-only callers. An explicit empty object clears the layout.
+     */
+    "organization"?: WorkspaceOrganization | null;
 }

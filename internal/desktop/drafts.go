@@ -53,13 +53,14 @@ type drafts struct {
 
 // Text eviction must leave the other per-Host data in this encrypted record intact.
 type draftArchive struct {
-	Texts     []savedDraft                `json:"texts"`
-	Replies   map[string]ReplyIndex       `json:"replyVersions"`
-	Seen      map[string]savedSessionSeen `json:"sessionSeen,omitempty"`
-	Workspace map[string]string           `json:"workspaceSelection,omitempty"`
-	Folders   map[string][]SessionFolder  `json:"sessionFolders,omitempty"`
-	ByCreated map[string]bool             `json:"sessionSortCreated,omitempty"`
-	Created   map[string]map[string]int64 `json:"sessionCreated,omitempty"`
+	Texts        []savedDraft                     `json:"texts"`
+	Replies      map[string]ReplyIndex            `json:"replyVersions"`
+	Seen         map[string]savedSessionSeen      `json:"sessionSeen,omitempty"`
+	Workspace    map[string]string                `json:"workspaceSelection,omitempty"`
+	Organization map[string]WorkspaceOrganization `json:"workspaceOrganization,omitempty"`
+	Folders      map[string][]SessionFolder       `json:"sessionFolders,omitempty"`
+	ByCreated    map[string]bool                  `json:"sessionSortCreated,omitempty"`
+	Created      map[string]map[string]int64      `json:"sessionCreated,omitempty"`
 }
 
 func (d *drafts) read() (draftArchive, error) {
@@ -80,7 +81,7 @@ func (d *drafts) read() (draftArchive, error) {
 
 func (d *drafts) write(record draftArchive) error {
 	var payload any = record.Texts
-	if len(record.Replies) != 0 || len(record.Seen) != 0 || len(record.Workspace) != 0 ||
+	if len(record.Replies) != 0 || len(record.Seen) != 0 || len(record.Workspace) != 0 || len(record.Organization) != 0 ||
 		len(record.Folders) != 0 || len(record.ByCreated) != 0 || len(record.Created) != 0 {
 		// Older clients require a replyVersions object in this format.
 		if record.Replies == nil {

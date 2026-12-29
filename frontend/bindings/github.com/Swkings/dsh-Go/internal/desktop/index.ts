@@ -45,5 +45,6 @@ export type {
     SpeechTarget,
     SpeechVoiceTarget,
     UploadTarget,
+    WorkspaceOrganization,
     WorkspaceSelection
 } from "./models.js";
