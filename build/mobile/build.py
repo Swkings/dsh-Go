@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import engine
+import ios_dictation
 import ios_replay
 import ios_share
 import ios_widget
@@ -198,10 +199,10 @@ def ios_host(stage):
     # Vite's default production WebKit target is Safari 16.4.
     info.update(CFBundleExecutable="dsh-go", MinimumOSVersion="16.4",
                 NSLocalNetworkUsageDescription="连接你选择的局域网 DSH 主机。",
-                NSMicrophoneUsageDescription="Used for voice input when you choose to record.",
                 NSPhotoLibraryUsageDescription="将你选中的图片发送给 DSH。")
     ios_replay.install(ROOT, app, info)
     ios_widget.install(info)
+    ios_dictation.install(info)
     (app / "Info.plist").write_bytes(plistlib.dumps(info))
     return app, info, overlay(source, "ios")
 
@@ -242,6 +243,7 @@ def ios(stage, target, embedded):
     entitlements = ios_share.prepare(info, stage)
     ios_share.package(run, sdk, sysroot, triple, bundle, info, entitlements)
     ios_widget.package(run, sdk, sysroot, triple, bundle, info, entitlements)
+    ios_dictation.package(bundle)
     (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
     run(*xcrun, "ibtool", "--minimum-deployment-target", version, "--target-device", "iphone",
         "--target-device", "ipad", "--compile", bundle / "LaunchScreen.storyboardc", source / "LaunchScreen.storyboard")

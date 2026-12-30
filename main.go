@@ -67,6 +67,7 @@ func main() {
 			window.OnWindowEvent(events.IOS.WebViewDidStartNavigation, func(*application.WindowEvent) {
 				mobile.DiscardRecording()
 				mobile.StopSystemSpeech()
+				mobile.StopDictation()
 			})
 		})
 		window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {

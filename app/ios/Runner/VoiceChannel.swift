@@ -1,10 +1,10 @@
 import AVFoundation
+import Speech
 
 typealias VoiceEmit = ([String: Any]) -> Void
 
 #if !DSH_WAILS_RECORDER
 import Flutter
-import Speech
 import UIKit
 
 // dsh/voice and its events, after android/.../voice/VoicePlugin.kt: the system's
@@ -179,20 +179,28 @@ final class VoiceChannel: NSObject, FlutterStreamHandler {
   }
 }
 
+#else
+private func onMain(_ work: @escaping () -> Void) {
+  DispatchQueue.main.async(execute: work)
+}
+#endif
+
 // MARK: - The system's recognizer
 
-private final class RecognizerSession: VoiceSession {
+final class RecognizerSession {
   let audioFailure = 3
 
   private let recognizer: SFSpeechRecognizer
+  private let requireDevice: Bool?
   private let emit: VoiceEmit
   private let microphone = Microphone()
   private let request = SFSpeechAudioBufferRecognitionRequest()
   private var task: SFSpeechRecognitionTask?
   private var over = false
 
-  init(recognizer: SFSpeechRecognizer, emit: @escaping VoiceEmit) {
+  init(recognizer: SFSpeechRecognizer, requireDevice: Bool? = nil, emit: @escaping VoiceEmit) {
     self.recognizer = recognizer
+    self.requireDevice = requireDevice
     self.emit = emit
     microphone.onRevoked = { [weak self] in
       guard let self, !self.over else { return }
@@ -205,7 +213,7 @@ private final class RecognizerSession: VoiceSession {
   func start() throws {
     request.shouldReportPartialResults = true
     // On the phone when it can be: what's said stays here.
-    request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+    request.requiresOnDeviceRecognition = requireDevice ?? recognizer.supportsOnDeviceRecognition
     try microphone.start { [request = self.request, emit = self.emit] buffer in
       request.append(buffer)
       let level = inputLevel(buffer)
@@ -217,13 +225,13 @@ private final class RecognizerSession: VoiceSession {
   }
 
   /// The final text arrives as an event, as it does on Android.
-  func finish(_ result: @escaping FlutterResult) {
+  func finishRecognition() {
     microphone.stop()
     request.endAudio()
-    result(nil)
   }
 
   func discard() {
+    guard !over else { return }
     over = true
     microphone.stop()
     request.endAudio()
@@ -254,6 +262,14 @@ private final class RecognizerSession: VoiceSession {
     case 203: return 2  // Retry: the service couldn't be reached.
     default: return 5
     }
+  }
+}
+
+#if !DSH_WAILS_RECORDER
+extension RecognizerSession: VoiceSession {
+  func finish(_ result: @escaping FlutterResult) {
+    finishRecognition()
+    result(nil)
   }
 }
 

@@ -160,20 +160,22 @@ extension WailsRecorder {
     return nil
   }
 
+  @MainActor static func askMicrophone(_ done: @escaping (Bool) -> Void) {
+    let session = AVAudioSession.sharedInstance()
+    switch session.recordPermission {
+    case .granted: done(true)
+    case .denied: done(false)
+    default:
+      session.requestRecordPermission { granted in
+        DispatchQueue.main.async { done(granted) }
+      }
+    }
+  }
+
   @MainActor static let shared: WailsRecorder = {
     let recorder = WailsRecorder(foreground: {
       UIApplication.shared.isProtectedDataAvailable && page != nil
-    }, permission: { done in
-      let session = AVAudioSession.sharedInstance()
-      switch session.recordPermission {
-      case .granted: done(true)
-      case .denied: done(false)
-      default:
-        session.requestRecordPermission { granted in
-          DispatchQueue.main.async { done(granted) }
-        }
-      }
-    }, make: { seconds, emit in
+    }, permission: { done in askMicrophone(done) }, make: { seconds, emit in
       // A WebKit call owns its own audio session outside the coordinator.
       guard let page, page.microphoneCaptureState == .none else { throw IOSAudioSessionFailure.busy }
       IOSAudioSessionCoordinator.shared.retry(userInitiated: true)
@@ -195,6 +197,9 @@ extension WailsRecorder {
 public func dshRecord(_ command: UnsafePointer<CChar>, _ key: UnsafePointer<CChar>, _ seconds: Int32, _ ticket: UInt) {
   let action = String(cString: command), id = String(cString: key)
   DispatchQueue.main.async {
+    if action == "start", WailsDictation.shared.busy {
+      return dsh_record_reply(ticket, "speech/busy", 0, nil)
+    }
     WailsRecorder.shared.run(action, id: id, seconds: Int(seconds)) { error, length, wave in
       guard ticket != 0 else { return }
       if let wave {

@@ -196,6 +196,7 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 	old, previous, agents := s.client, s.tunnel, s.paired
 	mobile.DiscardRecording()
 	mobile.StopSystemSpeech()
+	mobile.StopDictation()
 	s.client, s.tunnel = next, tunnel
 	s.draftScope = newDraftScope(owner)
 	s.connectionGeneration++

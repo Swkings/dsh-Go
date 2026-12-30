@@ -73,6 +73,7 @@ def link(source, stage, bundle, archive, sdk, sysroot, triple, libs, *, embedded
                     "-D", "DSH_WAILS_RECORDER", "-import-objc-header", ROOT / "build/mobile/iosRecorder.h",
                     RUNNER / "PetOverlay/PetOverlayState.swift", RUNNER / "IOSAudioSessionCoordinator.swift",
                     RUNNER / "VoiceChannel.swift", ROOT / "build/mobile/iosRecorder.swift", audio,
+                    ROOT / "build/mobile/iosDictation.swift", "-framework", "Speech",
                     "-D", "DSH_WAILS_SPEECH", RUNNER / "IOSCompanionVoice.swift", ROOT / "build/mobile/iosSpeech.swift",
                     ROOT / "build/mobile/iosWidget.swift", main, "-Xlinker", "-force_load", "-Xlinker", archive,
                     *libs, "-framework", "WidgetKit", "-lresolv", "-o", bundle / "dsh-go"], check=True)

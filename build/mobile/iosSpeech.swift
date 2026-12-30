@@ -71,7 +71,7 @@ private extension WailsSpeech {
     let speech = WailsSpeech(engine: .system(), available: {
       guard UIApplication.shared.isProtectedDataAvailable, let page = WailsRecorder.page else { return false }
       // The foreground WebKit call is outside the native audio coordinator.
-      return page.microphoneCaptureState == .none && !WailsRecorder.shared.busy
+      return page.microphoneCaptureState == .none && !WailsRecorder.shared.busy && !WailsDictation.shared.busy
     }, reply: { ticket, error in
       dsh_speech_reply(ticket, error)
     })

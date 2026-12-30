@@ -870,6 +870,14 @@ export function SpeechCreate(generation: string, workspaceID: string): $Cancella
     return $Call.ByID(552558355, generation, workspaceID);
 }
 
+/**
+ * Probe carries no authorization. A start must name the route the user
+ * confirmed, and iOS rechecks that route after all permission prompts.
+ */
+export function SpeechDictation(generation: string, id: string, action: string, language: string): $CancellablePromise<string> {
+    return $Call.ByID(3992697944, generation, id, action, language);
+}
+
 export function SpeechFollow(generation: string): $CancellablePromise<void> {
     return $Call.ByID(238056950, generation);
 }
