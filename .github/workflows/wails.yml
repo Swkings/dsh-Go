@@ -21,6 +21,8 @@ on:
       - 'app/lib/companion/companion_pack.dart'
       - 'app/lib/companion/social/social_card_codec.dart'
       - 'app/lib/l10n/parts/phone_skill_*.arb'
+      - 'app/lib/l10n/parts/state_*.arb'
+      - 'app/lib/l10n/parts/hive_*.arb'
       - 'app/lib/l10n/parts/companion_*.arb'
       - 'market/plugins/**'
       - 'market/policy.json'
@@ -47,6 +49,7 @@ on:
       - 'app/ios/ShareExtension/**'
       - 'app/ios/CompanionWidget/**'
       - 'app/ios/Runner/Info.plist'
+      - 'app/ios/Runner/*.lproj/InfoPlist.strings'
       - 'app/ios/Runner/Assets.xcassets/AppIcon.appiconset/**'
       - 'app/windows/runner/resources/app_icon.ico'
       - 'app/windows/runner/runner.exe.manifest'
@@ -232,12 +235,14 @@ jobs:
           python3 -B build/mobile/ios_speech_test.py
           python3 -B build/mobile/ios_dictation_test.py
           python3 -B build/mobile/ios_shortcuts_test.py
+          python3 -B build/mobile/ios_chat_alerts_test.py
       - name: Compile Android hosts and run JVM tests
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           python3 -B build/mobile/shortcuts_test.py
           python3 -B build/mobile/camera_test.py
+          python3 -B build/mobile/chat_alerts_test.py
           python3 build/mobile/build.py android arm64
           python3 build/mobile/build.py engine-check arm64
 
