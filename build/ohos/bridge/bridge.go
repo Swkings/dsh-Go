@@ -116,6 +116,8 @@ func permitted(name string, args []json.RawMessage) bool {
 		// pairedAgent's session-scoped routes may reach it from ArkWeb.
 		var route string
 		return len(args) == 2 && json.Unmarshal(args[0], &route) == nil && (route == "paired" || route == "paired-info")
+	case "ReadPullRequest":
+		return len(args) == 2
 	case "CanDelete":
 		return len(args) == 1
 	case "Delete":
