@@ -5,7 +5,11 @@ package vault
 import "github.com/wailsapp/wails/v3/pkg/application"
 
 func (r Record) Read() ([]byte, error) {
-	value, found, err := application.Mobile.SecureGet(string(r))
+	key, err := r.account()
+	if err != nil {
+		return nil, err
+	}
+	value, found, err := application.Mobile.SecureGet(key)
 	if err != nil {
 		return nil, ErrUnavailable
 	}
@@ -16,14 +20,22 @@ func (r Record) Read() ([]byte, error) {
 }
 
 func (r Record) Write(data []byte) error {
-	if application.Mobile.SecureSet(string(r), string(data)) != nil {
+	key, err := r.account()
+	if err != nil {
+		return err
+	}
+	if application.Mobile.SecureSet(key, string(data)) != nil {
 		return ErrUnavailable
 	}
 	return nil
 }
 
 func (r Record) Delete() error {
-	if application.Mobile.SecureDelete(string(r)) != nil {
+	key, err := r.account()
+	if err != nil {
+		return err
+	}
+	if application.Mobile.SecureDelete(key) != nil {
 		return ErrUnavailable
 	}
 	return nil
