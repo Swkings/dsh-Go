@@ -16,7 +16,7 @@ class DictationTest(unittest.TestCase):
     def test_permission_locales(self):
         info = {}
         voice.install(info)
-        keys = {"NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"}
+        keys = {"NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"}
         self.assertEqual(set(info), keys)
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp)

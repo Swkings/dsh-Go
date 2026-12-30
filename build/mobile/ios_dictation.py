@@ -1,11 +1,11 @@
-"""Keep the Wails host's two voice permission prompts in sync with Runner."""
+"""Keep the Wails host's camera and voice permission prompts in sync with Runner."""
 
 from pathlib import Path
 import plistlib
 import re
 
 RUNNER = Path(__file__).resolve().parents[2] / "app/ios/Runner"
-KEYS = ("NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription")
+KEYS = ("NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription")
 
 
 def install(info):
