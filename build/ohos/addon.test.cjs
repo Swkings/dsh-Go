@@ -92,7 +92,9 @@ function preferences(read) {
 }
 
 const target = launch.startsWith("{") ? JSON.parse(launch) : null
-if (target?.ssh) {
+if (target?.cloud) {
+  require("./cloud.test.cjs")(drafts, target)
+} else if (target?.ssh) {
   test("a verified SSH key survives reload and rejects a changed host before password auth", {timeout: 20000}, async t => {
     const {ssh, fingerprint} = target
     const {document, vault} = await drafts(t)

@@ -82,6 +82,8 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 		ForegroundNotes:   nativeStore{ctx, b, "notes"},
 		Computers:         nativeStore{ctx, b, "pair"},
 		SSH:               nativeStore{ctx, b, "ssh"},
+		CloudAccount:      nativeStore{ctx, b, "cloud"},
+		Compactions:       nativeStore{ctx, b, "compact"},
 		PhoneSSH:          true,
 		ExportFile:        b.exporter(ctx),
 		Recorder:          b.recorder(ctx),
@@ -127,6 +129,17 @@ func permitted(name string, args []json.RawMessage) bool {
 		return len(args) == 0
 	case "ConnectLegacyPair":
 		return len(args) == 5
+	case "CloudState", "CloudHosts":
+		return len(args) == 0
+	case "CloudProviders", "CloudAwaitQR", "CloudRefresh", "CloudLogout", "CloudPollPairing",
+		"CloudCancelPairing", "WatchCloud", "ReconnectCloud":
+		return len(args) == 1
+	case "CloudForgetHost", "CloudRemoveHost", "CloudClaimPairing", "ConnectCloud":
+		return len(args) == 2
+	case "CloudStartQR", "CloudResolvePairing", "Compaction":
+		return len(args) == 3
+	case "CloudLogin":
+		return len(args) == 4
 	case "TavernPreviewMigration":
 		return len(args) == 1 && string(args[0]) == "true"
 	case "Agent":

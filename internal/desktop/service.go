@@ -92,6 +92,8 @@ type Service struct {
 // the desktop keyring. The host sets these once when creating a document.
 type Platform struct {
 	Drafts, Computers, SSH vault.Store
+	CloudAccount           vault.Store
+	Compactions            vault.Store
 	CompanionLight         vault.Store
 	ForegroundNotes        vault.Store
 	PhoneSSH               bool
@@ -111,6 +113,7 @@ func New(emit func(string, any)) *Service {
 		ForegroundNotes: vault.Record("companion-notes-v1"),
 		Computers:       vault.Record("computers-v1"),
 		SSH:             vault.Record("ssh-profiles-v1"),
+		Compactions:     vault.Record("chat-compactions-v1"),
 		PhoneSSH:        mobilePlatform,
 		Recorder:        mobile.SpeechRecorder(),
 	})
@@ -133,7 +136,8 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		drafts:     drafts{store: platform.Drafts},
 		light:      companionLight{store: platform.CompanionLight},
 		notes:      foregroundNotes{store: platform.ForegroundNotes},
-		compaction: compactions{store: vault.Record("chat-compactions-v1")},
+		cloud:      account.Account{Store: platform.CloudAccount},
+		compaction: compactions{store: platform.Compactions},
 		computers:  platform.Computers,
 		sshStore:   platform.SSH,
 		phoneSSH:   platform.PhoneSSH,

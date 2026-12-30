@@ -14,6 +14,7 @@ type Account struct {
 	Password, Token, Refresh string
 	Discoveries              atomic.Int32
 	Revoked                  atomic.Bool
+	ClientPlatform           atomic.Value
 }
 
 // AddAccount exercises the issued client identity on this same signaling server.
@@ -44,12 +45,13 @@ func (server *Server) AddAccount(t *testing.T) *Account {
 	server.Mux.HandleFunc("POST /api/v1/devices/register", auth(user.Token, func(r *http.Request) any {
 		var body struct {
 			V      int
-			Device struct{ DeviceID, IdentityKey, Name, Role string }
+			Device struct{ DeviceID, IdentityKey, Name, Role, Platform string }
 		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil || body.V != 1 || body.Device.Role != "client" || body.Device.Name != "Test device" || body.Device.DeviceID == "" || body.Device.IdentityKey == "" {
 			t.Error("invalid device descriptor")
 			return nil
 		}
+		user.ClientPlatform.Store(body.Device.Platform)
 		server.SetClient(body.Device.DeviceID, body.Device.IdentityKey)
 		return object{"accessToken": server.Config.Token, "accessTokenExpiresAt": time.Now().Add(time.Hour).UnixMilli(),
 			"refreshToken": user.Refresh, "refreshTokenExpiresAt": time.Now().Add(24 * time.Hour).UnixMilli()}

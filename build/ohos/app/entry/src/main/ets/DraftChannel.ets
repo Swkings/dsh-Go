@@ -16,6 +16,8 @@ function fixedRecord(name: string): string {
     case 'pair': return 'wails.computers-v1';
     case 'alertKey': return 'wails.chat-alert-signing-v1';
     case 'ssh': return 'wails.ssh-profiles-v1';
+    case 'cloud': return 'wails.remote-account-v1';
+    case 'compact': return 'wails.chat-compactions-v1';
     default: return '';
   }
 }

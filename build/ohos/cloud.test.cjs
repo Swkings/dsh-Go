@@ -1,0 +1,41 @@
+const assert = require("node:assert/strict")
+const {test} = require("node:test")
+
+module.exports = (drafts, {cloud, password}) => {
+  test("ArkWeb restores only native account state and pins the confirmed Remote host", {timeout: 30000}, async t => {
+    const {document, fixture, vault} = await drafts(t)
+    const first = document()
+    await assert.rejects(first.call("CloudState", "record"), /ohos\/unsupported/)
+    assert.equal((await first.call("CloudState")).user.deviceId, "")
+    await first.call("CloudLogin", cloud, "Test device", "user@example.test", password)
+    const {user} = await first.call("CloudState")
+    assert.ok(user.deviceId && user.account === "integration" && user.server === cloud)
+    assert.deepEqual(Object.keys(user).sort(), ["account", "deviceId", "deviceName", "provider", "server"])
+    const record = "wails.remote-account-v1"
+    assert.ok(await vault.read(record, () => {}))
+    first.channel.close()
+
+    const next = document()
+    fixture.change({keyQueryError: 12000005})
+    await assert.rejects(next.call("CloudState"), /vault\/unavailable/)
+    fixture.change({keyQueryError: undefined})
+    assert.equal((await next.call("CloudState")).user.deviceId, user.deviceId)
+    const [host] = await next.call("CloudHosts")
+    assert.ok(host.online && host.trust === "unpinned" && host.fingerprint)
+    await assert.rejects(next.call("ConnectCloud", host.id, ""), /HOST_NOT_TRUSTED/)
+    const connection = await next.call("ConnectCloud", host.id, host.fingerprint)
+    assert.ok(connection.dsh && connection.target)
+    assert.equal((await next.call("CloudState")).connected, host.id)
+    assert.equal((await next.call("CloudHosts"))[0].trust, "pinned")
+    assert.ok(Array.isArray(await next.call("Sessions")))
+    await assert.rejects(next.call("CloudLogout", "other"), /ACCOUNT_AUTH_REQUIRED/)
+    const ended = next.call("WatchCloud", connection.target)
+    const result = await next.call("CloudLogout", user.deviceId)
+    assert.ok(result.disconnected && result.revoked)
+    await ended
+    await assert.rejects(next.call("Sessions"), /dsh\/disconnected/)
+    next.channel.close()
+    const after = await document().call("CloudState")
+    assert.ok(!after.user.deviceId && !after.connected && !after.retainedHost)
+  })
+}
