@@ -45,13 +45,14 @@ func (s *alertSession) invalidate() {
 
 type alertGeneration struct {
 	*alertTracker
-	ctx      context.Context
-	outcomes chan alertOutcome
-	listed   chan []alertSummary
-	dirty    map[string]bool
-	periodic bool
-	runs     map[string]chatRun
-	lookup   bool
+	ctx       context.Context
+	outcomes  chan alertOutcome
+	listed    chan []alertSummary
+	dirty     map[string]bool
+	periodic  bool
+	runs      map[string]chatRun
+	lookup    bool
+	checkRuns bool
 }
 
 func (g *alertGeneration) session(id string) *alertSession {
@@ -138,7 +139,9 @@ func (g *alertGeneration) reconcile(rows []alertSummary) {
 	for _, row := range rows {
 		// An extra ancestry lookup must not replay unrelated historical turns.
 		if lookup && !dirty[row.id] {
-			continue
+			if run := g.runs[row.id]; run.classified || !run.running {
+				continue
+			}
 		}
 		s := g.session(row.id)
 		if g.runs != nil {
@@ -147,7 +150,7 @@ func (g *alertGeneration) reconcile(rows []alertSummary) {
 		if row.internal {
 			s.internal = true
 		}
-		if dirty[row.id] {
+		if lookup || dirty[row.id] {
 			// A newer status takes precedence, but carries no ancestry.
 			if !s.originKnown && !s.removed {
 				s.originKnown, s.child, s.parent = true, row.child, row.parent

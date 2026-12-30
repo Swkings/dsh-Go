@@ -1,14 +1,21 @@
 package dsh
 
 import (
+	"context"
 	"testing"
 	"testing/synctest"
 	"time"
 )
 
+func watchActivity(t *testing.T, enabled <-chan bool, rpc profileRPC) *alertFixture {
+	return startAlerts(t, rpc, false, func(c *Client, ctx context.Context, emit func(ChatAlert)) error {
+		return c.WatchChatActivity(ctx, enabled, emit)
+	})
+}
+
 func TestChatActivityRoots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := startAlerts(t, func(method string, args object) object {
+		f := watchActivity(t, nil, func(method string, args object) object {
 			switch method {
 			case "session/list":
 				return alertOK(object{"items": []object{
@@ -29,7 +36,7 @@ func TestChatActivityRoots(t *testing.T) {
 			}
 			t.Error("unexpected RPC")
 			return nil
-		}, false, (*Client).WatchChatActivity)
+		})
 		f.expect(ChatAlert{Kind: "running", SessionID: "a", Since: 123})
 		for _, id := range []string{"a", "room", "diagnostic", "side", "child", "orphan", "parented", "projected"} {
 			f.edge("status", id, true)
@@ -54,7 +61,7 @@ func TestChatActivityRoots(t *testing.T) {
 func TestChatActivityLateList(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
-		f := startAlerts(t, func(method string, args object) object {
+		f := watchActivity(t, nil, func(method string, args object) object {
 			switch method {
 			case "session/list":
 				<-release
@@ -70,7 +77,7 @@ func TestChatActivityLateList(t *testing.T) {
 			}
 			t.Error("unexpected RPC")
 			return nil
-		}, false, (*Client).WatchChatActivity)
+		})
 		f.edge("status", "started", true)
 		f.edge("status", "child", true)
 		f.edge("removed", "removed")
@@ -93,7 +100,7 @@ func TestChatActivityReconnect(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		lists := 0
 		release := make(chan struct{})
-		f := startAlerts(t, func(method string, args object) object {
+		f := watchActivity(t, nil, func(method string, args object) object {
 			if method != "session/list" {
 				t.Error("unexpected RPC")
 				return nil
@@ -113,7 +120,7 @@ func TestChatActivityReconnect(t *testing.T) {
 			default:
 				return alertOK(object{"items": []object{{"sessionId": "fresh", "running": true}}})
 			}
-		}, false, (*Client).WatchChatActivity)
+		})
 		running := ChatAlert{Kind: "running", SessionID: "kept", Since: 33}
 		f.expect(running, ChatAlert{Kind: "running", SessionID: "removed"})
 		f.reconnect()
@@ -137,7 +144,7 @@ func TestChatActivityReconnect(t *testing.T) {
 func TestChatActivityLookupScope(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		lists := 0
-		f := startAlerts(t, func(method string, args object) object {
+		f := watchActivity(t, nil, func(method string, args object) object {
 			if method != "session/list" {
 				t.Error("ancestry lookup probed an unrelated turn")
 				return nil
@@ -151,7 +158,7 @@ func TestChatActivityLookupScope(t *testing.T) {
 				{"sessionId": "old", "running": false},
 				{"sessionId": "new", "running": true, "origin": "subagent", "parentSessionId": "old"},
 			}})
-		}, false, (*Client).WatchChatActivity)
+		})
 		f.expect(ChatAlert{Kind: "running", SessionID: "old"})
 		f.edge("status", "new", true)
 		f.expect()
@@ -159,6 +166,64 @@ func TestChatActivityLookupScope(t *testing.T) {
 		f.expect()
 		if lists != 2 {
 			t.Fatal("expected one ancestry lookup")
+		}
+	})
+}
+
+func TestChatActivityPreference(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		enabled := make(chan bool, 1)
+		enabled <- false
+		lists := 0
+		f := watchActivity(t, enabled, func(method string, args object) object {
+			if method != "session/list" {
+				t.Error("unexpected history read")
+				return nil
+			}
+			lists++
+			rows := []object{{"sessionId": "known", "running": true, "updatedAt": 55}}
+			if lists > 1 {
+				rows = append(rows, object{"sessionId": "public", "running": true, "updatedAt": 70},
+					object{"sessionId": "child", "running": true, "origin": "subagent", "parentSessionId": "known"},
+				)
+				if lists == 2 {
+					rows = append(rows, object{"sessionId": "unrelated", "running": false})
+				}
+			}
+			return alertOK(object{"items": rows})
+		})
+		known := ChatAlert{Kind: "running", SessionID: "known", Since: 55}
+		public := ChatAlert{Kind: "running", SessionID: "public", Since: 70}
+		f.expect(known)
+		f.edge("status", "public", true)
+		f.edge("status", "child", true)
+		f.edge("status", "unknown", true)
+		f.expect()
+		if lists != 1 {
+			t.Fatal("disabled progress fetched extra summaries")
+		}
+		enabled <- true
+		f.expect(public)
+		enabled <- true
+		f.edge("status", "unknown", true)
+		f.expect()
+		if lists != 2 {
+			t.Fatal("enabling must coalesce unknown running sessions")
+		}
+		enabled <- false
+		f.edge("status", "new", true)
+		f.expect()
+		f.reconnect()
+		f.expect(known, public)
+		f.edge("status", "new", true)
+		f.expect()
+		if lists != 3 {
+			t.Fatal("reconnect lost the progress preference")
+		}
+		enabled <- true
+		f.expect()
+		if lists != 4 {
+			t.Fatal("did not recheck activity after reconnect")
 		}
 	})
 }

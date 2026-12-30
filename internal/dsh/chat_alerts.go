@@ -44,19 +44,22 @@ func (m *mux) alertEdge(edge alertEdge) {
 // WatchChatAlerts observes all sessions through the existing $events stream,
 // including when no session/follow or sidebar subscription is open.
 func (c *Client) WatchChatAlerts(ctx context.Context, emit func(ChatAlert)) error {
-	return c.watchChatAlerts(ctx, emit, false)
+	return c.watchChatAlerts(ctx, emit, false, nil)
 }
 
 // WatchChatActivity includes the same alerts plus running and idle edges for
 // public root sessions. A reset retires every running session at once.
-func (c *Client) WatchChatActivity(ctx context.Context, emit func(ChatAlert)) error {
-	return c.watchChatAlerts(ctx, emit, true)
+// enabled gates extra ancestry reads, not the passive edges from the shared
+// stream. Supply the latest preference in a one-slot channel, or nil for on.
+func (c *Client) WatchChatActivity(ctx context.Context, enabled <-chan bool, emit func(ChatAlert)) error {
+	return c.watchChatAlerts(ctx, emit, true, enabled)
 }
 
-func (c *Client) watchChatAlerts(ctx context.Context, emit func(ChatAlert), activity bool) error {
+func (c *Client) watchChatAlerts(ctx context.Context, emit func(ChatAlert), activity bool, enabled <-chan bool) error {
 	ctx, cancel := c.scoped(ctx)
 	defer cancel()
-	tracker := alertTracker{client: c, emit: emit, sessions: make(map[string]*alertSession)}
+	tracker := alertTracker{client: c, emit: emit, sessions: make(map[string]*alertSession),
+		preferences: enabled, live: activity && enabled == nil}
 	const initial = 250 * time.Millisecond
 	delay := initial
 	for {
@@ -84,10 +87,12 @@ func (c *Client) watchChatAlerts(ctx context.Context, emit func(ChatAlert), acti
 }
 
 type alertTracker struct {
-	client   *Client
-	emit     func(ChatAlert)
-	sessions map[string]*alertSession
-	seeded   bool
+	client      *Client
+	emit        func(ChatAlert)
+	sessions    map[string]*alertSession
+	seeded      bool
+	preferences <-chan bool
+	live        bool
 }
 
 func (t *alertTracker) watch(ctx context.Context, m *mux, activity bool) error {
@@ -136,6 +141,8 @@ func (t *alertTracker) watch(ctx context.Context, m *mux, activity bool) error {
 			return ctx.Err()
 		case <-m.done:
 			return m.err
+		case on, ok := <-t.preferences:
+			g.setLive(on, ok)
 		case <-feed.wake:
 		case <-changed:
 		case <-due:
@@ -166,6 +173,9 @@ func (t *alertTracker) watch(ctx context.Context, m *mux, activity bool) error {
 		}
 		if periodic && g.dirty == nil {
 			g.refresh()
+		}
+		if g.checkRuns && g.dirty == nil {
+			g.lookupRuns()
 		}
 		requests, changed, due = t.requests(m, requests, waitingForList)
 		if outcome.id != "" {
