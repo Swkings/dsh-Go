@@ -71,6 +71,11 @@ export interface ChatAlertPrefs {
     "failed": boolean;
     "approval": boolean;
     "question": boolean;
+
+    /**
+     * Transient blur before the WebView reports visibility.
+     */
+    "inactive"?: boolean;
 }
 
 /**

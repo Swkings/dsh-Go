@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Swkings/dsh-Go/internal/dsh"
 )
@@ -145,6 +146,39 @@ func TestChatAlertBannerLifecycle(t *testing.T) {
 	_ = r.a.sync(nil, "1", "", false, "", allAlerts)
 	if len(r.sent) != 2 {
 		t.Fatal("dismissed banner migrated")
+	}
+}
+
+func TestChatAlertLockTransition(t *testing.T) {
+	for _, transition := range []string{"locked", "focused", "expired", "viewed"} {
+		t.Run(transition, func(t *testing.T) {
+			r, send := watchAlerts(t, "host", false)
+			prefs := allAlerts
+			prefs.Inactive = transition != "viewed"
+			_ = r.a.sync(nil, "1", "", true, "root", prefs)
+			send(dsh.ChatAlert{Kind: "completed", SessionID: "root", ID: "1"})
+			_ = r.a.sync(nil, "1", "", true, "root", prefs)
+			if len(r.signals)+len(r.sent) != 0 {
+				t.Fatal("alerted before lock")
+			}
+			switch transition {
+			case "focused":
+				_ = r.a.sync(nil, "1", "", true, "root", allAlerts)
+			case "expired":
+				for _, item := range r.a.current.items {
+					item.buffered = time.Now().Add(-4 * time.Second)
+				}
+			}
+			_ = r.a.sync(nil, "1", "", false, "", allAlerts)
+			_ = r.a.sync(nil, "1", "", false, "", allAlerts)
+			if transition == "locked" {
+				if len(r.sent) != 1 || r.sent[0].silent {
+					t.Fatal(r.sent)
+				}
+			} else if len(r.sent) != 0 || len(r.a.current.items) != 0 {
+				t.Fatal("stale terminal alert")
+			}
+		})
 	}
 }
 

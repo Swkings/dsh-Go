@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/Swkings/dsh-Go/internal/dsh"
 	"github.com/Swkings/dsh-Go/internal/mobile"
@@ -19,6 +20,7 @@ type ChatAlertPrefs struct {
 	Failed    bool `json:"failed"`
 	Approval  bool `json:"approval"`
 	Question  bool `json:"question"`
+	Inactive  bool `json:"inactive,omitempty"` // Transient blur before the WebView reports visibility.
 }
 
 func (p ChatAlertPrefs) allows(kind string) bool {
@@ -68,6 +70,7 @@ type alertFeed struct {
 type alertItem struct {
 	kind, root, occurrence string
 	posted, banner, shown  bool
+	buffered               time.Time
 }
 
 func (item *alertItem) pending() bool {
@@ -171,7 +174,19 @@ func (a *chatAlerts) sync(c alertSource, connection, owner string, foreground bo
 			}
 			continue
 		}
-		if foreground && viewed == item.root {
+		if !item.buffered.IsZero() {
+			if foreground && prefs.Inactive && viewed == item.root {
+				continue
+			}
+			// A notification shade or an app switch can both start with blur.
+			// Only a quick transition to the background confirms the latter.
+			if background && time.Since(item.buffered) <= 3*time.Second {
+				item.buffered = time.Time{}
+				a.postSystem(f, id, item)
+			} else {
+				delete(f.items, id)
+			}
+		} else if foreground && viewed == item.root {
 			a.withdraw(f, id, item)
 			if !item.pending() {
 				delete(f.items, id)
@@ -283,6 +298,12 @@ func (a *chatAlerts) receive(f *alertFeed, event dsh.ChatAlert) {
 				a.withdraw(f, prior, last)
 				delete(f.items, prior)
 			}
+		}
+		if f.foreground && f.viewed == root {
+			if !f.prefs.Inactive {
+				return
+			}
+			item.buffered = time.Now()
 		}
 	}
 	f.items[key] = item
