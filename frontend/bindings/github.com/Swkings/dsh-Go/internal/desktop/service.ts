@@ -736,6 +736,14 @@ export function ReplyVersions(connection: string): $CancellablePromise<$models.R
     return $Call.ByID(1321655922, connection);
 }
 
+/**
+ * A retained shortcut may point at a deleted chat. Only a fresh list from the
+ * user's manually connected Host can turn the opaque selector back into an ID.
+ */
+export function ResolveHomeShortcut(connection: string, selector: string): $CancellablePromise<string> {
+    return $Call.ByID(3595162934, connection, selector);
+}
+
 export function ResolveReplay(id: string, accept: boolean): $CancellablePromise<$models.OpenedShare | null> {
     return $Call.ByID(1031700264, id, accept);
 }
@@ -1467,6 +1475,10 @@ export function Unwatch(): $CancellablePromise<void> {
 
 export function UnwatchAutoResume(id: string): $CancellablePromise<void> {
     return $Call.ByID(2523033537, id);
+}
+
+export function UpdateHomeShortcuts(connection: string, items: mobile$0.HomeShortcut[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2942466354, connection, items);
 }
 
 export function UpdateInbox(id: string, scope: string, itemID: string, revision: string, action: string, text: string): $CancellablePromise<dsh$0.Inbox> {

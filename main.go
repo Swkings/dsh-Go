@@ -73,6 +73,7 @@ func main() {
 		window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 			watchNavigation()
 			mobile.WidgetReady(window.ExecJS)
+			mobile.ShortcutReady(window.ExecJS)
 		})
 	}
 	if tray {

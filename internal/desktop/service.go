@@ -185,7 +185,14 @@ func (s *Service) ConnectLocal(ctx context.Context) (string, error) {
 
 // Only replace a working connection after authentication of the next one.
 func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
+	s.replaceConnection(next, tunnel, owner, true)
+}
+
+func (s *Service) replaceConnection(next *dsh.Client, tunnel io.Closer, owner string, clearShortcuts bool) {
 	s.mu.Lock()
+	if runtime.GOOS == "ios" && clearShortcuts {
+		mobile.PublishShortcuts([]mobile.HomeShortcut{})
+	}
 	s.petAsks.active = nil
 	s.petAsks.computer = nil
 	s.petAsks.clearPreview()
@@ -276,7 +283,10 @@ func (s *Service) ServiceShutdown() error {
 	s.tavern.Close()
 	s.imports.close()
 	s.models.shutdown()
-	s.Disconnect()
+	// A normal shutdown should leave the last Home Screen items available.
+	s.switchMu.Lock()
+	s.replaceConnection(nil, nil, "", false)
+	s.switchMu.Unlock()
 	s.localMu.Lock()
 	defer s.localMu.Unlock()
 	s.closeComputerLocked()

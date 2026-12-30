@@ -16,6 +16,7 @@ type Session struct {
 	Origin          string `json:"origin"`
 	ParentSessionID string `json:"parentSessionId"`
 	DeletionUnknown bool   `json:"deletionUnknown,omitempty"`
+	Internal        bool   `json:"internal,omitempty"`
 	petAvailable    bool
 }
 
@@ -56,13 +57,14 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 		updated, _ := integer(record["updatedAt"])
 		running, hasRunning := record["running"].(bool)
 		blank, hasBlank := record["blank"].(bool)
+		internal := InternalPreset(str(projections["agentPreset"]))
 		s := Session{
 			SessionID: str(record["sessionId"]), Title: str(projections["title"]),
 			Cwd: str(record["cwd"]), UpdatedAt: updated, Running: running,
 			Origin: str(record["origin"]), ParentSessionID: str(record["parentSessionId"]), Blank: blank,
 			DeletionUnknown: !hasRunning || !hasBlank,
-			petAvailable: record["agentAvailable"] == true && projections["subagent"] == nil &&
-				!InternalPreset(str(projections["agentPreset"])),
+			Internal:        internal,
+			petAvailable:    record["agentAvailable"] == true && projections["subagent"] == nil && !internal,
 		}
 		if s.SessionID == "" {
 			return nil, errProtocol
