@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"time"
@@ -35,13 +36,25 @@ type Peer struct {
 	DeviceID    string `json:"deviceId"`
 }
 
+// Flutter persisted formatFingerprint(identityFingerprint(key)) in v1
+// catalogs. Only ignore the two display separators in that exact format.
+var dartFingerprint = regexp.MustCompile(`^[0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4}$`)
+
+func (p Peer) fingerprint() string {
+	fp := p.Fingerprint
+	if dartFingerprint.MatchString(fp) {
+		return fp[:4] + fp[5:9] + fp[10:]
+	}
+	return fp
+}
+
 func (p Peer) SameHost(other Peer) bool {
-	return p.Server == other.Server && p.HostID == other.HostID && p.Fingerprint == other.Fingerprint
+	return p.Server == other.Server && p.HostID == other.HostID && p.fingerprint() == other.fingerprint()
 }
 
 // ID lets a confirmation name the exact target without sending its device ID to JS.
 func (p Peer) ID() string {
-	b, _ := json.Marshal([]string{p.Server, p.HostID, p.Fingerprint, p.DeviceID})
+	b, _ := json.Marshal([]string{p.Server, p.HostID, p.fingerprint(), p.DeviceID})
 	hash := sha256.Sum256(b)
 	return hex.EncodeToString(hash[:])
 }

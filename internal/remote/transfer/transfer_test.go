@@ -159,6 +159,7 @@ func TestDartV1LocalTimestampAndPendingRestore(t *testing.T) {
 		"source":{"server":"example.invalid","hostId":"host","deviceId":"device","hostName":"电脑","fingerprint":"fp"}
 	}],"restores":[{
 		"backupId":"00000000000000000000000000000001","batchId":"batch","requestId":"request",
+		"target":{"server":"https://example.invalid","hostId":"host","deviceId":"device","hostName":"电脑","fingerprint":"ABCD EF01 2345"},
 		"sessionId":null,"workspaceAttached":null,"partialSessionId":"partial"
 	}]}`)
 	sealed := append(nonce, box.Seal(nil, nonce, legacy, nil)...)
@@ -175,6 +176,29 @@ func TestDartV1LocalTimestampAndPendingRestore(t *testing.T) {
 	}
 	if r.SessionID != "" || r.PartialID != "partial" || r.RequestID != "request" || r.BackupID != b.ID {
 		t.Fatal("partial history was marked complete")
+	}
+	f := &peerRPC{t: t, done: make(chan struct{}), batch: r.BatchID, request: r.RequestID}
+	link := Link{RPC: f, Peer: Peer{"https://example.invalid", "host", "Renamed", "ABCDEF012345", "another"}}
+	if _, err := s.Restore(t.Context(), link, b.ID, "destination", "", func() {}); err != ErrReview {
+		t.Fatal("a device change allowed a duplicate import")
+	}
+	if _, err := s.Check(t.Context(), link, r.RequestID); err != ErrWrongPeer {
+		t.Fatal("wrong device queried a legacy import")
+	}
+	link.DeviceID = "device"
+	for _, fp := range []string{"ABCDEF012346", "ABCD EF012 345", "ABCDEF0123456789"} {
+		other := link
+		other.Fingerprint = fp
+		if _, err := s.Check(t.Context(), other, r.RequestID); err != ErrWrongPeer {
+			t.Fatal("wrong host queried a legacy import")
+		}
+	}
+	if len(f.calls) != 0 {
+		t.Fatal("unexpected RPC before identity confirmation")
+	}
+	restored, err := s.Check(t.Context(), link, r.RequestID)
+	if err != nil || restored.SessionID != "restored" || !slices.Equal(f.calls, []string{"import.status"}) {
+		t.Fatal("legacy restore receipt was not reconciled", err)
 	}
 }
 
