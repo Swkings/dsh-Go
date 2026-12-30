@@ -1,4 +1,8 @@
 {
+  "显示实时活动": "Show live activity",
+  "显示进度通知": "Show a progress notification",
+  "当前系统不支持实时活动": "Not supported on this system",
+  "实时活动权限未开": "Live Activities are off",
   "离开当前页面前，请先保存修改。": "Save your changes before leaving this page.",
   "未能投递对话通知，请检查通知设置和主机连接。": "Couldn’t deliver a chat alert. Check your notification settings and host connection.",
   "工作区已删除，新对话使用原工作目录。": "The workspace was deleted. The new chat uses the original working directory.",

@@ -88,12 +88,12 @@ export function watchChatAlerts(target: Target) {
     timer = window.setTimeout(dismiss, 6500)
   }
 
-  function changed() {
+  function changed(refreshLive = false) {
     const owner = source
     if (!owner) return
     const visible = !document.hidden
     const session = visible ? target.viewed() : ""
-    const prefs = { ...readChatAlertPrefs(), inactive }
+    const prefs = { ...readChatAlertPrefs(), inactive, refreshLive }
     // Preserve transition order even if the WebView resumes before the
     // background call returns. A replaced Host has a different promise.
     sync = sync
@@ -191,7 +191,8 @@ export function watchChatAlerts(target: Target) {
     }
   }
   Events.On("chat:alert-click", take)
-  document.addEventListener("dsh:alert-prefs", changed)
+  document.addEventListener("dsh:alert-prefs", () => changed())
+  document.addEventListener("dsh:alert-granted", () => changed(true))
   document.addEventListener("dsh:language", render)
   window.addEventListener("blur", () => {
     if (!document.hidden) {

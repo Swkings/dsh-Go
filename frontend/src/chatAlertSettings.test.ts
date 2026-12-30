@@ -8,14 +8,19 @@ import { Navigation } from "./navigation"
 const mobile = vi.hoisted(() => vi.fn())
 const ios = vi.hoisted(() => vi.fn())
 const permission = vi.hoisted(() => vi.fn())
+const activity = vi.hoisted(() => vi.fn())
 vi.mock("@wailsio/runtime", () => ({ System: { IsMobile: mobile, IsIOS: ios } }))
-vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({ ChatAlertPermission: permission }))
+vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({
+  ChatAlertPermission: permission,
+  ChatActivityStatus: activity,
+}))
 
-const defaults = { enabled: true, completed: true, failed: true, approval: true, question: true }
+const defaults = { enabled: true, completed: true, failed: true, approval: true, question: true, live: true }
 let events: AbortController
 beforeEach(() => {
   events = new AbortController()
   permission.mockReset().mockResolvedValue("granted")
+  activity.mockReset().mockResolvedValue("granted")
   mobile.mockReturnValue(true)
   ios.mockReturnValue(false)
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn() }))
@@ -50,8 +55,10 @@ it("默认全开，总开关保留各类选择，保存后事件能读到新值"
   document.addEventListener("dsh:alert-prefs", changed, { signal: events.signal })
   expect(readChatAlertPrefs()).toEqual(defaults)
   const { enabled, kinds, dialog } = settings()
-  expect(kinds.map(node => node.firstChild?.textContent)).toEqual(["一轮完成", "出错或被停下", "等你确认", "向你提问"])
-  for (const [index, key] of ["completed", "failed", "approval", "question"].entries()) {
+  expect(kinds.map(node => node.firstChild?.textContent)).toEqual([
+    "一轮完成", "出错或被停下", "等你确认", "向你提问", "显示实时活动",
+  ])
+  for (const [index, key] of ["completed", "failed", "approval", "question", "live"].entries()) {
     kinds[index].click()
     expect(changed).toHaveLastReturnedWith({ ...defaults, [key]: false })
     kinds[index].click()
@@ -64,7 +71,7 @@ it("默认全开，总开关保留各类选择，保存后事件能读到新值"
   const reopened = settings()
   expect(reopened.enabled.getAttribute("aria-checked")).toBe("false")
   reopened.kinds[1].click()
-  expect(changed).toHaveBeenCalledTimes(10)
+  expect(changed).toHaveBeenCalledTimes(12)
   reopened.enabled.click()
   expect(reopened.kinds.every(node => !node.disabled)).toBe(true)
   expect(reopened.kinds[1].getAttribute("aria-checked")).toBe("false")
@@ -167,6 +174,33 @@ function navigation() {
   return { open, nav, entry }
 }
 
+it("系统不支持实时活动时只禁用这一项，权限变更后可刷新", async () => {
+  activity.mockResolvedValueOnce("unsupported").mockResolvedValueOnce("disabled")
+  const { kinds, refresh, dialog } = settings()
+  await vi.waitFor(() => expect(kinds[4].disabled).toBe(true))
+  expect(kinds.slice(0, 4).every(item => !item.disabled)).toBe(true)
+  expect(dialog.textContent).toContain("当前系统不支持实时活动")
+  refresh.click()
+  await vi.waitFor(() => expect(kinds[4].disabled).toBe(false))
+  expect(dialog.textContent).toContain("实时活动权限未开")
+  expect(permission.mock.calls).toEqual([[false], [false]])
+})
+
+it("鸿蒙系统弹窗未隐藏应用时，授权也会重新投递一次进度", async () => {
+  vi.stubEnv("MODE", "ohos")
+  permission.mockResolvedValueOnce("denied")
+  const granted = vi.fn()
+  document.addEventListener("dsh:alert-granted", granted, { signal: events.signal })
+  const { refresh, request } = settings()
+  await vi.waitFor(() => expect(request.hidden).toBe(false))
+  request.click()
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  refresh.click()
+  await vi.waitFor(() => expect(refresh.disabled).toBe(false))
+  expect(granted).toHaveBeenCalledOnce()
+  expect(activity).not.toHaveBeenCalled()
+})
+
 it("桌面不显示对话通知入口，也不查询权限", () => {
   const { nav, entry } = navigation()
   mobile.mockReturnValueOnce(false)
@@ -188,6 +222,8 @@ it.each(["Android", "iOS", "HarmonyOS"])("%s 六语离线入口显示本系统�
     expect(dialog.getAttribute("aria-label")).toBe(tr("对话通知"))
     expect(kinds[2].textContent).toContain(tr("等你确认"))
     expect(kinds[3].textContent).toContain(tr("向你提问"))
+    expect(kinds[4].textContent).toContain(platform === "HarmonyOS" ? tr("显示进度通知") : tr("显示实时活动"))
+    if (platform === "HarmonyOS") expect(activity).not.toHaveBeenCalled()
     if (platform === "iOS") expect(dialog.querySelector(":scope > small")?.textContent).toContain("iOS")
 
     async function checkStatus() {

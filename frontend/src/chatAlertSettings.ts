@@ -1,5 +1,5 @@
 import { System } from "@wailsio/runtime"
-import { ChatAlertPermission } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { ChatActivityStatus, ChatAlertPermission } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { chatPreference, readChatPreference } from "./chatPreference"
 import { tr } from "./i18n"
 import { button, el, modal } from "./ui"
@@ -14,11 +14,13 @@ export function readChatAlertPrefs() {
     failed: readChatPreference(prefix + "failed"),
     approval: readChatPreference(prefix + "approval"),
     question: readChatPreference(prefix + "question"),
+    live: readChatPreference(prefix + "live"),
   }
 }
 
 export function showChatAlertSettings() {
-  const platform = import.meta.env.MODE === "ohos" ? "HarmonyOS" : System.IsIOS() ? "iOS" : "Android"
+  const ohos = import.meta.env.MODE === "ohos"
+  const platform = ohos ? "HarmonyOS" : System.IsIOS() ? "iOS" : "Android"
   const pending = tr("正在等待 {0} 确认通知权限。", platform)
   const permissions = new Map([
     ["granted", tr("{0} 已允许通知。", platform)],
@@ -45,14 +47,20 @@ export function showChatAlertSettings() {
     })
 
   const enabled = toggle("enabled", tr("允许通知"))
+  const activity = toggle("live", ohos ? tr("显示进度通知") : tr("显示实时活动"))
+  const detail = el("p", "muted")
+  detail.hidden = true
+  let unsupported = false
   const kinds = [
     toggle("completed", tr("一轮完成")),
     toggle("failed", tr("出错或被停下")),
     toggle("approval", tr("等你确认")),
     toggle("question", tr("向你提问")),
+    activity,
   ]
   function enable(on: boolean) {
     for (const item of kinds) item.disabled = !on
+    if (unsupported) activity.disabled = true
     permission.hidden = !on
   }
   enable(enabled.getAttribute("aria-checked") === "true")
@@ -60,15 +68,30 @@ export function showChatAlertSettings() {
     platform === "iOS"
       ? tr("接收远程主机提醒时请保持应用在前台。切到后台后，iOS 可能会暂停连接。")
       : tr("接收远程主机提醒，需保持 App 运行且在线")
-  dialog.append(enabled, ...kinds, el("small", "", requirement), permission)
+  dialog.append(enabled, ...kinds, detail, el("small", "", requirement), permission)
 
   // Returning from system settings can start a fresh read before the request resolves.
   let latest = 0
   let pendingRead: number | undefined
+  let blocked = false
+  let liveBlocked = false
+  async function checkActivity(visit: number) {
+    const state = await ChatActivityStatus().catch(() => "")
+    if (!dialog.open || visit !== latest) return
+    if (liveBlocked && state === "granted") document.dispatchEvent(new Event("dsh:alert-granted"))
+    liveBlocked = state === "disabled"
+    unsupported = state === "unsupported"
+    activity.disabled = unsupported || !!permission.hidden
+    detail.hidden = state === "granted"
+    if (unsupported) detail.textContent = tr("当前系统不支持实时活动")
+    else if (state === "disabled") detail.textContent = tr("实时活动权限未开")
+    else if (!detail.hidden) detail.textContent = tr("无法确认通知权限，请刷新状态。")
+  }
   async function check(ask: boolean) {
     clearTimeout(pendingRead)
     if (!dialog.open || document.hidden || (ask && (permission.hidden || request.hidden))) return
     const visit = ++latest
+    if (!ohos) void checkActivity(visit)
     const waiting = status.textContent === pending && !ask
     request.hidden = refresh.disabled = true
     status.className = "muted"
@@ -80,6 +103,8 @@ export function showChatAlertSettings() {
       result = ""
     }
     if (!dialog.open || latest !== visit) return
+    if (blocked && result === "granted") document.dispatchEvent(new Event("dsh:alert-granted"))
+    blocked = result !== "granted"
     request.hidden = result !== "denied"
     refresh.disabled = false
     const message = permissions.get(result)
