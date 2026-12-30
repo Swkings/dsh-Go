@@ -821,6 +821,9 @@ if (target?.ssh) {
     await remote.call("Connect", launch)
     const before = await remote.call("LoadDrafts")
     assert.equal(before.texts.length, 0)
+    const selected = "private-conversation"
+    await remote.call("SaveLastSession", before.scope, selected)
+    assert.equal(fs.readFileSync(fixture.vaultPath).includes(Buffer.from(selected)), false)
     const empty = await remote.call("LoadSessionSeen")
     assert.deepEqual(empty, {scope: before.scope, baseline: null, seen: {}})
     const bookmark = {...empty, baseline: 12, seen: {first: 22}}
@@ -855,6 +858,7 @@ if (target?.ssh) {
     await local.call("ConnectMobile")
     const mobile = await local.call("LoadDrafts")
     assert.deepEqual(mobile.texts, [])
+    assert.equal(mobile.lastSessionId, undefined)
     assert.deepEqual(await local.call("LoadSessionSeen"), {scope: mobile.scope, baseline: null, seen: {}})
     assert.deepEqual(await local.call("LoadWorkspaceSelection"), {scope: mobile.scope, workspaceId: "", canImport: true})
     assert.deepEqual(await local.call("LoadSessionFolders"), {scope: mobile.scope, folders: [], sort: "activity", canImport: true})
@@ -926,6 +930,10 @@ if (target?.ssh) {
     const after = await restored.call("LoadDrafts")
     assert.notEqual(before.scope, after.scope)
     assert.deepEqual(after.texts, changes)
+    assert.equal(after.lastSessionId, selected)
+    await assert.rejects(restored.call("SaveLastSession", before.scope, ""), /dsh\/disconnected/)
+    await restored.call("SaveLastSession", after.scope, "")
+    assert.equal((await restored.call("LoadDrafts")).lastSessionId, undefined)
     assert.deepEqual(await restored.call("LoadSessionSeen"), {...bookmark, scope: after.scope})
     assert.deepEqual(await restored.call("LoadWorkspaceSelection"), {...project, scope: after.scope})
     assert.deepEqual(await restored.call("LoadSessionFolders"), {...folders, scope: after.scope})

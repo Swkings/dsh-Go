@@ -123,7 +123,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"Rename", "ArchiveSessions", "UnarchiveSession", "SetSessionsPinned", "Fork", "ForkPrompt", "ReplyVersions",
 		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "Watch", "Unwatch",
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "SendDuringTurn", "References",
-		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts", "LoadSessionSeen", "SaveSessionSeen",
+		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts", "SaveLastSession", "LoadSessionSeen", "SaveSessionSeen",
 		"LoadWorkspaceSelection", "SaveWorkspaceSelection", "LoadSessionFolders", "SaveSessionFolders", "SessionCreatedAt",
 		"PreviewLegacySessionFolders", "ApplyLegacySessionFolders", "PreviewLegacyDraft",
 		"PreviewLegacyReplyVersions", "ApplyLegacyReplyVersions",
