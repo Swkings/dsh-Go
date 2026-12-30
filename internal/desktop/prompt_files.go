@@ -129,5 +129,9 @@ func (s *Service) SendWithFiles(ctx context.Context, connection, id, text, reque
 	if err != nil || generation != connection {
 		return errDisconnected
 	}
-	return publicFailure(c.PromptWithAttachments(ctx, id, text, requestID, images, receipts))
+	err = c.PromptWithAttachments(ctx, id, text, requestID, images, receipts)
+	if err != nil {
+		c.ReportPromptRefusal(ctx, id, requestID, err)
+	}
+	return publicFailure(err)
 }

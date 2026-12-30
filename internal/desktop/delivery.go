@@ -88,6 +88,7 @@ func (s *Service) SendDuringTurn(ctx context.Context, id, scope, mode, text, req
 		if target.ctx.Err() != nil {
 			return "", errDisconnected
 		}
+		c.ReportPromptRefusal(ctx, id, requestID, err)
 		return "", publicFailure(err)
 	}
 	return mode, nil

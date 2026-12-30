@@ -35,7 +35,11 @@ func (s *Service) Send(ctx context.Context, id, text, requestID string, images [
 	if err != nil {
 		return err
 	}
-	return c.PromptWithImages(ctx, id, text, requestID, images)
+	err = c.PromptWithImages(ctx, id, text, requestID, images)
+	if err != nil {
+		c.ReportPromptRefusal(ctx, id, requestID, err)
+	}
+	return err
 }
 
 func (s *Service) Cancel(ctx context.Context, id string) error {
