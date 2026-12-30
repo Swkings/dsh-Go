@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   watch: vi.fn(),
   loadDrafts: vi.fn(),
   saveDrafts: vi.fn(),
+  saveLastSession: vi.fn(),
   inbox: vi.fn(async () => ({ items: [] })),
   unwatch: vi.fn(),
   create: vi.fn(),

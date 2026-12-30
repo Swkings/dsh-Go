@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+const api = vi.hoisted(() => ({
+  connect: vi.fn(async () => "Computer"),
+  savedComputers: async () => [{ id: "desk", name: "Saved computer" }],
+  connectSaved: vi.fn(async () => ({ dsh: true, name: "Saved computer" })),
+  disconnect: vi.fn(async () => {}),
+  hasMobileEngine: async () => false,
+  pendingReplay: vi.fn(),
+  resolveReplay: vi.fn(async () => null),
+  onChat: vi.fn(),
+  onReplyVersions: vi.fn(),
+  promptConnection: vi.fn(async () => "1"),
+  replyVersions: async () => ({ forks: [], recent: [] }),
+  sessions: vi.fn(),
+  loadDrafts: vi.fn(),
+  saveDrafts: vi.fn(),
+  saveLastSession: vi.fn(),
+  loadSessionSeen: async () => ({ scope: "host", baseline: 5, seen: {} }),
+  saveSessionSeen: vi.fn(),
+  loadSessionFolders: async () => ({ scope: "host", folders: [] }),
+  loadWorkspaceSelection: vi.fn(),
+  watch: vi.fn(),
+  unwatch: vi.fn(),
+  send: vi.fn(),
+  create: vi.fn(),
+}))
+const events = vi.hoisted(() => new Map<string, (data: unknown) => unknown>())
+const feeds = vi.hoisted(() => new Map<string, (frame: unknown) => void>())
+vi.mock("./tools/index", async () => ({ tools: [(await import("./tools/pair")).pair] }))
+vi.mock("./api", async original => ({
+  ...(await original<typeof import("./api")>()),
+  api,
+  subscribe(name: string, _: unknown, on: (frame: unknown) => void) {
+    feeds.set(name, on)
+    return () => feeds.delete(name)
+  },
+}))
+vi.mock("@wailsio/runtime", async () => ({
+  ...(await import("./ohos")),
+  System: { IsMobile: () => true, IsAndroid: () => true },
+  Events: {
+    On(name: string, listener: (data: unknown) => unknown) {
+      events.set(name, listener)
+      return () => events.delete(name)
+    },
+  },
+}))
+vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", async original => ({
+  ...(await original<object>()),
+  WatchAutoResume: async () => {},
+  UnwatchAutoResume: async () => {},
+}))
+
+const saved = { scope: "host", lastSessionId: "saved", texts: [{ id: "saved", text: "draft" }] }
+const rows = [
+  { sessionId: "saved", title: "Previous", updatedAt: 2 },
+  { sessionId: "another", title: "Chosen", updatedAt: 3 },
+]
+const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+const title = () => document.querySelector(".page-title h1")!.textContent
+const input = () => document.querySelector<HTMLTextAreaElement>(".composer textarea")!
+const baseline = (archivedSessionIds: string[] = []) =>
+  feeds.get("workspace/follow")!({
+    type: "baseline",
+    value: { items: [{ workspaceId: "work", title: "Work", sessionIds: ["another"] }], archivedSessionIds },
+  })
+const list = () => feeds.get("sessions")!({ type: "ready", scope: "host" })
+
+async function connect() {
+  const link = document.querySelector<HTMLInputElement>(".connect-link input")!
+  link.value = "fixture"
+  link.form!.requestSubmit()
+  await vi.waitFor(() => expect(feeds.has("sessions")).toBe(true))
+  list()
+  await tick()
+}
+
+beforeEach(async () => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  feeds.clear()
+  events.clear()
+  api.pendingReplay.mockResolvedValue("")
+  api.loadDrafts.mockResolvedValue(saved)
+  api.sessions.mockResolvedValue(rows)
+  api.loadWorkspaceSelection.mockResolvedValue({ scope: "host", workspaceId: "" })
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: true }))
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+    },
+  )
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+  localStorage.setItem("dsh-go.language", "zh")
+  document.body.innerHTML = '<div id="app"></div><div id="notice"></div>'
+})
+
+afterEach(() => {
+  expect(api.send).not.toHaveBeenCalled()
+  expect(api.create).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+  document.body.replaceChildren()
+})
+
+it("手动连接后等完整列表和归档快照，只恢复一次并加载对应草稿", async () => {
+  await import("./main")
+  expect(api.connect).not.toHaveBeenCalled()
+  expect(api.loadDrafts).not.toHaveBeenCalled()
+  await connect()
+  expect(api.watch).not.toHaveBeenCalled()
+  baseline()
+  await tick()
+  expect(title()).toBe("Previous")
+  expect(input().value).toBe("draft")
+  list()
+  baseline()
+  await tick()
+  expect(api.watch.mock.calls.map(([id]) => id)).toEqual(["saved"])
+  expect(api.saveLastSession).not.toHaveBeenCalled()
+})
+
+it.each(["archived", "removed", "subagent", "blank", "workspace"])("跳过不可见的会话 %s", async reason => {
+  if (reason === "removed") api.sessions.mockResolvedValue(rows.slice(1))
+  if (reason === "blank") api.sessions.mockResolvedValue([{ ...rows[0], blank: true }])
+  if (reason === "subagent") api.sessions.mockResolvedValue([{ ...rows[0], origin: "subagent" }])
+  if (reason === "workspace") api.loadWorkspaceSelection.mockResolvedValue({ scope: "host", workspaceId: "work" })
+  await import("./main")
+  await connect()
+  baseline(reason === "archived" ? ["saved"] : [])
+  await tick()
+  api.sessions.mockResolvedValue(rows)
+  list()
+  baseline()
+  await tick()
+  expect(api.watch).not.toHaveBeenCalled()
+  expect(title()).toBe("新对话")
+})
+
+it("安全存储延迟返回时选择新对话，当前已是空白仍清除记忆", async () => {
+  let finish!: (result: typeof saved) => void
+  api.loadDrafts.mockReturnValueOnce(new Promise(done => (finish = done)))
+  await import("./main")
+  await connect()
+  baseline()
+  document.querySelector<HTMLButtonElement>('header [aria-label^="新建对话"]')!.click()
+  finish(saved)
+  await tick()
+  expect(api.saveLastSession).toHaveBeenCalledExactlyOnceWith("host", "")
+  expect(api.watch).not.toHaveBeenCalled()
+})
+
+it("先输入草稿不被同步完成的旧会话打断", async () => {
+  await import("./main")
+  await connect()
+  input().value = "writing"
+  input().dispatchEvent(new Event("input"))
+  baseline()
+  await tick()
+  expect(input().value).toBe("writing")
+  expect(api.watch).not.toHaveBeenCalled()
+})
+
+it("先到的小组件点击在归属核对时也优先于恢复", async () => {
+  await import("./main")
+  await connect()
+  let finish!: (connection: string) => void
+  api.promptConnection.mockReturnValueOnce(new Promise(done => (finish = done)))
+  const tap = events.get("pet:open")!({ data: { connection: "1", sessionID: "another" } })
+  baseline()
+  await tick()
+  expect(api.watch).not.toHaveBeenCalled()
+  finish("1")
+  await tap
+  await tick()
+  expect(title()).toBe("Chosen")
+  expect(api.saveLastSession).toHaveBeenCalledExactlyOnceWith("host", "another")
+  expect(api.watch.mock.calls.map(([id]) => id)).toEqual(["another"])
+})
+
+it("冷启动分享查询未返回时不打开旧会话，分享取消也不抢回焦点", async () => {
+  let finish!: (id: string) => void
+  api.pendingReplay.mockReturnValueOnce(new Promise(done => (finish = done)))
+  await import("./main")
+  await connect()
+  baseline()
+  await tick()
+  expect(api.watch).not.toHaveBeenCalled()
+  finish("text:incoming")
+  await tick()
+  const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!
+  expect(dialog.textContent).toContain("分享的文字")
+  dialog.close()
+  list()
+  await tick()
+  expect(api.watch).not.toHaveBeenCalled()
+})
+
+it("切换主机只清除选择，不把第二次连接当成冷启动", async () => {
+  await import("./main")
+  await connect()
+  document.querySelector<HTMLButtonElement>(".host-picker")!.click()
+  document.querySelector<HTMLButtonElement>("dialog button.danger")!.click()
+  await vi.waitFor(() => expect(document.querySelector(".connect-link input")).toBeTruthy())
+  api.loadDrafts.mockResolvedValue({ ...saved, scope: "next" })
+  await connect()
+  baseline()
+  await tick()
+  expect(api.saveLastSession).toHaveBeenCalledExactlyOnceWith("next", "")
+  expect(api.watch).not.toHaveBeenCalled()
+})
+
+it("已打开的会话优先，迟到的工作区快照不切回旧会话", async () => {
+  await import("./main")
+  await connect()
+  await events.get("pet:open")!({ data: { connection: "1", sessionID: "another" } })
+  expect(title()).toBe("Chosen")
+  baseline()
+  await tick()
+  expect(api.watch.mock.calls.map(([id]) => id)).toEqual(["another"])
+})
+
+it("从已配对电脑页面手动连接，等主机列表返回再恢复", async () => {
+  await import("./main")
+  document.querySelector<HTMLButtonElement>(".connect-primary")!.click()
+  await tick()
+  expect(api.connectSaved).not.toHaveBeenCalled()
+  const buttons = document.querySelectorAll<HTMLButtonElement>(".tool-page button")
+  Array.from(buttons).find(button => button.textContent === "连接")!.click()
+  await vi.waitFor(() => expect(feeds.has("sessions")).toBe(true))
+  expect(api.connectSaved).toHaveBeenCalledExactlyOnceWith("desk", false)
+  baseline()
+  expect(api.watch).not.toHaveBeenCalled()
+  list()
+  await tick()
+  expect(title()).toBe("Previous")
+})

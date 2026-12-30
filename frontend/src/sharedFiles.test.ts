@@ -5,6 +5,7 @@ import { Chat } from "./chat"
 const api = vi.hoisted(() => ({
   loadDrafts: vi.fn(),
   saveDrafts: vi.fn(),
+  saveLastSession: vi.fn(),
   onChat: vi.fn(),
   watch: vi.fn(),
   unwatch: vi.fn(),

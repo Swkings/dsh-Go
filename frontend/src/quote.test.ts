@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   sendWithFiles: vi.fn(),
   loadDrafts: vi.fn(),
   saveDrafts: vi.fn(),
+  saveLastSession: vi.fn(),
   createWithPreset: vi.fn(),
   applyChatOption: vi.fn(),
   promptConnection: vi.fn(),

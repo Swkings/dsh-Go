@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   loadDrafts: vi.fn(),
   previewLegacyDraft: vi.fn(),
   saveDrafts: vi.fn(),
+  saveLastSession: vi.fn(),
   watch: vi.fn(),
   onChat: vi.fn(),
   send: vi.fn(),
@@ -114,6 +115,7 @@ it("restores text only into its conversation, clearing the new-chat slot and sen
       { id: "created", text: "" },
     ]),
   )
+  expect(api.saveLastSession).toHaveBeenCalledExactlyOnceWith("a", "created")
   chat.open("old")
   expect(input.value).toBe("other")
   chat.remove("old")
@@ -281,4 +283,41 @@ it("discards the preview after a chat change while waiting for the keyring", asy
   await vi.waitFor(() => expect(dialog.textContent).toContain("预览已失效"))
   expect(input.value).toBe("")
   expect(api.saveDrafts).not.toHaveBeenCalled()
+})
+
+it("serializes New Chat behind a pending choice and never saves a guest selection", async () => {
+  let done!: () => void
+  api.saveLastSession.mockReturnValueOnce(new Promise<void>(resolve => (done = resolve)))
+  const store = new DraftStore(vi.fn())
+  store.select("first")
+  await vi.waitFor(() => expect(api.saveLastSession).toHaveBeenCalledExactlyOnceWith("owner", "first"))
+  store.select("recent")
+  store.select("")
+  const flushed = store.flush()
+  done()
+  await flushed
+  expect(api.saveLastSession.mock.calls).toEqual([
+    ["owner", "first"],
+    ["owner", ""],
+  ])
+
+  api.loadDrafts.mockResolvedValueOnce({ scope: "", texts: [] })
+  const guest = new DraftStore(vi.fn())
+  guest.select("other")
+  await guest.flush()
+  expect(api.saveLastSession).toHaveBeenCalledTimes(2)
+})
+
+it("keeps an early explicit selection across unlock without opening a late saved session", async () => {
+  api.loadDrafts.mockRejectedValueOnce(new Error("locked")).mockResolvedValueOnce({
+    scope: "new",
+    texts: [],
+    lastSessionId: "older",
+  })
+  const store = new DraftStore(vi.fn())
+  const initial = store.startupSession
+  store.select("chosen")
+  await store.resume()
+  expect(await initial).toBeUndefined()
+  expect(api.saveLastSession).toHaveBeenCalledExactlyOnceWith("new", "chosen")
 })

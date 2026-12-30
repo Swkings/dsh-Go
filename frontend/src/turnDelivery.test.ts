@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   commands: vi.fn(async () => []),
   loadDrafts: vi.fn(async () => ({ scope: "host", texts: [] })),
   saveDrafts: vi.fn(),
+  saveLastSession: vi.fn(),
   cancel: vi.fn(),
   promptConnection: vi.fn(async () => "connection"),
   stagePromptFile: vi.fn(),

@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   inbox: vi.fn(async () => ({ items: [] })),
   loadDrafts: vi.fn(),
   saveDrafts: vi.fn(),
+  saveLastSession: vi.fn(),
   loadWorkspaceSelection: vi.fn(),
   saveWorkspaceSelection: vi.fn(),
   promptConnection: vi.fn(),
