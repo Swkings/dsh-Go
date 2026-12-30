@@ -54,8 +54,8 @@ func listenerError(err error) string {
 func (p *activeScriptListener) dispatch(ctx context.Context, inputs []scriptvm.Input) (listenerTurn, error) {
 	turn := listenerTurn{items: make([]ScriptListenerItem, len(inputs)), before: inputs[0].Variables}
 	turn.after = turn.before
-	if p.cooperative {
-		results, variables, err := scriptvm.Cooperate(ctx, inputs)
+	if p.cooperation != nil {
+		results, variables, err := p.cooperation(ctx, inputs)
 		if err != nil {
 			return listenerTurn{}, err
 		}

@@ -33,12 +33,14 @@ type listenerGuest struct {
 	vm     *scriptvm.Listener
 }
 
+type scriptCooperation func(context.Context, []scriptvm.Input) ([]scriptvm.Result, map[string]any, error)
+
 // The receipt, cancellation and branch belong to the entire reviewed list.
 // A list remains a list even after only one guest is left.
 type activeScriptListener struct {
 	id          string
 	multi       bool
-	cooperative bool
+	cooperation scriptCooperation
 	key         scriptSelection
 	digests     []string
 	guests      []listenerGuest
@@ -172,14 +174,19 @@ func (l *Library) ListenScripts(ctx context.Context, cardID, id string, digests 
 }
 
 func (l *Library) CooperateScripts(ctx context.Context, cardID, id string, digests []string, listenerID, reply, sent string) (ScriptListenersResult, error) {
-	if len(digests) < 2 {
-		return ScriptListenersResult{}, errScriptStale
-	}
 	key := scriptSelection{card: cardID, chat: id, reply: reply, sent: sent}
-	return l.reviewScripts(ctx, &activeScriptListener{id: listenerID, key: key, multi: true, cooperative: true}, digests, false)
+	return l.reviewScripts(ctx, &activeScriptListener{id: listenerID, key: key, multi: true, cooperation: scriptvm.Cooperate}, digests, false)
+}
+
+func (l *Library) ShareScriptEvents(ctx context.Context, cardID, id string, digests []string, listenerID, reply, sent string) (ScriptListenersResult, error) {
+	key := scriptSelection{card: cardID, chat: id, reply: reply, sent: sent}
+	return l.reviewScripts(ctx, &activeScriptListener{id: listenerID, key: key, multi: true, cooperation: scriptvm.ShareEvents}, digests, false)
 }
 
 func (l *Library) reviewScripts(ctx context.Context, request *activeScriptListener, digests []string, resume bool) (ScriptListenersResult, error) {
+	if request.cooperation != nil && len(digests) < 2 {
+		return ScriptListenersResult{}, errScriptStale
+	}
 	// Each retained interpreter can grow to 32 MiB of linear memory. Keep
 	// at most 128 MiB across this foreground group and never trim a review.
 	if len(digests) > 4 {
