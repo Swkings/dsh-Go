@@ -125,7 +125,7 @@ func permitted(name string, args []json.RawMessage) bool {
 	case "HasMobileEngine", "MobileEngine", "ConnectMobile",
 		"ConnectPair", "ConnectSaved", "SavedComputers", "ForgetComputer",
 		"ConnectSSH", "SSHProfiles", "PendingSSHKey", "SaveSSHProfile", "ForgetSSHProfile",
-		"Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "CreateWithPreset", "ApplyChatOption",
+		"Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "CreateWithPreset", "CreateNewChat", "ApplyChatOption",
 		"Rename", "ArchiveSessions", "UnarchiveSession", "SetSessionsPinned", "Fork", "ForkPrompt", "ReplyVersions",
 		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "Watch", "Unwatch",
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "SendDuringTurn", "References",
