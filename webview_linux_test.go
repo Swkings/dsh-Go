@@ -390,7 +390,8 @@ func webviewPacks(t *testing.T) func() {
 					t.Fatal("expected the active story and the manual Voyage chat")
 				}
 				manual, err := reopened.Open(c.Card.ID, c.Chats[1].ID)
-				if err != nil || len(manual.Messages) != 2 || manual.Messages[1].Content != "Check the log" ||
+				if err != nil || len(manual.Messages) != 3 || manual.Messages[1].Content != "Check the log" ||
+					manual.Messages[2].Content != "Full speed" ||
 					manual.ScriptSent != "" || manual.ScriptReply != "" {
 					t.Fatal("expected the manual line without a reusable script receipt", err)
 				}
@@ -533,7 +534,7 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 	if err = os.WriteFile(card, []byte(`{"spec":"chara_card_v3","data":{"name":"Voyage","first_mes":"At anchor","extensions":{
 "tavern_helper":{"scripts":[{"id":"aboard","name":"Crew","enabled":true,
 "button":{"buttons":[{"name":"Board"},{"name":"Mark"}]},
-"content":"let n = 0;eventOnButton('Mark', () => triggerSlash('/echo mark ' + ++n));eventOn('MESSAGE_SENT', () => triggerSlash('/echo log: ' + getChatMessages(-1)[0].message));eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"}]},
+"content":"let n = 0;eventOnButton('Mark', () => triggerSlash('/echo mark ' + ++n));eventOn('MESSAGE_SENT', () => triggerSlash('/echo log ' + ++n + ': ' + getChatMessages(-1)[0].message));eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"}]},
 "dshgo":{"v":1,"state":{"schema":{"type":"object","properties":{
 "cargo":{"type":"integer","default":0,"x-dsh-step":5},
 "hiddenRoute":{"type":"string","default":"Moon reef","x-dsh-hidden":true}}},

@@ -538,8 +538,16 @@
   ;(await wait('[data-source="character"] .tavern-script-sent')).click()
   await wait(".tavern-script-reply", "Check the log")
   if (document.querySelector(".tavern-script-result")) return
-  ;(await wait(".tavern-script-confirm:enabled")).click()
-  await wait(".tavern-script-echo", "log: Check the log")
+  ;(await wait(".tavern-listener-keep")).click()
+  ;(await wait(".tavern-listener-auto")).click()
+  ;(await wait(".tavern-script-confirm:enabled", "允许并开启自动监听")).click()
+  ;(await wait(".tavern-script-echo", "log 1: Check the log")).closest("dialog").close()
+  await wait(".tavern-listener", "自动监听中")
+  inputLine.value = "Full speed"
+  ;(await wait(".tool-page button:enabled", "只发台词")).click()
+  await wait(".tavern-bubble.mine", "Full speed")
+  ;(await wait(".tavern-listener-result")).click()
+  await wait(".tavern-script-echo", "log 2: Full speed")
   ;(await wait(".tavern-script-body button", "返回列表")).click()
   await wait('[data-source="character"] .tavern-script-button', "Board")
   if (document.querySelector(".tavern-script-sent")) return
