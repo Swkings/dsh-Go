@@ -1,4 +1,6 @@
 {
+  "查看审批": "Revisar solicitud",
+  "已提交审批决定，请刷新查看任务进度。": "Decisión enviada. Actualiza para ver el progreso de la tarea.",
   "轻量对话": "Chat ligero",
   "仅支持 HTTPS 或本机回环 HTTP 地址。": "Usa HTTPS o una dirección de bucle local con HTTP.",
   "从本机移除已保存的密钥，保留模型设置和聊天记录。": "Elimina la clave de este dispositivo y conserva los ajustes del modelo y el historial del chat.",

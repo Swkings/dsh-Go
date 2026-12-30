@@ -70,6 +70,8 @@ function label(task: Summary) {
 }
 
 function taskError(code: string, error: unknown) {
+  if (code.includes("dsh/request-not-pending")) return tr("请求已失效，请查看当前主机上的待处理请求。")
+  if (code.includes("companion/task-outcome-unknown")) return tr("主机未确认结果，请刷新核对，勿重复提交。")
   if (code.includes("companion/task-unavailable")) return tr("请直连已启用伙伴任务的主机。")
   if (code.includes("companion/task-store-mismatch") || code.includes("companion/task-execution-mismatch"))
     return tr("任务库或执行记录已更换。请重新打开伙伴任务。")

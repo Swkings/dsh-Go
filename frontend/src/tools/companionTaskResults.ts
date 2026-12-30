@@ -2,6 +2,7 @@ import { tr, translatedLabels } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { el } from "../ui"
 import { action, card, row } from "./common"
+import { taskApproval } from "./companionTaskApproval"
 
 interface Artifact {
   artifactId: string
@@ -23,7 +24,7 @@ export interface Task {
   cancelRequested: boolean
   waitReason?: string | null
   approval?: { taskRev: number } | null
-  agreement?: { args: { outputName?: string; localDate?: string; timeZone?: string } } | null
+  agreement?: { afterExit?: string; args: { outputName?: string; localDate?: string; timeZone?: string } } | null
   steps: { taskRev: number; stepKey: string; state: string; result?: { completion?: any } | null }[]
   artifacts: Artifact[]
 }
@@ -245,7 +246,8 @@ export function taskResults(
   const args = task.agreement?.args
   if (args?.outputName) view.append(el("strong", "", maskSecrets(args.outputName)))
   if (args?.localDate && args.timeZone) view.append(note(args.localDate + " · " + args.timeZone))
-  if (task.approval?.taskRev === task.taskRev && !task.cancelRequested) view.append(note(tr("主机正在等待审批。")))
+  if (task.approval?.taskRev === task.taskRev && !task.cancelRequested && task.state === "waiting")
+    view.append(taskApproval(task, run, request))
   const reason = reasons[task.waitReason ?? ""]
   if (reason) view.append(note(reason))
   if (task.kind === "host.notes_to_todo") return notes(task, view)

@@ -1,4 +1,6 @@
 {
+  "查看审批": "Review request",
+  "已提交审批决定，请刷新查看任务进度。": "Decision submitted. Refresh to check task progress.",
   "轻量对话": "Lightweight chat",
   "仅支持 HTTPS 或本机回环 HTTP 地址。": "Use HTTPS or a local loopback address over HTTP.",
   "从本机移除已保存的密钥，保留模型设置和聊天记录。": "Remove the saved key from this device and keep the model settings and chat history.",

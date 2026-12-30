@@ -41,7 +41,12 @@ function approvalBody(body: HTMLElement, event: ChatEvent) {
   if (reason) body.append(el("pre", "", literal(reason)))
 }
 
-export function requestCard(event: ChatEvent, changed?: () => void, draft?: QuestionDraft) {
+export function requestCard(
+  event: ChatEvent,
+  changed?: () => void,
+  draft?: QuestionDraft,
+  respond: (id: string, decision: string, answers: Answer[]) => Promise<unknown> = api.respond,
+) {
   const form = el("form", "request-card")
   const heading = el("h3")
   const approval = event.type === "approval"
@@ -95,7 +100,7 @@ export function requestCard(event: ChatEvent, changed?: () => void, draft?: Ques
     problem.textContent = status()
     changed?.()
     try {
-      await api.respond(event.eventId!, decision, values)
+      await respond(event.eventId!, decision, values)
     } catch (e) {
       const issue = errorText(e)
       const stale = issue === "dsh/request-not-pending"
