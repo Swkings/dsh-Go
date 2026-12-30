@@ -201,7 +201,7 @@ export const api = {
   sendDuringTurn: service.SendDuringTurn,
   respond: (eventID: string, decision: string, answers: Answer[] = []) =>
     service.Respond(eventID, decision, answers),
-  cancel: service.Cancel,
+  cancel: service.CancelTurn,
   onChat: (callback: (event: ChatEvent) => void) => Events.On("chat", e => callback(e.data)),
   engine: service.Engine,
   mcpSettings: (connection: string) => service.MCPSettings(connection).then(mcpSettings),

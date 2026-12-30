@@ -37,6 +37,7 @@ export class Composer {
   private message = el("textarea")
   private composing = false
   private lastEscape?: number
+  private stopping?: symbol
   private editor = new ComposerEditor(
     this.message,
     () => this.closeSuggestions(),
@@ -180,14 +181,17 @@ export class Composer {
 
     this.cancel.hidden = true
     this.cancel.onclick = async () => {
+      if (this.cancel.hidden || this.cancel.inert || this.cancel.disabled) return
       this.lastEscape = undefined
+      const owner = Symbol()
+      this.stopping = owner
       this.cancel.disabled = true
       try {
         await stop()
       } catch (e) {
-        notify(errorText(e))
+        if (this.stopping === owner) notify(errorText(e))
       } finally {
-        this.cancel.disabled = false
+        if (this.stopping === owner) this.releaseStop()
       }
     }
     this.submit.type = "submit"
@@ -351,6 +355,7 @@ export class Composer {
     this.lastEscape = undefined
     const filesAllowed = !subagent
     if (this.pickerSession !== id || this.pickerScope !== scope || this.allowFiles !== filesAllowed) {
+      this.releaseStop()
       this.retirePicker()
       this.pickerSession = id
       this.pickerScope = scope
@@ -370,7 +375,7 @@ export class Composer {
   syncing(value: boolean) {
     if (value) {
       this.retirePicker()
-      this.lastEscape = undefined
+      this.releaseStop()
       this.editor.close()
     }
     this.synchronizing = value
@@ -435,8 +440,15 @@ export class Composer {
     this.renderAttachments()
   }
 
+  // A new turn can start before the previous stop RPC returns.
+  private releaseStop() {
+    this.lastEscape = undefined
+    this.stopping = undefined
+    this.cancel.disabled = false
+  }
+
   running(value: boolean, turnChanged = false) {
-    if (!value || turnChanged) this.lastEscape = undefined
+    if (!value || turnChanged) this.releaseStop()
     this.cancel.hidden = !value
     if (this.delivery) return this.update()
     this.submit.title = value ? tr("排队发送") : tr("发送")

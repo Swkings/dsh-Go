@@ -305,7 +305,7 @@ it("never carries an Esc press to another chat, subscription or turn", () => {
   key("Escape", {}, 100)
   expect(api.cancel).not.toHaveBeenCalled()
   key("Escape", {}, 600)
-  expect(api.cancel).toHaveBeenCalledExactlyOnceWith("two")
+  expect(api.cancel).toHaveBeenCalledExactlyOnceWith("two", "C")
 })
 
 it("pairs Esc across Agent stream updates only for the same active turn", async () => {
@@ -335,4 +335,62 @@ it("pairs Esc across Agent stream updates only for the same active turn", async 
   await Promise.resolve()
   expect(message().value).toBe("handoff")
   view.dispose()
+})
+
+it.each(["切换会话", "切回原会话", "同名会话重连", "更换快照", "下一轮"])("%s后旧回执不干扰当前停止", async change => {
+  const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  const emit = api.onChat.mock.calls[0][0] as (event: ChatEvent) => void
+  const notice = document.createElement("div")
+  notice.id = "notice"
+  document.body.append(chat.root, notice)
+  const stop = () => chat.root.querySelector<HTMLButtonElement>(".compose-bar [title=停止生成]")!
+  const snapshot = (sessionId: string, scope: string) =>
+    emit({ type: "snapshot", sessionId, scope, running: true })
+  let failFirst!: (reason: Error) => void
+  let failSecond!: (reason: Error) => void
+  api.cancel
+    .mockReturnValueOnce(new Promise((_, reject) => (failFirst = reject)))
+    .mockReturnValueOnce(new Promise((_, reject) => (failSecond = reject)))
+  chat.open("one")
+  snapshot("one", "A")
+  stop().click()
+  emit({ type: "status", sessionId: "one", scope: "A", running: true })
+  stop().click()
+  expect(api.cancel).toHaveBeenCalledOnce()
+  expect(stop().disabled).toBe(true)
+  const id = change === "切换会话" ? "two" : "one"
+  const scope = change === "下一轮" ? "A" : "B"
+  if (change === "同名会话重连") chat.reset()
+  if (change === "切回原会话") chat.open("two")
+  chat.open(id)
+  if (change === "下一轮") {
+    emit({ type: "status", sessionId: id, scope, running: false })
+    emit({ type: "status", sessionId: id, scope, running: true })
+  } else snapshot(id, scope)
+  expect(stop().disabled).toBe(false)
+  edit("未发送")
+  stop().click()
+  expect(api.cancel).toHaveBeenNthCalledWith(1, "one", "A")
+  expect(api.cancel).toHaveBeenNthCalledWith(2, id, scope)
+  failFirst(new Error("old failure"))
+  await Promise.resolve()
+  expect(notice.textContent).toBe("")
+  expect(stop().disabled).toBe(true)
+  failSecond(new Error("current failure"))
+  await vi.waitFor(() => expect(stop().disabled).toBe(false))
+  expect(notice.textContent).toBe("current failure")
+  expect(message().value).toBe("未发送")
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it("重新同步期间旧的停止意图不能抵达新会话", () => {
+  const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  const emit = api.onChat.mock.calls[0][0] as (event: ChatEvent) => void
+  document.body.append(chat.root)
+  chat.open("one")
+  emit({ type: "snapshot", sessionId: "one", scope: "A", running: true })
+  const stop = chat.root.querySelector<HTMLButtonElement>(".compose-bar [title=停止生成]")!
+  emit({ type: "reset", sessionId: "one" })
+  stop.click()
+  expect(api.cancel).not.toHaveBeenCalled()
 })

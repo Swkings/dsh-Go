@@ -143,7 +143,7 @@ export class Chat {
     this.callButton.onclick = () => this.beginCall()
     this.composer = new Composer(
       input => this.send(input),
-      () => api.cancel(this.active),
+      () => api.cancel(this.active, this.scope),
       {
         session: true,
         usage: this.usage.root,
