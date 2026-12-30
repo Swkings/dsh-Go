@@ -1,6 +1,14 @@
 import { tr } from "./i18n"
 import { el } from "./ui"
 
+export function readChatPreference(preference: string) {
+  try {
+    return localStorage.getItem(preference) !== "false"
+  } catch {
+    return true
+  }
+}
+
 function save(preference: string, on: boolean) {
   try {
     localStorage.setItem(preference, String(on))
@@ -29,7 +37,7 @@ export function chatPreference(
     toggle.setAttribute("aria-checked", String(on))
     state.textContent = on ? tr("已开启") : tr("已停用")
   }
-  reflect(localStorage.getItem(preference) !== "false")
+  reflect(readChatPreference(preference))
   toggle.onclick = () => {
     const on = toggle.getAttribute("aria-checked") !== "true"
     if (!save(preference, on)) {

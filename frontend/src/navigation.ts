@@ -1,9 +1,11 @@
+import { System } from "@wailsio/runtime"
+import { showChatAlertSettings } from "./chatAlertSettings"
 import { turnProcessSwitch } from "./turnProcess"
 import { chatSuggestionsSwitch } from "./chatSuggestions"
 import { chatTextSizeButton, restoreChatTextSize, showChatTextSize } from "./chatTextSize"
 import { tr } from "./i18n"
 import { commandKey as mod, enterSends, isMac } from "./composerKeys"
-import { ChevronsUpDown, Keyboard, LayoutGrid, MessageCircle, Moon, PanelLeft, Plus, Sun } from "lucide"
+import { Bell, ChevronsUpDown, Keyboard, LayoutGrid, MessageCircle, Moon, PanelLeft, Plus, Sun } from "lucide"
 import type { Tool, ToolContext } from "./shell"
 import { button, el, icon, iconButton, modal } from "./ui"
 
@@ -258,13 +260,18 @@ export class Navigation {
     }
     const appearance = groups.get(tr("个性化"))
     if (appearance) {
-      const size = chatTextSizeButton()
-      size.onclick = () => {
-        dialog.close()
-        if (!this.shade.hidden) this.toggle()
-        this.trackSettings(showChatTextSize())
+      const setting = (entry: HTMLButtonElement, show: () => HTMLDialogElement) => {
+        entry.onclick = () => {
+          dialog.close()
+          if (!this.shade.hidden) this.toggle()
+          this.trackSettings(show())
+        }
+        appearance.append(entry)
       }
-      appearance.append(chatSuggestionsSwitch(dialog), turnProcessSwitch(dialog), size)
+      appearance.append(chatSuggestionsSwitch(dialog), turnProcessSwitch(dialog))
+      if (import.meta.env.MODE !== "ohos" && System.IsAndroid())
+        setting(button(tr("对话通知"), Bell), showChatAlertSettings)
+      setting(chatTextSizeButton(), showChatTextSize)
     }
     dialog.showModal()
   }

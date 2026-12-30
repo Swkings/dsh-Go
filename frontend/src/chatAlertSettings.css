@@ -1,0 +1,10 @@
+.chat-alert-settings > [role="switch"] {
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  text-align: start;
+}
+.chat-alert-settings [role="switch"] small { flex: none; }
+.chat-alert-settings [aria-checked="true"] small { color: var(--accent); }
+.chat-alert-settings > section { border-top: 1px solid var(--line); margin-top: 16px; }
