@@ -15,6 +15,7 @@ import { connectPage } from "./connect"
 import { Navigation } from "./navigation"
 import { WorkspaceFeed } from "./workspaceFeed"
 import { SessionList } from "./sessions"
+import { StartupSession } from "./startupSession"
 import { SessionArchive } from "./sessionArchive"
 import { ReplyStore } from "./replyStore"
 import type { ToolContext } from "./shell"
@@ -44,7 +45,11 @@ let page = ""
 let dispose: void | (() => void)
 let toolPage: HTMLElement | undefined
 let switching = false
-let showReplay: (() => void) | undefined
+let showReplay: ReturnType<typeof watchReplayOpen> | undefined
+
+const startup = new StartupSession(id => {
+  if (!switching && page === "chat" && !chat.sessionID && history.canRestore(id)) openSession(id)
+})
 
 const history = new SessionList(
   openSession,
@@ -52,8 +57,12 @@ const history = new SessionList(
   () => {
     chat.setReplyIndex(replies.index, history.sessionIDs)
     updateTitle()
+    startup.sessionsReady()
   },
-  (id, label, pending) => chat.setWorkspace(id, label, pending),
+  (id, label, pending) => {
+    chat.setWorkspace(id, label, pending)
+    if (!pending && workspaces.loaded) startup.workspaceReady()
+  },
   scope => {
     if (page !== "chat") open("chat")
     return chat.importDraft(scope)
@@ -116,6 +125,7 @@ function updateTitle() {
 }
 
 function openSession(id: string) {
+  startup.cancel()
   open("chat")
   if (!canChat) return
   // Choosing New Chat again also supersedes a pending archive restoration.
@@ -219,7 +229,9 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   recovery.reset(canChat)
   if (!resume) chat.reset()
   else if (canChat) chat.resume()
-  chat.bindDrafts(canChat)
+  const selection = chat.bindDrafts(canChat, owner > 1 && !resume)
+  if (owner === 1 && canChat && !resume) void startup.bind(app, selection, showReplay?.ready)
+  else startup.cancel()
   replies.reset(canChat)
   chat.setCloud(!!transport)
   navigation.setHost(host, canChat)
@@ -263,6 +275,7 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
 const afterDialog = () => queueMicrotask(openCompanion)
 function openCompanion() {
   if (!window.dshCompanionPending || switching) return
+  startup.cancel()
   const dialog = document.querySelector("dialog[open]")
   if (dialog) {
     dialog.addEventListener("close", afterDialog, { once: true })
@@ -273,6 +286,8 @@ function openCompanion() {
 }
 
 function open(id: string, sessionID?: string, relabel = false) {
+  // Opening the manual connection page (pairing, SSH, cloud) is part of startup.
+  if (canChat && !switching) startup.cancel()
   // Keep a partially entered launch link in the existing connection form.
   const connecting = mobile && id === "companion" && page === "chat" && !canChat && toolPage
   dispose?.()
@@ -400,6 +415,7 @@ if (mobile && !ohos && System.IsAndroid()) {
   let latest = 0
   Events.On("pet:computer", async ({ data }) => {
     if (!canChat || switching) return
+    startup.cancel()
     const owner = generation
     const tap = ++latest
     const current = () => owner === generation && tap === latest
@@ -414,6 +430,7 @@ if (mobile && !ohos && System.IsAndroid()) {
     const { connection, sessionID } = data ?? {}
     if (!canChat || switching || typeof connection !== "string" || !connection) return
     if (typeof sessionID !== "string" || !sessionID.trim()) return
+    startup.cancel()
     const owner = generation
     const tap = ++latest
     const current = () => owner === generation && tap === latest && !switching
@@ -468,4 +485,5 @@ if (mobile)
       if (!problem && current()) openSession("")
       return problem
     },
+    startup.cancel,
   )

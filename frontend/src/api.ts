@@ -184,6 +184,7 @@ export const api = {
   previewLegacyDraft: service.PreviewLegacyDraft,
   loadDrafts: service.LoadDrafts,
   saveDrafts: service.SaveDrafts,
+  saveLastSession: service.SaveLastSession,
   send: (id: string, text: string, requestID: string, images: Image[] = []) =>
     service.Send(id, text, requestID, images),
   promptConnection: service.PromptConnection,

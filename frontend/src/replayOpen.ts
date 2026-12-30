@@ -62,6 +62,7 @@ export function watchReplayOpen(
   busy: () => boolean,
   target: () => { host: string; generation: number } | undefined,
   append: AppendSharedText,
+  incoming?: () => void,
 ) {
   let check = 0
   let pending = ""
@@ -198,6 +199,7 @@ export function watchReplayOpen(
       if (turn !== check || id === review?.id) return
       review?.dialog.close()
       pending = id
+      if (id) incoming?.()
       show()
     } catch (error) {
       if (turn === check) notify(openError(error))
@@ -205,8 +207,10 @@ export function watchReplayOpen(
   }
 
   // Subscribe first: a warm arrival can race the cold-start lookup.
-  Events.On("mobile:replay", refresh)
+  Events.On("mobile:replay", () => {
+    incoming?.()
+    return refresh()
+  })
   document.addEventListener("visibilitychange", show)
-  void refresh()
-  return show
+  return Object.assign(show, { ready: refresh() })
 }

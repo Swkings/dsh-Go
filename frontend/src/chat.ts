@@ -397,7 +397,7 @@ export class Chat {
     return this.store?.resume()
   }
 
-  bindDrafts(connected: boolean) {
+  bindDrafts(connected: boolean, clearSelection = false) {
     this.store?.close()
     this.store = connected
       ? new DraftStore((id, text, setup) => {
@@ -413,6 +413,8 @@ export class Chat {
         })
       : undefined
     this.showSuggestions()
+    if (clearSelection) this.store?.select("")
+    return this.store?.startupSession
   }
 
   private showSuggestions() {
@@ -446,7 +448,7 @@ export class Chat {
     if (this.active !== id) {
       this.show(id)
       void this.watch(id)
-    }
+    } else if (!id) this.store?.select("")
     this.focus()
   }
 
@@ -481,6 +483,7 @@ export class Chat {
     this.showSuggestions()
     this.options.bind(this.drafts.get(id)!, !!id)
     this.composer.fill(this.drafts.get(id)!, !id)
+    this.store?.select(id)
     this.selected(id)
     this.bottom(true)
   }

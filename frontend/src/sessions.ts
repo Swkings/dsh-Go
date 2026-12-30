@@ -234,6 +234,18 @@ export class SessionList {
     return this.rows.find(s => s.sessionId === this.active)
   }
 
+  canRestore(id: string) {
+    const row = this.rows.find(row => row.sessionId === id)
+    return (
+      !!row &&
+      !row.blank &&
+      row.origin !== "subagent" &&
+      !this.archived.has(id) &&
+      !this.undo.hidden.has(id) &&
+      (!this.workspace.members || this.workspace.members.has(id))
+    )
+  }
+
   get sessionIDs() {
     return new Set(this.rows.map(row => row.sessionId))
   }
