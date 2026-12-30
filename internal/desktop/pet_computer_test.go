@@ -177,8 +177,14 @@ func TestPetComputerEngine(t *testing.T) {
 	}
 	ticket := event["ticket"].(string)
 	next, err := s.ConnectPetComputer(ctx, ticket, saved[0].ID)
-	if err != nil || next != paired {
+	if err != nil || next.Name != paired.Name || next.DSH != paired.DSH {
 		t.Fatal("could not reconnect to the confirmed computer")
+	}
+	if paired.PairTarget == "" || next.PairTarget == "" || next.PairTarget == paired.PairTarget {
+		t.Fatal("confirmed computer switch did not rotate the saved pairing target")
+	}
+	if _, err := s.ReconnectPair(ctx, paired.PairTarget); !errors.Is(err, errPairChanged) {
+		t.Fatal("stale pairing target survived the confirmed switch")
 	}
 	if now, err := s.PromptConnection(); err != nil || now == before {
 		t.Fatal("connection not replaced")
