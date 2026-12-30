@@ -145,7 +145,9 @@ final class WailsRecorder {
 #if canImport(UIKit)
 extension RecorderSession: RecordingInput {}
 
-private extension WailsRecorder {
+extension WailsRecorder {
+  var busy: Bool { current != nil }
+
   // Wails 3.2.0 mounts the main WKWebView directly on its root controller.
   // Do not grant a navigated document access to the application's microphone.
   @MainActor static var page: WKWebView? {

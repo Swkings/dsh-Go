@@ -1,8 +1,17 @@
 import AVFoundation
 import CoreFoundation
 import Darwin
-import Flutter
 import Foundation
+
+#if DSH_WAILS_SPEECH
+extension IOSCompanionVoiceEngine {
+  static func system() -> IOSCompanionVoiceEngine {
+    IOSCompanionVoiceEngine(speech: IOSCompanionSystemSpeech(), loader: IOSCompanionFileLoader(),
+      audio: IOSCompanionAudioLease(coordinator: .shared), now: IOSCompanionVoiceClock.now)
+  }
+}
+#else
+import Flutter
 
 /// The existing dsh/companion_voice contract. Text-to-speech and fetched clips
 /// are separate output domains, as on Android. Admission and events run on
@@ -67,6 +76,8 @@ final class IOSCompanionVoice {
     }
   }
 }
+
+#endif
 
 // MARK: - Accepted work, identities and exact terminal events
 

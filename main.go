@@ -66,6 +66,7 @@ func main() {
 		watchNavigation := sync.OnceFunc(func() {
 			window.OnWindowEvent(events.IOS.WebViewDidStartNavigation, func(*application.WindowEvent) {
 				mobile.DiscardRecording()
+				mobile.StopSystemSpeech()
 			})
 		})
 		window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {

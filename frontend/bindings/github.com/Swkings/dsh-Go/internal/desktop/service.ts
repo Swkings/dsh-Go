@@ -878,6 +878,10 @@ export function SpeechPrepare(generation: string, provider: string, source: stri
     return $Call.ByID(1231900166, generation, provider, source);
 }
 
+export function SpeechReadSystem(generation: string, language: string, text: string): $CancellablePromise<void> {
+    return $Call.ByID(539765654, generation, language, text);
+}
+
 export function SpeechRecording(generation: string, id: string, action: string, seconds: number): $CancellablePromise<number> {
     return $Call.ByID(128421902, generation, id, action, seconds);
 }
@@ -892,6 +896,14 @@ export function SpeechSend(generation: string, id: string, scope: string, text: 
 
 export function SpeechSynthesize(generation: string, voice: string, text: string): $CancellablePromise<string> {
     return $Call.ByID(536398627, generation, voice, text);
+}
+
+/**
+ * A local tavern stays usable offline. Only the connection generation is
+ * needed to revoke a pending confirmation when the user switches hosts.
+ */
+export function SpeechSystemGeneration(): $CancellablePromise<string> {
+    return $Call.ByID(2678737892);
 }
 
 export function SpeechTranscribe(generation: string, provider: string, location: string, language: string, audio: string): $CancellablePromise<string> {
