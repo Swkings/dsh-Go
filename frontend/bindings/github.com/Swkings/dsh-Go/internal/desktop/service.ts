@@ -92,6 +92,14 @@ export function Cancel(id: string): $CancellablePromise<void> {
     return $Call.ByID(698035951, id);
 }
 
+/**
+ * A stop from the composer belongs to the followed snapshot. A replacement
+ * Host can reuse the same session ID, even before the old RPC completes.
+ */
+export function CancelTurn(id: string, scope: string): $CancellablePromise<void> {
+    return $Call.ByID(2239637100, id, scope);
+}
+
 export function ChangeBot(cmd: $models.BotCommand): $CancellablePromise<void> {
     return $Call.ByID(70220146, cmd);
 }

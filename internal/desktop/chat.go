@@ -46,6 +46,28 @@ func (s *Service) Cancel(ctx context.Context, id string) error {
 	return c.Cancel(ctx, id)
 }
 
+// A stop from the composer belongs to the followed snapshot. A replacement
+// Host can reuse the same session ID, even before the old RPC completes.
+func (s *Service) CancelTurn(ctx context.Context, id, scope string) error {
+	c, target, err := s.chatTarget(id)
+	if err != nil || target.key != scope {
+		return errDisconnected
+	}
+	if !target.running.Load() {
+		return nil
+	}
+	ctx, cancel := commandContext(ctx, target)
+	defer cancel()
+	if err := staleCommand(ctx, target); err != nil {
+		return err
+	}
+	err = c.Cancel(ctx, id)
+	if stale := staleCommand(ctx, target); stale != nil {
+		return stale
+	}
+	return publicFailure(err)
+}
+
 func (s *Service) Respond(ctx context.Context, eventID, decision string, answers []dsh.Answer) error {
 	c, err := s.active()
 	if err != nil {
