@@ -18,6 +18,7 @@ type Session struct {
 	DeletionUnknown bool   `json:"deletionUnknown,omitempty"`
 	Internal        bool   `json:"internal,omitempty"`
 	petAvailable    bool
+	room            roomHint
 }
 
 // An idle cold session is not a live Agent. A running Agent may still have
@@ -50,6 +51,7 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 	}
 	sessions := make([]Session, 0, len(rows))
 	routes := make(map[string]subagent)
+	rooms := make(map[string]roomHint)
 	corpus := make([]searchRow, 0, len(rows))
 	for _, row := range rows {
 		record := obj(row)
@@ -57,7 +59,8 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 		updated, _ := integer(record["updatedAt"])
 		running, hasRunning := record["running"].(bool)
 		blank, hasBlank := record["blank"].(bool)
-		internal := InternalPreset(str(projections["agentPreset"]))
+		preset := str(projections["agentPreset"])
+		internal := InternalPreset(preset)
 		s := Session{
 			SessionID: str(record["sessionId"]), Title: str(projections["title"]),
 			Cwd: str(record["cwd"]), UpdatedAt: updated, Running: running,
@@ -68,6 +71,15 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 		}
 		if s.SessionID == "" {
 			return nil, errProtocol
+		}
+		switch preset {
+		case fullCompanionPreset:
+			s.room = fullRoom
+		case "":
+			s.room = unknownRoom
+		}
+		if s.room != 0 {
+			rooms[s.SessionID] = s.room
 		}
 		sessions = append(sessions, s)
 		if !s.Blank && s.Origin != "subagent" && s.Origin != "side" {
@@ -86,6 +98,7 @@ func (c *Client) Sessions(ctx context.Context) ([]Session, error) {
 	if read > c.listApplied {
 		c.listApplied = read
 		c.routes = routes
+		c.rooms = rooms
 		c.search.replace(corpus)
 		c.starters.update(sessions)
 	}
@@ -100,7 +113,11 @@ func (c *Client) route(id string) subagent {
 }
 
 func (c *Client) address(id string) object {
-	if child := c.route(id); child.parent != "" {
+	return c.route(id).address(id)
+}
+
+func (child subagent) address(id string) object {
+	if child.parent != "" {
 		return object{"kind": "subagent", "childSessionId": id, "parentSessionId": child.parent, "mode": child.mode}
 	}
 	return object{"kind": "session", "sessionId": id}

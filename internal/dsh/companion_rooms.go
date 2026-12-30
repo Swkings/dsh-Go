@@ -86,6 +86,14 @@ func (c *Client) companionRooms(ctx context.Context, op, storeID, id string) (ob
 		}
 	}
 	if op != "rooms" {
+		// An explicit open or create may precede the drawer's first list.
+		// Remember the preset, never the access decision.
+		c.mu.Lock()
+		if c.rooms == nil {
+			c.rooms = make(map[string]roomHint)
+		}
+		c.rooms[id] = fullRoom
+		c.mu.Unlock()
 		if err := c.checkRoom(ctx, id); err != nil {
 			return nil, err
 		}

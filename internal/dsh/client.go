@@ -37,6 +37,7 @@ type Client struct {
 	panelCopy   NativePanelCopy
 	mux         *mux
 	routes      map[string]subagent
+	rooms       map[string]roomHint
 	search      searchCache
 	listRead    uint64
 	listApplied uint64

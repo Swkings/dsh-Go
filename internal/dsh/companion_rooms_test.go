@@ -46,6 +46,10 @@ func roomClient(t *testing.T, scenario string) (*Client, *atomic.Int32) {
 				}
 				result := object{"v": 1, "supported": true, "sessionId": pickedRoom, "instanceId": "agent", "profileRevision": 0, "memoryMode": "query", "phoneMemory": true}
 				switch scenario {
+				case "rebound":
+					if reads.Load() > 2 {
+						result["memoryMode"] = "phone"
+					}
 				case "bound":
 					result["memoryMode"] = "phone"
 				case "stale":
