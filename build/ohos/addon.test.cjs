@@ -855,7 +855,7 @@ if (target?.ssh) {
     const {call} = document()
     assert.equal(await call("HasMobileEngine"), false)
     assert.equal((await call("MobileEngine", "status")).phase, "unavailable")
-    for (const action of ["draft.read", "draft.write", "draft.delete", "pair.read", "ssh.read", "ssh.delete", "alertKey.read", "alert.permission"]) {
+    for (const action of ["draft.read", "draft.write", "draft.delete", "light.read", "light.write", "pair.read", "ssh.read", "ssh.delete", "alertKey.read", "alert.permission"]) {
       await assert.rejects(call("MobileEngine", action))
     }
     let receive, done
@@ -880,6 +880,26 @@ if (target?.ssh) {
     assert.deepEqual(Object.fromEntries(await vault.readAll(() => {})), {"wails.chat-drafts-v1": "草稿"})
     assert.equal((await send("draft.delete")).ok, true)
     assert.equal((await send("draft.read")).value, null)
+  })
+  test("local companion drafts survive document replacement without a Host", {timeout: 10000}, async t => {
+    const {document, fixture, vault} = await drafts(t)
+    const first = document()
+    const start = await first.call("Companion", "lightLoad", null)
+    assert.equal(start.hasKey, false)
+    assert.deepEqual(start.lines, [])
+    const draft = "Offline companion draft"
+    const saved = await first.call("Companion", "lightDraft", {revision: start.revision, draft})
+    first.channel.close()
+    const next = document()
+    const state = await next.call("Companion", "lightLoad", null)
+    assert.equal(state.revision, saved.revision)
+    assert.equal(state.draft, draft)
+    assert.equal(Object.hasOwn(state, "apiKey"), false)
+    assert.ok(!fs.readFileSync(fixture.vaultPath).includes(Buffer.from(draft)))
+    assert.deepEqual([...(await vault.readAll(() => {})).keys()], ["wails.companion-light-v1"])
+    await assert.rejects(next.call("Companion", "lightClear", {revision: start.revision}), /companion-light\/changed/)
+    const clear = await next.call("Companion", "lightClear", {revision: saved.revision})
+    assert.equal(clear.draft, "")
   })
   test("SSH records are isolated, metadata only, with no desktop auth or silent key replacement", {timeout: 10000}, async t => {
     const {document, fixture, vault} = await drafts(t)
