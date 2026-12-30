@@ -36,6 +36,7 @@ type Service struct {
 	openDoc    mobile.DocumentOpener
 	recorder   Recorder
 	widget     func(mobile.WidgetState) bool
+	alerts     *chatAlerts
 	switchMu   sync.Mutex
 	mu         sync.Mutex
 	client     *dsh.Client
@@ -130,6 +131,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 	s.replay.OnUnload = s.unloadSharePage
 	if runtime.GOOS == "android" {
 		s.unbindPet = mobile.BindPetAsk(s.petAsk)
+		s.alerts = newChatAlerts(emit)
 	}
 	if mobilePlatform {
 		s.exportFile = mobile.ExportFile
@@ -190,6 +192,9 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 
 func (s *Service) replaceConnection(next *dsh.Client, tunnel io.Closer, owner string, clearShortcuts bool) {
 	s.mu.Lock()
+	if s.alerts != nil && (s.client != nil || next == nil) {
+		s.alerts.stop()
+	}
 	if clearShortcuts && (runtime.GOOS == "ios" || runtime.GOOS == "android") {
 		mobile.PublishShortcuts([]mobile.HomeShortcut{})
 	}
@@ -274,6 +279,9 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
+	if s.alerts != nil {
+		mobile.OnChatAlertClick(nil)
+	}
 	s.cloud.Close()
 	s.replay.Close()
 	s.hosted.Close()

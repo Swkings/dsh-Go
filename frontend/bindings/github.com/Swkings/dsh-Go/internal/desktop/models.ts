@@ -65,6 +65,14 @@ export interface BotTeam {
     "models": BotModel[] | null;
 }
 
+export interface ChatAlertPrefs {
+    "enabled": boolean;
+    "completed": boolean;
+    "failed": boolean;
+    "approval": boolean;
+    "question": boolean;
+}
+
 /**
  * Only the outstanding choices follow a draft into a created session.
  * Credentials and provider configuration stay on the Host.

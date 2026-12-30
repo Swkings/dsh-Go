@@ -12,6 +12,7 @@ export type {
     BotCommand,
     BotModel,
     BotTeam,
+    ChatAlertPrefs,
     ChatSetup,
     ClientVersion,
     CloudConnection,

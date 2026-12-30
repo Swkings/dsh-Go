@@ -104,6 +104,14 @@ export function ChangeBot(cmd: $models.BotCommand): $CancellablePromise<void> {
     return $Call.ByID(70220146, cmd);
 }
 
+export function ChatAlertPermission(request: boolean): $CancellablePromise<string> {
+    return $Call.ByID(4153409956, request);
+}
+
+export function CloseChatBanner(connection: string, key: string): $CancellablePromise<void> {
+    return $Call.ByID(328283011, connection, key);
+}
+
 export function CloudAwaitQR(id: string): $CancellablePromise<void> {
     return $Call.ByID(2504970455, id);
 }
@@ -744,6 +752,10 @@ export function ReplyVersions(connection: string): $CancellablePromise<$models.R
     return $Call.ByID(1321655922, connection);
 }
 
+export function ResolveChatAlert(connection: string, key: string): $CancellablePromise<string> {
+    return $Call.ByID(4023857189, connection, key);
+}
+
 /**
  * A retained shortcut may point at a deleted chat. Only a fresh list from the
  * user's manually connected Host can turn the opaque selector back into an ID.
@@ -987,6 +999,18 @@ export function StopCordisPlugin(connection: string, revision: string): $Cancell
 
 export function Subscribe(id: string, method: string, args: { [_ in string]?: any } | null): $CancellablePromise<void> {
     return $Call.ByID(1872626423, id, method, args);
+}
+
+export function SyncChatAlerts(connection: string, foreground: boolean, viewed: string, prefs: $models.ChatAlertPrefs): $CancellablePromise<void> {
+    return $Call.ByID(3231641575, connection, foreground, viewed, prefs);
+}
+
+/**
+ * Cold starts can precede the Wails event listener. The native callback only
+ * wakes the window; both paths drain the same one-shot slot.
+ */
+export function TakeChatAlertClick(): $CancellablePromise<string> {
+    return $Call.ByID(2262686410);
 }
 
 export function TavernAdoptLegacyEventPrompts(cardID: string, id: string, expectedRevision: string): $CancellablePromise<tavern$0.DirectorState> {
