@@ -12,6 +12,10 @@ const service = vi.hoisted(() => ({
   SpeechSystemGeneration: vi.fn(async () => "7"),
 }))
 const api = vi.hoisted(() => ({
+  get callPlatform() {
+    if (import.meta.env.MODE === "ohos" && window.dshBridge) return "ohos"
+    return ios() ? "ios" : undefined
+  },
   get hasSystemVoice() {
     return ios()
   },
@@ -117,7 +121,20 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it("ArkWeb exposes dictation and playback but no call even if browser capture APIs exist", async () => {
+it("ArkWeb offers native calls without a browser microphone or audio resampler", () => {
+  vi.stubEnv("MODE", "ohos")
+  vi.stubGlobal("dshBridge", { send: vi.fn() })
+  vi.stubGlobal("navigator", {})
+  vi.stubGlobal("OfflineAudioContext", undefined)
+  chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
+  document.body.replaceChildren(chat.root)
+  chat.open("a")
+  history()
+  expect(get(".start-call")).not.toBeNull()
+})
+
+it("ArkWeb without a native bridge offers dictation and playback but no browser call", async () => {
   vi.stubEnv("MODE", "ohos")
   vi.stubGlobal("OfflineAudioContext", class {})
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } })

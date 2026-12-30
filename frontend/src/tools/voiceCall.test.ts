@@ -14,6 +14,9 @@ const service = vi.hoisted(() => ({
   SpeechSynthesize: vi.fn(),
 }))
 const api = vi.hoisted(() => ({
+  callPlatform: undefined as "ohos" | "ios" | undefined,
+  onCallAudio: vi.fn(),
+  callAudio: vi.fn(),
   watch: vi.fn(),
   unwatch: vi.fn(),
   inbox: vi.fn(async () => ({ items: [] })),
@@ -40,6 +43,12 @@ const volume = vi.fn()
 const disconnect = vi.fn()
 let end: (() => void) | null
 class Audio {
+  static current: Audio
+  state = "running"
+  onstatechange?: () => void
+  constructor() {
+    Audio.current = this
+  }
   resume = vi.fn(async () => {})
   suspend = vi.fn(async () => {})
   currentTime = 0
@@ -170,6 +179,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   chat.stopCall()
+  api.callPlatform = undefined
   vi.useRealTimers()
   vi.unstubAllGlobals()
   document.body.replaceChildren()
@@ -789,6 +799,110 @@ it("consumes silent microphone frames locally and disconnects every node on rele
   expect(node.disconnect).toHaveBeenCalledOnce()
   expect(tap.disconnect).toHaveBeenCalledOnce()
   expect(tap.onaudioprocess).toBeNull()
+})
+
+async function nativeCall(platform: "ios" | "ohos", background: boolean) {
+  api.callPlatform = platform
+  const commands: string[] = []
+  const remove = vi.fn()
+  let receive!: (data: string) => void
+  api.onCallAudio.mockImplementation(callback => {
+    receive = callback
+    return remove
+  })
+  api.callAudio.mockImplementation(async (owner, message) => {
+    expect(owner).toBe("9")
+    commands.push(message)
+  })
+  vi.stubGlobal("dshBridge", {
+    send(data: string) {
+      expect(data.startsWith("voice:")).toBe(true)
+      commands.push(data.slice(6))
+      return true
+    },
+  })
+  began()
+  await vi.waitFor(() => expect(get(".call-dialog .primary")).not.toBeNull())
+  const keep = document.querySelectorAll<HTMLInputElement>(".call-dialog input[type=checkbox]")[1]
+  expect(keep.checked).toBe(false)
+  expect(get(".call-dialog").textContent).toContain("请返回应用挂断")
+  expect(commands).toEqual([])
+  if (background) keep.click()
+  get(".call-dialog .primary").click()
+  await vi.waitFor(() => expect(commands).toHaveLength(1))
+  const [op, id] = commands[0].split(":")
+  expect(op).toBe(background ? "start" : "foreground")
+  expect(id).toMatch(platform === "ios" ? /^[0-9a-f]{32}$/ : /^[1-9]\d*$/)
+  expect(mic).not.toHaveBeenCalled()
+  receive("ready:other")
+  expect(commands).toHaveLength(1)
+  return { id, commands, remove, receive }
+}
+
+for (const platform of ["ios", "ohos"] as const) {
+  it.each(["foreground", "pending", "background"])("%s " + platform + " checks native consent before hiding", async mode => {
+    const { id, commands, receive, remove } = await nativeCall(platform, mode !== "foreground")
+    if (mode !== "pending") {
+      receive("ready:" + id)
+      await vi.waitFor(() => expect(commands.at(-1)).toBe("listen:" + id + ":1"))
+    }
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+    try {
+      document.dispatchEvent(new Event("visibilitychange"))
+      if (mode === "background") {
+        Audio.current.state = "suspended"
+        Audio.current.onstatechange!()
+        expect(get(".voice-call")).not.toBeNull()
+        receive("check:" + id)
+        await vi.waitFor(() => expect(commands.at(-1)).toBe("alive:" + id))
+        receive("cancel:" + id)
+      }
+      await vi.waitFor(() => expect(commands.at(-1)).toBe("stop:" + id))
+      expect(get(".voice-call")).toBeNull()
+      expect(remove).toHaveBeenCalledOnce()
+      receive("ready:" + id)
+      expect(service.SpeechSend).not.toHaveBeenCalled()
+    } finally {
+      hidden.mockRestore()
+    }
+  })
+
+  it(platform + " reports microphone refusal without Android notification instructions", async () => {
+    const { id, commands, receive } = await nativeCall(platform, true)
+    receive("denied:" + id)
+    await vi.waitFor(() => expect(notice()).toContain("请检查麦克风权限"))
+    await vi.waitFor(() => expect(commands.at(-1)).toBe("stop:" + id))
+    expect(mic).not.toHaveBeenCalled()
+  })
+
+  it(platform + " confirms the native interval before upload and send", async () => {
+    const { id, commands, receive } = await nativeCall(platform, false)
+    receive("ready:" + id)
+    await vi.waitFor(() => expect(commands.at(-1)).toBe("listen:" + id + ":1"))
+    const block = (sample: number) => receive("pcm:" + id + ":1:" + btoa(String.fromCharCode(0, sample).repeat(1600)))
+    block(64)
+    block(64)
+    for (let i = 0; i < 10; i++) block(0)
+    await vi.waitFor(() => expect(commands.at(-1)).toBe("confirm:" + id + ":2"))
+    receive("confirmed:" + id + ":1")
+    expect(service.SpeechTranscribe).not.toHaveBeenCalled()
+    receive("confirmed:" + id + ":2")
+    await vi.waitFor(() => expect(commands.filter(c => c.startsWith("confirm:"))).toHaveLength(2))
+    expect(service.SpeechTranscribe).toHaveBeenCalledOnce()
+    expect(service.SpeechSend).not.toHaveBeenCalled()
+    receive("confirmed:" + id + ":2")
+    await vi.waitFor(() => expect(service.SpeechSend).toHaveBeenCalledOnce())
+    chat.stopCall()
+  })
+}
+
+it("uses the native 16 kHz interval without Web Audio resampling", async () => {
+  const { wave } = await vi.importActual<typeof import("./voiceCapture")>("./voiceCapture")
+  vi.stubGlobal("OfflineAudioContext", undefined)
+  const frames = Array.from({ length: 15 }, () => new Float32Array(320).fill(0.5))
+  const content = atob(await wave(frames, 16000, 10))
+  expect(content.slice(0, 4)).toBe("RIFF")
+  expect(content.length).toBe(44 + 4800 * 2)
 })
 
 async function keepCalling() {
