@@ -18,6 +18,12 @@ func (s *Service) TavernGroupSend(ctx context.Context, cardID, id, text, speaker
 	return s.tavern.GroupSend(ctx, cardID, id, text, speakerID, channel, helper, func(progress tavern.GroupProgress) { s.emit("tavern:"+requestID, progress) })
 }
 
+func (s *Service) TavernGroupSendWithListener(ctx context.Context, cardID, id, text, speakerID, requestID, listenerID string, channel, helper tavern.Channel) (tavern.ScriptListenersResult, error) {
+	return s.tavern.GroupSendWithListener(ctx, cardID, id, text, speakerID, listenerID, channel, helper, func(progress tavern.GroupProgress) {
+		s.emit("tavern:"+requestID, progress)
+	})
+}
+
 func (s *Service) TavernGroupRegenerate(ctx context.Context, cardID, id string, target int, requestID string, channel, helper tavern.Channel) (tavern.Chat, error) {
 	return s.tavern.GroupRegenerate(ctx, cardID, id, target, channel, helper, func(delta string) { s.emit("tavern:"+requestID, delta) })
 }

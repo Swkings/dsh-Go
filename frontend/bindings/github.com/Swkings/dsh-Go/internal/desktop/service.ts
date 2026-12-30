@@ -1181,6 +1181,10 @@ export function TavernGroupSend(cardID: string, id: string, text: string, speake
     return $Call.ByID(2777763316, cardID, id, text, speakerID, requestID, channel, helper);
 }
 
+export function TavernGroupSendWithListener(cardID: string, id: string, text: string, speakerID: string, requestID: string, listenerID: string, channel: tavern$0.Channel, helper: tavern$0.Channel): $CancellablePromise<tavern$0.ScriptListenersResult> {
+    return $Call.ByID(3878680492, cardID, id, text, speakerID, requestID, listenerID, channel, helper);
+}
+
 export function TavernImpersonate(cardID: string, id: string, requestID: string, channel: tavern$0.Channel): $CancellablePromise<string> {
     return $Call.ByID(3740639584, cardID, id, requestID, channel);
 }
