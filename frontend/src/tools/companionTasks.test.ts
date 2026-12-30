@@ -103,7 +103,9 @@ it("uses a separate task store and the Host's canonical folder only after review
   expect(dialog.textContent).toContain(sent.taskId)
   await click("刷新")
   expect(requests("createTask")).toHaveLength(1)
-  expect(requests("task")).toEqual([{ ...route, taskId: sent.taskId }])
+  expect(requests("task")).toEqual([
+    { ...route, taskId: sent.taskId, kind: sent.kind, origin: sent.origin, hostSessionId: null },
+  ])
 })
 
 it.each([

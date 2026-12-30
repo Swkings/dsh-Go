@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -35,6 +36,30 @@ func taskHost(t *testing.T, handler http.HandlerFunc) *Client {
 	}
 	t.Cleanup(c.Close)
 	return c
+}
+
+func TestCompanionTaskReconciliation(t *testing.T) {
+	for _, receipt := range []string{
+		strings.Replace(taskReceipt, "msg", "another", 1),
+		strings.Replace(taskReceipt, "find_draft", "compare_drafts", 1),
+		strings.Replace(taskReceipt, `"itemNo":0`, `"itemNo":1`, 1),
+		strings.Replace(taskReceipt, `"originalCreatePresent":true`, `"originalCreatePresent":false`, 1),
+		strings.Replace(taskReceipt, `"origin":`, `"hostSessionId":"other","origin":`, 1),
+	} {
+		c := taskHost(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "GET" || r.URL.Path != taskPath+"/one" || r.URL.RawQuery != "hostStoreId=tasks" {
+				t.Error("reconciliation must only read the original task")
+			}
+			io.WriteString(w, receipt)
+		})
+		result, err := c.Companion(t.Context(), "task", object{
+			"hostStoreId": "tasks", "taskId": "one", "kind": findTask,
+			"origin": object{"sourceSessionId": "companion", "messageId": "msg", "itemNo": 0},
+		})
+		if !errors.Is(err, errTaskExecution) || result != nil {
+			t.Fatal("accepted a different creation receipt", err)
+		}
+	}
 }
 
 func TestCompanionTaskWriteReceipt(t *testing.T) {
@@ -90,7 +115,7 @@ func TestCompanionTaskWriteReceipt(t *testing.T) {
 				t.Fatal("wrong refusal or untrusted reply")
 			}
 			if tc.want == errTaskUnknown.Error() {
-				current, err := c.Companion(t.Context(), "task", object{"taskId": "one", "hostStoreId": "tasks"})
+				current, err := c.Companion(t.Context(), "task", body)
 				if err != nil || current["hostExecutionId"] != "run" {
 					t.Fatal("could not reconcile by original id", err)
 				}

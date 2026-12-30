@@ -115,14 +115,23 @@ func (c *Client) createTask(ctx context.Context, store, id string, p object) (ob
 	if err != nil {
 		return nil, err
 	}
-	origin := obj(doc["origin"])
-	gotItem, ok := integer(origin["itemNo"])
-	if !taskSnapshot(doc, id) || doc["kind"] != kind || doc["originalCreatePresent"] != true ||
-		origin["sourceSessionId"] != str(want["sourceSessionId"]) || origin["messageId"] != str(want["messageId"]) ||
-		!ok || gotItem != item {
+	if !taskSnapshot(doc, id) || !sameTaskCreation(doc, p) {
 		return nil, errTaskUnknown
 	}
 	return doc, nil
+}
+
+// A GET after a lost POST response has no known execution ID yet. Verify
+// the same creation identity on both routes without resubmitting the work.
+func sameTaskCreation(doc, p object) bool {
+	origin, want := obj(doc["origin"]), obj(p["origin"])
+	gotItem, ok := integer(origin["itemNo"])
+	item, valid := taskNumber(want["itemNo"])
+	session, specified := p["hostSessionId"].(string)
+	sameSession := p["hostSessionId"] == nil && doc["hostSessionId"] == nil || specified && doc["hostSessionId"] == session
+	return valid && ok && gotItem == item && sameSession && doc["originalCreatePresent"] == true &&
+		doc["kind"] == str(p["kind"]) && origin["sourceSessionId"] == str(want["sourceSessionId"]) &&
+		origin["messageId"] == str(want["messageId"])
 }
 
 func (c *Client) changeTask(ctx context.Context, op, store, id, execution string, p object) (object, error) {

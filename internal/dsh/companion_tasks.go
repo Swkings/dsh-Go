@@ -74,7 +74,14 @@ func (c *Client) companionTasks(ctx context.Context, op string, p object) (objec
 	case "createTask":
 		return c.createTask(ctx, store, id, p)
 	case "task":
-		return c.task(ctx, store, id, execution)
+		task, err := c.task(ctx, store, id, execution)
+		if err != nil {
+			return nil, err
+		}
+		if _, reconcile := p["origin"]; reconcile && !sameTaskCreation(task, p) {
+			return nil, errTaskExecution
+		}
+		return task, nil
 	}
 	if !taskID.MatchString(execution) {
 		return nil, errTaskInvalid

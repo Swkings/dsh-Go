@@ -229,18 +229,23 @@ export function companionTasks(connection: string) {
       if (dialog.open) detail(task)
     } catch (error) {
       if (!errorText(error).includes("companion/task-outcome-unknown")) throw error
+      const { kind, origin, hostSessionId } = data
+      const creation = op === "createTask" ? { kind, origin, hostSessionId } : undefined
       view.replaceChildren(
         card(tr("主机未确认操作结果。请刷新核对，不要重复提交。"), data.taskId),
         row(
           back(),
-          action(tr("刷新"), () => run(() => read(data))),
+          action(tr("刷新"), () => run(() => read(data, creation))),
         ),
       )
     }
   }
 
-  async function read({ taskId, hostExecutionId }: { taskId: string; hostExecutionId?: string }) {
-    const task = await request("task", { taskId, hostExecutionId })
+  async function read(
+    { taskId, hostExecutionId }: { taskId: string; hostExecutionId?: string },
+    creation?: object,
+  ) {
+    const task = await request("task", { taskId, hostExecutionId, ...creation })
     if (dialog.open) detail(task)
   }
 
