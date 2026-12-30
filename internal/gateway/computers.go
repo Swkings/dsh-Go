@@ -38,6 +38,7 @@ type computerRecord struct {
 	Name, Device      string
 	Addresses         []string
 	Relay, RelayToken string
+	Revision          string `json:",omitempty"`
 }
 
 type computers struct {
@@ -159,7 +160,10 @@ func (id *Identity) Remember(ctx context.Context, store vault.Store, link, name,
 		return nil, err
 	}
 	*id = next
-	record := computerRecord{Peer: next.peer, Name: session.Name, Device: name, Addresses: next.addresses, Relay: next.relay, RelayToken: next.relayToken}
+	record := computerRecord{
+		Revision: rand.Text(), Peer: next.peer, Name: session.Name, Device: name,
+		Addresses: next.addresses, Relay: next.relay, RelayToken: next.relayToken,
+	}
 	if i := book.find(next.ComputerID()); i >= 0 {
 		book.Hosts[i] = record
 	} else {
