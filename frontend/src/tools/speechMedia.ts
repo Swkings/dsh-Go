@@ -16,7 +16,10 @@ export function base64Audio(wav: Uint8Array) {
 
 // Browser recorder containers vary by WebView. Decode locally, downmix and
 // retain only samples. Neither file metadata nor an input path leaves the UI.
-export function toWave(audio: AudioBuffer, seconds: number) {
+export function toWave(
+  audio: Pick<AudioBuffer, "sampleRate" | "length" | "numberOfChannels" | "getChannelData">,
+  seconds: number,
+) {
   if (audio.sampleRate !== 16000 || audio.length < 4800) throw new Error("speech/invalid-audio")
   if (audio.length > seconds * 16000) throw new Error("speech/too-large")
   const wav = new Uint8Array(44 + audio.length * 2)

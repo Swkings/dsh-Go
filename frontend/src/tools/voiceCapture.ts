@@ -96,6 +96,13 @@ export class Utterance {
 
 export async function wave(frames: Float32Array[], sampleRate: number, seconds: number) {
   const count = frames[0].length * frames.length
+  // Native microphones already supply mono 16 kHz. A background WebView can
+  // suspend its rendering context even while the native capture is active.
+  if (sampleRate === 16000) {
+    const samples = new Float32Array(count)
+    frames.forEach((frame, i) => samples.set(frame, i * frame.length))
+    return base64Audio(toWave({ length: count, sampleRate, numberOfChannels: 1, getChannelData: () => samples }, seconds))
+  }
   const offline = new OfflineAudioContext(1, Math.floor((16000 * count) / sampleRate), 16000)
   const buffer = offline.createBuffer(1, count, sampleRate)
   const samples = buffer.getChannelData(0)
