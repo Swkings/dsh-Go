@@ -2,6 +2,7 @@ package scriptvm
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"time"
 )
@@ -11,6 +12,19 @@ import (
 // A callback can observe a sibling's tentative write, so a failure must
 // discard the entire heap and all previews, including those of its peers.
 func Cooperate(ctx context.Context, inputs []Input) ([]Result, map[string]any, error) {
+	return runGroup(ctx, inputs, exchange)
+}
+
+//go:embed shared_events.js
+var sharedEvents string
+
+// ShareEvents additionally permits custom events between these guests for
+// the lifetime of this receipt. No receiver survives the invocation.
+func ShareEvents(ctx context.Context, inputs []Input) ([]Result, map[string]any, error) {
+	return runGroup(ctx, inputs, sharedEvents+"("+exchange+")")
+}
+
+func runGroup(ctx context.Context, inputs []Input, channel string) ([]Result, map[string]any, error) {
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
@@ -20,7 +34,7 @@ func Cooperate(ctx context.Context, inputs []Input) ([]Result, map[string]any, e
 			vm.module.Close(context.Background())
 		}
 	}()
-	return vm.cooperate(inputs)
+	return vm.cooperate(inputs, channel)
 }
 
 // Registration runs the full body of each script. Give every body its
@@ -41,28 +55,39 @@ func (v *reactor) bounded(fn func() error) error {
 	return err
 }
 
-// This closure belongs to a separate context, outside the scripts' globals.
-// It accepts only primitive strings and exposes no callbacks to the guests.
+// Registration can re-enter an earlier script, so script index no longer
+// determines handler order. Collect private launchers only after startup and
+// launch all synchronous portions before draining the shared promise queue.
 const exchange = `(() => {
- let json = "null"
- return value => {
-   if (typeof value === "string") json = value
+ let json = "null", serial = 0
+ const queue = []
+ function state(action, value) {
+   if (action === "write" && typeof value === "string") json = value
+   if (action === "deliver") {
+     queue.sort((a, b) => a.rank - b.rank)
+     for (const { start } of queue) start()
+     return
+   }
    return json
  }
+ state.rank = first => ++serial * (first ? -1 : 1)
+ state.enqueue = (rank, start) => { queue.push({ rank, start }) }
+ return state
 })()`
 
 type participant struct {
-	js, dispatch, first, rest uint64
+	js, dispatch uint64
+	sent         bool
 }
 
-func (v *reactor) cooperate(inputs []Input) ([]Result, map[string]any, error) {
+func (v *reactor) cooperate(inputs []Input, channel string) ([]Result, map[string]any, error) {
 	rt := v.start()
 	home := v.call("JS_NewContext", rt)
-	buf := v.call("malloc", uint64(len(exchange)+1))
+	buf := v.call("malloc", uint64(len(channel)+1))
 	if v.err != nil || home == 0 || buf == 0 {
 		return nil, nil, errFailed
 	}
-	state := v.eval(home, buf, exchange)
+	state := v.eval(home, buf, channel)
 	peers := make([]participant, len(inputs))
 	for i, in := range inputs {
 		err := v.bounded(func() error {
@@ -88,22 +113,22 @@ func (v *reactor) cooperate(inputs []Input) ([]Result, map[string]any, error) {
 }
 
 func (v *reactor) deliver(rt, buf, home, state uint64, peers []participant) ([]Result, map[string]any, error) {
-	// Every makeFirst is a prepend. Local order is already resolved in
-	// helper.js. Start all synchronous portions before running any promise job.
-	for i := len(peers) - 1; i >= 0; i-- {
-		p := &peers[i]
-		p.first = v.invoke(p.js, p.dispatch, buf, "first")
+	for _, p := range peers {
+		ready := v.invoke(p.js, p.dispatch, buf, "snapshot")
+		if _, err := v.result(p.js, buf, ready); err != nil {
+			if p.sent && err == errNoListener {
+				err = errNoSentListener
+			}
+			return nil, nil, err
+		}
 	}
-	for i := range peers {
-		p := &peers[i]
-		p.rest = v.invoke(p.js, p.dispatch, buf, "rest")
+	v.invoke(home, state, buf, "deliver")
+	if v.call("JS_HasException", home) != 0 {
+		return nil, nil, errFailed
 	}
 	v.drain(rt, buf)
 	results := make([]Result, len(peers))
 	for i, p := range peers {
-		if v.call("JS_PromiseState", p.js, p.first) != 1 || v.call("JS_PromiseState", p.js, p.rest) != 1 {
-			return nil, nil, errFailed
-		}
 		done := v.invoke(p.js, p.dispatch, buf, "result")
 		v.drain(rt, buf)
 		var err error
@@ -112,7 +137,7 @@ func (v *reactor) deliver(rt, buf, home, state uint64, peers []participant) ([]R
 			return nil, nil, err
 		}
 	}
-	value := v.call("JS_Call", home, state, 0, 0, 0)
+	value := v.invoke(home, state, buf, "result")
 	raw, err := v.output(home, buf, value)
 	if err != nil {
 		return nil, nil, err
@@ -145,10 +170,7 @@ func (v *reactor) prepare(rt, buf, state uint64, in Input) (participant, error) 
 	ready := v.call("JS_Call", js, dispatch, 0, 0, 0)
 	v.drain(rt, buf)
 	if _, err := v.result(js, buf, ready); err != nil {
-		if in.MessageSent && err == errNoListener {
-			err = errNoSentListener
-		}
 		return participant{}, err
 	}
-	return participant{js: js, dispatch: dispatch}, nil
+	return participant{js: js, dispatch: dispatch, sent: in.MessageSent}, nil
 }

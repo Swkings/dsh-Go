@@ -22,10 +22,9 @@
     while (pending.size) await Promise.all(pending)
   }
   let variables = Variables || {}
-  // Only the one-shot group can see another guest's pending JSON. Never
-  // hand an object or a function from one guest realm to another.
+  // Only the one-shot group can see another guest's pending JSON.
   function currentVariables() {
-    return shared ? parse(shared()) ?? variables : variables
+    return shared ? parse(shared("read")) ?? variables : variables
   }
   function chatOnly(options) {
     if (options?.type && options.type !== "chat") throw new TypeError()
@@ -41,7 +40,7 @@
     if (shared) {
       const value = stringify(next)
       if (value === stringify(currentVariables())) return Promise.resolve(clone(next))
-      shared(value)
+      shared("write", value)
     }
     variables = result.Variables = next
     return Promise.resolve(clone(next))
@@ -153,8 +152,7 @@
     if (typeof fn !== "function") throw new TypeError()
     ready.push(fn)
   }
-  // One VM owns one script. These names are local, never subscriptions to
-  // the host's lifecycle or a way to request another button from it.
+  // Native names and buttons are always owned by this script.
   const handlers = new Map()
   function getScriptButtons(id) {
     if (id != null && String(id) !== ID) throw new Error()
@@ -174,12 +172,26 @@
   function listen(name, fn, once, position) {
     if (typeof fn !== "function") throw new TypeError()
     const key = eventKey(name)
+    if (events?.custom(key)) {
+      const id = events.listen(key, fn, once, position, async (ticket, json) => {
+        try {
+          const args = parse(json)
+          if (!Array.isArray(args)) throw new TypeError()
+          await fn.apply(null, args)
+        } catch {
+          events.finish(ticket, false)
+          return
+        }
+        events.finish(ticket, true)
+      })
+      return { stop: () => events.stop(key, id) }
+    }
     const group = handlers.get(key) || []
     const i = group.findIndex(h => h.fn === fn)
     const entry = i < 0 ? { fn, once } : group[i]
     if (i < 0 || position) {
       if (i >= 0) group.splice(i, 1)
-      entry.first = position === "first"
+      if (shared) entry.rank = shared.rank(position === "first")
       if (position === "first") group.unshift(entry)
       else group.push(entry)
       handlers.set(key, group)
@@ -192,21 +204,36 @@
   const eventMakeFirst = (name, fn) => listen(name, fn, false, "first")
   const eventMakeLast = (name, fn) => listen(name, fn, false, "last")
   const eventOnButton = (name, fn) => eventOn(getButtonEvent(name), fn)
-  const eventRemoveListener = (name, fn) => remove(eventKey(name), h => h.fn === fn)
-  function eventClearEvent(name) { handlers.delete(eventKey(name)) }
+  function eventRemoveListener(name, fn) {
+    const key = eventKey(name)
+    if (typeof fn === "function") events?.clear(key, fn)
+    remove(key, h => h.fn === fn)
+  }
+  function eventClearEvent(name) {
+    const key = eventKey(name)
+    events?.clear(key)
+    handlers.delete(key)
+  }
   function eventClearListener(fn) {
+    if (typeof fn === "function") events?.clear(undefined, fn)
     for (const key of handlers.keys()) remove(key, h => h.fn === fn)
   }
-  function eventClearAll() { handlers.clear() }
+  function eventClearAll() { events?.clear(); handlers.clear() }
+  const invoke = async (fn, args) => fn.apply(null, args)
   function fire(key, group, args) {
     // Retire one-shot listeners before re-entry. Start all peers in order
     // before awaiting any one of them: a later handler can release an earlier one.
     handlers.set(key, group.filter(h => !h.once))
-    return Promise.all(group.map(async h => h.fn.apply(null, args))).then(() => {})
+    return Promise.all(group.map(h => invoke(h.fn, args))).then(() => {})
   }
   function eventEmit(name, ...args) {
     const key = eventKey(name)
     if (key.startsWith("dsh_button__")) throw new TypeError()
+    if (events?.custom(key)) {
+      return track(new Promise((resolve, reject) => {
+        events.emit(key, stringify(args), ok => ok ? resolve() : reject(new Error()))
+      }))
+    }
     return track(fire(key, handlers.get(key) || [], args))
   }
   function eventEmitAndWait(name, ...args) { eventEmit(name, ...args) }
@@ -216,6 +243,7 @@
     "GENERATION_STARTED", "GENERATION_AFTER_COMMANDS", "GENERATION_STOPPED", "GENERATION_ENDED", "CHAT_CHANGED",
     "SETTINGS_UPDATED", "OAI_PRESET_CHANGED_AFTER",
   ]) tavern_events[key] = key
+  const events = shared?.connect?.(stringify(Object.keys(tavern_events)))
   let snapshot = input
   const getCurrentCharacterName = () => snapshot.CharacterName || null
   const getCurrentPersonaName = () => snapshot.PersonaName || null
@@ -267,7 +295,6 @@
     Object.defineProperty(globalThis, key, { configurable: true, get: () => SillyTavern[key] })
   }
   const AsyncFunction = (async () => {}).constructor
-  let delivery
   function report() {
     if (notices.size) result.Toasts = [...notices.values()]
     if (Listen) result.Listening = ["MESSAGE_RECEIVED", "MESSAGE_SENT"].filter(name => handlers.get(name)?.length)
@@ -281,9 +308,14 @@
         await settle()
         return report()
       }
-      const callbacks = delivery.filter(h => h.first === (argument === "first"))
-      await Promise.all(callbacks.map(async h => h.fn.apply(null, [])))
-      return
+      const event = MessageSent ? "MESSAGE_SENT" : "MESSAGE_RECEIVED"
+      const group = handlers.get(event)
+      if (!group?.length) return '{"NoListener":true}'
+      handlers.set(event, group.filter(h => !h.once))
+      for (const { fn, rank } of group) {
+        shared.enqueue(rank, () => { track(invoke(fn, [])) })
+      }
+      return "{}"
     }
     result = { Echo: [] }
     notices.clear()
@@ -293,6 +325,7 @@
       await new AsyncFunction(Content)()
       for (const fn of ready) await fn()
       await settle()
+      if (shared) return "{}"
       button = Button
     } else if (Listen) {
       // Only the host can advance the snapshot after a new reviewed receipt.
@@ -307,12 +340,6 @@
     if (event) {
       // Native callbacks have no arguments. The floor is in the visible snapshot.
       if (!handlers.get(event)?.length) return '{"NoListener":true}'
-      if (shared) {
-        const group = handlers.get(event)
-        delivery = group.map(({ fn, first }) => ({ fn, first }))
-        handlers.set(event, group.filter(h => !h.once))
-        return "{}"
-      }
       await eventEmit(event)
       await settle()
     }
