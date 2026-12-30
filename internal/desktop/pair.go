@@ -61,7 +61,7 @@ func (s *Service) connectSaved(ctx context.Context, key string, find bool) (Pair
 	if err != nil {
 		return PairConnection{}, err
 	}
-	return s.loginPair(ctx, session, true)
+	return s.loginPair(ctx, session, true, switchHost)
 }
 
 // An empty link reconnects the most recently authenticated computer.
@@ -85,12 +85,14 @@ func (s *Service) ConnectPair(ctx context.Context, link, name, relayToken string
 	if err != nil {
 		return PairConnection{}, err
 	}
-	return s.loginPair(ctx, session, remember)
+	return s.loginPair(ctx, session, remember, switchHost)
 }
 
-func (s *Service) loginPair(ctx context.Context, session *gateway.Session, remembered bool) (PairConnection, error) {
+func (s *Service) loginPair(ctx context.Context, session *gateway.Session, remembered bool, change connectionChange) (PairConnection, error) {
 	c, err := session.Login(ctx)
-	if err != nil && !errors.Is(err, gateway.ErrDSHOffline) {
+	// A live Agent-only gateway cannot retry the dropped chat. Keep its
+	// original target until DSH is reachable again.
+	if err != nil && (!errors.Is(err, gateway.ErrDSHOffline) || change == resumeHost && s.client != nil) {
 		session.Close()
 		return PairConnection{}, err
 	}
@@ -98,7 +100,7 @@ func (s *Service) loginPair(ctx context.Context, session *gateway.Session, remem
 	if remembered {
 		owner = "pair:" + session.ComputerID
 	}
-	s.replace(c, session, owner)
+	s.replaceConnection(c, session, owner, change)
 	result := PairConnection{Name: session.Name, DSH: c != nil}
 	if remembered {
 		result.PairTarget = s.paired.id

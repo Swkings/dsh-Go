@@ -78,8 +78,32 @@ func TestReconnectPairEngine(t *testing.T) {
 	if _, err := s.ReconnectPair(ctx, first.PairTarget); !errors.Is(err, errPairChanged) {
 		t.Fatal("stale target reconnected a different session")
 	}
-	offline, err := s.ReconnectPair(ctx, next.PairTarget)
-	if err != nil || offline.DSH || offline.PairTarget == "" || offline.PairTarget == next.PairTarget {
+	if _, err := s.ReconnectPair(ctx, next.PairTarget); !errors.Is(err, gateway.ErrDSHOffline) {
+		t.Fatal("lost the chat target when only the gateway recovered", err)
+	}
+	if state, err := s.Engine(ctx, ""); err != nil || state.Running {
+		t.Fatal("reconnect must not start DSH", err)
+	}
+	if retained, err := s.LoadDrafts(); err != nil || retained.Scope == "" || len(retained.Texts) != 1 || retained.Texts[0] != draft {
+		t.Fatal("lost the draft after failed reconnect", err)
+	}
+	if state, err := s.Engine(ctx, "start"); err != nil || !state.Running {
+		t.Fatal("restart isolated DSH", err)
+	}
+	recovered, err := s.ReconnectPair(ctx, next.PairTarget)
+	if err != nil || !recovered.DSH || recovered.PairTarget == next.PairTarget {
+		t.Fatal("cannot retry the same target after DSH starts", err)
+	}
+	if state, err := s.Engine(ctx, "stop"); err != nil || state.Running {
+		t.Fatal("stop isolated DSH", err)
+	}
+	agent, err := s.ConnectSaved(ctx, old.ComputerID, false)
+	if err != nil || agent.DSH || agent.PairTarget == "" {
+		t.Fatal("agent-only login failed", err)
+	}
+	s.tunnel.Close()
+	offline, err := s.ReconnectPair(ctx, agent.PairTarget)
+	if err != nil || offline.DSH || offline.PairTarget == "" || offline.PairTarget == agent.PairTarget {
 		t.Fatal("agent-only reconnect failed", err)
 	}
 	if _, err := s.Sessions(ctx); !errors.Is(err, errDisconnected) {

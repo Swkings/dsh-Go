@@ -47,5 +47,5 @@ func (s *Service) ReconnectPair(ctx context.Context, target string) (PairConnect
 	if err != nil {
 		return PairConnection{}, err
 	}
-	return s.loginPair(ctx, session, true)
+	return s.loginPair(ctx, session, true, resumeHost)
 }

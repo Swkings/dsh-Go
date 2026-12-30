@@ -195,17 +195,25 @@ func (s *Service) ConnectLocal(ctx context.Context) (string, error) {
 	return "本机 DSH", nil
 }
 
+type connectionChange uint8
+
+const (
+	switchHost connectionChange = iota
+	resumeHost
+	shutdownHost
+)
+
 // Only replace a working connection after authentication of the next one.
 func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
-	s.replaceConnection(next, tunnel, owner, true)
+	s.replaceConnection(next, tunnel, owner, switchHost)
 }
 
-func (s *Service) replaceConnection(next *dsh.Client, tunnel io.Closer, owner string, clearShortcuts bool) {
+func (s *Service) replaceConnection(next *dsh.Client, tunnel io.Closer, owner string, change connectionChange) {
 	s.mu.Lock()
 	if s.alerts != nil && (s.client != nil || next == nil) {
 		s.alerts.stop()
 	}
-	if clearShortcuts && (runtime.GOOS == "ios" || runtime.GOOS == "android") {
+	if change != shutdownHost && (runtime.GOOS == "ios" || runtime.GOOS == "android") {
 		mobile.PublishShortcuts([]mobile.HomeShortcut{})
 	}
 	s.petAsks.active = nil
@@ -303,7 +311,7 @@ func (s *Service) ServiceShutdown() error {
 	s.models.shutdown()
 	// A normal shutdown should leave the last Home Screen items available.
 	s.switchMu.Lock()
-	s.replaceConnection(nil, nil, "", false)
+	s.replaceConnection(nil, nil, "", shutdownHost)
 	s.switchMu.Unlock()
 	s.localMu.Lock()
 	defer s.localMu.Unlock()
