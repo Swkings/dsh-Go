@@ -323,3 +323,41 @@ it("stops during a pending refresh without unlocking a late card", async () => {
   expect(requests("task")).toHaveLength(3)
   expect(control("前台运行")).toBeDefined()
 })
+
+it("withdraws on visible window blur before hiding and never reuses the old approval", async () => {
+  await runNotes()
+  await approve()
+  const stale = control("仅允许这一次")!
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false)
+  window.dispatchEvent(new Event("blur"))
+  expect(stream.cancel).toHaveBeenCalledOnce()
+  expect(stale.isConnected).toBe(false)
+  stale.click()
+  hidden.mockReturnValue(true)
+  document.dispatchEvent(new Event("visibilitychange"))
+  hidden.mockReturnValue(false)
+  document.dispatchEvent(new Event("visibilitychange"))
+  window.dispatchEvent(new Event("focus"))
+  await settle()
+  expect(stream.cancel).toHaveBeenCalledOnce()
+  expect(requests("stopTaskForeground")).toEqual(requests("runTaskForeground"))
+  expect(requests("runTaskForeground")).toHaveLength(1)
+  expect(requests("respondTaskApproval")).toHaveLength(0)
+  expect(requests("cancelTask")).toHaveLength(0)
+  expect(control("查看审批")).toBeUndefined()
+})
+
+it("keeps continue approvals independent of window blur", async () => {
+  snapshot = { ...task, agreement: { ...task.agreement, afterExit: "continue" }, approval, waitReason: "approval" }
+  await open()
+  await click("整理待办 · 等待中")
+  await click("查看审批")
+  window.dispatchEvent(new Event("blur"))
+  window.dispatchEvent(new Event("focus"))
+  await click("拒绝")
+  expect(requests("respondTaskApproval")).toEqual([
+    { ...target, approval, occurrence: "occurrence", decision: "rejected" },
+  ])
+  expect(requests("stopTaskForeground")).toHaveLength(0)
+  expect(requests("cancelTask")).toHaveLength(0)
+})

@@ -117,6 +117,8 @@ export function runNotes(
     )
   }
   dialog.addEventListener("close", leave, { signal })
+  // A split-screen window may lose focus while it is still visible.
+  window.addEventListener("blur", leave, { signal })
   window.addEventListener("pagehide", leave, { signal })
   window.addEventListener("dsh:ohos-unavailable", leave, { signal })
   document.addEventListener("freeze", leave, { signal })
