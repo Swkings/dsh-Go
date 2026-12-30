@@ -165,6 +165,27 @@ it("does not offer unsupported work or bind a folder before the Host advertises 
   expect(requests("taskFolder")).toHaveLength(0)
 })
 
+it("gates creation on the host's advertised task and workbook formats", async () => {
+  const kinds = ["host.notes_to_todo", "host.compare_drafts", "host.receipts_to_sheet"]
+  companion.mockResolvedValueOnce({ ...caps, kinds, artifactRead: true })
+  const dialog = await show()
+  expect(control("整理待办")).toBeDefined()
+  expect(control("对比草稿")).toBeDefined()
+  expect(control("整理票据")).toBeUndefined()
+  expect(control("找草稿")).toBeUndefined()
+  companion.mockResolvedValueOnce({
+    ...caps,
+    kinds,
+    artifactRead: true,
+    receiptInputs: { formats: ["md", "txt"] },
+  })
+  await click("刷新")
+  await click("整理票据")
+  expect(dialog.textContent).toContain("md / txt")
+  expect(dialog.textContent).not.toContain("PDF")
+  expect(requests("createTask")).toHaveLength(0)
+})
+
 it("retires the request on navigation and ignores a late capability reply", async () => {
   let accept!: (v: unknown) => void
   const cancel = vi.fn()

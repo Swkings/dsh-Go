@@ -5,6 +5,8 @@ import { requestID } from "../requestID"
 import { el, errorText, modal } from "../ui"
 import { action, card, field, row } from "./common"
 import { failure, formatTime } from "./companionMemory"
+import { taskForm } from "./companionTaskForm"
+import { taskResults, type Task } from "./companionTaskResults"
 
 const find = "host.find_draft"
 const kinds = translatedLabels({
@@ -30,6 +32,7 @@ interface Capabilities {
   kinds: string[]
   sourceRead: boolean
   artifactRead: boolean
+  receiptInputs?: { formats: string[] }
 }
 
 interface Summary {
@@ -60,12 +63,6 @@ interface Report {
     candidateLimitReached: boolean
     gaps: { relativePath: string | null; reason: string }[]
   }
-}
-
-interface Task extends Summary {
-  cancelRequested: boolean
-  steps: { taskRev: number; stepKey: string; result?: { completion?: Report } }[]
-  artifacts: { artifactId: string; mediaType: string; relativePath: string }[]
 }
 
 function label(task: Summary) {
@@ -130,9 +127,20 @@ export function companionTasks(connection: string) {
     )
     if (!dialog.open) return
     if (!cursor) {
-      const tools = row(action(tr("刷新"), () => run(start)))
+      const tools = row()
       if (capabilities.kinds.includes(find) && capabilities.sourceRead)
-        tools.prepend(action(tr("找草稿"), chooseFolder, "primary"))
+        tools.append(action(tr("找草稿"), chooseFolder, "primary"))
+      for (const kind of ["host.notes_to_todo", "host.compare_drafts", "host.receipts_to_sheet"]) {
+        if (!capabilities.kinds.includes(kind)) continue
+        if (kind === "host.receipts_to_sheet" && (!capabilities.artifactRead || !capabilities.receiptInputs))
+          continue
+        tools.append(
+          action(kinds[kind], () =>
+            taskForm(kind, view, back, run, request, create, capabilities.receiptInputs?.formats),
+          ),
+        )
+      }
+      tools.append(action(tr("刷新"), () => run(start)))
       view.replaceChildren(tools)
       if (!tasks.length) view.append(el("p", "muted", tr("暂无任务。")))
     } else {
@@ -182,7 +190,7 @@ export function companionTasks(connection: string) {
           ),
           row(
             back(),
-            action(tr("开始查找"), () => run(() => create(args)), "primary"),
+            action(tr("开始查找"), () => run(() => create(find, args)), "primary"),
           ),
         )
       }),
@@ -201,11 +209,11 @@ export function companionTasks(connection: string) {
     path.focus()
   }
 
-  async function create(args: object) {
+  async function create(kind: string, args: object) {
     const taskId = requestID()
     await submit("createTask", {
       taskId,
-      kind: find,
+      kind,
       args,
       origin: { sourceSessionId: "companion", messageId: requestID(), itemNo: 0 },
       hostSessionId: null,
@@ -276,6 +284,8 @@ export function companionTasks(connection: string) {
       for (const step of task.steps) {
         if (step.stepKey === "readInputs" && step.result?.completion) matches(task, step.result.completion)
       }
+    } else {
+      taskResults(task, view, run, request, capabilities.artifactRead)
     }
     if (capabilities.artifactRead) {
       for (const file of task.artifacts) {
