@@ -22,6 +22,7 @@ on:
       - 'app/lib/companion/social/social_card_codec.dart'
       - 'app/lib/l10n/parts/phone_skill_*.arb'
       - 'app/lib/l10n/parts/state_*.arb'
+      - 'app/lib/l10n/parts/live_*.arb'
       - 'app/lib/l10n/parts/hive_*.arb'
       - 'app/lib/l10n/parts/companion_*.arb'
       - 'market/plugins/**'
