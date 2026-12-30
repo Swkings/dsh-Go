@@ -736,6 +736,8 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 
 保留监听时还可选「本次在前台时自动处理后续消息」，再点「允许并开启自动监听」。只对已审阅版本和当前对话的相邻消息生效。脚本能读取本分支的可见消息原文、改写局部变量并影响后续提示词。可以点「查看上次结果」核对回显和草稿预览，填入或替换草稿仍需手动操作。失败的脚本会结束监听，已保存的消息不会撤回或重发。
 
+开启自动监听后，群聊里的新用户台词保存后触发 `MESSAGE_SENT`，每位成员的完整回复保存后触发一次 `MESSAGE_RECEIVED`。脚本写入的变量可用于下一位成员的提示词。分段输出、重写和继续生成不单独触发事件。每个脚本只显示本轮最后一次实际执行的结果。结束监听不会打断正在进行的群聊，点「停止生成」才会取消当前请求。
+
 选择脚本或助手按钮后先检查来源、摘要、源码与权限。普通运行和按钮每次确认都从头执行一次。Go 在运行前和写回前均核对脚本、按钮和会话快照。切换分支或变更内容后需要重新打开列表。受保护的剧情状态拒绝运行。脚本失败、取消或快照过期时不保存变量。
 
 单聊和群聊还可对有可见按钮的脚本选择「打开脚本面板」。确认后运行一次脚本正文和就绪回调，面板只显示本脚本已声明、可见且有监听的按钮。每次按按钮需单独确认，只触发这次回调，保留同一面板中的脚本状态。不会自动响应新消息。切到后台、关闭、执行失败或最后一个监听移除时释放实例。再次打开从头运行，已成功保存的分支变量仍然保留。若脚本或会话已改变，需要重新审阅。
@@ -745,6 +747,7 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 | `getChatMessages`、`getLastMessageId`、`SillyTavern.getContext().chat` | 只传当前分支的可见发言，按可见顺序从 0 编号，支持负索引和角色筛选。`include_swipes` 和 `context.chat` 仅给出当前显示正文的单候选副本，索引固定为 0。隐藏消息、其他候选和原始元数据不传入 |
 | `getVariables`、`replaceVariables`、`updateVariablesWith` | 只读写当前分支局部变量。`context.variables.local.get(name)` 和 `context.chatMetadata.variables` 提供只读副本。后续宏可引用并发送给模型。脚本自带数据仅随库保存和导出 |
 | `insertVariables`、`insertOrAssignVariables`、`deleteVariable` | 前两者分别补齐缺项和递归合并，覆盖数组时整体替换。删除支持点路径和方括号下标。异步写入失败时取消整次写回 |
+| `SillyTavern.getCurrentChatId()`、`chatId`、`name1`、`name2`、`getCurrentPersonaName`、`getCurrentCharacterName` | 有可见消息时提供当前对话的本地标识，迁入的对话使用新标识。`name1` 依次取人设名、最近的可见用户姓名或 `User`。`name2` 仅提供单聊角色名，群聊不提供主持角色名。不提供角色和人设的原始资料 |
 | `getScriptId`、`getScriptName`、`getIframeName`、`getScriptButtons` | 只提供当前脚本的标识、名称、兼容名称和按钮副本。包括隐藏或停用的声明，不能修改原件或借此执行按钮。不能查询其他脚本或访问真实页面 |
 | `$(fn)`、`eventOnButton`、`eventOn(getButtonEvent(...))` | 运行脚本正文和就绪回调，再触发选定的按钮。同一按钮上的监听按注册顺序启动，全部完成后才写回。脚本不能通过 `eventEmit` 代按按钮 |
 | `eventOn`、`eventOnce`、`eventEmit`、`eventEmitAndWait`、`SillyTavern.eventSource` | 在本次运行中分发脚本自己触发的事件，可排序、移除和清空监听。一次性监听在回调前移除。等待嵌套分发完成后才写回，监听异常会取消整次写回。`tavern_events` 提供事件名称。发送与回复事件逐条确认，可在相邻回合复用同一脚本的监听，不跨脚本分发 |
