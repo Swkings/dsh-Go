@@ -494,7 +494,7 @@ describe("会话同步", () => {
     expect(find(".request-card")).toBeNull()
   })
 
-  it("单选自定义回答替换已选标签，多选保留多个标签", () => {
+  it("单选切换时保留补充说明，多选保留多个标签", () => {
     chat.open("a")
     const options = [{ label: "甲" }, { label: "乙" }]
     emit({
@@ -507,13 +507,16 @@ describe("会话同步", () => {
       ],
     })
     find("input[type=radio]").click()
+    find("fieldset .question-custom").click()
     const custom = find<HTMLInputElement>("fieldset input:not([type])")
     custom.value = "丙"
     custom.dispatchEvent(new Event("input"))
+    chat.root.querySelectorAll<HTMLInputElement>("input[type=radio]")[1].click()
+    expect(custom.value).toBe("丙")
     for (const box of chat.root.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) box.click()
     find(".request-card .primary").click()
     expect(api.respond).toHaveBeenCalledWith("q", "answer", [
-      { id: "1", selected: [], custom: "丙" },
+      { id: "1", selected: ["乙"], custom: "丙" },
       { id: "2", selected: ["甲", "乙"] },
     ])
   })
@@ -717,4 +720,54 @@ it("adds a shared file locally, then removes it without changing the restored te
     expect(edits).toEqual([{ id: "", text: "existing text", setup }])
   expect(api.create).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
+})
+
+it("未答完的提问卡仅在同一主机和同一次请求返回时恢复，完成后清除", () => {
+  const event: ChatEvent = {
+    sessionId: "a",
+    eventId: "pending",
+    type: "question",
+    questions: [{ id: "db", question: "数据库", options: [{ label: "PostgreSQL" }, { label: "SQLite" }] }],
+  }
+  const input = () => find<HTMLInputElement>("fieldset input:not([type])")
+  const first = () => find<HTMLInputElement>("fieldset input[type=radio]")
+  function edit() {
+    first().click()
+    find(".question-custom").click()
+    input().value = "  保留旧数据  "
+    input().dispatchEvent(new Event("input"))
+  }
+
+  chat.open("a")
+  emit(event)
+  edit()
+  chat.open("b")
+  chat.open("a")
+  emit(event)
+  emit({ type: "snapshot", sessionId: "a" })
+  expect(input().hidden).toBe(false)
+  expect(input().value).toBe("  保留旧数据  ")
+  expect(first().checked).toBe(true)
+  find(".request-card .primary").click()
+  expect(api.respond).toHaveBeenCalledExactlyOnceWith("pending", "answer", [
+    { id: "db", selected: ["PostgreSQL"], custom: "保留旧数据" },
+  ])
+  emit({ type: "resolved", sessionId: "a", eventId: "pending" })
+  emit(event)
+  expect(input().value).toBe("")
+  expect(first().checked).toBe(false)
+
+  edit()
+  chat.reset()
+  chat.open("a")
+  emit(event)
+  expect(input().value).toBe("")
+  expect(first().checked).toBe(false)
+  edit()
+  chat.open("b")
+  chat.open("a")
+  emit({ type: "snapshot", sessionId: "a" })
+  emit(event)
+  expect(input().value).toBe("")
+  expect(first().checked).toBe(false)
 })

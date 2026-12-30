@@ -32,6 +32,7 @@ import { Usage } from "./usage"
 import { SessionPanels } from "./sessionPanels"
 import { Inbox } from "./inbox"
 import { maskSecrets } from "./privacy"
+import type { QuestionDraft } from "./question"
 import { pendingQuestions, requestCard, updateApproval, relabelRequest } from "./requests"
 import { button, el, errorText, iconButton, notify, setIconTitle } from "./ui"
 
@@ -90,6 +91,7 @@ export class Chat {
   )
   private jump = iconButton(tr("回到底部"), ArrowDown)
   private requests = new Map<string, HTMLElement>()
+  private questionDrafts = new Map<string, QuestionDraft>()
   private updateQuestions = () => this.composer.setQuestions(pendingQuestions(this.requests))
   private drafts = new Map<string, Draft>()
   private welcome = el("div", "new-chat")
@@ -435,6 +437,7 @@ export class Chat {
     this.bindDrafts(false)
     for (const draft of this.drafts.values()) releasePendingFiles(draft.files)
     this.drafts.clear()
+    this.questionDrafts.clear()
     this.show("")
   }
 
@@ -449,6 +452,7 @@ export class Chat {
     this.store?.change(id, "")
     releasePendingFiles(this.drafts.get(id)?.files ?? [])
     this.drafts.delete(id)
+    for (const [handle, draft] of this.questionDrafts) if (draft.sessionId === id) this.questionDrafts.delete(handle)
     if (id === this.active) this.open("")
   }
 
@@ -801,6 +805,10 @@ export class Chat {
         this.synchronizing()
         break
       case "snapshot":
+        // The mux replays its still-pending requests before the snapshot.
+        for (const [id, draft] of this.questionDrafts) {
+          if (draft.sessionId === this.active && !this.requests.has(id)) this.questionDrafts.delete(id)
+        }
         if (this.scope !== event.scope) {
           this.usage.update()
           this.runningStatus.setRunning(false)
@@ -890,7 +898,12 @@ export class Chat {
           if (event.type === "approval") updateApproval(existing, event)
           return
         }
-        const card = requestCard(event, this.updateQuestions)
+        let draft = this.questionDrafts.get(event.eventId)
+        if (event.type === "question" && draft?.sessionId !== this.active) {
+          draft = { sessionId: this.active, answers: [] }
+          this.questionDrafts.set(event.eventId, draft)
+        }
+        const card = requestCard(event, this.updateQuestions, draft)
         this.requests.set(event.eventId, card)
         this.updateQuestions()
         this.pending.append(card)
@@ -902,6 +915,7 @@ export class Chat {
         if (event.eventId) {
           this.requests.get(event.eventId)?.remove()
           this.requests.delete(event.eventId)
+          this.questionDrafts.delete(event.eventId)
           this.updateQuestions()
           this.waiting(this.requests.size)
           this.activity()

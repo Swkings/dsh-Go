@@ -53,6 +53,7 @@ export interface SessionUsage {
   toolMs?: number
 }
 export interface Question {
+  intent?: { kind: string }
   id: string
   question: string
   detail?: string
@@ -108,6 +109,7 @@ export interface ChatEvent {
   approval?: { command?: string; path?: string; description?: string }
   reason?: string
   toolName?: string
+  purpose?: string
   questions?: Question[]
   running?: boolean
   toolActive?: boolean

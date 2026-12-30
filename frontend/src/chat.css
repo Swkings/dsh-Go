@@ -103,12 +103,23 @@
 .request-card h3 { font-size: 15px; display: flex; align-items: center; gap: 7px; margin: 0 0 10px; }
 .request-card h3 svg { color: var(--accent); }
 .request-card fieldset { border: none; padding: 0; margin: 15px 0; min-width: 0; }
-.request-card legend { font-weight: 600; }
+.request-card legend { font-weight: 600; white-space: pre-wrap; }
+.request-card .question-detail, .request-card .schedule-question { white-space: pre-wrap; }
+.request-card .question-custom { color: var(--accent); margin-bottom: 6px; }
+.request-card .question-custom::before { content: "+"; }
+.request-card .question-custom[aria-expanded=true]::before { content: "−"; }
+.requests:has(.schedule-question) { max-height: 60vh; }
+.schedule-question { max-height: clamp(80px, 60vh - 16rem, 240px); overflow: auto; overscroll-behavior: contain; }
+.schedule-question dl { margin: 0; }
+.schedule-question dt { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.schedule-question dd { margin-left: 12px; }
 .request-card label { display: block; margin: 10px 0; }
 .request-card :is([type=checkbox],[type=radio]) { margin-right: 9px; }
 .request-card small { display: block; padding-left: 26px; }
 .request-card input:not([type]) { width: 100%; }
 .request-card .markdown { padding: 8px 0; }
+.request-card:has(fieldset) .actions { gap: 12px; }
+.request-card:has(fieldset) .actions button { flex: 1; }
 .composer form {
   width: 100%;
   padding: 14px 14px 10px;

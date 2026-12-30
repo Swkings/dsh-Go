@@ -127,6 +127,7 @@ it("卡片先提交锁定直接回答，失败可改用主输入框，失效后�
   ask()
   const custom = chat.root.querySelector<HTMLInputElement>(".request-card fieldset input")!
   custom.value = "卡片回答"
+  custom.dispatchEvent(new Event("input"))
   type("输入框回答")
   api.respond.mockRejectedValueOnce(new Error("retry")).mockRejectedValueOnce(new Error("dsh/request-not-pending"))
   cardButton().click()
@@ -305,7 +306,11 @@ it("旧主机迟到的成功回执不清除新主机同名会话的草稿或待�
   snapshot("a", "second")
   ask("new")
   type("新回答")
+  const custom = chat.root.querySelector<HTMLInputElement>(".request-card fieldset input")!
+  custom.value = "新卡片回答"
+  custom.dispatchEvent(new Event("input"))
   await finish("")
+  expect(custom.value).toBe("新卡片回答")
   expect(input.value).toBe("新回答")
   expect(mode()?.value).toBe("answer")
   expect(sendButton().disabled).toBe(false)
@@ -468,4 +473,34 @@ it("暂存未结束时切换会话，旧回执不能触发投递", async () => {
   expect(api.sendDuringTurn).not.toHaveBeenCalled()
   expect(api.sendWithFiles).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
+})
+
+it("显式审批题不提供输入框直答，键入选项只作为普通消息发送", async () => {
+  snapshot()
+  emit({
+    type: "question",
+    sessionId: "a",
+    eventId: "cost",
+    questions: [
+      {
+        id: "media",
+        intent: { kind: "approval" },
+        question: "确认本次费用？",
+        detail: "仅适用于本次操作",
+        options: [{ label: "同意" }, { label: "拒绝" }],
+      },
+    ],
+  })
+  expect(chat.root.querySelector(".request-card .question-custom")).toBeNull()
+  expect(mode()?.querySelector("option[value=answer]")).toBeNull()
+  expect(mode()?.value).toBe("steer")
+  type("同意")
+  submit()
+  await vi.waitFor(() => expect(api.sendDuringTurn).toHaveBeenCalledOnce())
+  expect(api.respond).not.toHaveBeenCalled()
+  expect(cardButton().disabled).toBe(true)
+  chat.root.querySelector<HTMLInputElement>(".request-card [type=radio]")!.click()
+  expect(api.respond).not.toHaveBeenCalled()
+  cardButton().click()
+  expect(api.respond).toHaveBeenCalledExactlyOnceWith("cost", "answer", [{ id: "media", selected: ["同意"] }])
 })

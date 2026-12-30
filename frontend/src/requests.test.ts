@@ -70,14 +70,16 @@ test("locale changes keep question inputs, selected labels and custom text", asy
   document.body.append(card)
   const accept = card.querySelector<HTMLButtonElement>(".primary")!
   accept.click()
-  expect(card.textContent).toContain(tr("请回答全部问题"))
+  expect(accept.disabled).toBe(true)
+  expect(respond).not.toHaveBeenCalled()
+  card.querySelector<HTMLButtonElement>(".question-custom")!.click()
   const custom = card.querySelector<HTMLInputElement>("input:not([type])")!
   const boxes = card.querySelectorAll<HTMLInputElement>("input[type=checkbox]")
   boxes[1].click()
   custom.value = "note"
   await applyLanguage("en")
   relabelRequest(card)
-  expect(card.textContent).toContain(tr("请回答全部问题"))
+  expect(accept.disabled).toBe(false)
   expect(custom.placeholder).toBe(tr("其他回答"))
   expect(custom.value).toBe("note")
   expect(boxes[1].checked).toBe(true)
