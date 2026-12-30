@@ -564,6 +564,7 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 func runWindow(base, secret, workspace string, login map[string]string, picker desktop.TavernPicker, model string) error {
 	var passed atomic.Bool
 	var step atomic.Int32
+	var idle *time.Timer
 	service := desktop.NewWithPlatform(func(name string, data any) { application.Get().Event.Emit(name, data) }, nil, desktop.Platform{
 		Drafts: vault.Record("chat-drafts-v1"), Computers: vault.Record("computers-v1"), SSH: vault.Record("ssh-profiles-v1"), TavernPicker: picker,
 	})
@@ -692,6 +693,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 						}
 					case "/test-step":
 						step.Add(1)
+						idle.Reset(55 * time.Second)
 					default:
 						next.ServeHTTP(w, r)
 					}
@@ -704,8 +706,9 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 		Title: "DSH Go UI test", Width: 1100, Height: 720, URL: "/",
 		JS: exerciseWebview,
 	})
-	timer := time.AfterFunc(55*time.Second, app.Quit)
-	defer timer.Stop()
+	// Limit stalls at a checkpoint. The go test timeout bounds the full run.
+	idle = time.AfterFunc(55*time.Second, app.Quit)
+	defer idle.Stop()
 	if err := app.Run(); err != nil {
 		return err
 	}
@@ -724,6 +727,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"timeline checkpoint", "list skill sessions", "load project skills", "read skill details", "open skill target", "apply project skill to draft", "open workspace references", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "hide turn footer", "restore turn footer", "session usage", "native panel scoped to the current chat", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
 			"confirm plugin removal", "verify plugin removal", "native usage panel", "browse bundled market", "inspect local plugin archive", "compare installed plugins",
 			"new conversation in a folder",
+			"recent workspace without a manual selection",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
 		}[step.Load()])
 	}

@@ -219,7 +219,7 @@ jobs:
           export DSH_TEST_ISOLATED_KEYRING=1
           dbus-run-session -- bash -eu -c '
             head -c 24 /dev/urandom | base64 | gnome-keyring-daemon --components=secrets --unlock --control-directory="$XDG_RUNTIME_DIR/keyring" >/dev/null
-            xvfb-run -a go test -tags "production webviewtest" -timeout 70s -count=1 -run TestWebView .
+            xvfb-run -a go test -tags "production webviewtest" -timeout 150s -count=1 -run TestWebView .
             go test -count=1 -run "TestDesktopRecord|TestSavedComputerEngine|TestForumPendingLogin" ./internal/vault ./internal/desktop
           '
       - name: Generate Android and iOS hosts

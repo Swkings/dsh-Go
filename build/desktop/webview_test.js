@@ -1460,6 +1460,18 @@
   await sendText("从会话文件夹发起的第一条消息")
   await wait(".session-row.filed button[aria-current=true]")
   if (destination.value || project.value !== chosenWorkspace) return
+  await step()
+  project.value = ""
+  project.dispatchEvent(new Event("change"))
+  ;(await wait(".session-folder-heading .session-folder-start")).click()
+  const directoryHint = await wait(".is-new .directory input:enabled")
+  while (!directoryHint.placeholder.includes(path.value)) await new Promise(resolve => setTimeout(resolve, 50))
+  if (directoryHint.value || project.value) return
+  await sendText("沿用最近的工作区")
+  project.value = chosenWorkspace
+  project.dispatchEvent(new Event("change"))
+  await wait(".session-row.filed button[aria-current=true]")
+  if (project.value !== chosenWorkspace) return
   const login = await (await fetch("/test-cloud")).json()
   if (login) {
     await step()

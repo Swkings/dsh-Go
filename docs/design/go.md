@@ -738,7 +738,7 @@ wails3 task ohos:check
 go test -race -p 2 -count=1 ./...
 go vet ./...
 node --test runtime/tests/agent-host*.test.mjs runtime/tests/bridge-speech.test.mjs runtime/tests/companion-store.test.mjs
-xvfb-run -a go test -tags 'production webviewtest' -count=1 -timeout 70s -run TestWebView .
+xvfb-run -a go test -tags 'production webviewtest' -count=1 -timeout 150s -run TestWebView .
 ```
 
 如需核对新旧客户端能否接续同一段对话，在已设置 `DSH_PREFIX` 的终端运行下面的可选用例。Linux CI 使用 Dart 3.14.5 和各包的锁文件。测试从空目录启动主机，Dart 新建会话并发送文件，Go 核对接收记录、改名并发送另一份文件，Dart 重新登录后再核对并改名。另一个用例在隔离主机的回合内请求一次审批。Dart 拒绝时，Go 核对请求已撤销。Go 单次同意时，Dart 核对持久化审计记录。两条路径都验证旧请求无法再次处理。测试插件在调用模型或执行工具前结束该回合。凭据仅通过测试进程的标准输入传递。
