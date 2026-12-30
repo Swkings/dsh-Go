@@ -1,4 +1,5 @@
 {
+  "脚本还可读取当前对话的本地标识、当前人设名和单聊角色名。没有可见消息时不提供对话标识。": "Scripts can also read the local chat ID, current persona name and, in one-on-one chats, the character name. The chat ID is unavailable if no messages are visible.",
   "仅在任务详情页前台运行，离开后暂停": "Run only while task details are open in the foreground. Pause when I leave.",
   "创建后等待。请在详情页核对并启动前台运行。": "The task will wait after creation. Review it on the details page and start it in the foreground.",
   "确认前台运行": "Confirm foreground run",

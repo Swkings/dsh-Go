@@ -421,6 +421,7 @@ async function startPanel() {
   await click(".tavern-script-panel-open")
   expect(q(".tavern-script-source").textContent).toBe(script.content)
   expect(dialog().textContent).toContain("面板保留脚本状态")
+  expect(dialog().textContent).toContain("没有可见消息时不提供对话标识")
   expect(service.TavernStartScriptPanel).not.toHaveBeenCalled()
   await click(".tavern-script-confirm")
   const [card, chat, digest, id] = service.TavernStartScriptPanel.mock.calls[0]

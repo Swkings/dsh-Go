@@ -1,4 +1,5 @@
 {
+  "脚本还可读取当前对话的本地标识、当前人设名和单聊角色名。没有可见消息时不提供对话标识。": "Los scripts también pueden leer el ID local del chat, el nombre de la identidad actual y, en los chats individuales, el del personaje. Si no hay mensajes visibles, el ID del chat no está disponible.",
   "仅在任务详情页前台运行，离开后暂停": "Ejecutar solo con los detalles de la tarea en primer plano. Pausar al salir.",
   "创建后等待。请在详情页核对并启动前台运行。": "La tarea quedará en espera al crearla. Revisa los detalles e inicia la ejecución en primer plano.",
   "确认前台运行": "Confirmar ejecución en primer plano",

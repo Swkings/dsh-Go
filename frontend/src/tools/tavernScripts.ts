@@ -147,6 +147,7 @@ export function showScripts(
                 "仅授权此版本运行一次。脚本可以读取当前分支的可见消息、读写局部变量，可能影响后续提示词。/echo 显示文本，/setinput 生成草稿预览。不会自动发送消息。",
               ),
       ),
+      el("p", "", tr("脚本还可读取当前对话的本地标识、当前人设名和单聊角色名。没有可见消息时不提供对话标识。")),
     )
     let state: ReturnType<typeof listener.review> | undefined
     if ("delivery" in action) {
