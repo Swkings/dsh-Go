@@ -6,15 +6,17 @@ import java.util.UUID;
  *  receives a single-use ticket, never a host, session ID or composer text. */
 final class HomeShortcutPolicy {
     static final String CHAT = "com.wails.app.action.OPEN_CHAT.";
+    static final String ALERT = "com.wails.app.action.CHAT_ALERT.";
     private String ticket, pending;
 
     String issue(String action) {
         if ("com.wails.app.action.NEW_CHAT".equals(action)) pending = "new";
         else if ("com.wails.app.action.VOICE_INPUT".equals(action)) pending = "voice";
-        else if (action != null && action.startsWith(CHAT)) {
-            String key = action.substring(CHAT.length());
+        else if (action != null && (action.startsWith(CHAT) || action.startsWith(ALERT))) {
+            boolean alert = action.startsWith(ALERT);
+            String key = action.substring(alert ? ALERT.length() : CHAT.length());
             if (!key.matches("[0-9a-f]{64}")) return null;
-            pending = "chat." + key;
+            pending = (alert ? "alert." : "chat.") + key;
         } else return null;
         ticket = "com.wails.app.entry." + UUID.randomUUID();
         return ticket;

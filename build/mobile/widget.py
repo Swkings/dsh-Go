@@ -62,6 +62,12 @@ def wire_activity(text):
     private void takeLauncherAction(Intent intent) {
         String shortcut = HomeShortcutEntry.take(intent);
         if (shortcut == null && !CompanionWidget.OPEN.equals(intent.getAction())) return;
+        if (shortcut != null && shortcut.startsWith("alert.")) {
+            homePending = null;
+            companionPending = false;
+            ChatAlerts.clicked(shortcut.substring("alert.".length()));
+            return;
+        }
         homePending = shortcut;
         companionPending = shortcut == null;
         openLauncherAction();
@@ -81,6 +87,7 @@ def wire_activity(text):
     }""")
     text = text.replace(start, """CompanionWidget.attach(this);
         HomeShortcuts.attach(this);
+        ChatAlerts.attach(this);
         if (savedInstanceState == null) takeLauncherAction(getIntent());
         """ + start)
     text = text.replace(before, """public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {

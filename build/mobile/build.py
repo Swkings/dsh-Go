@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import camera
+import chat_alerts
 import engine
 import ios_dictation
 import ios_replay
@@ -148,6 +149,7 @@ def android_host(stage):
     pet.install(source, root, app, android)
     voice.install(source, root, app, android)
     camera.install(source, app, android)
+    chat_alerts.install(source)
     ET.indent(tree)
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
