@@ -9,6 +9,33 @@ import (
 	"testing"
 )
 
+func TestSessionTerminalCapabilitiesPinConnection(t *testing.T) {
+	var requests atomic.Int32
+	s := authenticatedHost(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/dsh-go/v1/runtime-capabilities" || r.Method != http.MethodGet || r.URL.RawQuery != "" {
+			t.Error("unexpected terminal operation")
+			return
+		}
+		if requests.Add(1) == 1 {
+			w.Write([]byte(`{"v":1,"shell":{"pty":"unsupported"},"bootId":"private"}`))
+		} else {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	connection, _ := s.PromptConnection()
+	args := map[string]any{"connection": connection, "path": "/unrelated"}
+	for _, want := range []bool{true, false} {
+		got, err := s.Tool(t.Context(), "terminal/capabilities", args)
+		if err != nil || !reflect.DeepEqual(got, map[string]bool{"ptyUnsupported": want}) {
+			t.Fatal("expected a fresh PTY decision only")
+		}
+	}
+	args["connection"] = "stale"
+	if _, err := s.Tool(t.Context(), "terminal/capabilities", args); !errors.Is(err, errDisconnected) || requests.Load() != 2 {
+		t.Fatal("stale page reached the next Host")
+	}
+}
+
 func TestHostTerminalFiltersRequestsAndPinsConnection(t *testing.T) {
 	type object = map[string]any
 	var requests, launches atomic.Int32

@@ -53,6 +53,9 @@ func TestHostTerminalEngine(t *testing.T) {
 	s.replace(c, nil, "local")
 	defer s.Disconnect()
 	conn, _ := s.PromptConnection()
+	if caps, err := s.Tool(ctx, "terminal/capabilities", object{"connection": conn}); err != nil || caps.(map[string]bool)["ptyUnsupported"] {
+		t.Fatal("optional runtime snapshot blocked a working terminal")
+	}
 	call := func(op string, args object) any {
 		t.Helper()
 		if args == nil {

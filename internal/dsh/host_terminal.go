@@ -2,12 +2,43 @@ package dsh
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"mime"
 	"net/http"
 	"slices"
+	"time"
 )
 
 var errHostTerminal = errors.New("terminal/unavailable")
+
+// An authenticated HTTP peer can read the engine's runtime snapshot even
+// without owner privileges. Only an explicit v1 refusal rules out a PTY.
+func (c *Client) SessionPTYUnsupported(ctx context.Context) bool {
+	if c.tunnel != nil {
+		return false
+	}
+	ctx, release := c.scoped(ctx)
+	defer release()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	res, err := c.request(ctx, http.MethodGet, "/dsh-go/v1/runtime-capabilities", nil)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if res.StatusCode != http.StatusOK || kind != "application/json" {
+		return false
+	}
+	const limit = 128 << 10
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	var snapshot map[string]json.RawMessage
+	var shell object
+	return err == nil && len(data) <= limit && json.Unmarshal(data, &snapshot) == nil &&
+		string(snapshot["v"]) == "1" && json.Unmarshal(snapshot["shell"], &shell) == nil && shell["pty"] == "unsupported"
+}
 
 // The bridge declares PTY support separately from its live owner check.
 // A paired gateway can forward HTTP, but it is not a local owner connection.

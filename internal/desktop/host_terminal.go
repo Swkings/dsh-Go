@@ -12,6 +12,10 @@ import (
 func (s *Service) hostTerminal(ctx context.Context, method string, args map[string]any) (any, error) {
 	connection, _ := args["connection"].(string)
 	return connectedCall(ctx, s, connection, func(c *dsh.Client) (*any, error) {
+		if method == "terminal/capabilities" {
+			var result any = map[string]bool{"ptyUnsupported": c.SessionPTYUnsupported(ctx)}
+			return &result, ctx.Err()
+		}
 		s.mu.Lock()
 		local := s.client == c && s.draftScope.owner == "local"
 		s.mu.Unlock()
