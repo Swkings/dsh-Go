@@ -199,7 +199,7 @@ func TestScriptListenersRecheckBeforePublish(t *testing.T) {
 		id: listenerPage, multi: true, digests: d,
 		key: scriptSelection{card: card, chat: chat.ID, sent: chat.ScriptSent},
 	}
-	p, in, err := l.beginListener(ctx, cancel, request, false)
+	p, in, err := l.beginListener(ctx, cancel, request, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestScriptListenersRecheckBeforePublish(t *testing.T) {
 	cancel()
 	l.mu.Lock()
 	p.cancel = nil
-	got, err := l.finishListener(ctx, p, turn)
+	got, err := l.finishListener(ctx, p, turn, nil)
 	l.mu.Unlock()
 	if !errors.Is(err, context.Canceled) || got.Chat != nil || len(got.Results) != 0 || savedLocal(t, l, card, chat.ID)["bad"] != nil {
 		t.Fatal("cancelled review committed results", err)
@@ -222,7 +222,7 @@ func TestScriptListenersRecheckBeforePublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.mu.Lock()
-	got, err = l.finishListener(t.Context(), p, turn)
+	got, err = l.finishListener(t.Context(), p, turn, nil)
 	l.mu.Unlock()
 	if !errors.Is(err, errScriptStale) || got.Chat != nil || len(got.Results) != 0 || savedLocal(t, l, card, chat.ID)["bad"] != nil {
 		t.Fatal("partially published a stale review", err)

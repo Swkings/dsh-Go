@@ -14,10 +14,10 @@ type listenerTurn struct {
 	before, after map[string]any
 }
 
-func (l *Library) listen(ctx context.Context, request *activeScriptListener, resume bool) (ScriptListenersResult, error) {
+func (l *Library) listen(ctx context.Context, request *activeScriptListener, resume bool, owner *modelTurn) (ScriptListenersResult, error) {
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
-	p, inputs, err := l.beginListener(run, cancel, request, resume)
+	p, inputs, err := l.beginListener(run, cancel, request, resume, owner)
 	if err != nil {
 		return ScriptListenersResult{}, err
 	}
@@ -31,7 +31,7 @@ func (l *Library) listen(ctx context.Context, request *activeScriptListener, res
 	p.cancel = nil
 	var response ScriptListenersResult
 	if err == nil {
-		response, err = l.finishListener(run, p, turn)
+		response, err = l.finishListener(run, p, turn, owner)
 	}
 	if err != nil || len(p.guests) == 0 {
 		l.stopScriptListener()
@@ -95,8 +95,8 @@ func (p *activeScriptListener) dispatch(ctx context.Context, inputs []scriptvm.I
 	return turn, ctx.Err()
 }
 
-func (l *Library) finishListener(ctx context.Context, p *activeScriptListener, turn listenerTurn) (ScriptListenersResult, error) {
-	scripts, t, path, err := l.selectedScripts(p.key, p.digests)
+func (l *Library) finishListener(ctx context.Context, p *activeScriptListener, turn listenerTurn, owner *modelTurn) (ScriptListenersResult, error) {
+	scripts, t, path, err := l.selectedScripts(p.key, p.digests, owner)
 	if err != nil {
 		return ScriptListenersResult{}, err
 	}
@@ -105,7 +105,7 @@ func (l *Library) finishListener(ctx context.Context, p *activeScriptListener, t
 		return ScriptListenersResult{}, err
 	}
 	response := ScriptListenersResult{Results: turn.items}
-	if changed {
+	if changed && owner == nil {
 		// Preview the updated display before publishing. Open would revoke
 		// the listener, and regex replacements can depend on these variables.
 		chat, err := l.displayChat(p.key.card, p.key.chat, t, nil)
@@ -121,11 +121,18 @@ func (l *Library) finishListener(ctx context.Context, p *activeScriptListener, t
 		if err := t.saveScriptVariables(path); err != nil {
 			return ScriptListenersResult{}, err
 		}
-		chat, err := response.Chat.stored(path, nil)
-		if err != nil {
-			return ScriptListenersResult{}, err
+		if owner != nil {
+			// Preserve the turn's live world state. Only these two fields
+			// changed in the saved tree, at its current leaf.
+			owner.t[0].Revision = t[0].Revision
+			owner.t[owner.parent].Row["extra"] = t[owner.parent].Row["extra"]
+		} else {
+			chat, err := response.Chat.stored(path, nil)
+			if err != nil {
+				return ScriptListenersResult{}, err
+			}
+			response.Chat = &chat
 		}
-		response.Chat = &chat
 	}
 	p.branch = sha256.Sum256(encoded(t))
 	var guests []listenerGuest

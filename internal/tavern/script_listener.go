@@ -65,10 +65,7 @@ func messageEvent(sent string) string {
 
 // Recompute each candidate with the previous branch. Only a change to the
 // branch by this turn may advance all reviewed sources, in their original order.
-func (p *activeScriptListener) advance(r *scriptOffer, scripts []Script, chat *Chat) {
-	if !p.multi && !slices.Contains(p.guests[0].events, messageEvent(r.sent)) {
-		return
-	}
+func (p *activeScriptListener) advance(r *scriptOffer, scripts []Script) bool {
 	var next []string
 	for _, s := range scripts {
 		if s.digest(r.card, r.chat, p.branch) != p.digests[len(next)] {
@@ -77,14 +74,10 @@ func (p *activeScriptListener) advance(r *scriptOffer, scripts []Script, chat *C
 		next = append(next, s.Digest)
 		if len(next) == len(p.digests) {
 			p.digests, p.key.reply, p.key.sent = next, r.reply, r.sent
-			if p.multi {
-				chat.ScriptContinuations = slices.Clone(next)
-			} else {
-				chat.ScriptContinuation = next[0]
-			}
-			return
+			return true
 		}
 	}
+	return false
 }
 
 func (p *activeScriptListener) close() {
@@ -118,7 +111,7 @@ func (l *Library) CloseScriptListener(listenerID string) error {
 	return nil
 }
 
-func (l *Library) beginListener(ctx context.Context, cancel context.CancelFunc, request *activeScriptListener, resume bool) (*activeScriptListener, []scriptvm.Input, error) {
+func (l *Library) beginListener(ctx context.Context, cancel context.CancelFunc, request *activeScriptListener, resume bool, owner *modelTurn) (*activeScriptListener, []scriptvm.Input, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed || ctx.Err() != nil {
@@ -143,7 +136,7 @@ func (l *Library) beginListener(ctx context.Context, cancel context.CancelFunc, 
 	}
 	l.scriptOffer.claimed = true
 	l.stopScriptPanel()
-	scripts, t, _, err := l.selectedScripts(key, p.digests)
+	scripts, t, _, err := l.selectedScripts(key, p.digests, owner)
 	if err != nil {
 		l.stopScriptListener()
 		return nil, nil, err
@@ -164,7 +157,7 @@ func (l *Library) beginListener(ctx context.Context, cancel context.CancelFunc, 
 
 func (l *Library) ListenScript(ctx context.Context, cardID, id, digest, listenerID, reply, sent string, resume bool) (ScriptListenerResult, error) {
 	key := scriptSelection{card: cardID, chat: id, reply: reply, sent: sent}
-	response, err := l.listen(ctx, &activeScriptListener{id: listenerID, key: key, digests: []string{digest}}, resume)
+	response, err := l.listen(ctx, &activeScriptListener{id: listenerID, key: key, digests: []string{digest}}, resume, nil)
 	if err != nil {
 		return ScriptListenerResult{}, err
 	}
@@ -179,5 +172,5 @@ func (l *Library) ListenScripts(ctx context.Context, cardID, id string, digests 
 		return ScriptListenersResult{}, errors.New("tavern/script-limit")
 	}
 	key := scriptSelection{card: cardID, chat: id, reply: reply, sent: sent}
-	return l.listen(ctx, &activeScriptListener{id: listenerID, multi: true, key: key, digests: slices.Clone(digests)}, resume)
+	return l.listen(ctx, &activeScriptListener{id: listenerID, multi: true, key: key, digests: slices.Clone(digests)}, resume, nil)
 }

@@ -87,15 +87,21 @@ type scriptSelection struct {
 // The caller holds l.mu only for snapshot and publication. A button can
 // never supply source, variables, a path or a replacement script identity.
 func (l *Library) selectedScript(key scriptSelection) (Script, tree, string, error) {
-	scripts, t, path, err := l.selectedScripts(key, []string{key.digest})
+	scripts, t, path, err := l.selectedScripts(key, []string{key.digest}, nil)
 	if err != nil {
 		return Script{}, nil, "", err
 	}
 	return scripts[0], t, path, nil
 }
 
-func (l *Library) selectedScripts(key scriptSelection, digests []string) ([]Script, tree, string, error) {
-	if l.busy[key.chat] {
+func (l *Library) selectedScripts(key scriptSelection, digests []string, owner *modelTurn) ([]Script, tree, string, error) {
+	// Only the group turn that issued this private offer may dispatch
+	// between speakers while the conversation is still busy.
+	if owner != nil {
+		if l.scriptOffer != owner.receipt || owner.id != key.chat {
+			return nil, nil, "", errScriptStale
+		}
+	} else if l.busy[key.chat] {
 		return nil, nil, "", errShelfBusy
 	}
 	path, err := l.path(key.card, key.chat)

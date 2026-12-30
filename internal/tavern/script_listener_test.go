@@ -254,7 +254,7 @@ func TestScriptListenerSourceAndCommitGuard(t *testing.T) {
 		id: listenerPage, digests: []string{second.ScriptContinuation},
 		key: scriptSelection{card: card, chat: id, sent: second.ScriptSent},
 	}
-	p, in, err := l.beginListener(t.Context(), func() {}, request, true)
+	p, in, err := l.beginListener(t.Context(), func() {}, request, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestScriptListenerSourceAndCommitGuard(t *testing.T) {
 	addBound(t, l, PackTarget{Kind: "global"}, directorEveryPack(t, l, "guard", `{"director":{"secretSlots":{}}}`))
 	l.mu.Lock()
 	p.cancel = nil
-	got, err := l.finishListener(t.Context(), p, out)
+	got, err := l.finishListener(t.Context(), p, out, nil)
 	l.mu.Unlock()
 	if !errors.Is(err, errScriptProtected) || len(got.Results) != 0 || savedLocal(t, l, card, id)["bad"] != nil {
 		t.Fatal("returned or saved a result after protection changed", err)

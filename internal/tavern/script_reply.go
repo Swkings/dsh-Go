@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -19,34 +20,50 @@ type scriptOffer struct {
 }
 
 func (run *modelTurn) offerScriptEvent(ctx context.Context, chat *Chat, placement int) {
-	r := run.receipt
-	if r == nil || placement == regexAI && run.blankReply {
-		return
-	}
 	l := run.lib
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.closed || ctx.Err() != nil || l.scriptOffer != r {
+	scripts := run.issueScriptOffer(ctx, placement)
+	if len(scripts) == 0 {
 		return
+	}
+	r := run.receipt
+	chat.ScriptReply, chat.ScriptSent = r.reply, r.sent
+	p := l.listener
+	if p == nil || !p.multi && !slices.Contains(p.guests[0].events, messageEvent(r.sent)) || !p.advance(r, scripts) {
+		return
+	}
+	if p.multi {
+		chat.ScriptContinuations = slices.Clone(p.digests)
+	} else {
+		chat.ScriptContinuation = p.digests[0]
+	}
+}
+
+// The turn holds the library lock. Only a manual offer leaves the host.
+func (run *modelTurn) issueScriptOffer(ctx context.Context, placement int) []Script {
+	r, l := run.receipt, run.lib
+	if r == nil || l.closed || ctx.Err() != nil || l.scriptOffer != r || placement == regexAI && run.blankReply {
+		return nil
 	}
 	// The turn already parsed the card and preset. Without scripts, skip
 	// reloading those resources and hashing the branch on every message.
 	if !run.mayHaveScripts {
 		root, err := l.root()
 		if err != nil {
-			return
+			return nil
 		}
 		if _, err = os.Stat(filepath.Join(root, scriptsFile)); err != nil {
-			return
+			return nil
 		}
 	}
 	n := run.t[run.parent]
 	if !n.visible() || n.placement() != placement || strings.TrimSpace(n.text("mes")) == "" || run.t.protectedBranch(run.parent) {
-		return
+		return nil
 	}
 	catalog, err := l.chatScripts(run.host, run.id, "", run.t)
 	if err != nil || len(catalog.Scripts) == 0 || ctx.Err() != nil {
-		return
+		return nil
 	}
 	r.candidates = make(map[string]int, len(catalog.Scripts))
 	for i, s := range catalog.Scripts {
@@ -55,14 +72,10 @@ func (run *modelTurn) offerScriptEvent(ctx context.Context, chat *Chat, placemen
 	r.leaf = run.parent
 	if placement == regexAI {
 		r.reply = rand.Text()
-		chat.ScriptReply = r.reply
 	} else {
 		r.sent = rand.Text()
-		chat.ScriptSent = r.sent
 	}
-	if p := l.listener; p != nil {
-		p.advance(r, catalog.Scripts, chat)
-	}
+	return catalog.Scripts
 }
 
 func (r *scriptOffer) matches(key scriptSelection) bool {
