@@ -180,13 +180,16 @@
     for (const key of handlers.keys()) remove(key, h => h.fn === fn)
   }
   function eventClearAll() { handlers.clear() }
+  function fire(key, group, args) {
+    // Retire one-shot listeners before re-entry. Start all peers in order
+    // before awaiting any one of them: a later handler can release an earlier one.
+    handlers.set(key, group.filter(h => !h.once))
+    return Promise.all(group.map(async h => h.fn.apply(null, args))).then(() => {})
+  }
   function eventEmit(name, ...args) {
     const key = eventKey(name)
     if (key.startsWith("dsh_button__")) throw new TypeError()
-    const group = handlers.get(key) || []
-    // Snapshot and retire one-shot listeners before any callback re-enters.
-    handlers.set(key, group.filter(h => !h.once))
-    return track(Promise.all(group.map(async h => h.fn.apply(null, args))).then(() => {}))
+    return track(fire(key, handlers.get(key) || [], args))
   }
   function eventEmitAndWait(name, ...args) { eventEmit(name, ...args) }
   const tavern_events = {}
@@ -257,8 +260,7 @@
       const key = getButtonEvent(button)
       const group = handlers.get(key)
       if (!group?.length) throw new Error()
-      handlers.set(key, group.filter(h => !h.once))
-      for (const { fn } of group) await fn()
+      await fire(key, group, [])
       await settle()
     }
     if (notices.size) result.Toasts = [...notices.values()]
