@@ -64,7 +64,7 @@ class IOSEngineTest(unittest.TestCase):
         for key in ("UIFileSharingEnabled", "UTExportedTypeDeclarations"):
             self.assertNotIn(key, info)
         self.assertTrue(info["NSMicrophoneUsageDescription"])
-        self.assertNotIn("NSSpeechRecognitionUsageDescription", info)
+        self.assertIn("Apple", info["NSSpeechRecognitionUsageDescription"])
         self.assertNotIn("audio", info.get("UIBackgroundModes", []))
         registration, = info["CFBundleURLTypes"]
         self.assertEqual(registration["CFBundleURLSchemes"], [info["CFBundleIdentifier"]])
@@ -109,6 +109,8 @@ class IOSEngineTest(unittest.TestCase):
             clang, audio, args = (call.args[0] for call in link.call_args_list)
             self.assertIn(engine.RUNNER / "DshAudioSafe.m", audio)
             self.assertIn(stage / "DshAudioSafe.o", args)
+            self.assertIn(HERE / "iosDictation.swift", args)
+            self.assertIn(("-framework", "Speech"), zip(args, args[1:]))
             self.assertIn("DSH_WAILS_SPEECH", args)
             self.assertIn(HERE / "iosSpeech.swift", args)
             self.assertIn(engine.RUNNER / "IOSCompanionVoice.swift", args)
