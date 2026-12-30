@@ -11,8 +11,7 @@ const api = vi.hoisted(() => ({
   saveDrafts: vi.fn(),
   saveLastSession: vi.fn(),
   promptConnection: vi.fn(),
-  create: vi.fn(),
-  createWithPreset: vi.fn(),
+  createNewChat: vi.fn(),
   applyChatOption: vi.fn(),
   executeCommand: vi.fn(),
   send: vi.fn(),
@@ -45,8 +44,7 @@ beforeEach(() => {
   )
   api.onChat.mockImplementation(fn => (emit = fn))
   api.promptConnection.mockResolvedValue("generation")
-  api.createWithPreset.mockResolvedValue("new")
-  api.create.mockResolvedValue("default")
+  api.createNewChat.mockResolvedValue({ sessionId: "new" })
   api.executeCommand.mockResolvedValue({ kind: "success", commandId: "plan-1" })
 })
 
@@ -75,11 +73,11 @@ it("远程首发等待工作区与会话，提示最近使用项并沿用原连�
   remote.sessions([])
   input.form!.requestSubmit()
   await vi.waitFor(() => expect(api.promptConnection).toHaveBeenCalledOnce())
-  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   remote.registry(recentSpaces)
   expect(chat.root.querySelector<HTMLInputElement>(".directory input")!.placeholder).toContain("Project")
   await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
   expect(api.sendWithFiles).toHaveBeenCalledWith("generation", "new", text, expect.any(String), [], [])
 })
 
@@ -93,8 +91,7 @@ it.each(["host", "workspace"])("等待远程列表期间切换 %s 不再创建�
   else chat.setWorkspace("other", "Other")
   remote.registry(recentSpaces)
   await vi.waitFor(() => expect(input.readOnly).toBe(false))
-  expect(api.create).not.toHaveBeenCalled()
-  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(input.value).toBe(text)
   noDelivery()
 })
@@ -108,8 +105,7 @@ it("手填目录优先于最近使用的工作区", async () => {
   directory.value = "/notes"
   directory.dispatchEvent(new Event("input"))
   input.form!.requestSubmit()
-  await vi.waitFor(() => expect(api.create).toHaveBeenCalledExactlyOnceWith("/notes", ""))
-  expect(api.createWithPreset).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "/notes", "", ""))
 })
 
 it("手动工作区不等待最近使用项", async () => {
@@ -117,7 +113,7 @@ it("手动工作区不等待最近使用项", async () => {
   chat.remoteWorkspace(true)
   input.form!.requestSubmit()
   await vi.waitFor(() =>
-    expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "manual", ""),
+    expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "", "manual", ""),
   )
 })
 
@@ -148,8 +144,7 @@ it("权限成功后模型失败，重启仅恢复模型，确认前不投递，�
   api.applyChatOption.mockReturnValueOnce(new Promise<void>(resolve => (confirm = resolve)))
   await start(pending)
   await vi.waitFor(() => expect(api.applyChatOption).toHaveBeenCalledTimes(3))
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "", "minimal")
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "", "", "minimal")
   expect(api.applyChatOption.mock.calls).toEqual([
     ["generation", "new", permission],
     ["generation", "new", model],
@@ -178,19 +173,19 @@ it("主机未确认权限时，保留已创建会话的文字和待办设置，�
 it("仅选预设时创建后仍通过原连接代次发送纯文本", async () => {
   await start({ id: "", text, setup: { preset: "minimal" } })
   await vi.waitFor(() => expect(input.value).toBe(""))
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "", "minimal")
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "", "", "minimal")
   expect(api.applyChatOption).not.toHaveBeenCalled()
   expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith("generation", "new", text, expect.any(String), [], [])
   expect(api.send).not.toHaveBeenCalled()
 })
 
 it("新建返回前离开，原文与剩余设置跟随创建结果，不抢切会话", async () => {
-  let created!: (id: string) => void
-  api.createWithPreset.mockReturnValueOnce(new Promise<string>(resolve => (created = resolve)))
+  let created!: (result: { sessionId: string }) => void
+  api.createNewChat.mockReturnValueOnce(new Promise<{ sessionId: string }>(resolve => (created = resolve)))
   await start()
-  await vi.waitFor(() => expect(api.createWithPreset).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(api.createNewChat).toHaveBeenCalledOnce())
   chat.open("other")
-  created("new")
+  created({ sessionId: "new" })
   await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
   expect(chat.sessionID).toBe("other")
   expect(input.value).toBe("")
@@ -220,7 +215,7 @@ it.each(["主机", "会话"])("权限回执前切换%s，迟到结果不继续�
 })
 
 it.each([true, false])("首条主机指令等待所属快照，定制选项 %s", async configured => {
-  const sessionId = configured ? "new" : "default"
+  const sessionId = "new"
   await start({ id: "", text: "/plan off", setup: configured ? setup : undefined })
   await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith(sessionId, -1))
   noDelivery()
@@ -245,27 +240,56 @@ it("首次订阅在权限回执前已失败，指令不再等待快照并保留�
   expect(api.saveDrafts).toHaveBeenLastCalledWith("owner", [{ id: "new", text: "/plan off" }])
 })
 
-it("默认首条消息沿用普通创建和文本投递", async () => {
+it("默认首条消息只核对一次主机，创建和投递使用同一连接", async () => {
   await start({ id: "", text })
   await vi.waitFor(() => expect(input.value).toBe(""))
-  expect(api.create).toHaveBeenCalledExactlyOnceWith("", "")
-  expect(api.send).toHaveBeenCalledExactlyOnceWith("default", text, expect.any(String), [])
-  expect(api.promptConnection).not.toHaveBeenCalled()
-  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.promptConnection).toHaveBeenCalledOnce()
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "", "", "")
+  expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith("generation", "new", text, expect.any(String), [], [])
   expect(api.applyChatOption).not.toHaveBeenCalled()
-  expect(api.sendWithFiles).not.toHaveBeenCalled()
+  expect(api.send).not.toHaveBeenCalled()
+})
+
+it("工作区和预设同时失效，保留原工作目录，按主机确认的会话发送一次", async () => {
+  api.createNewChat.mockResolvedValueOnce({
+    sessionId: "replacement",
+    workspaceFallback: true,
+    missingPreset: "minimal",
+    usedPreset: "writer",
+    usedPresetName: "写作",
+  })
+  await start({ id: "", text, setup: { preset: "minimal" } }, "", false)
+  const directory = chat.root.querySelector<HTMLInputElement>(".directory input")!
+  directory.value = "/notes"
+  directory.dispatchEvent(new Event("input"))
+  chat.setWorkspace("removed", "Removed")
+  input.form!.requestSubmit()
+  await vi.waitFor(() => expect(input.value).toBe(""))
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "/notes", "removed", "minimal")
+  expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith("generation", "replacement", text, expect.any(String), [], [])
+  const notice = document.querySelector("#notice")!.textContent
+  expect(notice).toContain("原工作目录")
+  expect(notice).toContain("预设「minimal」不可用，已使用「写作」。")
+})
+
+it("主机默认预设失效时使用已确认的替代预设，提示过滤敏感内容", async () => {
+  api.createNewChat.mockResolvedValueOnce({ sessionId: "s", usedPreset: "simple", usedPresetName: "Authorization: Bearer hidden" })
+  await start({ id: "", text })
+  await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
+  const notice = document.querySelector("#notice")!.textContent
+  expect(notice).toContain("默认预设不可用")
+  expect(notice).not.toContain("hidden")
 })
 
 it.each([undefined, { preset: "minimal" }])("新对话在选中工作区首发并确认预设 %j", async option => {
   await start({ id: "", text, setup: option }, "project")
   await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith(
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith(
     "generation",
     "",
     "project",
     option?.preset || "",
   )
-  expect(api.create).not.toHaveBeenCalled()
   expect(api.sendWithFiles).toHaveBeenCalledWith("generation", "new", text, expect.any(String), [], [])
 })
 
@@ -282,15 +306,14 @@ it("核对主机时工作区切换保留原稿并停止本次发送", async () =
   ready("generation")
   await vi.waitFor(() => expect(input.readOnly).toBe(false))
   expect(input.value).toBe(text)
-  expect(api.createWithPreset).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   noDelivery()
 })
 
 it("工作区首条主机指令等待所建会话的快照", async () => {
   await start({ id: "", text: "/plan off" }, "project")
   await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("new", -1))
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
   noDelivery()
   emit({ type: "snapshot", sessionId: "new", scope: "current", messages: [] })
   await vi.waitFor(() => expect(input.value).toBe(""))
@@ -308,7 +331,6 @@ it("偏好未就绪时禁止首发，恢复后只用已选工作区，切回全�
   const submit = input.form!.querySelector<HTMLButtonElement>("button[type=submit]")!
   expect(submit.disabled).toBe(true)
   input.form!.requestSubmit()
-  expect(api.create).not.toHaveBeenCalled()
   noDelivery()
   chat.setWorkspace("project", "Selected project")
   expect(submit.disabled).toBe(false)
@@ -317,5 +339,5 @@ it("偏好未就绪时禁止首发，恢复后只用已选工作区，切回全�
   chat.setWorkspace("project", "Selected project")
   input.form!.requestSubmit()
   await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "/notes", "project", "")
 })

@@ -21,7 +21,7 @@ const api = vi.hoisted(() => ({
   watch: vi.fn(),
   unwatch: vi.fn(),
   send: vi.fn(),
-  create: vi.fn(),
+  createNewChat: vi.fn(),
 }))
 const feeds = vi.hoisted(() => new Map<string, (frame: unknown) => void>())
 const native = vi.hoisted(() => ({
@@ -116,7 +116,7 @@ beforeEach(() => {
 
 afterEach(() => {
   expect(api.send).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   for (const target of [window, document]) {
     for (const [type, listener, options] of vi.mocked(target.addEventListener).mock.calls)
       target.removeEventListener(type, listener, options)

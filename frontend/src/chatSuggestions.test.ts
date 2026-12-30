@@ -13,10 +13,9 @@ const api = vi.hoisted(() => ({
   loadDrafts: vi.fn(),
   saveDrafts: vi.fn(),
   saveLastSession: vi.fn(),
-  createWithPreset: vi.fn(),
+  createNewChat: vi.fn(),
   promptConnection: vi.fn(),
   sendWithFiles: vi.fn(),
-  create: vi.fn(),
   send: vi.fn(),
 }))
 const subscribe = vi.hoisted(() => vi.fn())
@@ -117,7 +116,6 @@ it("主聊天与 Agent 的六语建议只填可编辑草稿，不自动发出", 
   }
   await applyLanguage("zh")
   expect(agent).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
 })
 
@@ -125,7 +123,7 @@ it("等草稿恢复后追加，保留工作区与预设，主动提交才创建�
   const chat = main()
   const setup = { preset: "writer" }
   api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [{ id: "", text: "草稿", setup }] })
-  api.createWithPreset.mockResolvedValue("new")
+  api.createNewChat.mockResolvedValue({ sessionId: "new" })
   api.promptConnection.mockResolvedValue("origin")
   chat.setWorkspace("space-id", "project")
   chat.bindDrafts(true)
@@ -140,11 +138,11 @@ it("等草稿恢复后追加，保留工作区与预设，主动提交才创建�
   expect(input.value).toBe(text)
   await chat.flushDrafts()
   expect(api.saveDrafts).toHaveBeenCalledWith("owner", [{ id: "", text, setup }])
-  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.sendWithFiles).not.toHaveBeenCalled()
   input.form!.requestSubmit()
   await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
-  expect(api.createWithPreset).toHaveBeenCalledWith("origin", "", "space-id", "writer")
+  expect(api.createNewChat).toHaveBeenCalledWith("origin", "", "space-id", "writer")
   expect(api.sendWithFiles).toHaveBeenCalledWith("origin", "new", text, expect.any(String), [], [])
   expect(cards(chat.root)).toHaveLength(0)
   pick.click()
@@ -227,8 +225,7 @@ it("新对话按主机推荐插入到选区后，保留草稿设置，切换会�
   expect(document.activeElement).toBe(input)
   await chat.flushDrafts()
   expect(api.saveDrafts).toHaveBeenCalledWith("owner", [{ id: "", text: input.value, setup }])
-  expect(api.createWithPreset).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.sendWithFiles).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
   chat.open("other")

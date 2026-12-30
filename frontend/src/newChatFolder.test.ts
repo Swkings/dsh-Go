@@ -15,8 +15,7 @@ const api = vi.hoisted(() => ({
   saveSessionSeen: vi.fn(),
   sessions: vi.fn(),
   promptConnection: vi.fn(),
-  create: vi.fn(),
-  createWithPreset: vi.fn(),
+  createNewChat: vi.fn(),
   onChat: vi.fn(),
   watch: vi.fn(),
   unwatch: vi.fn(),
@@ -57,8 +56,7 @@ beforeEach(async () => {
   api.loadDrafts.mockResolvedValue({ scope: "desk", texts: [{ id: "", text: inputText }] })
   api.loadSessionFolders.mockResolvedValue(saved)
   api.promptConnection.mockResolvedValue("current")
-  api.create.mockResolvedValue("new")
-  api.createWithPreset.mockResolvedValue("new")
+  api.createNewChat.mockResolvedValue({ sessionId: "new" })
   list = new SessionList(
     id => {
       if (!id && !chat.sessionID) list.select("")
@@ -89,20 +87,19 @@ it("折叠的文件夹也可开新对话，沿用工作区和草稿，确认创�
   const space = { workspaceId: "space", title: "Project", path: "/p", sessionIds: ["existing"] }
   list.workspace.setWorkspaces(new Map([["space", space]]))
   list.workspace.select("space")
-  let created!: (id: string) => void
-  api.createWithPreset.mockReturnValueOnce(new Promise<string>(resolve => (created = resolve)))
+  let created!: (result: { sessionId: string }) => void
+  api.createNewChat.mockReturnValueOnce(new Promise<{ sessionId: string }>(resolve => (created = resolve)))
   start()
   expect(chat.sessionID).toBe("")
   expect(input.value).toBe(inputText)
   expect(picker.value).toBe("work")
-  expect(api.create).not.toHaveBeenCalled()
-  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.saveSessionFolders).not.toHaveBeenCalled()
   submit()
-  await vi.waitFor(() => expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("current", "", "space", ""))
+  await vi.waitFor(() => expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("current", "", "space", ""))
   expect(api.saveSessionFolders).not.toHaveBeenCalled()
   expect(api.sendWithFiles).not.toHaveBeenCalled()
-  created("new")
+  created({ sessionId: "new" })
   await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
   await list.folders!.flush()
   expect(chat.sessionID).toBe("new")
@@ -120,7 +117,7 @@ it("可以改选和清除文件夹，不污染工作目录，创建失败重试�
   pick("")
   expect(picker.value).toBe("")
   pick("notes")
-  api.create.mockRejectedValueOnce(new Error("dsh/chat-create-failed"))
+  api.createNewChat.mockRejectedValueOnce(new Error("dsh/chat-create-failed"))
   submit()
   await vi.waitFor(() => expect(input.readOnly).toBe(false))
   expect(input.value).toBe(inputText)
@@ -128,9 +125,9 @@ it("可以改选和清除文件夹，不污染工作目录，创建失败重试�
   expect(api.saveSessionFolders).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
   submit()
-  await vi.waitFor(() => expect(api.send).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
   await list.folders!.flush()
-  expect(api.create).toHaveBeenLastCalledWith("", "")
+  expect(api.createNewChat).toHaveBeenLastCalledWith("current", "", "", "")
   expect(api.saveSessionFolders).toHaveBeenCalledExactlyOnceWith({
     ...saved,
     folders: [folders[0], { ...folders[1], sessionIds: ["new"] }],
@@ -138,11 +135,11 @@ it("可以改选和清除文件夹，不污染工作目录，创建失败重试�
 })
 
 it.each(["改选", "删除", "另外的对话", "同名文件夹的新主机"])("等待创建时%s，迟到结果不归入文件夹也不发送", async kind => {
-  let created!: (id: string) => void
-  api.create.mockReturnValueOnce(new Promise<string>(resolve => (created = resolve)))
+  let created!: (result: { sessionId: string }) => void
+  api.createNewChat.mockReturnValueOnce(new Promise<{ sessionId: string }>(resolve => (created = resolve)))
   start()
   submit()
-  await vi.waitFor(() => expect(api.create).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(api.createNewChat).toHaveBeenCalledOnce())
   if (kind === "改选") pick("notes")
   if (kind === "删除") list.folders!.change({ kind: "delete", id: "work" })
   if (kind === "另外的对话") chat.open("existing")
@@ -155,7 +152,7 @@ it.each(["改选", "删除", "另外的对话", "同名文件夹的新主机"])(
   }
   await list.folders!.flush()
   api.saveSessionFolders.mockClear()
-  created("late")
+  created({ sessionId: "late" })
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(api.saveSessionFolders).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
@@ -189,12 +186,12 @@ it("等待连接核对时改选文件夹，保留输入且不创建空会话", a
   await vi.waitFor(() => expect(input.readOnly).toBe(false))
   expect(input.value).toBe(inputText)
   expect(picker.value).toBe("notes")
-  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.saveSessionFolders).not.toHaveBeenCalled()
 })
 
 it("发送失败后重发沿用已创建并归入文件夹的会话", async () => {
-  api.send.mockRejectedValueOnce(new Error("send failed"))
+  api.sendWithFiles.mockRejectedValueOnce(new Error("send failed"))
   start()
   submit()
   await vi.waitFor(() => expect(input.readOnly).toBe(false))
@@ -203,8 +200,9 @@ it("发送失败后重发沿用已创建并归入文件夹的会话", async () =
   expect(picker.value).toBe("")
   expect(api.saveSessionFolders).toHaveBeenCalledOnce()
   submit()
-  await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(2))
-  expect(api.create).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(api.send).toHaveBeenCalledOnce())
+  expect(api.createNewChat).toHaveBeenCalledOnce()
   expect(api.saveSessionFolders).toHaveBeenCalledOnce()
-  expect(api.send.mock.calls.map(([id]) => id)).toEqual(["new", "new"])
+  expect(api.sendWithFiles.mock.calls[0][1]).toBe("new")
+  expect(api.send.mock.calls[0][0]).toBe("new")
 })

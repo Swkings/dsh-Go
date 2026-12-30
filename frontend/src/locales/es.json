@@ -1,4 +1,7 @@
 {
+  "工作区已删除，新对话使用原工作目录。": "Se eliminó el espacio de trabajo. El nuevo chat usa el directorio de trabajo original.",
+  "预设「{0}」不可用，已使用「{1}」。": "El preajuste «{0}» no está disponible. Se usará «{1}».",
+  "默认预设不可用，已使用「{0}」。": "El preajuste predeterminado no está disponible. Se usará «{0}».",
   "工具输出": "Salida de la herramienta",
   "中间省略 {0} 行": "Líneas omitidas en el medio · {0}",
   "中间省略 {0} 个字符": "Caracteres omitidos en el medio · {0}",

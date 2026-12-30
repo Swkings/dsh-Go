@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   unwatch: vi.fn(),
   inbox: vi.fn(async () => ({ items: [] })),
   promptConnection: vi.fn(),
-  create: vi.fn(),
+  createNewChat: vi.fn(),
   sendWithFiles: vi.fn(),
   stagePromptFile: vi.fn(),
 }))
@@ -37,7 +37,7 @@ beforeEach(() => {
   )
   api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [{ id: "", text: "saved  " }] })
   api.promptConnection.mockResolvedValue("connection")
-  api.create.mockResolvedValue("chat")
+  api.createNewChat.mockResolvedValue({ sessionId: "chat" })
   service.KeepSharedDocuments.mockResolvedValue(undefined)
   service.ReleaseSharedDocument.mockResolvedValue(undefined)
   service.StageSharedDocument.mockResolvedValue("receipt")
@@ -51,7 +51,7 @@ it("keeps the selected document and saved whitespace until a confirmed manual se
   expect(text()).toBe("saved  \n\ncaption")
   expect(find(".file-preview").textContent).toContain(file.name)
   expect(service.KeepSharedDocuments).toHaveBeenCalledExactlyOnceWith(["shared"])
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(service.StageSharedDocument).not.toHaveBeenCalled()
   expect(api.sendWithFiles).not.toHaveBeenCalled()
   await chat.flushDrafts()
@@ -96,7 +96,7 @@ it.each(["remove", "reset", "chat deletion"])("releases a held document on %s", 
   } else if (action === "reset") chat.reset()
   else chat.remove("")
   expect(service.ReleaseSharedDocument).toHaveBeenCalledExactlyOnceWith("shared")
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(service.StageSharedDocument).not.toHaveBeenCalled()
 })
 
@@ -122,7 +122,7 @@ it("counts re-encoded photos and files together, then sends only after a manual 
   const note = new File(["ok"], "example.txt")
   expect(await chat.appendSharedText("caption", () => true, photos, [note, file])).toBe("")
   expect(service.KeepSharedDocuments).toHaveBeenCalledExactlyOnceWith(["shared"])
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(service.StageSharedDocument).not.toHaveBeenCalled()
   expect(api.stagePromptFile).not.toHaveBeenCalled()
   api.stagePromptFile.mockResolvedValue("small")

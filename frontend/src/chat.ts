@@ -574,11 +574,9 @@ export class Chat {
       )
         throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
     }
-    const id =
-      input.setup || workspace || remote
-        ? await api.createWithPreset(connection, workspace ? "" : input.cwd, workspace, input.setup?.preset || "")
-        : await api.create(input.cwd, "")
+    const result = await api.createNewChat(connection, input.cwd, workspace, input.setup?.preset || "")
     if (this.drafts.get("") !== input) return
+    const id = result.sessionId
     if (folder !== this.folder?.target)
       throw new Error(tr("会话已创建，但文件夹选择已变更。草稿未发送，请检查会话列表。"))
     if (folder) folder.owner.change({ kind: "assign", id: folder.id }, [id])
@@ -593,6 +591,19 @@ export class Chat {
     if (!this.active) {
       this.show(id)
       void this.watch(id)
+    }
+    if (this.active === id && (result.workspaceFallback || result.usedPreset)) {
+      const messages = []
+      if (result.workspaceFallback) messages.push(tr("工作区已删除，新对话使用原工作目录。"))
+      if (result.usedPreset) {
+        const name = result.usedPresetName || result.usedPreset
+        messages.push(
+          result.missingPreset
+            ? tr("预设「{0}」不可用，已使用「{1}」。", result.missingPreset, name)
+            : tr("默认预设不可用，已使用「{0}」。", name),
+        )
+      }
+      notify(messages.join(" "))
     }
     return id
   }
@@ -660,9 +671,10 @@ export class Chat {
       if (!id || input.setup) {
         const configured = !!input.setup
         const workspace = this.workspaceID
-        const connection =
-          configured || workspace || (!id && !input.cwd && this.recent) ? await api.promptConnection() : ""
+        const connection = await api.promptConnection()
         if (
+          this.root.hidden ||
+          document.hidden ||
           this.drafts.get(id) !== input ||
           this.active !== id ||
           (!id && (workspace !== this.workspaceID || folder !== this.folder?.target))
@@ -758,11 +770,10 @@ export class Chat {
         : undefined
     const workspace = this.workspaceID
     const folder = this.folder?.target
-    const connection =
-      input.files.length || input.setup || (!current && (workspace || (!input.cwd && this.recent)))
-        ? await api.promptConnection()
-        : ""
+    const connection = input.files.length || input.setup || !current ? await api.promptConnection() : ""
     if (
+      this.root.hidden ||
+      document.hidden ||
       this.drafts.get(current) !== input ||
       this.active !== current ||
       (!current && (workspace !== this.workspaceID || folder !== this.folder?.target))

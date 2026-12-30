@@ -24,7 +24,7 @@ const api = vi.hoisted(() => ({
   watch: vi.fn(),
   unwatch: vi.fn(),
   send: vi.fn(),
-  create: vi.fn(),
+  createNewChat: vi.fn(),
 }))
 const events = vi.hoisted(() => new Map<string, (data: unknown) => unknown>())
 const feeds = vi.hoisted(() => new Map<string, (frame: unknown) => void>())
@@ -106,7 +106,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   expect(api.send).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   vi.unstubAllGlobals()
   localStorage.clear()
   document.body.replaceChildren()

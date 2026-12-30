@@ -13,8 +13,10 @@ const api = vi.hoisted(() => ({
   saveLastSession: vi.fn(),
   inbox: vi.fn(async () => ({ items: [] })),
   unwatch: vi.fn(),
-  create: vi.fn(),
+  promptConnection: vi.fn(),
+  createNewChat: vi.fn(),
   send: vi.fn(),
+  sendWithFiles: vi.fn(),
   respond: vi.fn(),
   history: vi.fn(),
   onChat: vi.fn(),
@@ -41,6 +43,7 @@ function type(text: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  api.promptConnection.mockResolvedValue("owner")
   subscribe.mockImplementation(() => vi.fn())
   vi.stubGlobal(
     "ResizeObserver",
@@ -524,28 +527,30 @@ describe("会话同步", () => {
 
 describe("消息发送", () => {
   it("第一次发送才创建会话，结果未知保留原请求 ID，改动内容重新分配", async () => {
-    api.create.mockResolvedValue("new")
+    api.createNewChat.mockResolvedValue({ sessionId: "new" })
+    api.sendWithFiles.mockRejectedValueOnce(new Error("unknown"))
     api.send.mockRejectedValue(new Error("unknown"))
     const input = type("你好")
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true }))
-    expect(api.create).not.toHaveBeenCalled()
+    expect(api.createNewChat).not.toHaveBeenCalled()
     const send = find("button[type=submit]")
     send.click()
     send.click()
     await vi.waitFor(() => expect(send.disabled).toBe(false))
-    const first = api.send.mock.calls[0][2]
+    const first = api.sendWithFiles.mock.calls[0][3]
     expect(first).toMatch(/^[\da-f-]{36}$/)
     expect(input.value).toBe("你好")
     send.click()
     await vi.waitFor(() => expect(send.disabled).toBe(false))
-    expect(api.send.mock.calls[1][2]).toBe(first)
+    expect(api.send.mock.calls[0][2]).toBe(first)
     type("你好！")
     api.send.mockResolvedValue(undefined)
     send.click()
     await vi.waitFor(() => expect(input.value).toBe(""))
-    expect(api.create).toHaveBeenCalledTimes(1)
-    expect(api.send).toHaveBeenCalledTimes(3)
-    expect(api.send.mock.calls[2][2]).not.toBe(first)
+    expect(api.createNewChat).toHaveBeenCalledTimes(1)
+    expect(api.sendWithFiles).toHaveBeenCalledOnce()
+    expect(api.send).toHaveBeenCalledTimes(2)
+    expect(api.send.mock.calls[1][2]).not.toBe(first)
   })
 
   it("草稿仅在当前主机内按会话保留", () => {
@@ -680,7 +685,7 @@ it("appends an Android share after restoring the new-chat draft and keeps the cu
     ["owner", [{ id: "", text: "saved  \n\n/example\nhttps://example.invalid/", setup }]],
   ])
   expect(api.send).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
 })
 
 it("refuses a share when the host changes, the dialog closes or saved drafts cannot be read", async () => {
@@ -701,7 +706,7 @@ it("refuses a share when the host changes, the dialog closes or saved drafts can
   expect(find<HTMLTextAreaElement>("textarea").value).toBe("")
   expect(api.saveDrafts).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
 })
 
 it("adds a shared file locally, then removes it without changing the restored text or setup", async () => {
@@ -718,7 +723,7 @@ it("adds a shared file locally, then removes it without changing the restored te
   await chat.flushDrafts()
   for (const [, edits] of api.saveDrafts.mock.calls)
     expect(edits).toEqual([{ id: "", text: "existing text", setup }])
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
 })
 

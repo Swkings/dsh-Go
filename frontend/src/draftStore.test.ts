@@ -11,12 +11,15 @@ const api = vi.hoisted(() => ({
   watch: vi.fn(),
   onChat: vi.fn(),
   send: vi.fn(),
-  create: vi.fn(),
+  sendWithFiles: vi.fn(),
+  promptConnection: vi.fn(),
+  createNewChat: vi.fn(),
 }))
 vi.mock("./api", () => ({ api }))
 
 beforeEach(() => {
   vi.resetAllMocks()
+  api.promptConnection.mockResolvedValue("owner")
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -102,7 +105,7 @@ it("restores text only into its conversation, clearing the new-chat slot and sen
       { id: "old", text: "other" },
     ],
   })
-  api.create.mockResolvedValue("created")
+  api.createNewChat.mockResolvedValue({ sessionId: "created" })
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
   document.body.append(chat.root)
   chat.bindDrafts(true)
@@ -258,7 +261,7 @@ it("shows a read-only preview, then restores through normal draft editing withou
   expect(input.value).toBe("old <script>\n")
   await chat.flushDrafts()
   expect(api.saveDrafts).toHaveBeenCalledExactlyOnceWith("owner", [{ id: "", text: input.value }])
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.send).not.toHaveBeenCalled()
 })
 

@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
   loadDrafts: vi.fn(),
   saveDrafts: vi.fn(),
   saveLastSession: vi.fn(),
-  createWithPreset: vi.fn(),
+  createNewChat: vi.fn(),
   applyChatOption: vi.fn(),
   promptConnection: vi.fn(),
 }))
@@ -173,7 +173,7 @@ it.each(["问题", "/plan"])("首次应用模型期间新增引文，%s 需再�
   let finish!: () => void
   const setup = { provider: "test", model: "basic" }
   api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [{ id: "", text, setup }] })
-  api.createWithPreset.mockResolvedValue("new")
+  api.createNewChat.mockResolvedValue({ sessionId: "new" })
   api.promptConnection.mockResolvedValue("generation")
   api.applyChatOption.mockReturnValueOnce(new Promise<void>(resolve => (finish = resolve)))
   chat.bindDrafts(true)
@@ -192,7 +192,7 @@ it.each(["问题", "/plan"])("首次应用模型期间新增引文，%s 需再�
   send()
   await vi.waitFor(() => expect(api.send).toHaveBeenCalledOnce())
   expect(api.send.mock.calls[0][1]).toBe("> 我的问题\n\n" + text)
-  expect(api.createWithPreset).toHaveBeenCalledOnce()
+  expect(api.createNewChat).toHaveBeenCalledOnce()
   expect(api.applyChatOption).toHaveBeenCalledOnce()
 })
 

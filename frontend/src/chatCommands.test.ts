@@ -13,7 +13,8 @@ const api = vi.hoisted(() => ({
   executeCommand: vi.fn(),
   compaction: vi.fn(),
   send: vi.fn(),
-  create: vi.fn(),
+  promptConnection: vi.fn(),
+  createNewChat: vi.fn(),
 }))
 vi.mock("./api", () => ({ api, subscribe: () => vi.fn(), rpc: async () => null }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
@@ -57,6 +58,7 @@ function commands() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  api.promptConnection.mockResolvedValue("owner")
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -132,7 +134,7 @@ it("跨页命令按 run 排序，完成事件不单独占位，命令输出不�
 })
 
 it("新对话只在收到首个所属快照后提交指令", async () => {
-  api.create.mockResolvedValue("s")
+  api.createNewChat.mockResolvedValue({ sessionId: "s" })
   enter("/plan off")
   await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("s", -1))
   expect(api.executeCommand).not.toHaveBeenCalled()
@@ -143,7 +145,7 @@ it("新对话只在收到首个所属快照后提交指令", async () => {
 })
 
 it.each(["切换", "隐藏", "断线"])("新对话同步时%s，迟到的快照不触发指令", async action => {
-  api.create.mockResolvedValue("s")
+  api.createNewChat.mockResolvedValue({ sessionId: "s" })
   enter("/plan")
   await vi.waitFor(() => expect(api.watch).toHaveBeenCalled())
   if (action === "切换") chat.open("other")

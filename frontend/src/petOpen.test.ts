@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   watch: vi.fn(),
   unwatch: vi.fn(),
   send: vi.fn(),
-  create: vi.fn(),
+  createNewChat: vi.fn(),
 }))
 const android = vi.hoisted(() => vi.fn(() => true))
 const on = vi.hoisted(() => vi.fn((_name: string, _listen: (event: { data: unknown }) => unknown) => () => {}))
@@ -117,7 +117,7 @@ it("opens the last Android tap after resume and dialog close without sending or 
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "n", ctrlKey: true }))
   expect(draft.value).toBe("still writing")
   expect(api.send).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.disconnect).not.toHaveBeenCalled()
 })
 
@@ -200,7 +200,7 @@ it("requires confirmation after resume and passes only the selected saved identi
   expect(document.querySelector(".host-label strong")?.textContent).toBe("Desk")
   expect(draft.value).toBe("")
   expect(api.send).not.toHaveBeenCalled()
-  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.disconnect).not.toHaveBeenCalled()
 })
 

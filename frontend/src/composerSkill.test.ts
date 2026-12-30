@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
   loadWorkspaceSelection: vi.fn(),
   saveWorkspaceSelection: vi.fn(),
   promptConnection: vi.fn(),
-  createWithPreset: vi.fn(),
+  createNewChat: vi.fn(),
   applyChatOption: vi.fn(),
   send: vi.fn(),
   sendWithFiles: vi.fn(),
@@ -36,7 +36,7 @@ beforeEach(() => {
   )
   document.body.innerHTML = '<div id="notice"></div>'
   api.promptConnection.mockResolvedValue("owner")
-  api.createWithPreset.mockResolvedValue("new")
+  api.createNewChat.mockResolvedValue({ sessionId: "new" })
   api.commands.mockResolvedValue([])
 })
 
@@ -82,7 +82,7 @@ it("新对话先回读已存草稿，切到所属项目且保留预设和权限�
   expect(document.activeElement).toBe(input)
   expect(picker.root.value).toBe("p")
   expect(api.saveWorkspaceSelection).toHaveBeenCalledExactlyOnceWith({ scope: "host", workspaceId: "p" })
-  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(api.createNewChat).not.toHaveBeenCalled()
   expect(api.sendWithFiles).not.toHaveBeenCalled()
   await chat.flushDrafts()
   expect(api.saveDrafts).toHaveBeenCalledWith("host", [{ id: "", text: input.value, setup }])
@@ -97,7 +97,7 @@ it("新对话先回读已存草稿，切到所属项目且保留预设和权限�
       [],
     ),
   )
-  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("owner", "", "p", "minimal")
+  expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("owner", "", "p", "minimal")
   expect(api.applyChatOption).toHaveBeenCalledExactlyOnceWith("owner", "new", { permission: setup.permission })
 })
 
