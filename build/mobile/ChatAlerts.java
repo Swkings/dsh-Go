@@ -130,10 +130,12 @@ final class ChatAlerts implements DefaultLifecycleObserver {
     // notifications, so never cancelAll() or reuse an untagged notification ID.
     static synchronized String command(String action, String key, boolean option) {
         NotificationManager manager = app.getSystemService(NotificationManager.class);
+        if (action.startsWith("live.")) return ChatProgress.command(app, manager, action, key);
         switch (action) {
             case "permission":
                 return permission(manager, option);
             case "clear":
+                ChatProgress.clear(manager);
                 for (StatusBarNotification notice : manager.getActiveNotifications()) {
                     String tag = notice.getTag();
                     if (notice.getId() == NOTICE && tag != null && tag.startsWith(PREFIX))

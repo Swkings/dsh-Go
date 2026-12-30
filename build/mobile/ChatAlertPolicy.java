@@ -28,6 +28,11 @@ final class ChatAlertPolicy {
 
     enum Prompt { NONE, RUNTIME, FIRST_CHANNEL, SETTINGS }
 
+    static String progress(boolean supported, boolean enabled, boolean permission, boolean open) {
+        if (!supported) return "unsupported";
+        return enabled && permission && open ? "granted" : "disabled";
+    }
+
     static Prompt prompt(boolean request, String status, int target, boolean noChannels) {
         if (!request || !"denied".equals(status)) return Prompt.NONE;
         if (target >= 33) return Prompt.RUNTIME;

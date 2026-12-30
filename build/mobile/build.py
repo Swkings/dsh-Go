@@ -150,7 +150,7 @@ def android_host(stage):
     pet.install(source, root, app, android)
     voice.install(source, root, app, android)
     camera.install(source, app, android)
-    chat_alerts.install(source)
+    chat_alerts.install(source, root, android)
     ET.indent(tree)
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
