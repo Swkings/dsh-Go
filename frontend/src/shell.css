@@ -187,6 +187,8 @@
 .tool-dialog .tool-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
 .tool-dialog .tool-grid button { justify-content: start; padding: 13px 12px; }
 .tool-dialog .tool-grid svg { color: var(--accent); }
+.tool-dialog .theme-mode { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tool-dialog .theme-mode select { flex: 1 1 auto; min-height: 44px; font-size: 16px; }
 .shortcut { display: flex; align-items: center; justify-content: space-between; padding: 8px; }
 .shortcut kbd { padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; }
 .connect-page {

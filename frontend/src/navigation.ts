@@ -7,26 +7,37 @@ import { tr } from "./i18n"
 import { commandKey as mod, enterSends, isMac } from "./composerKeys"
 import { Bell, ChevronsUpDown, Keyboard, LayoutGrid, MessageCircle, Moon, PanelLeft, Plus, Sun } from "lucide"
 import type { Tool, ToolContext } from "./shell"
-import { button, el, icon, iconButton, modal } from "./ui"
+import { button, el, icon, iconButton, modal, setIconTitle } from "./ui"
 
 function themeSwitch(signal: AbortSignal) {
+  const key = "dsh-go.theme"
   const prefersDark = matchMedia("(prefers-color-scheme: dark)")
   const toggle = iconButton("", Sun)
   function apply() {
-    const preference = localStorage.getItem("dsh-go.theme")
+    const preference = localStorage.getItem(key)
     const dark = preference ? preference === "dark" : prefersDark.matches
     document.documentElement.dataset.theme = dark ? "dark" : "light"
-    toggle.title = dark ? tr("切换到浅色") : tr("切换到深色")
-    toggle.setAttribute("aria-label", toggle.title)
+    setIconTitle(toggle, dark ? tr("切换到浅色") : tr("切换到深色"))
     toggle.replaceChildren(icon(dark ? Sun : Moon))
   }
-  toggle.onclick = () => {
-    localStorage.setItem("dsh-go.theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark")
+  function choose(mode: string) {
+    if (mode) localStorage.setItem(key, mode)
+    else localStorage.removeItem(key)
     apply()
   }
+  function picker() {
+    const label = el("label", "theme-mode", tr("主题"))
+    const select = el("select")
+    select.append(new Option(tr("跟随系统"), ""), new Option(tr("浅色"), "light"), new Option(tr("深色"), "dark"))
+    select.value = localStorage.getItem(key) ?? ""
+    select.onchange = () => choose(select.value)
+    label.append(select)
+    return label
+  }
+  toggle.onclick = () => choose(document.documentElement.dataset.theme === "dark" ? "light" : "dark")
   prefersDark.addEventListener("change", apply, { signal })
   apply()
-  return toggle
+  return { toggle, picker }
 }
 
 function shortcuts(settings?: Tool) {
@@ -73,6 +84,7 @@ export class Navigation {
   private close = iconButton(tr("收起侧栏"), PanelLeft)
   private expand = iconButton(tr("展开侧栏"), PanelLeft)
   private lifetime = new AbortController()
+  private theme = themeSwitch(this.lifetime.signal)
   private connected = false
   private folded = false
   private showing = false
@@ -115,7 +127,7 @@ export class Navigation {
     help.hidden = mobile
     help.onclick = () => shortcuts(settings)
     this.newButton.onclick = newChat
-    this.header.append(this.expand, context, this.newButton, help, themeSwitch(this.lifetime.signal))
+    this.header.append(this.expand, context, this.newButton, help, this.theme.toggle)
 
     this.narrow.onchange = () => this.syncSidebar()
     this.syncSidebar()
@@ -268,7 +280,7 @@ export class Navigation {
         }
         appearance.append(entry)
       }
-      appearance.append(chatSuggestionsSwitch(dialog), turnProcessSwitch(dialog))
+      appearance.append(this.theme.picker(), chatSuggestionsSwitch(dialog), turnProcessSwitch(dialog))
       if (System.IsMobile()) setting(button(tr("对话通知"), Bell), showChatAlertSettings)
       setting(chatTextSizeButton(), showChatTextSize)
     }

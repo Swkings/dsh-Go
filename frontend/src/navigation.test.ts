@@ -2,10 +2,14 @@
 import { WorkspaceFeed } from "./workspaceFeed"
 import { expect, it, vi } from "vitest"
 import { Laptop } from "lucide"
+import themes from "../../internal/workshop/themes.json"
 import { connectPage } from "./connect"
+import { applyLanguage, languages, tr } from "./i18n"
 import { Navigation } from "./navigation"
 import { SessionArchive } from "./sessionArchive"
 import { SessionList } from "./sessions"
+import type { Entry } from "./tools/workshopModel"
+import { applyTheme } from "./tools/workshopTheme"
 
 // jsdom declares HTMLDialogElement but has no modal lifecycle.
 HTMLDialogElement.prototype.showModal = function () {
@@ -121,6 +125,94 @@ it("导航支持折叠、断开时进入本机、多组工具、快捷搜索和�
   expect(entries).toHaveLength(4)
   entries[3].click()
   expect(open).toHaveBeenLastCalledWith("蜂巢")
+  nav.destroy()
+})
+
+function themeNavigation(mobile: boolean) {
+  const system = Object.assign(new EventTarget(), { matches: false })
+  vi.stubGlobal("matchMedia", (query: string) => (query.includes("width") ? { matches: mobile } : system))
+  const tools = [{ id: "replay", label: "Replay", icon: Laptop, group: tr("个性化"), mount: vi.fn() }]
+  const nav = new Navigation(tools, document.createElement("section"), vi.fn(), vi.fn(), vi.fn(), mobile)
+  nav.setHost("")
+  const main = document.createElement("main")
+  main.append(nav.header)
+  document.body.replaceChildren(nav.sidebar, nav.shade, main)
+  const toggleSystem = () => {
+    system.matches = !system.matches
+    system.dispatchEvent(new Event("change"))
+  }
+  return { nav, toggleSystem }
+}
+
+it("快切后从个性化恢复跟随系统，主题包只更新当前配色", async () => {
+  const key = "dsh-go.theme"
+  const html = document.documentElement
+  const { nav, toggleSystem } = themeNavigation(false)
+  expect(html.dataset.theme).toBe("light")
+  toggleSystem()
+  expect(html.dataset.theme).toBe("dark")
+  nav.header.querySelector<HTMLButtonElement>('[aria-label="切换到浅色"]')!.click()
+  expect(localStorage.getItem(key)).toBe("light")
+  const paper = themes.find(t => t.id === "paper")!
+  applyTheme({ entry: { id: paper.id } as Entry, manifest: paper, assets: {} })
+  nav.allTools()
+  const select = document.querySelector<HTMLSelectElement>(".tool-dialog .tool-grid select")!
+  expect(select.value).toBe("light")
+  expect(html.style.getPropertyValue("--bg")).toBe(paper.palette.light.surface!.toLowerCase())
+  const choose = (value: string) => {
+    select.value = value
+    select.dispatchEvent(new Event("change"))
+  }
+  choose("dark")
+  toggleSystem()
+  expect(localStorage.getItem(key)).toBe("dark")
+  expect(html.dataset.theme).toBe("dark")
+  choose("")
+  expect(localStorage.getItem(key)).toBeNull()
+  expect(html.dataset.theme).toBe("light")
+  toggleSystem()
+  await Promise.resolve()
+  expect(html.dataset.theme).toBe("dark")
+  expect(select.value).toBe("")
+  expect(html.style.getPropertyValue("--bg")).toBe(paper.palette.dark.surface!.toLowerCase())
+  expect(nav.header.querySelector('[aria-label="切换到浅色"]')).toBeTruthy()
+  applyTheme()
+  expect(localStorage.getItem(key)).toBeNull()
+  select.closest("dialog")!.close()
+  nav.destroy()
+  toggleSystem()
+  expect(html.dataset.theme).toBe("dark")
+  vi.unstubAllGlobals()
+})
+
+it("六语窄屏离线入口可聚焦，重开保留手选的明暗偏好", async () => {
+  localStorage.setItem("dsh-go.theme", "dark")
+  for (const code of Object.keys(languages)) {
+    await applyLanguage(code)
+    const { nav, toggleSystem } = themeNavigation(true)
+    expect(document.documentElement.dataset.theme).toBe("dark")
+    nav.header.querySelector<HTMLButtonElement>(`[aria-label="${tr("展开侧栏")}"]`)!.click()
+    expect(nav.sidebar.hidden).toBe(false)
+    nav.sidebar.querySelector<HTMLButtonElement>("nav button:last-child")!.click()
+    const select = document.querySelector<HTMLSelectElement>(".tool-dialog .tool-grid select")!
+    expect(select.labels![0].firstChild!.textContent).toBe(tr("主题"))
+    expect([...select.options].map(option => option.text)).toEqual([tr("跟随系统"), tr("浅色"), tr("深色")])
+    expect(select.value).toBe("dark")
+    select.focus()
+    expect(document.activeElement).toBe(select)
+    select.value = "light"
+    select.dispatchEvent(new Event("change"))
+    toggleSystem()
+    expect(document.documentElement.dataset.theme).toBe("light")
+    expect(localStorage.getItem("dsh-go.theme")).toBe("light")
+    select.closest("dialog")!.close()
+    nav.shade.click()
+    nav.header.querySelector<HTMLButtonElement>(`[aria-label="${tr("切换到深色")}"]`)!.click()
+    nav.destroy()
+  }
+  localStorage.removeItem("dsh-go.theme")
+  await applyLanguage("zh")
+  vi.unstubAllGlobals()
 })
 
 it("搜索支持路径，主机拒绝删除时不提前移除会话", async () => {
