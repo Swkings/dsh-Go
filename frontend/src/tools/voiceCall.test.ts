@@ -156,6 +156,7 @@ beforeEach(() => {
   mic.mockResolvedValue(enable)
   api.onChat.mockImplementation(fn => (emit = fn))
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   const notification = document.createElement("div")
   notification.id = "notice"
   document.body.replaceChildren(chat.root, notification)

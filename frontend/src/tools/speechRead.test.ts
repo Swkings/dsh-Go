@@ -103,6 +103,7 @@ beforeEach(() => {
   service.SpeechSynthesize.mockResolvedValue("AAA=")
   api.onChat.mockImplementation(fn => (emit = fn))
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   const notice = document.createElement("div")
   notice.id = "notice"
   document.body.replaceChildren(chat.root, notice)
@@ -121,6 +122,7 @@ it("ArkWeb exposes dictation and playback but no call even if browser capture AP
   vi.stubGlobal("OfflineAudioContext", class {})
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } })
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root)
   chat.open("a")
   history()
