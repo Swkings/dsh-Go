@@ -14,6 +14,7 @@ const service = vi.hoisted(() => ({
   TavernRunReplyScript: vi.fn(),
   TavernListenScript: vi.fn(),
   TavernListenScripts: vi.fn(),
+  TavernCooperateScripts: vi.fn(),
   TavernCloseScriptListener: vi.fn(async (_id: string) => {}),
 }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
@@ -40,6 +41,7 @@ const checks = () => [...document.querySelectorAll<HTMLInputElement>(".tavern-sc
 const dialog = () => q<HTMLDialogElement>("dialog")
 const draft = () => q<HTMLTextAreaElement>("[aria-label=酒馆消息]")
 const keep = () => q<HTMLInputElement>(".tavern-listener-keep")
+const cooperate = () => q<HTMLInputElement>(".tavern-listener-cooperate")
 const sources = () => [...dialog().querySelectorAll(".tavern-script-source")].map(el => el.textContent)
 const button = (label: string) => [...document.querySelectorAll("button")].find(b => b.textContent === label)!
 const tick = () => vi.advanceTimersByTimeAsync(0)
@@ -130,7 +132,9 @@ async function review(reply = false) {
   expect(dialog().querySelector("b,u")).toBeNull()
   expect(dialog().textContent).not.toContain("private-one")
   expect(keep().checked).toBe(false)
+  expect(cooperate().checked).toBe(false)
   expect(service.TavernListenScripts).not.toHaveBeenCalled()
+  expect(service.TavernCooperateScripts).not.toHaveBeenCalled()
 }
 
 it.each([false, true])(
@@ -154,6 +158,7 @@ it.each([false, true])(
       false,
     )
     expect(service.TavernListenScript).not.toHaveBeenCalled()
+    expect(service.TavernCooperateScripts).not.toHaveBeenCalled()
     expect(service.TavernRunSentScript).not.toHaveBeenCalled()
     expect(service.TavernRunReplyScript).not.toHaveBeenCalled()
     expect(service.TavernCloseScriptListener).toHaveBeenCalledWith(service.TavernListenScripts.mock.calls[0][3])
@@ -173,12 +178,114 @@ it.each([false, true])(
   },
 )
 
+it.each([false, true])("authorizes cooperation for this receipt only, reply=%s", async reply => {
+  await review(reply)
+  const automatic = q<HTMLInputElement>(".tavern-listener-auto")
+  keep().click()
+  automatic.click()
+  expect(automatic.checked).toBe(true)
+  cooperate().click()
+  expect(keep().disabled).toBe(true)
+  expect(keep().checked || automatic.checked).toBe(false)
+  expect(automatic.closest("label")!.hidden).toBe(true)
+  cooperate().click()
+  expect(keep().disabled).toBe(false)
+  expect(keep().checked || automatic.checked).toBe(false)
+  expect(dialog().textContent).toContain("按列表顺序")
+  cooperate().click()
+  const digest = digests("one")
+  expect([...dialog().querySelectorAll(".tavern-script-digest")].map(el => el.textContent)).toEqual(
+    digest.map(d => "内容摘要 · " + d),
+  )
+  expect(dialog().textContent).toContain("每个脚本都必须监听 " + (reply ? "MESSAGE_RECEIVED" : "MESSAGE_SENT"))
+  expect(dialog().textContent).toContain("调整监听顺序并读取其他脚本尚未提交的局部变量")
+  expect(dialog().textContent).toContain("整组结果都会丢弃，不能重试。不会授权处理后续消息")
+  expect(service.TavernCooperateScripts).not.toHaveBeenCalled()
+  draft().value = "unsent"
+  service.TavernCooperateScripts.mockResolvedValueOnce({
+    results: digest.map(d => ok(d)),
+    chat: { ...room, messages: [{ role: "assistant", content: "saved" }] },
+  })
+  const confirm = q(".tavern-script-confirm")
+  expect(confirm.textContent).toBe("允许协同处理一次")
+  confirm.click()
+  confirm.click()
+  await tick()
+  expect(service.TavernCooperateScripts).toHaveBeenCalledExactlyOnceWith(
+    "card",
+    "room",
+    digest,
+    expect.any(String),
+    reply ? "private-one" : "",
+    reply ? "" : "private-one",
+  )
+  expect(service.TavernListenScripts).not.toHaveBeenCalled()
+  expect(q(".tavern-listener").hidden).toBe(true)
+  expect(q(".tavern-bubble").textContent).toContain("saved")
+  expect(dialog().querySelectorAll(".tavern-script-apply")).toHaveLength(3)
+  expect(draft().value).toBe("unsent")
+  dialog().close()
+  await send("two", digests("two"))
+  expect(service.TavernCooperateScripts).toHaveBeenCalledOnce()
+  expect(service.TavernListenScripts).not.toHaveBeenCalled()
+  catalog("two")
+  await click(".tavern-scripts-open")
+  expect(q(".tavern-script-group-resume")).toBeNull()
+  checks()[0].click()
+  checks()[1].click()
+  await click(".tavern-script-group-review")
+  expect(cooperate().checked).toBe(false)
+})
+
+it("does not retry or offer partial results when a cooperating script has no matching listener", async () => {
+  await review()
+  cooperate().click()
+  draft().value = "unsent"
+  service.TavernCooperateScripts.mockRejectedValueOnce(new Error("tavern/script-no-sent-listener"))
+  await click(".tavern-script-confirm")
+  expect(dialog().querySelector(".problem")!.textContent).toContain("未监听 MESSAGE_SENT")
+  expect(dialog().querySelector(".tavern-script-result")).toBeNull()
+  expect(q(".tavern-listener").hidden).toBe(true)
+  expect(draft().value).toBe("unsent")
+  button("刷新").click()
+  await tick()
+  expect(checks()).toHaveLength(0)
+  expect(service.TavernCooperateScripts).toHaveBeenCalledOnce()
+  expect(service.TavernListenScripts).not.toHaveBeenCalled()
+})
+
+it.each(["blur", "pagehide", "close"])("revokes cooperation on %s and ignores a late response", async event => {
+  await review()
+  cooperate().click()
+  draft().value = "unsent"
+  let finish!: (value: unknown) => void
+  const cancel = vi.fn()
+  service.TavernCooperateScripts.mockReturnValueOnce(
+    Object.assign(new Promise(resolve => (finish = resolve)), { cancel }),
+  )
+  await click(".tavern-script-confirm")
+  const id = service.TavernCooperateScripts.mock.calls[0][3]
+  if (event === "close") dialog().close()
+  else window.dispatchEvent(new Event(event))
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(service.TavernCloseScriptListener).toHaveBeenCalledWith(id)
+  finish({ results: digests("one").map(d => ok(d)), chat: room })
+  await tick()
+  expect(q(".tavern-bubble.mine").textContent).toContain("one")
+  expect(q(".tavern-script-result")).toBeNull()
+  expect(q(".tavern-listener").hidden).toBe(true)
+  expect(draft().value).toBe("unsent")
+  if (event !== "close") expect(dialog().textContent).toContain("已取消")
+})
+
 it("limits the selection to four and cancels review without running anything", async () => {
   await send("one")
   catalog("one", 1)
   await click(".tavern-scripts-open")
   expect(q(".tavern-script-sent")).toBeTruthy()
   expect(checks()).toHaveLength(0)
+  await click(".tavern-script-sent")
+  expect(cooperate()).toBeNull()
   dialog().close()
   catalog("one", 5)
   await click(".tavern-scripts-open")
@@ -193,12 +300,14 @@ it("limits the selection to four and cancels review without running anything", a
   checks()[4].click()
   await click(".tavern-script-group-review")
   expect(sources()).toHaveLength(4)
+  cooperate().click()
   const confirm = q(".tavern-script-confirm")
   button("取消").click()
   confirm.click()
   await tick()
   expect(checks()).toHaveLength(5)
   expect(service.TavernListenScripts).not.toHaveBeenCalled()
+  expect(service.TavernCooperateScripts).not.toHaveBeenCalled()
 })
 
 async function retain(auto = false, both = auto) {
@@ -247,9 +356,11 @@ it("starts a one-off run instead of reusing the group when retention is unchecke
   await click(".tavern-scripts-open")
   await click(".tavern-script-group-resume")
   expect(sources()).toEqual(["<b>global</b>", "<b>character</b>"])
+  expect(cooperate()).toBeNull()
   await click(".tavern-listener-auto")
   await click(".tavern-listener-keep")
   expect(q<HTMLInputElement>(".tavern-listener-auto").checked).toBe(false)
+  expect(cooperate()).toBeNull()
   expect(service.TavernListenScripts).toHaveBeenCalledOnce()
   service.TavernListenScripts.mockResolvedValueOnce({ results: next.map(digest => ok(digest)) })
   await click(".tavern-script-confirm")

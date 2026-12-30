@@ -32,9 +32,12 @@ async function invoke(
   reply: string,
   sent: string,
   resume: boolean,
+  cooperate = false,
 ) {
   const pending = Array.isArray(digest)
-    ? service.TavernListenScripts(card, chat.id, digest, owner.id, reply, sent, resume)
+    ? cooperate
+      ? service.TavernCooperateScripts(card, chat.id, digest, owner.id, reply, sent)
+      : service.TavernListenScripts(card, chat.id, digest, owner.id, reply, sent, resume)
     : service.TavernListenScript(card, chat.id, digest, owner.id, reply, sent, resume)
   owner.pending = pending
   const next = await pending
@@ -205,6 +208,15 @@ export function scriptListener(
     automatic.type = "checkbox"
     const consent = el("label", "tool-row")
     consent.append(automatic, el("span", "", tr("本次在前台时自动处理后续消息")))
+    const options = [option, consent]
+    const cooperate = group && !group.resume ? el("input", "tavern-listener-cooperate") : undefined
+    if (cooperate) {
+      cooperate.type = "checkbox"
+      cooperate.onchange = explain
+      const choice = el("label", "tool-row")
+      choice.append(cooperate, el("span", "", tr("仅对本条消息启用协同处理")))
+      options.unshift(choice)
+    }
     const note = el("p")
     const detail = el("small", "muted")
     const event = sent ? "MESSAGE_SENT" : "MESSAGE_RECEIVED"
@@ -217,11 +229,19 @@ export function scriptListener(
         ? tr("执行脚本和就绪回调后，将触发一次 MESSAGE_SENT。此消息仅可交给一个脚本，失败后也不能重试。")
         : tr("执行脚本和就绪回调后，将触发一次 MESSAGE_RECEIVED。此回复仅可交给一个脚本，失败后也不能重试。")
     function explain() {
+      keep.disabled = !!cooperate?.checked
+      if (keep.disabled) keep.checked = false
       consent.hidden = !keep.checked
       if (!keep.checked) automatic.checked = false
-      confirm.textContent = automatic.checked ? tr("允许并开启自动监听") : tr("允许并运行一次")
-      note.textContent =
-        previous && keep.checked
+      confirm.textContent = cooperate?.checked
+        ? tr("允许协同处理一次")
+        : automatic.checked ? tr("允许并开启自动监听") : tr("允许并运行一次")
+      note.textContent = cooperate?.checked
+        ? tr(
+            "脚本按监听顺序共同处理本条消息。每个脚本都必须监听 {0}，可以调整监听顺序并读取其他脚本尚未提交的局部变量。任一脚本失败，整组结果都会丢弃，不能重试。不会授权处理后续消息。",
+            event,
+          )
+        : previous && keep.checked
           ? tr(
               "仅触发一次已保留的 {0} 监听，不重复运行脚本正文和就绪回调。失败后不能重试。",
               event,
@@ -256,6 +276,7 @@ export function scriptListener(
       if (!dialog.open || document.hidden || lifetime.signal.aborted || (previous && active !== previous))
         throw new Error("tavern/script-stale")
       const resume = !!previous && keep.checked
+      const shared = !!cooperate?.checked
       if (!resume) stop()
       const id = resume ? previous.id : requestID()
       const titles = group?.choices.map(c => c.source + " · " + c.title)
@@ -265,11 +286,13 @@ export function scriptListener(
         if (active === owner) stop()
       }
       dialog.addEventListener("close", cancel)
+      if (shared) window.addEventListener("blur", cancel)
       try {
         const selection = group ? group.choices.map(c => c.script.digest) : digest
-        const next = await invoke(owner, card, chat, selection, sent ? "" : receipt, sent ? receipt : "", resume)
+        const next = await invoke(owner, card, chat, selection, sent ? "" : receipt, sent ? receipt : "", resume, shared)
         if (active !== owner || !dialog.open || document.hidden) throw new Error("tavern/script-stale")
-        if (!keep.checked) stop()
+        if (shared) clear()
+        else if (!keep.checked) stop()
         else if (next.retained) {
           owner.chat = next.chat ?? chat
           retained(owner)
@@ -277,15 +300,17 @@ export function scriptListener(
         if (next.chat) updated(chat, next.chat)
         return next
       } catch (error) {
-        // A delayed startup may finish after the close reached the host.
+        if (shared && active !== owner) return
         if (active === owner) clear()
+        // A delayed startup may finish after the close reached the host.
         void release(id)
         throw error
       } finally {
+        if (shared) window.removeEventListener("blur", cancel)
         dialog.removeEventListener("close", cancel)
       }
     }
-    return { option, consent, automatic, note, detail, keep, run }
+    return { options, automatic, note, detail, keep, run }
   }
   return {
     banner,

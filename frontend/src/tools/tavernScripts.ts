@@ -156,8 +156,7 @@ export function showScripts(
       const text = maskSecrets(original)
       state = listener.review(dialog, cardID, chat, script.digest, source + " · " + title, sent, confirm, group)
       check.append(
-        state.option,
-        state.consent,
+        ...state.options,
         state.detail,
         state.note,
         el("strong", "", sent ? tr("刚写入的消息原文") : tr("刚收到的回复原文")),
@@ -207,6 +206,10 @@ export function showScripts(
           if (state && (group || state.keep.checked)) {
             const response = await state.run(receipt)
             if (dialog.open) {
+              if (!response) {
+                status.textContent = tr("已取消")
+                return show(row(back(tr("返回列表"), true)))
+              }
               result(response.result, true)
               if (!state.keep.checked) return
               status.textContent +=
