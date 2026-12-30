@@ -38,6 +38,7 @@ type Event struct {
 	Reason           string            `json:"reason,omitempty"`
 	DisplayReason    map[string]string `json:"displayReason,omitempty"`
 	Approval         *ApprovalDetail   `json:"approval,omitempty"`
+	Purpose          string            `json:"purpose,omitempty"`
 	Questions        []any             `json:"questions,omitempty"`
 	Running          bool              `json:"running"`
 	Text             string            `json:"text,omitempty"`

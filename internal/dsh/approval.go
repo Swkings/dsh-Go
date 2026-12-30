@@ -54,6 +54,9 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 			}
 		case "user-questions/request":
 			e.Type = "question"
+			if request["purpose"] == scheduleAuthorization {
+				e.Purpose = scheduleAuthorization
+			}
 			e.Questions = list(request["questions"])
 		default:
 			return
@@ -176,7 +179,8 @@ func (c *Client) respond(ctx context.Context, eventID, decision string, answers 
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var wireID, kind string
+	var wireID string
+	var pending Event
 	m.mu.Lock()
 	for id, request := range m.pending {
 		if request.EventID == eventID && request.cancelReply == nil {
@@ -191,7 +195,7 @@ func (c *Client) respond(ctx context.Context, eventID, decision string, answers 
 					return err
 				}
 			}
-			wireID, kind = id, request.Type
+			wireID, pending = id, request.Event
 			request.cancelReply = cancel
 			m.pending[id] = request
 			break
@@ -211,19 +215,21 @@ func (c *Client) respond(ctx context.Context, eventID, decision string, answers 
 	}()
 	var outcome object
 	switch {
-	case kind == "approval" && (decision == "allowed-once" || decision == "rejected"):
+	case pending.Type == "approval" && (decision == "allowed-once" || decision == "rejected"):
 		outcome = object{"kind": "result", "value": decision}
-	case kind == "approval" && decision == "next":
+	case pending.Type == "approval" && decision == "next":
 		outcome = object{"kind": "next"}
-	case kind == "question" && decision == "answer":
+	case pending.Type == "question" && decision == "answer" && pending.validQuestionChoices(answers):
 		for i := range answers {
 			if answers[i].Selected == nil {
 				answers[i].Selected = []string{}
 			}
 		}
 		outcome = object{"kind": "result", "value": object{"answers": answers}}
-	case kind == "question" && decision == "decline":
-		outcome = object{"kind": "rejected", "error": object{"name": "UserQuestionError", "message": "declined"}}
+	case pending.Type == "question" && decision == "decline":
+		outcome = object{"kind": "rejected", "error": object{
+			"name": "UserQuestionError", "code": "ASK_CANCELLED", "message": "The user declined to answer this question.",
+		}}
 	default:
 		return errors.New("dsh/invalid-decision")
 	}

@@ -39,7 +39,7 @@ func (p pendingRequest) petRequest() (*PetRequest, string) {
 	}
 	q := obj(p.Questions[0])
 	id, text, options := str(q["id"]), str(q["question"]), list(q["options"])
-	if strings.TrimSpace(id) == "" || !petFits(text, 120) || q["intent"] != nil || !petEmpty(q["detail"]) ||
+	if strings.TrimSpace(id) == "" || !petFits(text, 120) || q["intent"] != nil || p.explicitChoice(q) || !petEmpty(q["detail"]) ||
 		(q["multiSelect"] != nil && q["multiSelect"] != false) || len(options) < 1 || len(options) > 3 {
 		return open, ""
 	}
