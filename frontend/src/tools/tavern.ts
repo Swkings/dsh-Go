@@ -5,7 +5,6 @@ import type {
   Character,
   Chat,
   PersonaLibrary,
-  ScriptResult,
   Summary,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import type { Tool } from "../shell"
@@ -28,7 +27,7 @@ import { showDirector } from "./tavernDirector"
 import { showRemember } from "./tavernRemember"
 import { showRolls } from "./tavernRolls"
 import { showState } from "./tavernState"
-import { scriptListener } from "./tavernScriptListener"
+import { scriptListener, type ScriptPreview } from "./tavernScriptListener"
 import { showScripts } from "./tavernScripts"
 import { scriptLibrary } from "./tavernScriptLibrary"
 import { packLibrary } from "./tavernPacks"
@@ -315,7 +314,7 @@ export const tavern: Tool = {
     }, openScripts)
     const scripts = button(tr("脚本"), undefined, "tavern-scripts-open")
     scripts.onclick = () => openScripts()
-    function openScripts(preview?: ScriptResult) {
+    function openScripts(preview?: ScriptPreview) {
       const owner = character
       const selected = chat
       if (!owner || !selected || library.disabled || cancel || disposed) return

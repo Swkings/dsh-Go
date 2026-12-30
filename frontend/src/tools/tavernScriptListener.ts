@@ -5,18 +5,51 @@ import { requestID } from "../requestID"
 import { button, el, notify } from "../ui"
 import { row } from "./common"
 import { tavernError } from "./tavernError"
+import type { ScriptGroup } from "./tavernScriptGroup"
+
+type PreviewItem = { title: string; result: ScriptResult; error?: string; skipped?: boolean }
+export type ScriptPreview = ScriptResult | PreviewItem[]
 
 type Owner = {
   id: string
   chat: Chat
   title: string
+  titles?: string[]
   automatic: boolean
-  pending?: ReturnType<typeof service.TavernListenScript>
+  pending?: ReturnType<typeof service.TavernListenScript | typeof service.TavernListenScripts>
+}
+
+async function invoke(
+  owner: Owner,
+  card: string,
+  chat: Chat,
+  digest: string | string[],
+  reply: string,
+  sent: string,
+  resume: boolean,
+) {
+  const pending = Array.isArray(digest)
+    ? service.TavernListenScripts(card, chat.id, digest, owner.id, reply, sent, resume)
+    : service.TavernListenScript(card, chat.id, digest, owner.id, reply, sent, resume)
+  owner.pending = pending
+  const next = await pending
+  owner.pending = undefined
+  if (!("results" in next)) return next
+  const items = next.results!
+  const results = items.map((item, i) => ({
+    title: owner.titles![i],
+    result: item.result,
+    error: item.error,
+    skipped: item.skipped,
+  }))
+  owner.titles = results.filter((_, i) => items[i].retained).map(item => item.title)
+  owner.title = owner.titles.join(" · ")
+  return { result: results, retained: !!owner.titles.length, chat: next.chat }
 }
 
 export function scriptListener(
   updated: (previous: Chat, next: Chat) => void,
-  preview: (value: ScriptResult) => void,
+  preview: (value: ScriptPreview) => void,
 ) {
   const end = button(tr("结束监听"), undefined, "tavern-listener-stop")
   const inspect = button(tr("查看上次结果"), undefined, "tavern-listener-result")
@@ -59,8 +92,12 @@ export function scriptListener(
   function sync(chat?: Chat) {
     if (last && last !== chat) clear()
     if (!active || chat === active.chat) return
-    if (active.automatic || !chat?.scriptContinuation || chat.id !== active.chat.id) return stop()
+    if (active.automatic || !chat || chat.id !== active.chat.id || !continuation(active, chat)) return stop()
     active.chat = chat
+  }
+
+  function continuation(owner: Owner, chat: Chat) {
+    return owner.titles ? chat.scriptContinuations : chat.scriptContinuation
   }
 
   function retained(owner: Owner) {
@@ -75,7 +112,8 @@ export function scriptListener(
   async function deliver(card: string, previous: Chat, chat: Chat) {
     const owner = active
     if (!owner?.automatic || owner.chat !== previous || owner.pending) return chat
-    const { scriptContinuation, scriptReply, scriptSent } = chat
+    const { scriptReply, scriptSent } = chat
+    const scriptContinuation = continuation(owner, chat)
     if (document.hidden || chat.id !== previous.id || !scriptContinuation || !!scriptReply === !!scriptSent) {
       stop()
       return chat
@@ -83,17 +121,7 @@ export function scriptListener(
     delete chat.scriptReply
     delete chat.scriptSent
     try {
-      owner.pending = service.TavernListenScript(
-        card,
-        chat.id,
-        scriptContinuation,
-        owner.id,
-        scriptReply ?? "",
-        scriptSent ?? "",
-        true,
-      )
-      const next = await owner.pending
-      owner.pending = undefined
+      const next = await invoke(owner, card, chat, scriptContinuation, scriptReply ?? "", scriptSent ?? "", true)
       if (active !== owner || document.hidden) return chat
       owner.chat = next.chat ?? chat
       if (next.retained) retained(owner)
@@ -105,6 +133,7 @@ export function scriptListener(
       }
       inspect.hidden = false
       inspect.onclick = () => preview(next.result)
+      if (Array.isArray(next.result) && next.result.some(item => item.error)) notify(tr("部分脚本未完成，请查看结果。"))
       return owner.chat
     } catch (error) {
       if (active === owner) {
@@ -124,10 +153,14 @@ export function scriptListener(
     title: string,
     sent: boolean,
     confirm: HTMLButtonElement,
+    group?: ScriptGroup,
   ) {
-    const previous = active?.chat === chat && chat.scriptContinuation === digest ? active : undefined
+    const previous = active?.chat === chat && (group ? group.resume : chat.scriptContinuation === digest)
+      ? active
+      : undefined
     const keep = el("input", "tavern-listener-keep")
     keep.type = "checkbox"
+    keep.checked = !!group?.resume
     const option = el("label", "tool-row")
     option.append(keep, el("span", "", previous ? tr("沿用上次监听") : tr("处理后保留监听")))
     const automatic = el("input", "tavern-listener-auto")
@@ -136,9 +169,15 @@ export function scriptListener(
     consent.append(automatic, el("span", "", tr("本次在前台时自动处理后续消息")))
     const note = el("p")
     const detail = el("small", "muted")
-    const fresh = sent
-      ? tr("执行脚本和就绪回调后，将触发一次 MESSAGE_SENT。此消息仅可交给一个脚本，失败后也不能重试。")
-      : tr("执行脚本和就绪回调后，将触发一次 MESSAGE_RECEIVED。此回复仅可交给一个脚本，失败后也不能重试。")
+    const event = sent ? "MESSAGE_SENT" : "MESSAGE_RECEIVED"
+    const fresh = group
+      ? tr(
+          "按列表顺序处理一次 {0}。后续脚本可读取先前成功写入的变量。单个脚本失败不影响其他脚本，不能重试。",
+          event,
+        )
+      : sent
+        ? tr("执行脚本和就绪回调后，将触发一次 MESSAGE_SENT。此消息仅可交给一个脚本，失败后也不能重试。")
+        : tr("执行脚本和就绪回调后，将触发一次 MESSAGE_RECEIVED。此回复仅可交给一个脚本，失败后也不能重试。")
     function explain() {
       consent.hidden = !keep.checked
       if (!keep.checked) automatic.checked = false
@@ -147,7 +186,7 @@ export function scriptListener(
         previous && keep.checked
           ? tr(
               "仅触发一次已保留的 {0} 监听，不重复运行脚本正文和就绪回调。失败后不能重试。",
-              sent ? "MESSAGE_SENT" : "MESSAGE_RECEIVED",
+              event,
             )
           : fresh
       detail.textContent = automatic.checked
@@ -170,28 +209,22 @@ export function scriptListener(
     async function run(receipt: string) {
       if (!dialog.open || document.hidden || lifetime.signal.aborted || (previous && active !== previous))
         throw new Error("tavern/script-stale")
-      if (!previous) stop()
-      const id = previous?.id ?? requestID()
-      const owner: Owner = { id, chat, title, automatic: automatic.checked }
+      const resume = !!previous && keep.checked
+      if (!resume) stop()
+      const id = resume ? previous.id : requestID()
+      const titles = group?.choices.map(c => c.source + " · " + c.title)
+      const owner: Owner = { id, chat, title: titles?.join(" · ") ?? title, titles, automatic: automatic.checked }
       active = owner
       const cancel = () => {
         if (active === owner) stop()
       }
       dialog.addEventListener("close", cancel)
       try {
-        owner.pending = service.TavernListenScript(
-          card,
-          chat.id,
-          digest,
-          id,
-          sent ? "" : receipt,
-          sent ? receipt : "",
-          !!previous,
-        )
-        const next = await owner.pending
-        owner.pending = undefined
+        const selection = group ? group.choices.map(c => c.script.digest) : digest
+        const next = await invoke(owner, card, chat, selection, sent ? "" : receipt, sent ? receipt : "", resume)
         if (active !== owner || !dialog.open || document.hidden) throw new Error("tavern/script-stale")
-        if (next.retained) {
+        if (!keep.checked) stop()
+        else if (next.retained) {
           owner.chat = next.chat ?? chat
           retained(owner)
         } else clear()
@@ -211,6 +244,7 @@ export function scriptListener(
   return {
     banner,
     deliver,
+    continuations: (chat: Chat) => active?.chat === chat && active.titles ? chat.scriptContinuations : undefined,
     review,
     stop,
     sync,

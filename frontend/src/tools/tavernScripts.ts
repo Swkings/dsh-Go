@@ -4,7 +4,8 @@ import { tr, translatedLabels } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { button, el } from "../ui"
 import { row } from "./common"
-import type { scriptListener } from "./tavernScriptListener"
+import type { scriptListener, ScriptPreview } from "./tavernScriptListener"
+import { scriptGroupPicker, scriptSource, type ScriptGroup } from "./tavernScriptGroup"
 import { openScriptPanel } from "./tavernScriptPanel"
 import { tavernError } from "./tavernError"
 import "./tavernScripts.css"
@@ -23,7 +24,7 @@ export function showScripts(
   draft: HTMLTextAreaElement,
   listener: ReturnType<typeof scriptListener>,
   saved: () => Promise<void>,
-  preview?: ScriptResult,
+  preview?: ScriptPreview,
 ) {
   const { id } = chat
   const last = chat.messages?.at(-1)
@@ -63,13 +64,10 @@ export function showScripts(
     return b
   }
 
-  function result({ echoes, input, changed }: ScriptResult, consumed: boolean, panel?: HTMLElement) {
+  function outputOf({ echoes, input }: ScriptResult, actions: HTMLElement, title?: string) {
     const output = el("div", "tavern-script-result")
-    status.textContent = changed ? tr("运行完成，已保存局部变量。") : tr("运行完成。")
+    if (title) output.append(el("strong", "", title))
     for (const echo of echoes ?? []) output.append(el("pre", "tavern-script-echo", maskSecrets(echo)))
-    // The digest also covers the branch. A variable write invalidates the whole catalog.
-    const actions = row()
-    if (!panel) actions.append(back(tr("返回列表"), changed || consumed))
     if (input != null) {
       const text = maskSecrets(input)
       output.append(el("strong", "", "/setinput"), el("pre", "tavern-script-input", text))
@@ -85,8 +83,34 @@ export function showScripts(
         draft.focus()
         draft.setSelectionRange(text.length, text.length)
       }
-      actions.append(apply)
+      if (title) output.append(apply)
+      else actions.append(apply)
     }
+    return output
+  }
+
+  function result(value: ScriptPreview, consumed: boolean, panel?: HTMLElement) {
+    if (Array.isArray(value)) {
+      const failed = value.some(item => item.error)
+      status.textContent = failed
+        ? tr("部分脚本未完成，请查看结果。")
+        : value.some(item => item.result.changed) ? tr("运行完成，已保存局部变量。") : tr("运行完成。")
+      const actions = row(back(tr("返回列表"), true))
+      const outputs = value.map(({ title, result, error, skipped }) => {
+        if (!error && !skipped) return outputOf(result, actions, title)
+        const output = el("div", "tavern-script-result")
+        output.append(el("strong", "", title), error
+          ? el("p", "problem", tavernError(new Error(error)))
+          : el("p", "muted", tr("未监听本次事件，保留监听。")))
+        return output
+      })
+      show(...outputs, actions)
+      return
+    }
+    status.textContent = value.changed ? tr("运行完成，已保存局部变量。") : tr("运行完成。")
+    const actions = row()
+    if (!panel) actions.append(back(tr("返回列表"), value.changed || consumed))
+    const output = outputOf(value, actions)
     if (panel) show(panel, output, actions)
     else show(output, actions)
   }
@@ -96,7 +120,7 @@ export function showScripts(
     title: string,
     source: string,
     label: string,
-    action: { button: string } | { delivery: "scriptReply" | "scriptSent"; original: string } | { panel: true },
+    action: { button: string } | { delivery: "scriptReply" | "scriptSent"; original: string; group?: ScriptGroup } | { panel: true },
   ) {
     const check = el("section", "tavern-script-review")
     const confirm = button(
@@ -105,11 +129,9 @@ export function showScripts(
       "primary tavern-script-confirm",
     )
     const cancel = back(tr("取消"))
-    const sourceText = maskSecrets(script.content)
+    const group = "delivery" in action ? action.group : undefined
     check.append(
-      el("strong", "", source + " · " + title),
       el("strong", "", label),
-      el("small", "tavern-script-digest", tr("内容摘要 · {0}", script.digest)),
       el(
         "p",
         "",
@@ -131,7 +153,7 @@ export function showScripts(
       const { original, delivery } = action
       const sent = delivery === "scriptSent"
       const text = maskSecrets(original)
-      state = listener.review(dialog, cardID, chat, script.digest, source + " · " + title, sent, confirm)
+      state = listener.review(dialog, cardID, chat, script.digest, source + " · " + title, sent, confirm, group)
       check.append(
         state.option,
         state.consent,
@@ -151,13 +173,17 @@ export function showScripts(
         )
       check.append(el("pre", "tavern-script-reply", text))
     }
-    check.append(el("strong", "", tr("源码预览")))
-    if (sourceText !== script.content)
-      check.append(el("p", "problem", tr("预览已遮挡疑似敏感信息。确认后将运行原始脚本。")))
-    check.append(el("pre", "tavern-script-source", sourceText), row(cancel, confirm))
+    for (const choice of group?.choices ?? [{ script, source, title }]) {
+      check.append(
+        el("strong", "", choice.source + " · " + choice.title),
+        el("small", "tavern-script-digest", tr("内容摘要 · {0}", choice.script.digest)),
+        scriptSource(choice.script),
+      )
+    }
+    check.append(row(cancel, confirm))
     confirm.onclick = async () => {
       if (!dialog.open || !body.contains(confirm) || document.hidden) return
-      if (!state?.keep.checked) listener.stop()
+      if (!group && !state?.keep.checked) listener.stop()
       show()
       status.textContent = tr("正在运行…")
       if ("panel" in action)
@@ -177,10 +203,11 @@ export function showScripts(
           const receipt = chat[delivery]
           if (!receipt) return read()
           delete chat[delivery]
-          if (state?.keep.checked) {
+          if (state && (group || state.keep.checked)) {
             const response = await state.run(receipt)
             if (dialog.open) {
               result(response.result, true)
+              if (!state.keep.checked) return
               status.textContent +=
                 " " +
                 (!response.retained
@@ -204,7 +231,7 @@ export function showScripts(
     cancel.focus({ preventScroll: true })
   }
 
-  function entry(script: Script, source: string) {
+  function entry(script: Script, source: string, picker: ReturnType<typeof scriptGroupPicker>) {
     const card = el("article", "tavern-script-entry")
     const title = maskSecrets(script.name).trim() || tr("未命名脚本")
     const run = button(tr("运行脚本"), undefined, "tavern-script-run")
@@ -218,11 +245,13 @@ export function showScripts(
         sent.onclick = () =>
           review(script, title, source, sent.textContent, { delivery: "scriptSent", original: last.content })
         card.append(sent)
+        picker.add(card, { script, source, title })
       } else if (chat.scriptReply && script.replyAvailable && last.role === "assistant" && !narrated) {
         const receive = button(tr("处理刚收到的回复"), undefined, "tavern-script-receive")
         receive.onclick = () =>
           review(script, title, source, receive.textContent, { delivery: "scriptReply", original: last.content })
         card.append(receive)
+        picker.add(card, { script, source, title })
       }
     }
     if (script.buttonsEnabled) {
@@ -253,12 +282,21 @@ export function showScripts(
       if (!dialog.open) return
       status.textContent = tr("脚本不会自动运行。选择脚本或助手按钮后，可先查看源码和权限。")
       list.replaceChildren()
+      const picker = scriptGroupPicker(list, listener.continuations(chat), group => {
+        const { script, title, source } = group.choices[0]
+        const sent = !!chat.scriptSent
+        review(script, title, source, sent ? tr("处理刚写入的消息") : tr("处理刚收到的回复"), {
+          delivery: sent ? "scriptSent" : "scriptReply",
+          original: last!.content,
+          group,
+        })
+      })
       for (const [source, label] of sources) {
         const group = el("section", "tavern-script-group")
         group.dataset.source = source
         group.append(el("h3", "", label))
         for (const script of scripts ?? []) {
-          if (script.source === source) group.append(entry(script, label))
+          if (script.source === source) group.append(entry(script, label, picker))
         }
         for (const issue of issues ?? []) {
           if (issue.source === source) {
@@ -269,6 +307,7 @@ export function showScripts(
         }
         if (group.childElementCount > 1) list.append(group)
       }
+      picker.mount()
       if (!list.childElementCount) list.append(el("p", "", tr("当前对话没有可用脚本。")))
       show(list)
     } catch (e) {
