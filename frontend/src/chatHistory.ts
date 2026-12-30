@@ -19,6 +19,7 @@ import { ReplyVersions, replyAnchors, type ReplyTarget, type ReplySelection } fr
 import type { ReplyIndex } from "./replyIndex"
 import { maskSecrets, withoutAppNotes } from "./privacy"
 import { ReadAloud } from "./tools/speechRead"
+import { fenceBareReply } from "./dshUIReply"
 import { button, copyButton, el, errorText, icon, iconButton } from "./ui"
 import { assistantMarkdown, disposeCards } from "./dshUI"
 import { pluginView } from "./dshUIPlugin"
@@ -72,8 +73,8 @@ function renderMessage(
     if (quote && text.trim()) actions.append(quoteButton(content, text, quote))
   } else if (text) row.append(el("div", "plain", text))
   renderAttachments(row, id, scope, message)
-  if (text && message.role === "assistant" && typeof AudioContext !== "undefined")
-    actions.append(reading.button(text))
+  if (text && message.role === "assistant" && (typeof AudioContext !== "undefined" || api.hasSystemVoice))
+    actions.append(reading.button(api.hasSystemVoice ? fenceBareReply(text) : text))
   row.append(actions)
   return row
 }

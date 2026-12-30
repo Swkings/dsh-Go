@@ -1,5 +1,5 @@
 import { requestID } from "./requestID"
-import { Events } from "@wailsio/runtime"
+import { Events, System } from "@wailsio/runtime"
 import * as service from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import type {
   Session,
@@ -133,6 +133,9 @@ export const api = {
   connectSaved: service.ConnectSaved,
   connectPetComputer: service.ConnectPetComputer,
   forgetComputer: service.ForgetComputer,
+  get hasSystemVoice() {
+    return import.meta.env.MODE !== "ohos" && System.IsIOS()
+  },
   hasMobileEngine: service.HasMobileEngine,
   mobileEngine: async (action: string) => (await service.MobileEngine(action))!,
   connectMobile: service.ConnectMobile,

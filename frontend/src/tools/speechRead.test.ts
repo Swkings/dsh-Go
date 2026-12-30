@@ -4,8 +4,17 @@ import type { ChatEvent } from "../api"
 import { Chat } from "../chat"
 import { speechPieces } from "./speechText"
 
-const service = vi.hoisted(() => ({ SpeechVoices: vi.fn(), SpeechSynthesize: vi.fn() }))
+const ios = vi.hoisted(() => vi.fn(() => false))
+const service = vi.hoisted(() => ({
+  SpeechVoices: vi.fn(),
+  SpeechSynthesize: vi.fn(),
+  SpeechReadSystem: vi.fn(),
+  SpeechSystemGeneration: vi.fn(async () => "7"),
+}))
 const api = vi.hoisted(() => ({
+  get hasSystemVoice() {
+    return ios()
+  },
   watch: vi.fn(),
   inbox: vi.fn(async () => ({ items: [] })),
   onChat: vi.fn(),
@@ -279,4 +288,84 @@ it("discards a changed target and malformed response before playing", async () =
   await confirm()
   await vi.waitFor(() => expect(get("#notice").textContent).toContain("无法播放"))
   expect(output.sources).toHaveLength(0)
+})
+
+it("reads only the confirmed masked reply on iOS without Web Audio or a host request", async () => {
+  ios.mockReturnValue(true)
+  vi.stubGlobal("AudioContext", undefined)
+  history("看[文档](https://example.invalid) token=private")
+  get(".read-aloud").click()
+  await vi.waitFor(() => expect(get(".read-dialog .primary")).not.toBeNull())
+  const dialog = get(".read-dialog")
+  expect(dialog.textContent).toContain("不会发送给主机或云服务")
+  expect(dialog.textContent).not.toMatch(/private|example|Workstation|DeepSeek/)
+  expect(service.SpeechReadSystem).not.toHaveBeenCalled()
+  const select = dialog.querySelector("select")!
+  expect([...select.options].map(o => o.value)).toEqual(["zh-CN", "en-US", "ja-JP", "es-ES", "ko-KR", "ru-RU"])
+  select.value = "ja-JP"
+  service.SpeechReadSystem.mockResolvedValue(undefined)
+  get(".read-dialog .primary").click()
+  await vi.waitFor(() => expect(get(".read-player").hidden).toBe(true))
+  expect(service.SpeechReadSystem).toHaveBeenCalledExactlyOnceWith("7", "ja-JP", "看文档 token=••••••")
+  expect(service.SpeechVoices).not.toHaveBeenCalled()
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+})
+
+it("only loads the DeepSeek target after choosing cloud on iOS and obtains separate consent", async () => {
+  ios.mockReturnValue(true)
+  get(".read-aloud").click()
+  await vi.waitFor(() => expect(get(".read-dialog .primary")).not.toBeNull())
+  expect(service.SpeechVoices).not.toHaveBeenCalled()
+  const cloud = [...document.querySelectorAll("button")].find(b => b.textContent === "改用 DeepSeek…")!
+  cloud.click()
+  await vi.waitFor(() => expect(get(".read-dialog").textContent).toContain("可能产生费用"))
+  expect(get(".read-dialog").textContent).toContain("Workstation")
+  expect(get(".read-dialog").textContent).not.toContain("不会发送")
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
+  get(".read-dialog .primary").click()
+  await vi.waitFor(() => expect(service.SpeechSynthesize).toHaveBeenCalledOnce())
+  expect(service.SpeechReadSystem).not.toHaveBeenCalled()
+})
+
+it.each(["stop", "host", "page", "visibility"])("cancels iOS speech on %s and drops late completions", async reason => {
+  ios.mockReturnValue(true)
+  history("长".repeat(920))
+  const first = pending<void>()
+  const second = pending<void>()
+  service.SpeechReadSystem.mockReturnValueOnce(Object.assign(first.promise, { cancel: first.cancel }))
+    .mockReturnValueOnce(Object.assign(second.promise, { cancel: second.cancel }))
+  await confirm()
+  expect(service.SpeechReadSystem).toHaveBeenCalledOnce()
+  first.resolve()
+  await vi.waitFor(() => expect(service.SpeechReadSystem).toHaveBeenCalledTimes(2))
+  if (reason === "stop") get('.read-player [aria-label="停止朗读"]').click()
+  if (reason === "host") chat.reset()
+  if (reason === "page") window.dispatchEvent(new Event("pagehide"))
+  if (reason === "visibility") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+    document.dispatchEvent(new Event("visibilitychange"))
+    hidden.mockRestore()
+  }
+  expect(first.cancel).not.toHaveBeenCalled()
+  expect(second.cancel).toHaveBeenCalledOnce()
+  second.resolve()
+  await second.promise
+  expect(get(".read-player").hidden).toBe(true)
+  expect(service.SpeechReadSystem).toHaveBeenCalledTimes(2)
+  expect(service.SpeechVoices).not.toHaveBeenCalled()
+})
+
+it("does not start after cancel or switch to a host when the selected system voice is unavailable", async () => {
+  ios.mockReturnValue(true)
+  get(".read-aloud").click()
+  get(".read-dialog header button").click()
+  await Promise.resolve()
+  expect(service.SpeechReadSystem).not.toHaveBeenCalled()
+  expect(get(".read-dialog")).toBeNull()
+  service.SpeechReadSystem.mockRejectedValue(new Error("speech/system-unavailable"))
+  await confirm()
+  await vi.waitFor(() => expect(get("#notice").textContent).toContain("iOS 语音设置"))
+  expect(get(".read-player").hidden).toBe(true)
+  expect(service.SpeechVoices).not.toHaveBeenCalled()
+  expect(service.SpeechSynthesize).not.toHaveBeenCalled()
 })
