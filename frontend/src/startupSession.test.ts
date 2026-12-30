@@ -166,6 +166,20 @@ it("同一主机逐项展示提醒，撤销一项不影响其余项或自动跳�
   expect(title()).toBe("Chosen")
 })
 
+it("通知指向绑定手机记忆的会话时说明原因，保留当前草稿", async () => {
+  await import("./main")
+  await connect()
+  baseline()
+  await tick()
+  alerts.TakeChatAlertClick.mockResolvedValueOnce("room")
+  alerts.ResolveChatAlert.mockRejectedValueOnce(new Error("companion/phone-bound"))
+  await events.get("chat:alert-click")!({})
+  await tick()
+  expect(document.getElementById("notice")!.textContent).toContain("请在原设备上继续")
+  expect(title()).toBe("Previous")
+  expect(input().value).toBe("draft")
+})
+
 it("系统点击等候当前确认框，已失效通知保留原会话草稿", async () => {
   await import("./main")
   await connect()

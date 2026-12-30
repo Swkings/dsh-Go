@@ -7,6 +7,7 @@ import {
   TakeChatAlertClick,
 } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { readChatAlertPrefs } from "./chatAlertSettings"
+import { roomProblem } from "./roomProblem"
 import { tr, translatedLabels } from "./i18n"
 import { button, el, iconButton, modal, notify } from "./ui"
 import "./chatAlerts.css"
@@ -155,8 +156,8 @@ export function watchChatAlerts(target: Target) {
       if (target.inTool() && !(await confirmLeave())) return
       if (sequence === tap && !target.busy() && !document.hidden && readChatAlertPrefs().enabled)
         target.openSession(id)
-    } catch {
-      if (sequence === tap) notify(tr("主机上找不到此对话，请刷新列表。"))
+    } catch (error) {
+      if (sequence === tap) notify(roomProblem(error) ?? tr("主机上找不到此对话，请刷新列表。"))
     }
   }
 

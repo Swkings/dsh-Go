@@ -60,6 +60,13 @@ beforeEach(() => {
 })
 
 describe("会话同步", () => {
+  it("普通历史中的伙伴会话仍提示在记忆所属设备上打开", () => {
+    chat.open("room")
+    emit({ type: "disconnected", sessionId: "room", text: "companion/phone-bound" })
+    expect(chat.root.textContent).toContain("请在原设备上继续")
+    expect(api.send).not.toHaveBeenCalled()
+  })
+
   it("同名会话换机不等旧订阅，旧请求失败也不打断新会话", async () => {
     let reject!: (error: Error) => void
     api.watch.mockImplementationOnce(() => new Promise((_, fail) => (reject = fail)))

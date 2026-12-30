@@ -5,6 +5,7 @@ import { VoiceCall } from "./tools/voiceCall"
 import { ArrowDown, FileDown, Phone, RefreshCw } from "lucide"
 import { api, type ChatEvent, type Image, type Message } from "./api"
 import { confirmCommand, executeCommand } from "./chatCommands"
+import { roomProblem } from "./roomProblem"
 import type { SlashChoice } from "./slash"
 import { Composer, Draft } from "./composer"
 import { withQuote } from "./quote"
@@ -983,7 +984,7 @@ export class Chat {
         this.status.textContent = maskSecrets(event.text || tr("无法同步对话"))
         break
       case "disconnected":
-        this.showError(event.text || tr("无法同步对话"))
+        this.showError(roomProblem(event.text) ?? (event.text || tr("无法同步对话")))
         break
     }
   }
