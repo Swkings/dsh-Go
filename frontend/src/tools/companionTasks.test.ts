@@ -169,21 +169,25 @@ it.each(["candidateLimitReached", "entryLimitReached"])(
   },
 )
 
-it("requires confirmation of the same execution and revision when cancelling", async () => {
-  const dialog = await show()
-  await click("加载更多")
-  companion.mockResolvedValueOnce({ ...done, steps: [], state: "running" })
-  await click("找草稿 · 已完成")
-  await click("取消任务")
-  expect(requests("cancelTask")).toHaveLength(0)
-  companion.mockResolvedValueOnce({ ...done, state: "waiting", cancelRequested: true })
-  await click("确认取消")
-  expect(requests("cancelTask")).toEqual([
-    { ...route, ...key, expectedTaskRev: 4, kind: summary.kind, operationId: expect.any(String) },
-  ])
-  expect(dialog.textContent).toContain("已请求取消")
-  expect(control("取消任务")).toBeUndefined()
-})
+it.each([caps.kinds, [], ["host.notes_to_todo"]].map(kinds => ({ kinds })))(
+  "can cancel the original execution when available creation types are $kinds",
+  async ({ kinds }) => {
+    companion.mockResolvedValueOnce({ ...caps, kinds })
+    const dialog = await show()
+    await click("加载更多")
+    companion.mockResolvedValueOnce({ ...done, steps: [], state: "running" })
+    await click("找草稿 · 已完成")
+    await click("取消任务")
+    expect(requests("cancelTask")).toHaveLength(0)
+    companion.mockResolvedValueOnce({ ...done, state: "waiting", cancelRequested: true })
+    await click("确认取消")
+    expect(requests("cancelTask")).toEqual([
+      { ...route, ...key, expectedTaskRev: 4, kind: summary.kind, operationId: expect.any(String) },
+    ])
+    expect(dialog.textContent).toContain("已请求取消")
+    expect(control("取消任务")).toBeUndefined()
+  },
+)
 
 it("does not offer unsupported work or bind a folder before the Host advertises it", async () => {
   companion.mockResolvedValueOnce({ ...caps, sourceRead: false })

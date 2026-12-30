@@ -261,7 +261,8 @@ export function companionTasks(connection: string) {
     info.append(el("small", "muted", taskId))
     view.replaceChildren(toolbar, info)
     if (task.cancelRequested && state !== "cancelled") info.append(el("p", "", tr("已请求取消")))
-    else if (["queued", "waiting", "running", "unknown"].includes(state) && capabilities.kinds.includes(kind)) {
+    // Capabilities describe new jobs. Existing executions can outlive a runner's file support.
+    else if (["queued", "waiting", "running", "unknown"].includes(state) && Object.hasOwn(kinds, kind)) {
       toolbar.append(
         action(tr("取消任务"), () => {
           view.replaceChildren(
