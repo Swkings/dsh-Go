@@ -74,17 +74,27 @@ func (s *Service) ResolveChatAlert(ctx context.Context, connection, key string) 
 	if err != nil {
 		return "", err
 	}
+	row := alertCandidate(rows, f.owner, key)
+	if row.Internal {
+		err = c.CheckAlertRoom(ctx, row.SessionID)
+		if c != s.clientForConnection(connection) {
+			return "", errDisconnected
+		}
+		if err != nil {
+			return "", err
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.current != f {
 		return "", errDisconnected
 	}
-	return alertTarget(rows, f.owner, key), nil
+	return row.SessionID, nil
 }
 
 // A child may have announced a request before its parent list was available.
 // Resolve only through the freshly authenticated Host's own parent links.
-func alertTarget(rows []dsh.Session, owner, key string) string {
+func alertCandidate(rows []dsh.Session, owner, key string) dsh.Session {
 	byID := make(map[string]*dsh.Session, len(rows))
 	var row *dsh.Session
 	for i := range rows {
@@ -94,12 +104,12 @@ func alertTarget(rows []dsh.Session, owner, key string) string {
 			row = r
 		}
 	}
-	for row != nil && !row.Internal && row.Origin != "side" {
+	for row != nil && row.Origin != "side" {
 		if row.Origin != "subagent" {
-			return row.SessionID
+			return *row
 		}
 		delete(byID, row.SessionID)
 		row = byID[row.ParentSessionID]
 	}
-	return ""
+	return dsh.Session{}
 }

@@ -2,7 +2,9 @@ package desktop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -234,19 +236,47 @@ func TestChatAlertParent(t *testing.T) {
 		{SessionID: "root"},
 	}
 	key := alertDigest("host", "child") + alertDigest("child", "ask")
-	if id := alertTarget(rows, "host", key); id != "root" {
+	if id := alertCandidate(rows, "host", key).SessionID; id != "root" {
 		t.Fatal("late parent", id)
 	}
-	if id := alertTarget(rows[:2], "host", key); id != "" {
+	if id := alertCandidate(rows[:2], "host", key).SessionID; id != "" {
 		t.Fatal("unknown parent", id)
 	}
 	rows[2].Internal = true
-	if id := alertTarget(rows, "host", key); id != "" {
-		t.Fatal("private parent", id)
+	if row := alertCandidate(rows, "host", key); !row.Internal || row.SessionID != "root" {
+		t.Fatal("private parent lost its access check", row)
 	}
 	rows[1].ParentSessionID = "child"
-	if id := alertTarget(rows, "host", key); id != "" {
+	if id := alertCandidate(rows, "host", key).SessionID; id != "" {
 		t.Fatal("parent cycle", id)
+	}
+}
+
+func TestChatAlertRoomNeedsHostConfirmation(t *testing.T) {
+	s := New(nil)
+	defer s.ServiceShutdown()
+	connection := promptHost(t, s, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == "GET" && req.URL.Path == "/dsh-go/v1/companion" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		var rpc struct{ RPCID string }
+		if req.URL.Path != "/api/session/list" || json.NewDecoder(req.Body).Decode(&rpc) != nil {
+			t.Error("unexpected operation")
+			return
+		}
+		type obj = commandObject
+		row := obj{"sessionId": "room", "projections": obj{"values": obj{"agentPreset": "dsh-go-companion-full"}}}
+		result := obj{"ok": true, "value": obj{"items": []obj{row}}}
+		json.NewEncoder(w).Encode(obj{"type": "server-response", "rpcId": rpc.RPCID, "result": result})
+	})
+	r, send := watchAlerts(t, "host", true)
+	s.alerts = r.a
+	s.alerts.current.connection = connection
+	s.alerts.emit = func(string, any) {}
+	send(dsh.ChatAlert{Kind: "approval", SessionID: "room", ID: "ask"})
+	if id, err := s.ResolveChatAlert(t.Context(), connection, r.sent[0].key); id != "" || err == nil {
+		t.Fatal("tap bypassed room access", id, err)
 	}
 }
 
