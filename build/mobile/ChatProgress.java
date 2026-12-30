@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 
 import java.util.Collections;
 import java.util.concurrent.ScheduledFuture;
@@ -19,24 +20,29 @@ import java.util.concurrent.TimeUnit;
 final class ChatProgress {
     private static final String CHANNEL = "dsh-live";
     private static final int ID = 3083;
-    private static final ScheduledThreadPoolExecutor renewals = new ScheduledThreadPoolExecutor(1);
-    private static ScheduledFuture<?> renewal;
-    private static int generation;
+    private static final ScheduledThreadPoolExecutor updates = new ScheduledThreadPoolExecutor(1);
+    private static final ChatAlertPolicy.ProgressTiming timing = new ChatAlertPolicy.ProgressTiming();
+    private static ScheduledFuture<?> pending;
 
     static {
-        renewals.setRemoveOnCancelPolicy(true);
+        updates.setRemoveOnCancelPolicy(true);
     }
 
     // Go sends changes only. Refresh long runs before the ten-minute system
     // expiry, but never resurrect an item after a host switch or logout.
-    private static void cancelRenewal() {
-        generation++;
-        if (renewal != null) renewal.cancel(false);
-        renewal = null;
+    private static void schedule(Context app, NotificationManager manager, String action, String value, long delay) {
+        int ticket = timing.ticket();
+        pending = updates.schedule(() -> {
+            synchronized (ChatAlerts.class) {
+                if (timing.current(ticket)) command(app, manager, action, value);
+            }
+        }, delay, TimeUnit.MILLISECONDS);
     }
 
     static void clear(NotificationManager manager) {
-        cancelRenewal();
+        timing.clear();
+        if (pending != null) pending.cancel(false);
+        pending = null;
         manager.cancel(CHANNEL, ID);
     }
 
@@ -56,7 +62,15 @@ final class ChatProgress {
         }
 
         boolean query = "live.status".equals(action);
-        if (!query) cancelRenewal();
+        if (!query) {
+            if (pending != null) pending.cancel(false);
+            timing.replace();
+            long delay = timing.delay(SystemClock.elapsedRealtime());
+            if (delay > 0) {
+                schedule(app, manager, action, value, delay);
+                return "ok";
+            }
+        }
         int protocol = FocusProgress.protocol(app);
         int focus = protocol > 0 && FocusProgress.allowed(app) ? protocol : 0;
         boolean supported = Build.VERSION.SDK_INT >= 36 || protocol > 0;
@@ -117,13 +131,8 @@ final class ChatProgress {
             FocusProgress.apply(app, builder, focus, text, word, extra);
         }
         manager.notify(CHANNEL, ID, builder.build());
-        int current = generation;
-        renewal = renewals.schedule(() -> {
-            synchronized (ChatAlerts.class) {
-                if (generation != current) return;
-                command(app, manager, action, value);
-            }
-        }, 4, TimeUnit.MINUTES);
+        timing.posted(SystemClock.elapsedRealtime());
+        schedule(app, manager, action, value, TimeUnit.MINUTES.toMillis(4));
         return "ok";
     }
 }

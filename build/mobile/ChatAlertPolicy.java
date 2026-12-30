@@ -33,6 +33,24 @@ final class ChatAlertPolicy {
         return enabled && permission && open ? "granted" : "disabled";
     }
 
+    // A Host snapshot can restore many sessions and requests at once.
+    // Keep the last target without moving the deadline on each arrival.
+    static final class ProgressTiming {
+        private long nextPost;
+        private int generation;
+
+        int replace() { return ++generation; }
+        int ticket() { return generation; }
+        boolean current(int ticket) { return ticket == generation; }
+        long delay(long now) { return Math.max(0, nextPost - now); }
+        void posted(long now) { nextPost = now + 600; }
+
+        void clear() {
+            generation++;
+            nextPost = 0;
+        }
+    }
+
     static Prompt prompt(boolean request, String status, int target, boolean noChannels) {
         if (!request || !"denied".equals(status)) return Prompt.NONE;
         if (target >= 33) return Prompt.RUNTIME;

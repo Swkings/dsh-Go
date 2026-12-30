@@ -6,6 +6,27 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ChatAlertPolicyTest {
+    @Test fun burstKeepsOnlyTheLatestTargetAndClearRetiresIt() {
+        val timing = ChatAlertPolicy.ProgressTiming()
+        assertEquals(0L, timing.delay(100))
+        timing.posted(100)
+        val running = timing.replace()
+        assertEquals(500L, timing.delay(200))
+        val waiting = timing.replace()
+        assertEquals(false, timing.current(running))
+        assertEquals(true, timing.current(waiting))
+        assertEquals(1L, timing.delay(699))
+        assertEquals(0L, timing.delay(700))
+        timing.clear()
+        assertEquals(false, timing.current(waiting))
+        assertEquals(0L, timing.delay(701))
+        timing.posted(710)
+        val renewal = timing.replace()
+        timing.clear()
+        assertEquals(false, timing.current(renewal))
+        assertEquals(0L, timing.delay(720))
+    }
+
     @Test fun progressRequiresPromotionAndAnOpenChannel() {
         assertEquals("unsupported", ChatAlertPolicy.progress(false, false, true, true))
         assertEquals("disabled", ChatAlertPolicy.progress(true, false, true, true))
