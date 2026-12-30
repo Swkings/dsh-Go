@@ -130,14 +130,14 @@ func permitted(name string, args []json.RawMessage) bool {
 		return len(args) == 0
 	case "ConnectLegacyPair":
 		return len(args) == 5
-	case "CloudState", "CloudHosts":
+	case "CloudState", "CloudHosts", "CloudUploadTarget":
 		return len(args) == 0
 	case "CloudProviders", "CloudAwaitQR", "CloudRefresh", "CloudLogout", "CloudPollPairing",
 		"CloudCancelPairing", "WatchCloud", "ReconnectCloud", "Backup":
 		return len(args) == 1
 	case "CloudForgetHost", "CloudRemoveHost", "CloudClaimPairing", "ConnectCloud":
 		return len(args) == 2
-	case "CloudStartQR", "CloudResolvePairing", "Compaction":
+	case "CloudStartQR", "CloudResolvePairing", "CloudUpload", "Compaction":
 		return len(args) == 3
 	case "CloudLogin":
 		return len(args) == 4

@@ -52,7 +52,8 @@ export class DocumentExport {
     try {
       request = JSON.parse(value) as ImportRequest;
       if (Object.keys(request).length !== 2 || typeof request.dir !== 'string' ||
-        !/^dsh-import-[0-9]+$/.test(request.dir) || !suffixes(request.kind)) return selection('share/dialog');
+        !/^dsh-import-[0-9]+$/.test(request.dir) ||
+        (request.kind !== 'upload' && !suffixes(request.kind))) return selection('share/dialog');
     } catch (_) {
       return selection('share/dialog');
     }
@@ -69,7 +70,7 @@ export class DocumentExport {
           const options = new picker.DocumentSelectOptions();
           options.selectMode = picker.DocumentSelectMode.FILE;
           options.maxSelectNumber = 1;
-          options.fileSuffixFilters = [suffixes(request.kind)];
+          if (request.kind !== 'upload') options.fileSuffixFilters = [suffixes(request.kind)];
           chosen = await new picker.DocumentViewPicker(this.context).select(options);
         } catch (_) {
           return selection('share/dialog');
@@ -77,7 +78,7 @@ export class DocumentExport {
         if (!current() || chosen.length === 0) return selection();
         const files = webFileSelection(chosen, false);
         if (files.length !== 1) return selection('share/read');
-        return await this.stage(files[0], dir, original.ino, current);
+        return await this.stage(files[0], dir, original.ino, current, request.kind === 'upload');
       } finally {
         await fs.close(folder);
       }
@@ -86,7 +87,7 @@ export class DocumentExport {
     }
   }
 
-  private async stage(uri: string, dir: string, ino: bigint, current: Current): Promise<ImportState> {
+  private async stage(uri: string, dir: string, ino: bigint, current: Current, upload: boolean): Promise<ImportState> {
     // Match NativeFilePolicy before FileUri can normalize dot segments.
     if (/[?#]/.test(uri)) return selection('share/read');
     for (const part of uri.substring(uri.indexOf('/', 7)).split('/')) {
@@ -99,6 +100,7 @@ export class DocumentExport {
     try {
       const info = await fs.stat(source.fd);
       if (!info.isFile() || !Number.isSafeInteger(info.size) || info.size < 0) return selection('share/read');
+      if (upload && info.size > 1024 * 1024 * 1024) return selection('WORKSPACE_UPLOAD_TOO_LARGE');
       if ((await fs.lstat(dir)).ino !== ino || (await fs.listFile(dir, { listNum: 1 })).length !== 0) {
         return selection('share/read');
       }

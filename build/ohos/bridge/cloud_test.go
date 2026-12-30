@@ -49,6 +49,9 @@ func TestCloudRequiresPrivateStorage(t *testing.T) {
 		{"CloudClaimPairing", []any{"ticket"}, "ohos/unsupported"},
 		{"CloudRemoveHost", []any{"host"}, "ohos/unsupported"},
 		{"Compaction", []any{"session", "scope"}, "ohos/unsupported"},
+		{"CloudUploadTarget", []any{}, ""},
+		{"CloudUpload", []any{"host", "session", "id"}, "WORKSPACE_UPLOAD_UNSUPPORTED"},
+		{"CloudUpload", []any{"host", "session", "id", "path"}, "ohos/unsupported"},
 	} {
 		if !b.send(message(t, b, step.name, step.args...)) {
 			t.Fatal("could not enqueue", step.name)

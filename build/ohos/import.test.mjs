@@ -26,12 +26,12 @@ const failed = {name: "", error: "share/read"}
 
 // FileKit gets the same flags and short I/O as on a device. Only the picker
 // supplies a URI. The input and Go's staging directory are real private files.
-async function prepare(t) {
+async function prepare(t, name = "酒馆 预设 🐳.json") {
   const cacheDir = await fs.mkdtemp(join(tmpdir(), "ark-import-"))
   const context = {cacheDir, filesDir: join(cacheDir, "files")}
   const dir = "dsh-import-318002"
   const folder = join(cacheDir, dir), output = join(folder, "input")
-  const name = "酒馆 预设 🐳.json", input = join(cacheDir, name)
+  const input = join(cacheDir, name)
   const uri = "file://docs/Downloads/" + encodeURIComponent(name)
   const handles = new Map(), picks = [], opens = [], replies = []
   t.after(async () => {
@@ -77,7 +77,9 @@ async function prepare(t) {
     DocumentViewPicker: class {
       constructor(owner) { assert.equal(context, owner) }
       async select(options) {
-        picks.push({...options, fileSuffixFilters: [...options.fileSuffixFilters]})
+        const captured = {...options}
+        if (options.fileSuffixFilters) captured.fileSuffixFilters = [...options.fileSuffixFilters]
+        picks.push(captured)
         return picker.choose()
       }
     },
@@ -119,6 +121,34 @@ test("only the private base and chosen leaf name cross the native callback", asy
   assert.deepEqual(f.opens, [f.folder, f.uri, f.output])
   assert.deepEqual(await fs.readdir(f.folder), ["input"])
   assert.ok(payload.equals(await fs.readFile(f.output)))
+})
+
+test("workspace uploads select one unrestricted file and keep its original leaf name", async t => {
+  const f = await prepare(t, "工作区 报告 🐳")
+  const request = {dir: f.dir, kind: "upload"}
+  for (const extra of [{path: f.input}, {name: f.name}, {uri: f.uri}]) {
+    assert.deepEqual(await f.pick({...request, ...extra}), dialog)
+  }
+  assert.deepEqual(f.picks, [])
+  f.picker.choose = () => []
+  assert.deepEqual(await f.pick(request), empty)
+  assert.deepEqual(await fs.readdir(f.folder), [])
+  assert.deepEqual(f.picks.pop(), {selectMode: 1, maxSelectNumber: 1})
+  f.picker.choose = () => [f.uri]
+  const payload = Buffer.from([0, 255, 1, 0])
+  await fs.writeFile(f.input, payload)
+  assert.deepEqual(await f.pick(request), {name: f.name, error: ""})
+  assert.deepEqual(await fs.readdir(f.folder), ["input"])
+  assert.deepEqual(await fs.readFile(f.output), payload)
+})
+
+test("workspace uploads reject files over 1 GiB before creating a private copy", async t => {
+  const f = await prepare(t, "large.bin")
+  await fs.truncate(f.input, 1024 ** 3 + 1)
+  f.api.read = () => { throw new Error("unexpected read") }
+  assert.deepEqual(await f.pick({dir: f.dir, kind: "upload"}), {name: "", error: "WORKSPACE_UPLOAD_TOO_LARGE"})
+  assert.deepEqual(f.opens, [f.folder, f.uri])
+  assert.deepEqual(await fs.readdir(f.folder), [])
 })
 
 test("the supported kinds filter one document and cancelling leaves the stage empty", async t => {

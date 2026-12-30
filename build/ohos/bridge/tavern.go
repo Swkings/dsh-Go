@@ -55,6 +55,9 @@ func (b *bridge) pickTavern(ctx context.Context, kind string) (path, name string
 	if err != nil || ctx.Err() != nil || json.Unmarshal([]byte(raw), &picked) != nil {
 		return "", "", nil, errors.New("share/dialog")
 	}
+	if kind == "upload" && picked.Error == "WORKSPACE_UPLOAD_TOO_LARGE" {
+		return "", "", nil, errors.New(picked.Error)
+	}
 	switch picked.Error {
 	case "share/read":
 		return "", "", nil, errors.New("share/read")

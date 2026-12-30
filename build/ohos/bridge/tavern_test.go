@@ -208,6 +208,7 @@ func TestTavernPickerFailures(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, err, want string }{
 		{"", "", ""}, {"", "share/dialog", "share/dialog"}, {"", "share/read", "share/read"}, {"", original, "share/dialog"},
+		{"", "WORKSPACE_UPLOAD_TOO_LARGE", "share/dialog"},
 		{original, "", "share/read"}, {"selected.json", "", "share/read"},
 	} {
 		v.start("TavernImportCard")
@@ -250,6 +251,21 @@ func TestTavernPickerFailures(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(v.files, "tavern")); !os.IsNotExist(err) {
 		t.Fatal("write after cancellation")
 	}
+}
+
+func TestUploadPickerSizeLimit(t *testing.T) {
+	v := openTavern(t)
+	result := make(chan error, 1)
+	go func() {
+		_, _, _, err := v.pickTavern(t.Context(), "upload")
+		result <- err
+	}()
+	cmd, path := v.pick("upload")
+	v.answer(cmd, map[string]string{"error": "WORKSPACE_UPLOAD_TOO_LARGE"})
+	if err := <-result; err == nil || err.Error() != "WORKSPACE_UPLOAD_TOO_LARGE" {
+		t.Fatal("lost upload size error", err)
+	}
+	removedInput(t, path)
 }
 
 func TestTavernBackupRetention(t *testing.T) {

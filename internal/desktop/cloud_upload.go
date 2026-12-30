@@ -26,16 +26,21 @@ func (s *Service) CloudUploadTarget() *UploadTarget {
 
 func (s *Service) CloudUpload(ctx context.Context, target, sessionID, requestID string) (*remote.UploadedFile, error) {
 	link := s.cloudLink()
-	return uploadPicked(ctx, link, target, sessionID, func() (string, error) {
-		return application.Get().Dialog.OpenFile().CanChooseFiles(true).SetTitle(s.native().WorkspaceUpload).PromptForSingleSelection()
-	}, func() bool { return s.cloudLink().RPC == link.RPC }, func(percent int, committing bool) {
+	pick := s.imports.pick
+	if pick == nil {
+		pick = func(context.Context, string) (string, string, func(), error) {
+			path, err := application.Get().Dialog.OpenFile().CanChooseFiles(true).SetTitle(s.native().WorkspaceUpload).PromptForSingleSelection()
+			return path, filepath.Base(path), nil, err
+		}
+	}
+	return uploadPicked(ctx, link, target, sessionID, pick, func() bool { return s.cloudLink().RPC == link.RPC }, func(percent int, committing bool) {
 		s.emit("cloudUpload:progress", map[string]any{"id": requestID, "percent": percent, "committing": committing})
 	})
 }
 
 // The WebView cannot choose a local path. Bind the dialog and each operation
 // to the same live connection, even if the user changes Host while selecting.
-func uploadPicked(ctx context.Context, link transfer.Link, target, sessionID string, pick func() (string, error), current func() bool, progress func(int, bool)) (*remote.UploadedFile, error) {
+func uploadPicked(ctx context.Context, link transfer.Link, target, sessionID string, pick TavernPicker, current func() bool, progress func(int, bool)) (*remote.UploadedFile, error) {
 	if !link.Live() || !link.Has(remote.WorkspaceUpload) {
 		return nil, remote.ErrUploadUnsupported
 	}
@@ -45,8 +50,20 @@ func uploadPicked(ctx context.Context, link transfer.Link, target, sessionID str
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	path, err := pick()
+	path, name, release, err := pick(ctx, "upload")
+	if release != nil {
+		defer release()
+	}
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		switch err.Error() {
+		case "share/read":
+			return nil, remote.ErrUploadRead
+		case "WORKSPACE_UPLOAD_TOO_LARGE":
+			return nil, err
+		}
 		return nil, errors.New("UPLOAD_PICKER_FAILED")
 	}
 	if path == "" {
@@ -80,7 +97,7 @@ func uploadPicked(ctx context.Context, link transfer.Link, target, sessionID str
 			progress(percent, committing)
 		}
 	}
-	file, err := remote.UploadWorkspace(ctx, link, sessionID, filepath.Base(path), size, source, report)
+	file, err := remote.UploadWorkspace(ctx, link, sessionID, name, size, source, report)
 	if err != nil {
 		return nil, err
 	}
