@@ -64,8 +64,11 @@ func packInfo(pack *live2d.Pack) map[string]any {
 // A revision identifies the model the user reviewed. A stage ticket identifies
 // just one open frame, so a late close cannot retire its replacement.
 func (s *Service) Live2D(ctx context.Context, action, cardID, ticket string) (map[string]any, error) {
+	if cardID != "" && (action == "add" || action == "activate" || action == "removeShelved") {
+		return nil, errors.New("live2d/unavailable")
+	}
 	var source string
-	if action == "import" {
+	if action == "import" || action == "add" {
 		app := application.Get()
 		var err error
 		source, err = app.Dialog.OpenFile().CanChooseFiles(true).SetTitle(s.native().ImportPack).
@@ -120,13 +123,38 @@ func (s *Service) Live2D(ctx context.Context, action, cardID, ticket string) (ma
 	if err != nil {
 		return nil, err
 	}
-	if action == "info" {
-		return packInfo(pack), nil
+	switch action {
+	case "info":
+		out := packInfo(pack)
+		if cardID == "" {
+			shelf, err := live2d.Shelf(root, pack)
+			if err != nil {
+				return nil, err
+			}
+			out["shelf"] = shelf
+		}
+		return out, nil
+	case "activate":
+		if room.stage != nil {
+			return nil, errors.New("live2d/busy")
+		}
+		return nil, live2d.Activate(ctx, root, pack, ticket)
+	case "removeShelved":
+		return nil, live2d.RemoveShelved(ctx, root, pack, ticket)
 	}
 	if (pack == nil && ticket != "") || (pack != nil && pack.Revision != ticket) {
 		return nil, errors.New("live2d/stale")
 	}
 	switch action {
+	case "add":
+		if room.stage != nil {
+			return nil, errors.New("live2d/busy")
+		}
+		next, err := live2d.Add(ctx, root, source, pack)
+		if err != nil {
+			return nil, err
+		}
+		return packInfo(next), nil
 	case "import":
 		room.retire()
 		next, err := live2d.Install(ctx, root, source, companion)

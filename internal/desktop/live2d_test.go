@@ -94,3 +94,49 @@ func TestLive2DLateCloseAndShutdown(t *testing.T) {
 		t.Fatal("new stage opened during shutdown")
 	}
 }
+
+func TestLive2DShelfCompanionOnly(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("HOME", base)
+	t.Setenv("XDG_CONFIG_HOME", base)
+	t.Setenv("AppData", base)
+	s := New(func(string, any) {})
+	defer s.ServiceShutdown()
+	ctx := t.Context()
+	card, err := s.TavernCreateCard("Sea", "test", "Hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"add", "activate", "removeShelved"} {
+		if _, err := s.Live2D(ctx, action, card.ID, ""); err == nil || err.Error() != "live2d/unavailable" {
+			t.Fatal("tavern accepted companion action", action, err)
+		}
+	}
+	info, err := s.Live2D(ctx, "info", card.ID, "")
+	if _, ok := info["shelf"]; err != nil || ok {
+		t.Fatal("tavern exposed companion roster", err)
+	}
+	root, _, err := s.modelPaths("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "0123456789abcdef0123456789abcdef"
+	path := filepath.Join(root, "shelf", key)
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "shelf.json"), []byte(`{"key":"`+key+`","name":"A"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err = s.Live2D(ctx, "info", "", "")
+	rows, ok := info["shelf"].([]live2d.Character)
+	if err != nil || !ok || len(rows) != 1 || rows[0].Name != "A" || info["installed"] != false {
+		t.Fatal("removed active pack hid the other character", err)
+	}
+	if _, err := s.Live2D(ctx, "activate", "", rows[0].Ticket); err == nil || err.Error() != "live2d/noRuntime" {
+		t.Fatal("unverified roster entry activated", err)
+	}
+	if _, err := s.Live2D(ctx, "removeShelved", "", key); err == nil || err.Error() != "live2d/stale" {
+		t.Fatal("raw directory key authorized deletion", err)
+	}
+}

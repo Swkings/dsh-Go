@@ -52,14 +52,21 @@ func Inspect(root string) (*Pack, error) {
 	}
 	defer dir.Close()
 	pack, err := validatePack(context.Background(), dir, runtimePin)
-	switch err {
-	case nil:
-		return &pack.info, nil
-	case errRuntime, errNoRuntime, errModel, errMoc, errNoModel, errForbidden, errTooLarge:
+	if damaged(err) {
 		return damagedPack(dir, err)
-	default:
+	}
+	if err != nil {
 		return nil, err
 	}
+	return &pack.info, nil
+}
+
+func damaged(err error) bool {
+	switch err {
+	case errRuntime, errNoRuntime, errModel, errMoc, errNoModel, errForbidden, errTooLarge:
+		return true
+	}
+	return false
 }
 
 // Open exposes only the checked runtime and the character's indexed data.
@@ -139,6 +146,10 @@ func openHome(root string, create bool) (*os.Root, error) {
 			}
 		}
 	}
+	if err := recoverSwap(home); err != nil {
+		home.Close()
+		return nil, err
+	}
 	return home, nil
 }
 
@@ -167,6 +178,10 @@ func Install(ctx context.Context, root, sourceZIP, companionRoot string) (*Pack,
 }
 
 func install(ctx context.Context, root, sourceZIP, companionRoot, pin string) (*Pack, error) {
+	return installPack(ctx, root, sourceZIP, companionRoot, pin, nil)
+}
+
+func installPack(ctx context.Context, root, sourceZIP, companionRoot, pin string, keep *Pack) (*Pack, error) {
 	if ctx.Err() != nil {
 		return nil, errCancelled
 	}
@@ -197,6 +212,15 @@ func install(ctx context.Context, root, sourceZIP, companionRoot, pin string) (*
 	}
 	if ctx.Err() != nil {
 		return nil, errCancelled
+	}
+	if keep != nil {
+		if !old {
+			return nil, errStale
+		}
+		if err := promote(home, keep, ""); err != nil {
+			return nil, err
+		}
+		return info, nil
 	}
 	if old && (home.RemoveAll("pack.previous") != nil || home.Rename("pack", "pack.previous") != nil) {
 		return nil, errStorage
