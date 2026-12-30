@@ -121,7 +121,7 @@ enum DSHWidgets {
   @MainActor
   static func main() {
     #if DSH_WAILS_WIDGET
-    DSHHomeWidgets.main()
+    DSHChatWidgets.main()
     #else
     if #available(iOS 16.2, *) {
       DSHWidgetsWithLiveActivity.main()

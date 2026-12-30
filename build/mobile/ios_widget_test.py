@@ -1,5 +1,6 @@
 """WidgetKit packaging and portable Swift snapshot tests. No App Group required."""
 
+import json
 from pathlib import Path
 import plistlib
 import shutil
@@ -32,21 +33,34 @@ class IOSWidgetTest(unittest.TestCase):
             self.assertNotIn("$(", str(widget))
             self.assertNotIn("DSHCompanionAccessGroup", widget)
             self.assertEqual(widget["CFBundleIdentifier"], "io.example.go.widget")
+            self.assertTrue(props["NSSupportsLiveActivities"])
+            self.assertEqual(widget["DSHLiveURL"], "io.example.go://open/live/")
             self.assertEqual(widget["DSHCompanionURL"], "io.example.go://open/companion")
             self.assertEqual(widget["NSExtension"]["NSExtensionPointIdentifier"], "com.apple.widgetkit-extension")
-            for key in ("DSHShareGroup", "DSHCompanionURL", "MinimumOSVersion", "CFBundleVersion",
+            for key in ("DSHLiveURL", "DSHShareGroup", "DSHCompanionURL", "MinimumOSVersion", "CFBundleVersion",
                         "CFBundleShortVersionString"):
                 self.assertEqual(widget[key], props[key])
 
             swift = run.call_args_list[0].args
             self.assertIn("-application-extension", swift)
             self.assertIn("DSH_WAILS_WIDGET", swift)
+            self.assertIn(("-framework", "ActivityKit"), zip(swift, swift[1:]))
             self.assertNotIn("_NSExtensionMain", swift)
             self.assertEqual([p.name for p in swift if isinstance(p, Path) and p.suffix == ".swift"],
-                             ["CompanionWidget.swift", "iosWidget.swift"])
+                             ["iosLive.swift", "iosLiveWidget.swift", "CompanionWidget.swift", "iosWidget.swift"])
             self.assertEqual(swift[-1], folder / widget["CFBundleExecutable"])
             for language in ("en", "zh-Hans", "ja", "ko", "es", "ru"):
                 messages = plistlib.loads((folder / (language + ".lproj") / "Localizable.strings").read_bytes())
+                lang = "zh" if language == "zh-Hans" else language
+                for target, part, key in (
+                    ("running", "live", "livePublicRunning"), ("stale", "live", "liveStale"),
+                    ("approval", "state", "stateAlertPublicApproval"), ("question", "state", "stateAlertPublicQuestion"),
+                    ("open", "hive", "hiveOpenChat"),
+                ):
+                    labels = json.loads((ios_widget.APP / f"lib/l10n/parts/{part}_{lang}.arb").read_bytes())
+                    value = messages.pop("live." + target)
+                    self.assertEqual(value, labels[key])
+                    self.assertTrue(value and "{" not in value)
                 self.assertEqual(set(messages), {"snack", "play", "rest", "asleep", "waiting", "room", "visit"})
                 self.assertTrue(all(messages.values()))
 
@@ -60,12 +74,15 @@ class IOSWidgetTest(unittest.TestCase):
     def test_swift_snapshot(self):
         view = ios_widget.SOURCES / "CompanionWidget.swift"
         source = ios_widget.HERE / "iosWidget.swift"
+        shared = ios_widget.HERE / "iosLive.swift"
+        live_widget = ios_widget.HERE / "iosLiveWidget.swift"
         flags = ["swiftc", "-swift-version", "5"]
         subprocess.run([*flags, "-parse", view], check=True)
-        subprocess.run([*flags, "-parse", "-D", "DSH_WAILS_WIDGET", view, source], check=True)
+        subprocess.run([*flags, "-parse", "-target", "arm64-apple-ios16.4", "-D", "DSH_WAILS_WIDGET",
+                        view, source, shared, live_widget], check=True)
         binary = self.root / "snapshot"
         subprocess.run([*flags, "-parse-as-library", "-module-cache-path", self.root / "modules",
-                        source, ios_widget.HERE / "iosWidgetTests.swift", "-o", binary], check=True)
+                        source, shared, ios_widget.HERE / "iosWidgetTests.swift", "-o", binary], check=True)
         subprocess.run([binary, self.root / "snapshot.json"], check=True)
 
 

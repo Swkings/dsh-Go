@@ -9,6 +9,7 @@ enum CompanionTests {
       calendar.date(from: DateComponents(year: 2025, month: 3, day: day, hour: hour))!
     }
     let start = local(8, 22)
+    try checkLiveCards(now: start)
     let file = URL(fileURLWithPath: CommandLine.arguments[1])
     precondition(CompanionSnapshot().status(at: start, calendar: calendar) == nil)
     precondition(CompanionSnapshot(activity: "unknown", remainingMs: 1, now: start) == nil)
@@ -39,5 +40,30 @@ enum CompanionTests {
       try CompanionSnapshotStore.save(idle, to: file.appendingPathComponent("missing"))
       preconditionFailure("storage failure must reach the bridge")
     } catch {}
+  }
+
+  private static func checkLiveCards(now: Date) throws {
+    let base = "io.example.go://open/live/"
+    let key = String(repeating: "0123456789abcdef", count: 4)
+    for action in ["live.running", "live.approval", "live.question"] {
+      let phase = ChatLiveState.Phase(rawValue: action)!
+      let state = ChatLiveState(phase: phase, key: key)
+      let data = try JSONEncoder().encode(state)
+      let card = try JSONDecoder().decode(ChatLiveState.self, from: data)
+      precondition(card == state)
+      precondition(card.staleDate(from: now) == (phase == .running ? now.addingTimeInterval(150) : nil))
+      let url = card.link(base: base)
+      precondition(!url.contains(key) && URL(string: url)?.query == nil)
+      precondition(state.resolve(url, base: base) == key)
+      let replacement = ChatLiveState(phase: phase, key: key)
+      precondition(replacement.resolve(url, base: base) == nil)
+      for bad in [base, key, base + key, url + "/", url + "?key=" + key, url + "#approval",
+                  "dshgo://live", "io.example.go://open/companion", url.replacingOccurrences(of: base, with: "other://")] {
+        precondition(state.resolve(bad, base: base) == nil)
+      }
+    }
+    for action in ["approval", "live.allow", "live.stop", "live.clear", "live.status"] {
+      precondition(ChatLiveState.Phase(rawValue: action) == nil)
+    }
   }
 }
