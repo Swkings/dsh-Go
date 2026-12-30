@@ -729,7 +729,7 @@ if (target?.ssh) {
     const {call} = document()
     assert.equal(await call("HasMobileEngine"), false)
     assert.equal((await call("MobileEngine", "status")).phase, "unavailable")
-    for (const action of ["draft.read", "draft.write", "draft.delete", "pair.read", "ssh.read", "ssh.delete"]) {
+    for (const action of ["draft.read", "draft.write", "draft.delete", "pair.read", "ssh.read", "ssh.delete", "alertKey.read", "alert.permission"]) {
       await assert.rejects(call("MobileEngine", action))
     }
     let receive, done
@@ -790,6 +790,8 @@ if (target?.ssh) {
     assert.equal(fs.existsSync(fixture.vaultPath), false)
   })
 } else {
+  require("./alerts.test.cjs")(page, drafts, addon, launch)
+
   test("only explicit transcription consumes a private recording from the current host", {timeout: 10000}, async t => {
     const {document} = await drafts(t)
     const events = []

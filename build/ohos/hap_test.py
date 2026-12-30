@@ -115,8 +115,12 @@ class Staging(unittest.TestCase):
             for field in ("name", "waiting", "asleep", "label", "description"):
                 key = "companion_widget_" + field
                 self.assertEqual(strings[key], labels[key])
+            public = json.loads((hap.ROOT / f"app/lib/l10n/parts/state_{source[:2]}.arb").read_bytes())
+            for name in ("approval", "question", "completed", "failed", "stopped"):
+                original_key = "Done" if name == "completed" else name.capitalize()
+                self.assertEqual(strings["chat_alert_" + name], public["stateAlertPublic" + original_key])
             template = hap.HERE / f"app/entry/src/main/resources/{lang}/element/string.json"
-            self.assertEqual(len(strings), len(json.loads(template.read_bytes())["string"]) + 9)
+            self.assertEqual(len(strings), len(json.loads(template.read_bytes())["string"]) + 14)
 
     def check_vault(self, main):
         original = hap.ROOT / "app/ohos/entry/src/main/ets/plugins"
