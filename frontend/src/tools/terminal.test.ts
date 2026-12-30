@@ -95,12 +95,48 @@ afterEach(() => {
   dispose = undefined
   document.body.replaceChildren()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 async function mount(sessionID?: string) {
   dispose = terminal.mount(root, { sessionID, notify: vi.fn() } as unknown as ToolContext)
   await vi.dynamicImportSettled()
 }
+
+it("鸿蒙引擎明确无 PTY 时不再列出、新建或附着终端", async () => {
+  vi.stubEnv("MODE", "ohos")
+  api.sessions.mockResolvedValue([{ sessionId: "conversation" }])
+  rpc.mockResolvedValueOnce({ ptyUnsupported: true })
+  await mount("conversation")
+  expect(root.textContent).toContain("这个引擎没有交互终端")
+  expect(rpc.mock.calls).toEqual([["terminal/capabilities", { connection: "17" }]])
+  expect(api.sessions).not.toHaveBeenCalled()
+  expect(root.querySelector("button")).toBeNull()
+  expect(subscribe).not.toHaveBeenCalled()
+})
+
+it("鸿蒙访问支持 PTY 或无能力声明的电脑时仍能使用会话终端", async () => {
+  vi.stubEnv("MODE", "ohos")
+  api.sessions.mockResolvedValue([{ sessionId: "conversation" }])
+  rpc.mockResolvedValueOnce({ ptyUnsupported: false })
+  await mount("conversation")
+  expect(rpc).toHaveBeenCalledWith("terminal/capabilities", { connection: "17" })
+  await click("新建终端")
+  expect(subscribe.mock.calls.map(([op]) => op)).toEqual(["terminal/retain", "terminal/attach"])
+})
+
+it("离开鸿蒙终端页后丢弃旧主机的能力回执", async () => {
+  vi.stubEnv("MODE", "ohos")
+  let finish!: (value: { ptyUnsupported: boolean }) => void
+  rpc.mockReturnValueOnce(new Promise(resolve => (finish = resolve)))
+  await mount("conversation")
+  expect(api.sessions).not.toHaveBeenCalled()
+  dispose?.()
+  finish({ ptyUnsupported: false })
+  await vi.dynamicImportSettled()
+  expect(api.sessions).not.toHaveBeenCalled()
+  expect(rpc).toHaveBeenCalledTimes(1)
+})
 
 it("无会话时仅手动新建或选择主机终端；跟随保持顺序，关闭面板仅解除订阅", async () => {
   await mount()

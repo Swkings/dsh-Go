@@ -74,11 +74,7 @@ function terminals(root: HTMLElement, report: (message: string) => void, session
   let closed = false
   const controls = el("div", "tool-row")
   const screen = el("div")
-  const status = el(
-    "p",
-    "muted",
-    host ? tr("正在连接…") : tr("终端运行在所选会话的主机上。离开页面将保留进程。"),
-  )
+  const status = el("p", "muted", tr("正在连接…"))
   const folder = el("p", "muted")
   if (host) root.append(folder)
   root.append(controls, status, screen)
@@ -212,10 +208,25 @@ function terminals(root: HTMLElement, report: (message: string) => void, session
   } else {
     const heading = row(el("h2", "", tr("终端")))
     root.prepend(heading)
-    dismiss = hostTerminalButton(heading)
-    void sessionSelect(select, sessionID)
-      .then(pick => heading.append(pick))
-      .catch(e => report(errorText(e)))
+    async function setup() {
+      if (import.meta.env.MODE === "ohos") {
+        const connection = await api.promptConnection()
+        if (!active()) return
+        const result = await rpc<{ ptyUnsupported: boolean }>("terminal/capabilities", { connection })
+        if (!active()) return
+        if (result.ptyUnsupported) {
+          status.textContent = tr("这个引擎没有交互终端，可连 SSH 主机")
+          return
+        }
+      }
+      status.textContent = tr("终端运行在所选会话的主机上。离开页面将保留进程。")
+      dismiss = hostTerminalButton(heading)
+      const pick = await sessionSelect(select, sessionID)
+      if (active()) heading.append(pick)
+    }
+    void setup().catch(e => {
+      if (active()) status.textContent = errorText(e)
+    })
   }
   return () => {
     closed = true
