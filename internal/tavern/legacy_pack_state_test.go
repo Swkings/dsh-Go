@@ -176,6 +176,70 @@ func TestLegacyPackStateAdoption(t *testing.T) {
 	}
 }
 
+func TestLegacyPackStateDisabledBinding(t *testing.T) {
+	// Both rows point at the same archive. Only the original active binding
+	// can adopt the saved value, and the disabled row still needs evidence.
+	for _, change := range []string{"none", "order", "enabled", "revision", "declaration", "owner", "ledger"} {
+		t.Run(change, func(t *testing.T) {
+			dir, _ := legacyStateFixture(t, legacyStateArchive(t, "one"), func(x storyObject) {
+				scope := packRows(x["bindings"].(storyObject)["scopes"])[1]
+				binding := maps.Clone(packRows(scope["bindings"])[0])
+				source := maps.Clone(packRows(x["sources"])[1])
+				for _, row := range []storyObject{binding, source} {
+					row["bindingId"], row["enabled"] = "off", false
+				}
+				scope["bindings"] = append(scope["bindings"].([]any), binding)
+				x["sources"] = append(x["sources"].([]any), source)
+				switch change {
+				case "revision":
+					binding["bindingRevision"] = 2
+				case "declaration":
+					source["schemaPatches"] = []any{}
+				case "owner":
+					packRows(x["fieldSources"])[0]["winner"].(storyObject)["bindingId"] = "off"
+				}
+			})
+			fixtureSQL(t, dir, `INSERT INTO gameplay_bindings VALUES('off','character','card',1,'p','one',0,0,1,1,'{}','{}')`)
+			switch change {
+			case "order":
+				fixtureSQL(t, dir, `UPDATE gameplay_bindings SET sort_order=2 WHERE binding_id='b'`)
+			case "enabled":
+				fixtureSQL(t, dir, `UPDATE gameplay_bindings SET enabled=1 WHERE binding_id='off'`)
+			case "ledger":
+				fixtureSQL(t, dir, `UPDATE node_states SET full_json=json_set(full_json,'$.dshgoPackRuntime',
+					json('{"v":1,"bindings":{"off":{"installedPackId":"p","onceEpoch":1,"rules":["unknown"]}}}')) WHERE node_id='root'`)
+			}
+			l := &Library{dir: t.TempDir()}
+			t.Cleanup(l.Close)
+			p, err := l.Preview(t.Context(), dir)
+			if err != nil || p.Bindings != 2 {
+				t.Fatal("missing source bindings", err)
+			}
+			if err := l.ConfirmMigration(t.Context(), p.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			card, chat := legacyID("card", "card"), legacyID("chat", "story")
+			v := stateRead(t, l, card, chat)
+			if change != "none" {
+				if v.Writable || v.CanAutomate || v.ValueExists {
+					t.Fatal("unverified source admitted")
+				}
+				return
+			}
+			if !v.Writable || !v.CanAutomate || !stateEqual(v.Values, storyObject{"n": 7}) {
+				t.Fatal("disabled sibling prevented adoption")
+			}
+			target := PackTarget{Kind: "character", CardID: card}
+			off, on := false, true
+			editBound(t, l, target, PackEdit{Kind: "setEnabled", BindingID: "b", Enabled: &off})
+			editBound(t, l, target, PackEdit{Kind: "setEnabled", BindingID: "off", Enabled: &on})
+			if v = stateRead(t, l, card, chat); v.Writable || v.CanAutomate || !stateEqual(v.Values, storyObject{"n": 7}) {
+				t.Fatal("disabled sibling borrowed the original binding's authority")
+			}
+		})
+	}
+}
+
 func TestLegacyPackStateSourceMismatch(t *testing.T) {
 	for name, change := range map[string]func(storyObject){
 		"epoch": func(x storyObject) {

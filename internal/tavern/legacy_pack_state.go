@@ -57,7 +57,10 @@ func (s *packStateSnapshot) readLegacyStory(sources []storyObject) packStateFiel
 		if raw, declared := own["story"]; declared {
 			id := ""
 			if i != 0 {
-				id = s.Bindings[i-1].BindingID
+				if source["enabled"] == false {
+					continue
+				}
+				id = source["bindingId"].(string)
 			}
 			if s.Story == nil {
 				s.Story, chapter.bindingID = encoded(raw), id
@@ -86,7 +89,7 @@ func (m *migration) legacyStateSources(ctx context.Context, db *sql.DB, chat old
 		casts = "b.cast_imports_json"
 	}
 	rows, err := db.QueryContext(ctx, `SELECT b.scope, b.binding_id, b.installed_pack_id, b.pack_version, b.revision, b.once_epoch,
-		b.enabled AND NOT b.removed AND NOT v.removed AND NOT EXISTS (SELECT 1 FROM gameplay_source_ids WHERE binding_id=b.binding_id),
+		b.enabled, NOT b.removed AND NOT v.removed AND NOT EXISTS (SELECT 1 FROM gameplay_source_ids WHERE binding_id=b.binding_id),
 		b.aliases_json, v.manifest_raw, v.digest, v.inspection_json, `+casts+`
 		FROM gameplay_bindings b JOIN gameplay_pack_versions v USING(installed_pack_id,pack_version)
 		WHERE (b.scope='global' AND b.target='') OR (b.scope='character' AND b.target=?) OR (b.scope='chat' AND b.target=?)
@@ -110,22 +113,24 @@ func (m *migration) legacyStateSources(ctx context.Context, db *sql.DB, chat old
 			return false, nil
 		}
 		for _, binding := range bindings {
-			if len(versions) >= len(sources) || !rows.Next() {
+			if len(sources) == 0 || !rows.Next() {
 				return false, rowError()
 			}
 			var kind, id, old, version, aliases, raw, digest, inspection, imports string
 			var revision, epoch int
-			var usable bool
-			if rows.Scan(&kind, &id, &old, &version, &revision, &epoch, &usable, &aliases, &raw, &digest, &inspection, &imports) != nil {
+			var enabled, usable bool
+			if rows.Scan(&kind, &id, &old, &version, &revision, &epoch, &enabled, &usable, &aliases, &raw, &digest, &inspection, &imports) != nil {
 				return false, cmp.Or(ctx.Err(), errDatabase)
 			}
-			source := sources[len(versions)]
+			source := sources[0]
+			sources = sources[1:]
 			ref := storyObject{"kind": "pack", "scope": kind, "bindingId": id, "packRef": storyObject{"installedPackId": old, "packVersion": version}}
 			if target != "" {
 				ref["targetId"] = target
 			}
 			if !usable || kind != want.Kind || m.migratedBindings[id] != old || m.packIDs[old] == "" ||
-				!legacyPackSource(source, ref, binding, []any{"definition"}) || binding["enabled"] != true ||
+				!legacyPackSource(source, ref, binding, []any{"definition"}) || binding["enabled"] != enabled ||
+				binding["removed"] != false || binding["versionRemoved"] != false || binding["available"] != true ||
 				binding["bindingId"] != id || binding["digest"] != digest || !stateEqual(binding["packRef"], ref["packRef"]) ||
 				!stateEqual(binding["bindingRevision"], revision) || !stateEqual(binding["onceEpoch"], epoch) ||
 				!stateEqual(binding["sourceMap"], []any{}) || !stateEqual(binding["aliases"], storyObject{}) ||
@@ -137,6 +142,11 @@ func (m *migration) legacyStateSources(ctx context.Context, db *sql.DB, chat old
 			if !declaration.readLegacyState(source, raw) {
 				return false, nil
 			}
+			// Dart records disabled sources in the identity, but only active
+			// declarations contribute to the definition and its execution ledger.
+			if !enabled {
+				continue
+			}
 			refs[id] = ref
 			s.Bindings = append(s.Bindings, declaration)
 			versions = append(versions, version)
@@ -146,7 +156,7 @@ func (m *migration) legacyStateSources(ctx context.Context, db *sql.DB, chat old
 		return false, rowError()
 	}
 	s.bindLegacyVersions(versions)
-	return len(versions) == len(sources), nil
+	return len(sources) == 0, nil
 }
 
 // stagePackVersion already compared the archive and digest. Only the original
@@ -156,9 +166,14 @@ func (d *packStateDeclaration) readLegacyState(source storyObject, raw string) b
 	inspection, _ := source["inspection"].(storyObject)
 	checked, _ := inspection["dshgo"].(storyObject)
 	ext, present := manifest["dshgo"]
+	if !stateEqual(manifest["schemaPatches"], source["schemaPatches"]) || source["rawPresent"] != present || !stateEqual(ext, source["raw"]) {
+		return false
+	}
+	if source["enabled"] == false {
+		return true
+	}
 	if !stateEqual(storyDefault(checked, "issues", []any{}), []any{}) ||
-		!stateEqual(manifest["schemaPatches"], source["schemaPatches"]) || !stateEqual(storyDefault(manifest, "resources", []any{}), []any{}) ||
-		!stateEqual(storyDefault(manifest, "references", []any{}), []any{}) || source["rawPresent"] != present || !stateEqual(ext, source["raw"]) {
+		!stateEqual(storyDefault(manifest, "resources", []any{}), []any{}) || !stateEqual(storyDefault(manifest, "references", []any{}), []any{}) {
 		return false
 	}
 	patches := legacyConfigRows(manifest["schemaPatches"])

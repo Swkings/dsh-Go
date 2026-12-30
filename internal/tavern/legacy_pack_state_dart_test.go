@@ -35,8 +35,20 @@ func TestDartTavernPackStateHistory(t *testing.T) {
 	if err = json.Unmarshal(raw, &states); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"global", "character", "chat", "reply"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		count, active int
+		enable        bool
+	}{
+		{"global", 1, 0, false},
+		{"character", 1, 0, false},
+		{"chat", 1, 0, true},
+		{"reply", 1, 0, true},
+		{"disabledFirst", 2, 1, false},
+		{"disabledLast", 2, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name, enabled := tc.name, tc.enable
 			want := states[name]
 			if want.ID == "" || !stateEqual(want.Values["n"], 7) {
 				t.Fatal("Dart failed to adopt the saved edit")
@@ -44,10 +56,9 @@ func TestDartTavernPackStateHistory(t *testing.T) {
 			l := &Library{dir: t.TempDir()}
 			t.Cleanup(l.Close)
 			preview, err := l.Preview(t.Context(), filepath.Join(dir, name))
-			if err != nil || preview.Chats != 1 || preview.Bindings != 1 || preview.EnabledBindings != 1 {
+			if err != nil || preview.Chats != 1 || preview.Bindings != tc.count || preview.EnabledBindings != 1 {
 				t.Fatal("unexpected Dart migration preview", err)
 			}
-			enabled := name == "chat" || name == "reply"
 			if err = l.ConfirmMigration(t.Context(), preview.ID, enabled); err != nil {
 				t.Fatal(err)
 			}
@@ -89,16 +100,16 @@ func TestDartTavernPackStateHistory(t *testing.T) {
 				if _, err := l.SetStateValue(card, id, v.Revision, "/n", "9"); err != errStateProtected {
 					t.Fatal("disabled migration admitted a state write", err)
 				}
-				target := PackTarget{Kind: name}
-				if name == "character" {
-					target.CardID = card
+				target := PackTarget{Kind: "global"}
+				if name != "global" {
+					target = PackTarget{Kind: "character", CardID: card}
 				}
 				scope, err := l.Bindings(target)
-				if err != nil || len(scope.Bindings) != 1 || scope.Bindings[0].Enabled {
+				if err != nil || len(scope.Bindings) != tc.count || scope.Bindings[tc.active].Enabled {
 					t.Fatal("unexpected active binding", err)
 				}
 				on := true
-				editBound(t, l, target, PackEdit{Kind: "setEnabled", BindingID: scope.Bindings[0].BindingID, Enabled: &on})
+				editBound(t, l, target, PackEdit{Kind: "setEnabled", BindingID: scope.Bindings[tc.active].BindingID, Enabled: &on})
 				v = stateRead(t, l, card, id)
 			}
 			edit, err := l.SetStateValue(card, id, v.Revision, "/n", "8")

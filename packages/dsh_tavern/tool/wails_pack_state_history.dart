@@ -18,7 +18,7 @@ class _Provider extends TavernModelClient {
   }
 }
 
-Uint8List _pack({required bool mirror}) {
+Uint8List _pack({required bool mirror, bool dormant = false}) {
   const schema = {
     'type': 'object',
     'required': ['n'],
@@ -28,12 +28,18 @@ Uint8List _pack({required bool mirror}) {
   };
   final manifest = {
     'formatVersion': 1,
-    'packId': 'count',
-    'packVersion': 'one',
-    if (mirror)
+    'packId': dormant ? 'other' : 'count',
+    'packVersion': dormant ? 'two' : 'one',
+    if (mirror || dormant)
       'dshgo': {
         'v': 1,
-        'state': {'schema': schema},
+        if (mirror) 'state': {'schema': schema},
+        if (dormant)
+          'story': {
+            'acts': [
+              {'id': 'dormant'},
+            ],
+          },
       },
     'schemaPatches': [
       {'path': '', 'node': schema},
@@ -45,7 +51,12 @@ Uint8List _pack({required bool mirror}) {
 
 // Creating the chat records a null chat ID. Editing the physical greeting
 // captures the real chat and produces an independently verifiable adoption.
-Future<Map<String, Object?>> _capture(Directory root, TavernGameplayScope kind, {bool reply = false}) async {
+Future<Map<String, Object?>> _capture(
+  Directory root,
+  TavernGameplayScope kind, {
+  bool reply = false,
+  int? disabledAt,
+}) async {
   final engine = await TavernEngine.openDirectory(
     root,
     config: TavernModelConfig(apiKey: () async => null),
@@ -61,11 +72,16 @@ Future<Map<String, Object?>> _capture(Directory root, TavernGameplayScope kind, 
       kind: kind,
       targetId: kind == TavernGameplayScope.character ? card.id : existing,
     );
+    final edits = [TavernPackBindingCreate(clientKey: 'count', packRef: pack.ref)];
+    if (disabledAt != null) {
+      final other = await engine.importGameplayPack(_pack(mirror: false, dormant: true));
+      edits.insert(disabledAt, TavernPackBindingCreate(clientKey: 'other', packRef: other.ref, enabled: false));
+    }
     await engine.updateGameplayBindings(
       scope,
       expected: (await engine.readGameplayBindings(scope)).token,
       operationId: 'bind',
-      edits: [TavernPackBindingCreate(clientKey: 'count', packRef: pack.ref)],
+      edits: edits,
     );
     final chat = existing ?? await engine.createChat(card.id);
     if (!(await engine.setStateValue(chat, '/n', 7)).applied) throw StateError('State edit failed.');
@@ -182,6 +198,12 @@ Future<void> main(List<String> args) async {
     for (final kind in TavernGameplayScope.values)
       kind.name: await _capture(Directory('${args[0]}/${kind.name}'), kind),
     'reply': await _capture(Directory('${args[0]}/reply'), TavernGameplayScope.character, reply: true),
+    'disabledFirst': await _capture(
+      Directory('${args[0]}/disabledFirst'),
+      TavernGameplayScope.character,
+      disabledAt: 0,
+    ),
+    'disabledLast': await _capture(Directory('${args[0]}/disabledLast'), TavernGameplayScope.character, disabledAt: 1),
     'mixed': await _mixed(Directory('${args[0]}/mixed')),
   };
   await File(args[1]).writeAsString(jsonEncode(captures));
