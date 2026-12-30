@@ -132,6 +132,8 @@ export const api = {
   savedComputers: async () => (await service.SavedComputers()) ?? [],
   connectSaved: service.ConnectSaved,
   connectPetComputer: service.ConnectPetComputer,
+  readComputerSettings: service.ReadComputerSettings,
+  saveComputerSettings: service.SaveComputerSettings,
   forgetComputer: service.ForgetComputer,
   get hasSystemVoice() {
     return import.meta.env.MODE !== "ohos" && System.IsIOS()

@@ -9,6 +9,8 @@ import type { ToolContext } from "../shell"
 const api = vi.hoisted(() => ({
   savedComputers: vi.fn().mockResolvedValue([]),
   forgetComputer: vi.fn(),
+  readComputerSettings: vi.fn(),
+  saveComputerSettings: vi.fn(),
   previewLegacyComputers: vi.fn(),
 }))
 vi.mock("../api", () => ({ api }))
@@ -140,4 +142,66 @@ test("a legacy computer requires a new link and clears secrets on identity chang
   link.value = token.value = "left on page"
   dispose?.()
   expect(link.value + token.value).toBe("")
+})
+
+test("editing a saved computer clears transient credentials when changing relay or closing", async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event("close"))
+  }
+  const host = { id: "pc", name: "Home" }
+  api.savedComputers
+    .mockResolvedValueOnce([host])
+    .mockResolvedValueOnce([{ ...host, name: "Office" }])
+  api.readComputerSettings.mockResolvedValue({
+    name: host.name,
+    relay: "https://relay.test",
+    hasToken: true,
+    revision: "first",
+  })
+  api.saveComputerSettings.mockResolvedValue(undefined)
+  const connectSaved = vi.fn()
+  const root = document.createElement("div")
+  const dispose = pair.mount(root, { connectSaved } as unknown as ToolContext)
+  const edit = () => [...root.querySelectorAll("button")].find(b => b.textContent === "编辑")!.click()
+  await vi.waitFor(() => expect(root.textContent).toContain("Home"))
+  edit()
+  await vi.waitFor(() => expect(document.querySelector("dialog input")).not.toBeNull())
+  const [name, relay, token, clear] = document.querySelectorAll<HTMLInputElement>("dialog input")
+  expect([name.value, relay.value, token.value]).toEqual(["Home", "https://relay.test", ""])
+  name.value = "Office"
+  token.value = "temporary"
+  clear.click()
+  expect(token.value).toBe("")
+  expect(token.disabled).toBe(true)
+  clear.click()
+  token.value = "temporary"
+  relay.value = "https://next.test"
+  relay.dispatchEvent(new Event("input"))
+  expect(token.value).toBe("")
+  expect(clear.closest("label")!.hidden).toBe(true)
+  token.value = "replacement"
+  ;[...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent === "保存")!.click()
+  expect(token.value).toBe("")
+  expect(api.saveComputerSettings).toHaveBeenCalledExactlyOnceWith(
+    host.id,
+    "first",
+    "Office",
+    "https://next.test",
+    "replacement",
+    false,
+  )
+  await vi.waitFor(() => expect(root.textContent).toContain("Office"))
+  edit()
+  await vi.waitFor(() => expect(document.querySelector("dialog input")).not.toBeNull())
+  const pending = document.querySelector<HTMLInputElement>('dialog input[type="password"]')!
+  pending.value = "temporary"
+  dispose?.()
+  expect(pending.value).toBe("")
+  expect(document.querySelector("dialog")).toBeNull()
+  expect(api.saveComputerSettings).toHaveBeenCalledOnce()
+  expect(connectSaved).not.toHaveBeenCalled()
 })

@@ -5,6 +5,7 @@ import { api } from "../api"
 import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
 import { el, errorText } from "../ui"
+import { editComputer } from "./computerSettings"
 import { action, card, confirmAction, field, row } from "./common"
 
 export async function readPairCode(pixels: ImageData) {
@@ -18,6 +19,8 @@ const errors = translatedLabels({
   "vault/invalid": "无法读取已保存的配对。请检查系统凭据及应用数据。",
   "gateway/discovery-unavailable": "无法使用局域网查找，请确认已授权本地网络访问。",
   "gateway/not-found": "未在局域网找到这台电脑，请确认电脑已联网并开启设备配对。",
+  "gateway/settings-changed": "电脑设置已更改，请重新打开编辑窗口。",
+  "gateway/settings-unconfirmed": "无法确认电脑设置已保存，请重新打开并核对。",
   "gateway/in-use": "请先断开与这台电脑的连接。",
   "gateway/save-failed": "配对成功，但本机保存失败。可用「重新连接」在本次启动期间继续使用。",
   "gateway/invalid-relay": "中继地址无效，公网中继需要 HTTPS 或 WSS。",
@@ -97,6 +100,9 @@ export const pair: Tool = {
               el("code", "muted", host.id),
               reconnect(false),
               reconnect(true),
+              action(tr("编辑"), () => {
+                popup = editComputer(host.id, refresh, problem)
+              }),
               forget,
             ),
           )
