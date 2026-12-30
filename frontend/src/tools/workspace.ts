@@ -4,6 +4,7 @@ import { cloudUpload, uploadTarget, type UploadTarget } from "./cloudUpload"
 import { exportSession } from "./archive"
 import { Folder, FolderOpen } from "lucide"
 import { api, rpc, type Session } from "../api"
+import { showPullRequest } from "./pullRequest"
 import { maskSecrets } from "../privacy"
 import type { Tool, ToolContext } from "../shell"
 import type { Workspace } from "../workspaceFeed"
@@ -166,7 +167,10 @@ export const workspaces: Tool = {
         if (archive) buttons.append(action(tr("取消归档"), () => archive.restore(id, () => !page.signal.aborted)))
       } else {
         const pin = archive?.pins.action([id])
-        buttons.append(action(label, () => ctx.openSession(id)))
+        buttons.append(
+          action(label, () => ctx.openSession(id)),
+          action("GitHub PR", () => showPullRequest(id, page.signal)),
+        )
         if (pin)
           buttons.append(
             action(pin.label, async () => {

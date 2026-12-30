@@ -6,6 +6,7 @@ import {
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { subscribe } from "../api"
 import { locale, tr } from "../i18n"
+import { showPullRequest } from "./pullRequest"
 import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
 import { button, copyButton, el, errorText, iconButton } from "../ui"
@@ -91,6 +92,7 @@ export const files: Tool = {
     const tools = row(
       search,
       clear,
+      action("GitHub PR", () => showPullRequest(scope, session.signal)),
       status,
       action(tr("刷新"), () => show(true)),
     )
@@ -100,6 +102,7 @@ export const files: Tool = {
     root.append(head, tools, body)
     const order = new Intl.Collator(locale(), { numeric: true, sensitivity: "accent" })
     let scope = ""
+    let session = new AbortController()
     let parts: string[] = []
     let file = false
     let composing = false
@@ -291,6 +294,8 @@ export const files: Tool = {
       if (event.key === "Enter" && search.value.trim()) show(true)
     }
     void sessionSelect(id => {
+      session.abort()
+      session = new AbortController()
       scope = id
       composing = false
       tools.hidden = !id
@@ -304,6 +309,7 @@ export const files: Tool = {
       })
     return () => {
       disposed = true
+      session.abort()
       stopView?.()
     }
   },

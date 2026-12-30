@@ -1,0 +1,12 @@
+dialog.pull-request { width: min(540px, 94vw); overflow-wrap: anywhere }
+.pull-request :is(h3,p) { margin: 0 }
+.pull-request .muted { color: var(--muted) }
+.pull-request summary { cursor: pointer; color: var(--accent) }
+.pull-request details > * + * { margin-top: 10px }
+.pull-request .pr-code { font: bold 24px monospace; user-select: all }
+.pull-request .pr-details { border-block: 1px solid var(--line); padding-block: 14px }
+.pull-request .pr-details > strong { display: flex; align-items: center; gap: 8px }
+.pull-request [data-state=failed], .pull-request [data-state=closed] { color: var(--danger) }
+.pull-request [data-state=open], .pull-request [data-state=passed] { color: var(--good) }
+.pull-request [data-state=merged] { color: light-dark(#8151bb, #c99dfa) }
+.pull-request .problem:not(:empty) { margin-top: 12px }
