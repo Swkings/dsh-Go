@@ -56,6 +56,7 @@ type RemoteError struct {
 	Message       string
 	endpoint      string
 	createRefused bool
+	retryable     bool
 	missingPreset string
 }
 
@@ -309,7 +310,11 @@ func remoteError(v any) error {
 	if str(problem["code"]) == "" {
 		return errProtocol
 	}
-	return &RemoteError{Code: str(problem["code"]), Message: str(problem["message"]), endpoint: str(obj(problem["details"])["endpoint"])}
+	details := obj(problem["details"])
+	return &RemoteError{
+		Code: str(problem["code"]), Message: str(problem["message"]),
+		endpoint: str(details["endpoint"]), retryable: details["retryable"] == true,
+	}
 }
 
 func obj(v any) object { m, _ := v.(object); return m }

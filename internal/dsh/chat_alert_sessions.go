@@ -1,0 +1,177 @@
+package dsh
+
+import (
+	"context"
+	"sort"
+)
+
+type alertSummary struct {
+	id, parent                  string
+	updated                     int64
+	running, child, blank, cold bool
+}
+
+func alertSummaryOf(row object) alertSummary {
+	updated, _ := integer(row["updatedAt"])
+	return alertSummary{
+		id: str(row["sessionId"]), parent: str(row["parentSessionId"]), updated: updated, running: row["running"] == true,
+		child: row["origin"] == "subagent", blank: row["blank"] == true,
+		cold: row["agentAvailable"] != true && row["projections"] == nil,
+	}
+}
+
+type alertSession struct {
+	known, running, awaiting, pending, child, removed bool
+	historical                                        bool
+	updated                                           int64
+	seen, last, parent                                string
+	read                                              *alertRead
+}
+
+func (s *alertSession) invalidate() {
+	if s.read != nil {
+		s.read.cancel()
+		s.read = nil
+	}
+	s.pending = false
+}
+
+type alertGeneration struct {
+	*alertTracker
+	ctx      context.Context
+	outcomes chan alertOutcome
+	listed   chan []alertSummary
+	dirty    map[string]bool
+	periodic bool
+}
+
+func (g *alertGeneration) session(id string) *alertSession {
+	s := g.sessions[id]
+	if s == nil {
+		s = &alertSession{}
+		g.sessions[id] = s
+	}
+	return s
+}
+
+func (g *alertGeneration) apply(edge alertEdge) {
+	row := edge.row
+	if g.dirty != nil {
+		g.dirty[row.id] = true
+	}
+	s := g.session(row.id)
+	switch edge.kind {
+	case "added":
+		s.removed = false
+		s.child, s.updated, s.parent = row.child, row.updated, row.parent
+	case "removed":
+		s.invalidate()
+		if s.last != "" {
+			g.emit(ChatAlert{Kind: "gone", SessionID: row.id, ID: s.last})
+		}
+		*s = alertSession{removed: true}
+	case "prompt":
+		s.awaiting = true
+	case "status":
+		if s.removed {
+			return
+		}
+		idle := !row.running && (!s.known || s.running || s.awaiting)
+		s.known, s.running, s.awaiting = true, row.running, false
+		if row.running {
+			s.invalidate()
+		} else if idle {
+			g.probe(row.id, s, false)
+		}
+	}
+}
+
+// Read only the summary fields needed for idle reconciliation. A background
+// list must not replace the sidebar's search corpus or subagent routes.
+func (g *alertGeneration) refresh() {
+	g.dirty = make(map[string]bool)
+	go func() {
+		raw, err := g.client.Call(g.ctx, "session/list", object{"_request": object{}})
+		var rows []alertSummary
+		if items, ok := obj(raw)["items"].([]any); err == nil && ok {
+			rows = make([]alertSummary, 0, len(items))
+			for _, v := range items {
+				row := obj(v)
+				if _, ok := row["running"].(bool); ok && str(row["sessionId"]) != "" {
+					rows = append(rows, alertSummaryOf(row))
+				}
+			}
+		}
+		select {
+		case g.listed <- rows:
+		case <-g.ctx.Done():
+		}
+	}()
+}
+
+func (g *alertGeneration) reconcile(rows []alertSummary) {
+	dirty := g.dirty
+	g.dirty = nil
+	if rows == nil {
+		return
+	}
+	computer := g.client.paired || g.client.tunnel != nil
+	var cold []alertSummary
+	for _, row := range rows {
+		s := g.session(row.id)
+		if dirty[row.id] {
+			// A newer status takes precedence, but carries no ancestry.
+			if row.child && !s.removed {
+				s.child, s.parent = true, row.parent
+				s.invalidate()
+			}
+			continue
+		}
+		if s.removed || g.periodic && (s.running || s.pending || s.read != nil) {
+			continue
+		}
+		missed := s.running || s.pending || s.awaiting || !row.blank && g.seeded && (!s.known || row.updated > s.updated)
+		s.known, s.running, s.child, s.updated, s.parent = true, row.running, row.child, row.updated, row.parent
+		s.awaiting = false
+		if row.running || row.child {
+			s.invalidate()
+		} else if missed {
+			g.probe(row.id, s, false)
+		} else if computer && !row.blank && row.cold {
+			if !g.seeded {
+				s.historical = true
+			}
+			cold = append(cold, row)
+		}
+	}
+	// A second DSH process can finish without a live edge or timestamp change.
+	// The first cut of existing cold sessions is only a baseline.
+	sort.Slice(cold, func(i, j int) bool { return cold[i].updated > cold[j].updated })
+	for _, row := range cold[:min(5, len(cold))] {
+		s := g.sessions[row.id]
+		g.probe(row.id, s, s.historical)
+	}
+	g.periodic, g.seeded = true, true
+}
+
+func (t *alertTracker) root(id string) string {
+	visited := map[string]bool{}
+	current := id
+	for !visited[current] {
+		visited[current] = true
+		var parent string
+		if s := t.sessions[current]; s != nil && s.child {
+			parent = s.parent
+		} else if s == nil || !s.known {
+			parent = t.client.route(current).parent
+		}
+		if parent == "" {
+			if current == id {
+				return ""
+			}
+			return current
+		}
+		current = parent
+	}
+	return ""
+}

@@ -31,6 +31,7 @@ type mux struct {
 	streams        map[string]*subscription
 	pending        map[string]pendingRequest
 	attentionWake  chan struct{}
+	alertFeeds     map[*alertFeed]struct{}
 	cordisWake     chan struct{}
 	pluginsWake    chan struct{}
 	fullAttachment *bool // protected by Client.mu and scoped to this connection

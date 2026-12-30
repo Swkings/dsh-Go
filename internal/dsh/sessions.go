@@ -280,6 +280,14 @@ func (c *Client) PreparePrompt(id, text, requestID string, images []Image, recei
 			request["mode"] = delivery
 		}
 		_, err := c.Call(ctx, method, object{"request": request})
+		if err == nil && child.parent == "" {
+			c.mu.Lock()
+			m := c.mux
+			c.mu.Unlock()
+			if m != nil {
+				m.alertEdge(alertEdge{kind: "prompt", row: alertSummary{id: id}})
+			}
+		}
 		return err
 	}, nil
 }

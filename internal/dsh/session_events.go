@@ -95,9 +95,22 @@ func (m *mux) notifyAttentionLocked() {
 	}
 }
 
-// A snapshot and its invalidation signal must refer to the same pending set.
-// The UI owns ancestry; these IDs must still address the exact waiting chat.
 func (m *mux) sessionAttention() (map[string]string, <-chan struct{}, <-chan time.Time) {
+	var pending map[string]string
+	changed, due := m.visibleRequests(func(_ string, r pendingRequest) {
+		if pending == nil {
+			pending = make(map[string]string)
+		}
+		if prior := pending[r.SessionID]; prior == "" || prior == "question" || r.attention == "approval" {
+			pending[r.SessionID] = r.attention
+		}
+	})
+	return pending, changed, due
+}
+
+// A snapshot and its invalidation signal must refer to the same pending set.
+// The sidebar groups by session, but alerts need individual occurrences.
+func (m *mux) visibleRequests(visit func(string, pendingRequest)) (<-chan struct{}, <-chan time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.attentionWake == nil {
@@ -105,24 +118,18 @@ func (m *mux) sessionAttention() (map[string]string, <-chan struct{}, <-chan tim
 	}
 	now := time.Now()
 	var next time.Time
-	var pending map[string]string
-	for _, r := range m.pending {
+	for id, r := range m.pending {
 		if r.visibleAt.After(now) {
 			if next.IsZero() || r.visibleAt.Before(next) {
 				next = r.visibleAt
 			}
 			continue
 		}
-		if pending == nil {
-			pending = make(map[string]string)
-		}
-		if prior := pending[r.SessionID]; prior == "" || prior == "question" || r.attention == "approval" {
-			pending[r.SessionID] = r.attention
-		}
+		visit(id, r)
 	}
 	var due <-chan time.Time
 	if !next.IsZero() {
 		due = time.After(time.Until(next))
 	}
-	return pending, m.attentionWake, due
+	return m.attentionWake, due
 }

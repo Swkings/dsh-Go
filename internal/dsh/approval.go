@@ -89,11 +89,20 @@ func (m *mux) hostEvent(ctx context.Context, frame object) {
 		case frame["event"] == "agent-preset/selected" && e.SessionID != "":
 			e.Type = "commands"
 		case frame["event"] == "api-session/added", frame["event"] == "api-session/removed":
+			if frame["event"] == "api-session/added" {
+				row := alertSummaryOf(obj(args[0]))
+				m.alertEdge(alertEdge{kind: "added", row: row})
+			} else {
+				m.alertEdge(alertEdge{kind: "removed", row: alertSummary{id: e.SessionID}})
+			}
 			// Re-read session/list for subagent routing and search projections.
 			e = Event{Type: "sessions"}
 		case frame["event"] == "api-session/status" && len(args) > 1:
 			e.Type = "status"
 			e.Running = args[1] == true
+			if _, ok := args[1].(bool); ok {
+				m.alertEdge(alertEdge{kind: "status", row: alertSummary{id: e.SessionID, running: e.Running}})
+			}
 		case frame["event"] == "api-session/error" && len(args) > 1:
 			e.Type = "error"
 			e.Text = str(args[1])
