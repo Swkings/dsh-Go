@@ -28,6 +28,9 @@ type Button struct {
 
 type Input struct {
 	ID, Name, Content, Button string
+	ChatID                    string   `json:",omitempty"`
+	CharacterName             string   `json:",omitempty"`
+	PersonaName               string   `json:",omitempty"`
 	MessageReceived           bool     `json:",omitempty"`
 	MessageSent               bool     `json:",omitempty"`
 	Buttons                   []Button `json:",omitempty"`

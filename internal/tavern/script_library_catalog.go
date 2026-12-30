@@ -25,6 +25,7 @@ type Script struct {
 	Digest         string         `json:"digest"`
 	ReplyAvailable bool           `json:"replyAvailable,omitempty"`
 	SentAvailable  bool           `json:"sentAvailable,omitempty"`
+	characterName  string
 }
 
 type ScriptButton struct {
@@ -157,6 +158,7 @@ func (l *Library) chatScripts(cardID, id, characterID string, t tree) (ScriptCat
 		}
 		out.Issues = append(out.Issues, preset.Scripts.Issues...)
 	}
+	var characterName string
 	if characterID == "" && t[0].Group == nil {
 		characterID = cardID
 	}
@@ -178,6 +180,9 @@ func (l *Library) chatScripts(cardID, id, characterID string, t tree) (ScriptCat
 			if data == nil {
 				return ScriptCatalog{}, errCard
 			}
+		}
+		if t[0].Group == nil && characterID == cardID {
+			characterName, _ = data["name"].(string)
 		}
 		out.collect(extensionScripts(data), "character", characterID)
 	}
@@ -205,6 +210,7 @@ func (l *Library) chatScripts(cardID, id, characterID string, t tree) (ScriptCat
 			out.Issues = append(out.Issues, ScriptIssue{s.Source, s.ID, "nativeRuntimeSkipped"})
 			continue
 		}
+		s.characterName = characterName
 		s.Digest = s.digest(cardID, id, branch)
 		available = append(available, s)
 	}
@@ -214,7 +220,8 @@ func (l *Library) chatScripts(cardID, id, characterID string, t tree) (ScriptCat
 
 func (s Script) digest(cardID, id string, branch [32]byte) string {
 	s.Digest = ""
-	return fmt.Sprintf("%x", sha256.Sum256(encoded([]any{cardID, id, branch, s})))
+	// Unlike persona selection, a card rename does not change the chat tree.
+	return fmt.Sprintf("%x", sha256.Sum256(encoded([]any{cardID, id, branch, s, s.characterName})))
 }
 
 // Match only the complete SPreset bootstrap recognized by the Dart runtime.

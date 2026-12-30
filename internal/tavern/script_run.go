@@ -39,6 +39,7 @@ func (t tree) scriptSnapshot(s Script, key scriptSelection) (scriptvm.Input, err
 
 func (s Script) withSource(in scriptvm.Input) scriptvm.Input {
 	in.ID, in.Name, in.Content = s.ID, s.Name, s.Content
+	in.CharacterName = s.characterName
 	// The helper reads the owner's whole declaration. Visibility and button
 	// enablement remain independent host-side checks for each press.
 	for _, button := range s.Buttons {
@@ -56,6 +57,7 @@ func (t tree) scriptContext(key scriptSelection) (scriptvm.Input, error) {
 	}
 	in := scriptvm.Input{
 		Button:          key.button,
+		PersonaName:     t[0].prompts().Persona.Name,
 		MessageReceived: key.reply != "", MessageSent: key.sent != "",
 		Variables: variables, Messages: []scriptvm.Message{},
 	}
@@ -70,6 +72,10 @@ func (t tree) scriptContext(key scriptSelection) (scriptvm.Input, error) {
 			}
 			in.Messages = append(in.Messages, scriptvm.Message{Name: n.text("name"), Role: role, Message: n.text("mes")})
 		}
+	}
+	// The canvas takes the chat ID from the first message, never the header.
+	if len(in.Messages) > 0 {
+		in.ChatID = key.chat
 	}
 	return in, nil
 }

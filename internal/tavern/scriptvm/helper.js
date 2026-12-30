@@ -198,8 +198,22 @@
     "GENERATION_STARTED", "GENERATION_AFTER_COMMANDS", "GENERATION_STOPPED", "GENERATION_ENDED", "CHAT_CHANGED",
     "SETTINGS_UPDATED", "OAI_PRESET_CHANGED_AFTER",
   ]) tavern_events[key] = key
+  let snapshot = input
+  const getCurrentCharacterName = () => snapshot.CharacterName || null
+  const getCurrentPersonaName = () => snapshot.PersonaName || null
+  const getCurrentChatId = () => snapshot.ChatID
   const SillyTavern = {
-    getContext: () => SillyTavern,
+    getContext: () => SillyTavern, getCurrentChatId,
+    get chatId() { return getCurrentChatId() },
+    get name1() {
+      const persona = getCurrentPersonaName()
+      if (persona) return persona
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i].role === "user" && rows[i].name) return rows[i].name
+      }
+      return "User"
+    },
+    get name2() { return getCurrentCharacterName() || undefined },
     eventTypes: tavern_events, event_types: tavern_events,
     variables: {
       local: { get: name => Object.hasOwn(variables, name) ? clone(variables[name]) : undefined },
@@ -223,10 +237,14 @@
     getButtonEvent, eventOnButton, eventOn, eventOnce, eventMakeFirst, eventMakeLast,
     eventRemoveListener, eventClearEvent, eventClearListener, eventClearAll, eventEmit, eventEmitAndWait, tavern_events,
     getChatMessages, getLastMessageId, getContext: SillyTavern.getContext,
+    getCurrentCharacterName, getCurrentPersonaName,
     getVariables, replaceVariables, updateVariablesWith, insertVariables, insertOrAssignVariables, deleteVariable,
     triggerSlash, toastr,
   }
   Object.assign(globalThis, TavernHelper, { $, TavernHelper, SillyTavern, window: globalThis })
+  for (const key of ["name1", "name2"]) {
+    Object.defineProperty(globalThis, key, { configurable: true, get: () => SillyTavern[key] })
+  }
   const AsyncFunction = (async () => {}).constructor
   // Only the host holds this closure. No global dispatch hook is installed.
   const dispatch = async argument => {
@@ -241,11 +259,11 @@
       button = Button
     } else if (Listen) {
       // Only the host can advance the snapshot after a new reviewed receipt.
-      const next = parse(argument)
-      rows = next.Messages || []
-      variables = next.Variables || {}
-      received = next.MessageReceived
-      sent = next.MessageSent
+      snapshot = parse(argument)
+      rows = snapshot.Messages || []
+      variables = snapshot.Variables || {}
+      received = snapshot.MessageReceived
+      sent = snapshot.MessageSent
       button = ""
     }
     const event = sent ? "MESSAGE_SENT" : received ? "MESSAGE_RECEIVED" : ""
