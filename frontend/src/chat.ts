@@ -96,6 +96,7 @@ export class Chat {
   private questionDrafts = new Map<string, QuestionDraft>()
   private updateQuestions = () => this.composer.setQuestions(pendingQuestions(this.requests))
   private drafts = new Map<string, Draft>()
+  private draftScope = Symbol()
   private welcome = el("div", "new-chat")
   private choices = el("div", "new-chat-choices")
   private starters = new ChatStarters(this.welcome, (text, custom) => {
@@ -245,6 +246,7 @@ export class Chat {
 
   // A call handles document visibility itself. Navigation always hangs up.
   hideDocument() {
+    this.retireSubmission()
     this.runningStatus.suspend(true)
     this.panels.close()
     this.settleSnapshot("")
@@ -473,6 +475,7 @@ export class Chat {
 
   open(id: string) {
     if (this.active !== id) {
+      this.retireSubmission()
       this.show(id)
       void this.watch(id)
     } else if (!id) this.store?.select("")
@@ -534,6 +537,7 @@ export class Chat {
   }
 
   remoteWorkspace(remote: boolean) {
+    this.retireSubmission()
     this.recent?.registry(null)
     this.composer.setRecent(remote ? "" : undefined)
     this.recent = remote
@@ -543,6 +547,7 @@ export class Chat {
   }
 
   setWorkspace(id: string, label: string, pending = false) {
+    if (!this.active && (id !== this.workspaceID || pending !== this.workspacePending)) this.retireSubmission()
     if (!this.active && id !== this.workspaceID)
       this.call?.stop(tr("通话已结束。对话状态发生变化，请核对消息后再试。"))
     this.workspaceID = id
@@ -555,27 +560,39 @@ export class Chat {
     }
   }
 
-  private async createFor(input: Draft, connection: string) {
+  private retireSubmission() {
+    this.draftScope = Symbol()
+    const draft = this.drafts.get("")
+    if (!draft?.sending || draft.delivering) return
+    // The old Composer.perform still owns its error and busy flag. Let the user
+    // edit or resubmit immediately, even before the old create has settled.
+    const next = Object.assign(new Draft(), draft, { sending: false, requestID: "" })
+    this.drafts.set("", next)
+    this.options.bind(next, false)
+    this.composer.fill(next, true)
+  }
+
+  private submission(input: Draft) {
+    const scope = this.draftScope
+    return (id: string) =>
+      scope === this.draftScope &&
+      this.active === id &&
+      this.drafts.get(id) === input &&
+      !this.root.hidden &&
+      !document.hidden
+  }
+
+  private async createFor(input: Draft, connection: string, current: (id: string) => boolean) {
     const folder = this.folder?.target
     let workspace = this.workspaceID
     const remote = !workspace && !input.cwd ? this.recent : undefined
     if (remote) {
       workspace = await remote.destination()
-      if (
-        this.recent !== remote ||
-        this.active ||
-        this.drafts.get("") !== input ||
-        this.workspaceID ||
-        input.cwd ||
-        this.workspacePending ||
-        folder !== this.folder?.target ||
-        this.root.hidden ||
-        document.hidden
-      )
+      if (!current("") || input.cwd || this.workspacePending || folder !== this.folder?.target)
         throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
     }
     const result = await api.createNewChat(connection, input.cwd, workspace, input.setup?.preset || "")
-    if (this.drafts.get("") !== input) return
+    if (!current("")) throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
     const id = result.sessionId
     if (folder !== this.folder?.target)
       throw new Error(tr("会话已创建，但文件夹选择已变更。草稿未发送，请检查会话列表。"))
@@ -588,10 +605,8 @@ export class Chat {
     this.drafts.set(id, input)
     this.store?.change("", "")
     this.store?.change(id, input.text, input.setup)
-    if (!this.active) {
-      this.show(id)
-      void this.watch(id)
-    }
+    this.show(id)
+    void this.watch(id)
     if (this.active === id && (result.workspaceFallback || result.usedPreset)) {
       const messages = []
       if (result.workspaceFallback) messages.push(tr("工作区已删除，新对话使用原工作目录。"))
@@ -608,12 +623,10 @@ export class Chat {
     return id
   }
 
-  private async prepare(input: Draft, connection: string) {
+  private async prepare(input: Draft, connection: string, current: (id: string) => boolean) {
     const configured = !!input.setup
-    const id = this.active || (await this.createFor(input, connection))
-    if (!id || !configured) return id
-    const current = () =>
-      this.active === id && this.drafts.get(id) === input && !this.root.hidden && !document.hidden
+    const id = this.active || (await this.createFor(input, connection, current))
+    if (!configured) return id
     const save = async () => {
       if (this.drafts.get(id) !== input) return
       this.store?.change(id, input.text, input.setup)
@@ -624,18 +637,17 @@ export class Chat {
     // retry must resume at the first unconfirmed option, never recreate it.
     await this.flushDrafts()
     try {
-      if (current() && input.setup?.permission) {
+      if (current(id) && input.setup?.permission) {
         const { permission, ...remaining } = input.setup
         await api.applyChatOption(connection, id, { permission })
         input.setup = remaining.model ? remaining : undefined
         await save()
       }
-      if (current() && input.setup?.model) {
+      if (current(id) && input.setup?.model) {
         await api.applyChatOption(connection, id, input.setup)
         input.setup = undefined
         await save()
       }
-      if (!current()) throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
       return id
     } finally {
       this.refresh()
@@ -654,45 +666,29 @@ export class Chat {
     let id = this.active
     const folder = this.folder?.target
     if (choice.kind === "app") {
+      this.composer.lockQuote(input)
       this.appCommand!(choice.name)
     } else {
+      const current = this.submission(input)
       let scope = this.scope
       line = await confirmCommand(choice.name, line)
-      if (!line) return false
-      if (
-        scope !== this.scope ||
-        folder !== this.folder?.target ||
-        this.active !== id ||
-        this.drafts.get(id) !== input ||
-        this.root.hidden ||
-        document.hidden
-      )
-        return false
+      if (!line || scope !== this.scope || folder !== this.folder?.target || !current(id)) return false
       if (!id || input.setup) {
         const configured = !!input.setup
-        const workspace = this.workspaceID
         const connection = await api.promptConnection()
-        if (
-          this.root.hidden ||
-          document.hidden ||
-          this.drafts.get(id) !== input ||
-          this.active !== id ||
-          (!id && (workspace !== this.workspaceID || folder !== this.folder?.target))
-        )
-          return false
-        const created = await this.prepare(input, connection)
+        if (!current(id) || (!id && folder !== this.folder?.target)) return false
+        id = await this.prepare(input, connection, current)
         if (!configured) this.refresh()
-        if (!created || created !== this.active || this.root.hidden || document.hidden) return false
-        id = created
+        if (!current(id)) return false
         // session/create returns before the initial session/follow snapshot.
         scope = this.scope || (await this.snapshot)
       }
-      if (!scope || this.scope !== scope || this.active !== id || document.hidden || input.quote) return false
+      if (!scope || this.scope !== scope || !current(id) || input.quote) return false
       this.composer.lockQuote(input)
       const compact = this.cloud && line.trim() === "/compact" ? await this.compaction.start() : "unsupported"
       if (compact === "retain" || compact === "idle") return false
       if (compact === "unsupported") {
-        if (this.scope !== scope || this.active !== id || this.root.hidden || document.hidden) return false
+        if (this.scope !== scope || !current(id)) return false
         const result = await executeCommand(id, scope, line)
         if (this.scope === scope && id === this.active) {
           if (result.commandId) this.history.commands.acknowledge(this.history.root, choice.name, result)
@@ -768,24 +764,13 @@ export class Chat {
             current: () => this.active === current && this.scope === scope && this.drafts.get(current) === input,
           }
         : undefined
-    const workspace = this.workspaceID
+    const owns = this.submission(input)
     const folder = this.folder?.target
     const connection = input.files.length || input.setup || !current ? await api.promptConnection() : ""
-    if (
-      this.root.hidden ||
-      document.hidden ||
-      this.drafts.get(current) !== input ||
-      this.active !== current ||
-      (!current && (workspace !== this.workspaceID || folder !== this.folder?.target))
-    )
+    if (!owns(current) || (!current && folder !== this.folder?.target))
       throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
-    const id = await this.prepare(input, connection)
-    if (!id) return
-    if (
-      quote !== input.quote ||
-      !input.requestID ||
-      (quote && (this.active !== id || this.drafts.get(id) !== input || this.root.hidden || document.hidden))
-    )
+    const id = await this.prepare(input, connection, owns)
+    if (!owns(id) || quote !== input.quote || !input.requestID)
       throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
     this.composer.lockQuote(input)
     try {

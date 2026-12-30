@@ -179,24 +179,126 @@ it("仅选预设时创建后仍通过原连接代次发送纯文本", async () =
   expect(api.send).not.toHaveBeenCalled()
 })
 
-it("新建返回前离开，原文与剩余设置跟随创建结果，不抢切会话", async () => {
-  let created!: (result: { sessionId: string }) => void
-  api.createNewChat.mockReturnValueOnce(new Promise<{ sessionId: string }>(resolve => (created = resolve)))
-  await start()
-  await vi.waitFor(() => expect(api.createNewChat).toHaveBeenCalledOnce())
+it.each([{ id: "", text }, initial, { id: "", text: "/plan off" }])(
+  "新建返回前离开，保留两边的草稿与首发设置 %j",
+  async draft => {
+    let created!: (result: { sessionId: string }) => void
+    api.createNewChat.mockReturnValueOnce(new Promise<{ sessionId: string }>(resolve => (created = resolve)))
+    await start(draft)
+    await vi.waitFor(() => expect(api.createNewChat).toHaveBeenCalledOnce())
+    chat.open("other")
+    input.value = "另一条草稿"
+    input.dispatchEvent(new Event("input"))
+    created({ sessionId: "new" })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await chat.flushDrafts()
+    expect(chat.sessionID).toBe("other")
+    expect(input.value).toBe("另一条草稿")
+    expect(api.applyChatOption).not.toHaveBeenCalled()
+    expect(api.saveDrafts).toHaveBeenCalledExactlyOnceWith("owner", [{ id: "other", text: "另一条草稿" }])
+    chat.open("new")
+    expect(input.value).toBe("")
+    chat.open("")
+    expect(input.value).toBe(draft.text)
+    noDelivery()
+  },
+)
+
+it.each([text, "/plan off"])("核对主机时切走再切回，原提交不创建会话 %s", async line => {
+  let ready!: (connection: string) => void
+  api.promptConnection.mockReturnValueOnce(new Promise<string>(resolve => (ready = resolve)))
+  await start({ id: "", text: line })
+  await vi.waitFor(() => expect(api.promptConnection).toHaveBeenCalledOnce())
   chat.open("other")
-  created({ sessionId: "new" })
-  await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
-  expect(chat.sessionID).toBe("other")
-  expect(input.value).toBe("")
-  expect(api.applyChatOption).not.toHaveBeenCalled()
-  expect(api.saveDrafts.mock.lastCall![1]).toContainEqual({ id: "new", text, setup: { ...permission, ...model } })
-  chat.open("new")
-  expect(input.value).toBe(text)
+  chat.open("")
+  ready("generation")
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(api.createNewChat).not.toHaveBeenCalled()
+  expect(input.value).toBe(line)
+  expect(input.readOnly).toBe(false)
   noDelivery()
 })
 
-it.each(["主机", "会话"])("权限回执前切换%s，迟到结果不继续应用模型或发送", async target => {
+it.each(["远程工作区", "创建", "隐藏文档", "离开页面", "工作区切回", "页面已隐藏"])(
+  "离开新对话后收到迟到结果，保留草稿并停止投递 · %s",
+  async step => {
+    let ready!: () => void
+    const wait = new Promise<void>(resolve => (ready = resolve))
+    api.createNewChat.mockReturnValueOnce(wait.then(() => ({ sessionId: "late" })))
+    await start({ id: "", text }, "", false)
+    const remote = step === "远程工作区" ? chat.remoteWorkspace(true) : undefined
+    remote?.sessions([])
+    const destination = remote && vi.spyOn(remote, "destination")
+    input.form!.requestSubmit()
+    await vi.waitFor(() => expect(destination ?? api.createNewChat).toHaveBeenCalledOnce())
+    if (step === "隐藏文档") chat.hideDocument()
+    else if (step === "页面已隐藏") chat.root.hidden = true
+    else if (step === "离开页面") chat.leaveForeground()
+    else if (step === "工作区切回") {
+      chat.setWorkspace("other", "Other")
+      chat.setWorkspace("", "")
+    } else {
+      chat.open("other")
+      chat.open("")
+    }
+    chat.enterForeground()
+    remote?.registry(recentSpaces)
+    ready()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(api.createNewChat).toHaveBeenCalledTimes(remote ? 0 : 1)
+    expect(chat.sessionID).toBe("")
+    expect(input.readOnly).toBe(false)
+    expect(input.value).toBe(text)
+    await chat.flushDrafts()
+    expect(api.saveDrafts).not.toHaveBeenCalled()
+    noDelivery()
+  },
+)
+
+it.each([true, false])("切回后再次首发，旧创建成功 %s 不得解除新提交的忙态或消费设置", async success => {
+  let finish!: () => void
+  let second!: () => void
+  api.createNewChat.mockReturnValueOnce(
+    new Promise((resolve, reject) => {
+      finish = () => (success ? resolve({ sessionId: "late" }) : reject(new Error("old creation failed")))
+    }),
+  )
+  api.createNewChat.mockReturnValueOnce(new Promise(resolve => (second = () => resolve({ sessionId: "next" }))))
+  await start()
+  await vi.waitFor(() => expect(api.createNewChat).toHaveBeenCalledOnce())
+  chat.open("other")
+  chat.open("")
+  expect(input.readOnly).toBe(false)
+  input.value = "新内容"
+  input.dispatchEvent(new Event("input"))
+  input.form!.requestSubmit()
+  await vi.waitFor(() => expect(api.createNewChat).toHaveBeenCalledTimes(2))
+  expect(api.createNewChat).toHaveBeenLastCalledWith("generation", "", "", "minimal")
+  finish()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(chat.sessionID).toBe("")
+  expect(input.readOnly).toBe(true)
+  expect(input.value).toBe("新内容")
+  expect(chat.root.querySelector(".composer .problem")!.textContent).toBe("")
+  expect(api.applyChatOption).not.toHaveBeenCalled()
+  noDelivery()
+  second()
+  await vi.waitFor(() => expect(input.value).toBe(""))
+  expect(api.applyChatOption.mock.calls).toEqual([
+    ["generation", "next", permission],
+    ["generation", "next", model],
+  ])
+  expect(api.sendWithFiles).toHaveBeenCalledExactlyOnceWith(
+    "generation",
+    "next",
+    "新内容",
+    expect.any(String),
+    [],
+    [],
+  )
+})
+
+it.each(["主机", "会话", "会话并切回"])("权限回执前切换%s，迟到结果不继续应用模型或发送", async target => {
   let confirm!: () => void
   api.applyChatOption.mockReturnValueOnce(new Promise<void>(resolve => (confirm = resolve)))
   await start()
@@ -205,10 +307,16 @@ it.each(["主机", "会话"])("权限回执前切换%s，迟到结果不继续�
   chat.open(target === "主机" ? "new" : "other")
   input.value = "另一条草稿"
   input.dispatchEvent(new Event("input"))
+  if (target === "会话并切回") chat.open("new")
   refresh.mockClear()
   confirm()
   await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
   expect(api.applyChatOption).toHaveBeenCalledOnce()
+  if (target === "会话并切回") {
+    expect(input.value).toBe(text)
+    expect(api.saveDrafts.mock.lastCall![1]).toContainEqual({ id: "new", text, setup: model })
+    chat.open("other")
+  }
   expect(input.value).toBe("另一条草稿")
   noDelivery()
   await chat.flushDrafts()
