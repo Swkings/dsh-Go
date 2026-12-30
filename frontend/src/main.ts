@@ -7,6 +7,7 @@ import { Events, System } from "@wailsio/runtime"
 import { RefreshCw, Unplug } from "lucide"
 import { SetNativeLabels } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { api } from "./api"
+import { watchHomeShortcuts } from "./iosShortcuts"
 import { watchReplayOpen } from "./replayOpen"
 import { AutoResume } from "./autoResume"
 import { Chat } from "./chat"
@@ -45,6 +46,7 @@ let page = ""
 let dispose: void | (() => void)
 let toolPage: HTMLElement | undefined
 let switching = false
+let shortcuts: ReturnType<typeof watchHomeShortcuts> | undefined
 let showReplay: ReturnType<typeof watchReplayOpen> | undefined
 
 const startup = new StartupSession(id => {
@@ -58,10 +60,14 @@ const history = new SessionList(
     chat.setReplyIndex(replies.index, history.sessionIDs)
     updateTitle()
     startup.sessionsReady()
+    shortcuts?.publish(true)
   },
   (id, label, pending) => {
     chat.setWorkspace(id, label, pending)
-    if (!pending && workspaces.loaded) startup.workspaceReady()
+    if (!pending && workspaces.loaded) {
+      startup.workspaceReady()
+      shortcuts?.publish()
+    }
   },
   scope => {
     if (page !== "chat") open("chat")
@@ -69,7 +75,10 @@ const history = new SessionList(
   },
 )
 const workspaces = new WorkspaceFeed(
-  (pinned, archived) => history.organize(pinned, archived),
+  (pinned, archived) => {
+    history.organize(pinned, archived)
+    shortcuts?.publish()
+  },
   spaces => {
     history.workspace.setWorkspaces(spaces)
     if (workspaces.loaded) history.recent?.registry(spaces)
@@ -229,6 +238,7 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   const owner = generation
   const archive = canChat ? new SessionArchive(() => owner === generation && !switching) : undefined
   history.workspace.localMobile = localMobile
+  shortcuts?.bind(canChat)
   history.recent = chat.remoteWorkspace(canChat && !localHost)
   history.reset(canChat, archive)
   workspaces.reset(canChat, archive)
@@ -273,6 +283,7 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
     switching = false
     if (mobile) openCompanion()
     showReplay?.()
+    void shortcuts?.resume()
   }
 }
 
@@ -293,7 +304,10 @@ function openCompanion() {
 
 function open(id: string, sessionID?: string, relabel = false) {
   // Opening the manual connection page (pairing, SSH, cloud) is part of startup.
-  if (canChat && !switching) startup.cancel()
+  if (canChat && !switching) {
+    startup.cancel()
+    shortcuts?.cancel()
+  }
   // Keep a partially entered launch link in the existing connection form.
   const connecting = mobile && id === "companion" && page === "chat" && !canChat && toolPage
   dispose?.()
@@ -456,6 +470,18 @@ if (mobile && !ohos && System.IsAndroid()) {
       if (current()) openSession(sessionID)
       return
     }
+  })
+} else if (mobile && !ohos) {
+  shortcuts = watchHomeShortcuts({
+    chat,
+    history,
+    busy: () => switching,
+    organized: () => workspaces.loaded && !history.workspace.pending,
+    connectPage: () => {
+      if (page && page !== "chat") open("chat")
+    },
+    openSession,
+    cancelStartup: startup.cancel,
   })
 }
 if (ohos)

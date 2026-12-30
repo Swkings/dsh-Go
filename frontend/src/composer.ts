@@ -347,6 +347,10 @@ export class Composer {
     this.resize()
   }
 
+  openVoiceInput() {
+    this.microphone.click()
+  }
+
   submitDraft() {
     this.submit.form!.requestSubmit()
   }

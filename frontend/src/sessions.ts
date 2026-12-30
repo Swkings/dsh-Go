@@ -242,10 +242,21 @@ export class SessionList {
     return this.rows.find(s => s.sessionId === this.active)
   }
 
+  get recentChats() {
+    return this.rows
+      .filter(row => !row.internal && row.origin !== "side" && this.restorable(row))
+      .slice(0, 2)
+      .map(row => ({ id: row.sessionId, title: row.title.trim() || tr("未命名对话") }))
+  }
+
   canRestore(id: string) {
     const row = this.rows.find(row => row.sessionId === id)
+    return !!row && this.restorable(row)
+  }
+
+  private restorable(row: Session) {
+    const id = row.sessionId
     return (
-      !!row &&
       !row.blank &&
       row.origin !== "subagent" &&
       !this.archived.has(id) &&

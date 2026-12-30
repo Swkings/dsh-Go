@@ -196,6 +196,18 @@ export class Chat {
     )
   }
 
+  get draftsReady() {
+    return this.store?.ready
+  }
+
+  get calling() {
+    return !!this.call
+  }
+
+  openVoiceInput() {
+    if (!this.root.hidden && !this.active && !this.call) this.composer.openVoiceInput()
+  }
+
   get sessionID() {
     return this.active
   }
