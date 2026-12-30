@@ -20,9 +20,11 @@ test("ArkWeb offers pairing and legacy computer checks without desktop controls 
   try {
     const ctx = { open: vi.fn(), connectPair: vi.fn() }
     const page = connectPage(ctx as unknown as ToolContext, true)
-    expect(page.textContent).not.toMatch(/连接这台电脑|管理本机引擎|云端主机/)
+    expect(page.textContent).not.toMatch(/连接这台电脑|管理本机引擎/)
     ;[...page.querySelectorAll("button")].find(b => b.textContent === "配对电脑")!.click()
     expect(ctx.open).toHaveBeenCalledExactlyOnceWith("pair")
+    page.querySelector<HTMLButtonElement>(".connect-cloud")!.click()
+    expect(ctx.open).toHaveBeenLastCalledWith("cloudAccount")
     const root = document.createElement("div")
     const dispose = pair.mount(root, ctx as unknown as ToolContext)
     expect(root.textContent).toContain("核对旧版电脑")

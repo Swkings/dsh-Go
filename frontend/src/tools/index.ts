@@ -69,6 +69,8 @@ export const tools: Tool[] = ohos
       pair,
       ssh,
       speech,
+      cloudAccount,
+      backups,
       pairedAgents,
       pairedHive,
       workspaces,

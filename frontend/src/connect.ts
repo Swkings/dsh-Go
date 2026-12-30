@@ -4,7 +4,6 @@ import type { ToolContext } from "./shell"
 import { button, el, errorText, icon, iconButton } from "./ui"
 
 export function connectPage(ctx: ToolContext, mobile = false, mobileEngine = false) {
-  const ohos = import.meta.env.MODE === "ohos"
   const page = el("section", "connect-page")
   const content = el("div", "connect-content")
   const intro = el("div", "connect-intro")
@@ -53,7 +52,7 @@ export function connectPage(ctx: ToolContext, mobile = false, mobileEngine = fal
   content.append(mobile ? pair : local, el("div", "separator", tr("或使用启动链接")))
   content.append(form, privacy, status)
   if (!mobile) content.append(pair)
-  if (!ohos) content.append(cloud)
+  content.append(cloud)
   if (!mobile || mobileEngine) content.append(manage)
   page.append(content)
 
