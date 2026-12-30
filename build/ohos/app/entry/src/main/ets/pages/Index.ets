@@ -8,6 +8,7 @@ import { DocumentShare } from '../DocumentShare';
 import { DraftChannel } from '../DraftChannel';
 import { DocumentExport } from '../DocumentExport';
 import { DocumentRecord } from '../DocumentRecord';
+import { DocumentVoice } from '../DocumentVoice';
 import { DocumentWidget } from '../DocumentWidget';
 import { SecretVault } from '../SecretVault';
 import { allowDocument, DocumentBridge, PROXY_PERMISSION, RETIRE_WINDOW } from '../DocumentBridge';
@@ -28,7 +29,8 @@ struct Index {
         engine.open(this.context, listener),
     (): string => this.controller.getUrl(),
     (script: string): Promise<string> => this.controller.runJavaScript(script),
-    (): void => { this.unavailable = true; });
+    (): void => { this.unavailable = true; },
+    (send: (value: string) => void): Channel => new DocumentVoice(this.context, send));
   private retire = (): void => {
     this.bridge.dispose();
     try {

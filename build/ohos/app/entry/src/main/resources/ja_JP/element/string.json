@@ -1,6 +1,6 @@
 {
   "string": [
-    {"name": "mic_reason", "value": "録音を開始したときの音声入力に使用します。"},
+    {"name": "mic_reason", "value": "ご自身で開始した音声入力と通話に使用します。許可した場合のみバックグラウンドで通話を継続します。"},
     {"name": "bridge_unavailable", "value": "HarmonyOS アプリと通信できません。アプリを開き直してください。 (ohos/bridge-unavailable)"},
     {"name": "reload_discard_drafts", "value": "下書きを破棄して再読み込み"}
   ]

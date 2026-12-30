@@ -1,6 +1,6 @@
 {
   "string": [
-    {"name": "mic_reason", "value": "직접 녹음을 시작할 때 음성 입력에 사용합니다."},
+    {"name": "mic_reason", "value": "직접 시작한 음성 입력과 통화에 사용합니다. 동의한 경우에만 백그라운드에서 통화가 계속됩니다."},
     {"name": "bridge_unavailable", "value": "HarmonyOS 앱에 연결할 수 없습니다. 앱을 다시 여세요. (ohos/bridge-unavailable)"},
     {"name": "reload_discard_drafts", "value": "초안을 삭제하고 새로고침"}
   ]

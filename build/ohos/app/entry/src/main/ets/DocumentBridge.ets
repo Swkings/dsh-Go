@@ -8,6 +8,11 @@ export const PROXY_PERMISSION: string =
 
 type OpenChannel = (listener: (raw: string) => void) => Channel;
 
+interface VoiceEvent {
+  event: string;
+  data: string;
+}
+
 interface Reply {
   id: string;
   error: string;
@@ -33,6 +38,8 @@ export class DocumentBridge {
   private trusted: boolean = false;
   private disposed: boolean = false;
   private open: OpenChannel;
+  private openVoice?: OpenChannel;
+  private voice?: Channel;
   private currentURL: () => string;
   private evaluate: (script: string) => Promise<string>;
   private unavailable: () => void;
@@ -63,8 +70,9 @@ export class DocumentBridge {
   }
 
   constructor(open: OpenChannel, currentURL: () => string, evaluate: (script: string) => Promise<string>,
-    unavailable: () => void) {
+    unavailable: () => void, openVoice?: OpenChannel) {
     this.open = open;
+    this.openVoice = openVoice;
     this.currentURL = currentURL;
     this.evaluate = evaluate;
     this.unavailable = unavailable;
@@ -79,6 +87,8 @@ export class DocumentBridge {
     if (DocumentBridge.ready === this) DocumentBridge.ready = undefined;
     this.trusted = false;
     this.generation++;
+    this.voice?.close();
+    this.voice = undefined;
     const old = this.channel;
     this.channel = null;
     old?.close();
@@ -137,6 +147,17 @@ export class DocumentBridge {
         this.channel = this.open((message: string): void => {
           this.deliver(ticket, message);
         });
+      }
+      if (raw.startsWith('voice:')) {
+        if (!this.openVoice) return false;
+        if (!this.voice) {
+          const ticket = this.generation;
+          this.voice = this.openVoice((data: string): void => {
+            const event: VoiceEvent = { event: 'voice:call', data: data };
+            this.deliver(ticket, JSON.stringify(event));
+          });
+        }
+        return this.voice.send(raw.substring(6));
       }
       return this.channel.send(raw);
     } catch (_) {

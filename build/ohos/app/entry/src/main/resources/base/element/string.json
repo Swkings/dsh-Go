@@ -1,6 +1,6 @@
 {
   "string": [
-    {"name": "mic_reason", "value": "For voice input when you start recording."},
+    {"name": "mic_reason", "value": "For voice input and calls you start. Calls continue in the background only with your permission."},
     {"name": "bridge_unavailable", "value": "Cannot reach the HarmonyOS app. Reopen the app. (ohos/bridge-unavailable)"},
     {"name": "reload_discard_drafts", "value": "Reload and discard drafts"}
   ]

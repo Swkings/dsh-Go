@@ -24,6 +24,10 @@ class LocalEngine implements EngineOwner {
           new DocumentWidget(app), new DocumentShare(listener), new DocumentAlerts(context)));
   }
 
+  voiceCall(ability: UIAbility, active: boolean): void {
+    RuntimeController.setVoiceCallBackground(ability, active);
+  }
+
   onForeground(ability: UIAbility): void {
     RuntimeController.onForeground(ability);
   }

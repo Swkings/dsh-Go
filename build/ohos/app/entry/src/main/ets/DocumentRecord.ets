@@ -10,6 +10,26 @@ const INTERRUPTED = 'speech/interrupted';
 const INVALID = 'speech/invalid-audio';
 const BUSY = 'speech/busy';
 
+export async function microphoneGranted(context: common.UIAbilityContext): Promise<boolean> {
+  const grant = await abilityAccessCtrl.createAtManager().checkAccessToken(context.applicationInfo.accessTokenId, MICROPHONE);
+  return grant === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+}
+
+export async function requestMicrophone(context: common.UIAbilityContext, current: () => boolean): Promise<boolean> {
+  if (VoiceMicLease.permissionOpen) return false;
+  VoiceMicLease.permissionOpen = true;
+  try {
+    if (await microphoneGranted(context)) return true;
+    if (!current()) return false;
+    const answer = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(context, [MICROPHONE]);
+    if (!current() || answer.permissions.length !== 1 || answer.permissions[0] !== MICROPHONE ||
+      answer.authResults.length !== 1 || answer.authResults[0] !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) return false;
+    return await microphoneGranted(context);
+  } finally {
+    VoiceMicLease.permissionOpen = false;
+  }
+}
+
 interface Request {
   id: string;
   seconds: number;
@@ -105,18 +125,6 @@ export class DocumentRecord {
     return result(INVALID);
   }
 
-  private async permitted(capture: Capture): Promise<boolean> {
-    const manager = abilityAccessCtrl.createAtManager();
-    const token = this.context.applicationInfo.accessTokenId;
-    const granted = abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
-    if (await manager.checkAccessToken(token, MICROPHONE) === granted) return true;
-    if (this.capture !== capture) return false;
-    const answer = await manager.requestPermissionsFromUser(this.context, [MICROPHONE]);
-    if (this.capture !== capture || answer.permissions.length !== 1 || answer.permissions[0] !== MICROPHONE ||
-      answer.authResults.length !== 1 || answer.authResults[0] !== granted) return false;
-    return await manager.checkAccessToken(token, MICROPHONE) === granted;
-  }
-
   private async start(request: Request): Promise<RecordState> {
     if (this.closed || DocumentRecord.visible !== this.context) return result(INTERRUPTED);
     if (DocumentRecord.active || VoiceMicLease.permissionOpen) return result(BUSY);
@@ -130,13 +138,7 @@ export class DocumentRecord {
       if (!current()) return result(INTERRUPTED);
       VoiceMicLease.assertDictationAvailable();
       failure = 'speech/permission-denied';
-      VoiceMicLease.permissionOpen = true;
-      let granted: boolean;
-      try {
-        granted = await this.permitted(capture);
-      } finally {
-        VoiceMicLease.permissionOpen = false;
-      }
+      const granted = await requestMicrophone(this.context, current);
       if (!current()) return result(INTERRUPTED);
       if (!granted) {
         await this.discard();

@@ -134,14 +134,16 @@ class Staging(unittest.TestCase):
 
     def check_recorder(self, main):
         original = hap.ROOT / "app/ohos/entry/src/main/ets/plugins"
-        for name in ("OhosVoiceRecorder", "VoicePcm", "VoicePcmTap", "VoiceTypes", "VoiceMicLease"):
+        for name in ("OhosVoiceRecorder", "VoicePcm", "VoicePcmTap", "VoiceTypes", "VoiceMicLease",
+                     "CallEnergyGate", "OhosCallCapture", "OhosCallRoute", "OhosSpeechCall", "OhosSpeechCallBackground"):
             self.assertEqual((main / f"ets/{name}.ets").read_bytes(), (original / f"{name}.ets").read_bytes())
         for name in ("VoicePlugin", "HmsVoiceRecognizer", "CompanionVoicePlugin"):
             self.assertFalse((main / f"ets/{name}.ets").exists())
         module = json.loads((main / "module.json5").read_bytes())["module"]
-        self.assertNotIn("backgroundModes", module["abilities"][0])
+        self.assertEqual(module["abilities"][0]["backgroundModes"], ["audioPlayback", "audioRecording"])
         self.assertCountEqual(module["requestPermissions"], [
             {"name": "ohos.permission.INTERNET"},
+            {"name": "ohos.permission.KEEP_BACKGROUND_RUNNING"},
             {"name": "ohos.permission.MICROPHONE", "reason": "$string:mic_reason",
              "usedScene": {"abilities": ["EntryAbility"], "when": "inuse"}},
         ])
@@ -187,23 +189,23 @@ class Staging(unittest.TestCase):
         main = project / "entry/src/main"
         for change in ("always", "ability", "reason", "extra", "background"):
             data = json.loads((main / "module.json5").read_bytes())
-            perms = data["module"]["requestPermissions"]
+            mic = next(p for p in data["module"]["requestPermissions"] if p["name"] == "ohos.permission.MICROPHONE")
             if change == "always":
-                perms[1]["usedScene"]["when"] = "always"
+                mic["usedScene"]["when"] = "always"
             elif change == "ability":
-                perms[1]["usedScene"]["abilities"].append("OtherAbility")
+                mic["usedScene"]["abilities"].append("OtherAbility")
             elif change == "reason":
-                del perms[1]["reason"]
+                del mic["reason"]
             elif change == "background":
                 data["module"]["abilities"][0]["backgroundModes"] = ["taskKeeping"]
             else:
-                perms.append({"name": "ohos.permission.CAMERA"})
+                data["module"]["requestPermissions"].append({"name": "ohos.permission.CAMERA"})
             with zipfile.ZipFile(result, "w") as archive:
                 pack_ui(archive, main)
                 archive.writestr("module.json", json.dumps(data))
                 for name in hap.LIBS:
                     archive.write(project / "entry" / hap.LIBDIR / name, hap.LIBDIR / name)
-            with self.assertRaisesRegex(SystemExit, "permission set|foreground-only|background modes"):
+            with self.assertRaisesRegex(SystemExit, "permission set|in-use|background modes"):
                 hap.verify(project)
 
     def test_hap_requires_companion_form_and_assets(self):
@@ -340,11 +342,8 @@ class Staging(unittest.TestCase):
         self.assertEqual(local, self.out / "engine-task-keeping-hap")
         path = Path("entry/src/main/module.json5")
         expected = json.loads((standard / path).read_bytes())["module"]
-        expected["abilities"][0]["backgroundModes"] = ["taskKeeping"]
-        expected["requestPermissions"].extend([
-            {"name": "ohos.permission.KEEP_BACKGROUND_RUNNING"},
-            {"name": "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM"},
-        ])
+        expected["abilities"][0]["backgroundModes"].append("taskKeeping")
+        expected["requestPermissions"].append({"name": "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM"})
         self.assertEqual(json.loads((local / path).read_bytes())["module"], expected)
         result = self.pack_engine_hap(local)
         self.assertEqual(hap.verify(local, engine=True, task_keeping=True), result)
@@ -365,7 +364,7 @@ class Staging(unittest.TestCase):
                 perms = module["requestPermissions"]
                 ability = module["abilities"][0]
                 if change == "missing":
-                    del perms[-2]
+                    perms.remove({"name": "ohos.permission.KEEP_BACKGROUND_RUNNING"})
                 elif change == "missing-acl":
                     del perms[-1]
                 elif change == "extra":
@@ -373,7 +372,7 @@ class Staging(unittest.TestCase):
                 elif change == "mode":
                     del ability["backgroundModes"]
                 elif change == "audio":
-                    ability["backgroundModes"].append("audioRecording")
+                    ability["backgroundModes"].remove("audioRecording")
                 elif change == "ability":
                     ability["name"] = "OtherAbility"
                 else:

@@ -16,8 +16,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUT = ROOT / "bin/.ohos"
 LIBS = ("libdsh_ark.so", "libdsh_binding.so")
-TASK_PERMISSIONS = ("ohos.permission.KEEP_BACKGROUND_RUNNING", "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM")
-PLUGINS = ("SecretVault", "WebFilePolicy", "OhosVoiceRecorder", "VoicePcm", "VoicePcmTap", "VoiceTypes", "VoiceMicLease")
+TASK_PERMISSION = "ohos.permission.KEEP_BACKGROUND_RUNNING_SYSTEM"
+PLUGINS = ("SecretVault", "WebFilePolicy", "OhosVoiceRecorder", "VoicePcm", "VoicePcmTap", "VoiceTypes", "VoiceMicLease",
+           "CallEnergyGate", "OhosCallCapture", "OhosCallRoute", "OhosSpeechCall", "OhosSpeechCallBackground")
 LIBDIR = Path("libs/arm64-v8a")
 PAGE = Path("resources/rawfile/web/index.html")
 HAP = Path("entry/build/default/outputs/default/entry-default-unsigned.hap")
@@ -127,19 +128,20 @@ def stage_resources(original, main):
 
 
 def check_permissions(module, task_keeping):
-    expected = ["ohos.permission.INTERNET", "ohos.permission.MICROPHONE"]
+    expected = ["ohos.permission.INTERNET", "ohos.permission.MICROPHONE", "ohos.permission.KEEP_BACKGROUND_RUNNING"]
     if task_keeping:
-        expected.extend(TASK_PERMISSIONS)
+        expected.append(TASK_PERMISSION)
     permissions = module.get("requestPermissions", [])
     if sorted(permission["name"] for permission in permissions) != sorted(expected):
         raise SystemExit("Unexpected permission set in HAP")
     mic = next(p for p in permissions if p["name"] == "ohos.permission.MICROPHONE")
     if (mic.get("usedScene") != {"abilities": ["EntryAbility"], "when": "inuse"} or
             mic.get("reason") != "$string:mic_reason"):
-        raise SystemExit("Expected foreground-only microphone use by EntryAbility")
+        raise SystemExit("Expected in-use microphone permission for EntryAbility")
     abilities = module.get("abilities", [])
     modes = [(ability["name"], mode) for ability in abilities for mode in ability.get("backgroundModes", [])]
-    if (modes != ([("EntryAbility", "taskKeeping")] if task_keeping else []) or
+    allowed = ["audioPlayback", "audioRecording"] + (["taskKeeping"] if task_keeping else [])
+    if (sorted(modes) != [("EntryAbility", mode) for mode in allowed] or
             any(ext.get("backgroundModes") for ext in module.get("extensionAbilities", []))):
         raise SystemExit("Unexpected background modes in HAP")
 
@@ -173,7 +175,7 @@ def stage(out, public, engine=False, task_keeping=False):
             module = data["module"]
             ability = next(a for a in module["abilities"] if a["name"] == "EntryAbility")
             ability.setdefault("backgroundModes", []).append("taskKeeping")
-            module["requestPermissions"].extend({"name": name} for name in TASK_PERMISSIONS)
+            module["requestPermissions"].append({"name": TASK_PERMISSION})
             check_permissions(module, True)
             write_json(path, data)
         write_json(project / "AppScope/app.json5", manifest())
