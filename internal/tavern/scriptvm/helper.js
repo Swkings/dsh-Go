@@ -81,15 +81,22 @@
   function getChatMessages(range, options = {}) {
     const text = String(range).trim().replaceAll("{{lastMessageId}}", String(getLastMessageId()))
     const m = /^(-?\d+)(?:\s*-\s*(-?\d+))?$/.exec(text)
-    if (!m || options.include_swipes) throw new RangeError()
+    if (!m) throw new RangeError()
     const out = []
     const end = Math.min(getLastMessageId(), floor(m[2] ?? m[1]))
     for (let id = Math.max(0, floor(m[1])); id <= end; id++) {
       const row = rows[id]
       if (options.role && options.role !== "all" && row.role !== options.role) continue
-      if (options.hide_state !== "hidden") {
-        out.push({ ...row, message_id: id, is_hidden: false, data: {}, extra: {} })
+      if (options.hide_state === "hidden") continue
+      const message = { ...row, message_id: id, is_hidden: false, data: {}, extra: {} }
+      // Like a read-only island, this snapshot knows only the selected text.
+      if (options.include_swipes) {
+        message.swipe_id = 0
+        message.swipes = [row.message]
+        message.swipes_data = [{}]
+        message.swipes_info = [{}]
       }
+      out.push(message)
     }
     return out
   }
@@ -196,7 +203,10 @@
       emit: eventEmit, makeFirst: eventMakeFirst, makeLast: eventMakeLast,
     },
     get chat() {
-      return rows.map(row => ({ name: row.name, mes: row.message, is_user: row.role === "user", is_system: false }))
+      return rows.map(row => ({
+        name: row.name, mes: row.message, is_user: row.role === "user", is_system: false,
+        extra: {}, swipe_id: 0, swipes: [row.message], variables: [{}],
+      }))
     },
   }
   const TavernHelper = {
