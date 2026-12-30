@@ -5,6 +5,7 @@ import type {
   Character,
   Chat,
   PersonaLibrary,
+  ScriptResult,
   Summary,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import type { Tool } from "../shell"
@@ -308,14 +309,21 @@ export const tavern: Tool = {
       chat = next
       draw()
       transcript.scrollTop = offset
-    })
+    }, openScripts)
     const scripts = button(tr("脚本"), undefined, "tavern-scripts-open")
-    scripts.onclick = () => {
+    scripts.onclick = () => openScripts()
+    function openScripts(preview?: ScriptResult) {
       const owner = character
       const selected = chat
       if (!owner || !selected || library.disabled || cancel || disposed) return
-      showScripts(dialog(tr("脚本")), owner.card.id, selected, message, listener, () =>
-        refreshSavedChat(owner, selected.id),
+      showScripts(
+        dialog(tr("脚本")),
+        owner.card.id,
+        selected,
+        message,
+        listener,
+        () => refreshSavedChat(owner, selected.id),
+        preview,
       )
     }
     const state = button(tr("状态"), undefined, "tavern-state-open")
@@ -398,10 +406,14 @@ export const tavern: Tool = {
           "tavern-deepseek-launch",
         ),
         action(tr("迁移旧版酒馆"), () => migrateTavern(dialog(tr("迁移旧版酒馆")), () => loadShelf())),
-        action(tr("全局脚本库"), () => {
-          listener.stop()
-          scriptLibrary(dialog(tr("全局脚本库")))
-        }, "tavern-script-library-open"),
+        action(
+          tr("全局脚本库"),
+          () => {
+            listener.stop()
+            scriptLibrary(dialog(tr("全局脚本库")))
+          },
+          "tavern-script-library-open",
+        ),
         action(
           tr("玩法包"),
           () => {
@@ -511,7 +523,8 @@ export const tavern: Tool = {
         const next = await write(character.card.id, selected.id)
         if (disposed || chat !== selected) return
         const offset = transcript.scrollTop
-        chat = next
+        chat = follow ? await listener.deliver(character.card.id, selected, next) : next
+        if (disposed) return
         draw()
         if (follow) message.value = ""
         else transcript.scrollTop = offset
@@ -762,7 +775,9 @@ export const tavern: Tool = {
         stopped ??= Promise.resolve(turn.call.cancel())
       }
       try {
-        chat = await turn.call
+        const saved = await turn.call
+        stop.hidden = true
+        chat = await listener.deliver(owner.id, selected, saved)
         if (!target && !next) message.value = ""
         if (
           selected.group &&

@@ -23,6 +23,7 @@ export function showScripts(
   draft: HTMLTextAreaElement,
   listener: ReturnType<typeof scriptListener>,
   saved: () => Promise<void>,
+  preview?: ScriptResult,
 ) {
   const { id } = chat
   const last = chat.messages?.at(-1)
@@ -112,13 +113,17 @@ export function showScripts(
       el(
         "p",
         "",
-        "panel" in action
+        "delivery" in action
           ? tr(
-              "脚本会立即运行，能读取本分支的可见消息和读写局部变量。面板保留脚本状态，每次按按钮前仍需确认。关闭或离开后释放，已保存的变量会保留。不会自动处理消息。",
+              "脚本可读取本分支的可见消息原文并读写局部变量，可能影响后续提示词。默认只运行一次。/echo 显示文本，/setinput 生成草稿预览，不会自动发送。",
             )
-          : tr(
-              "仅授权此版本运行一次。脚本可以读取当前分支的可见消息、读写局部变量，可能影响后续提示词。/echo 显示文本，/setinput 生成草稿预览。不会自动发送消息。",
-            ),
+          : "panel" in action
+            ? tr(
+                "脚本会立即运行，能读取本分支的可见消息和读写局部变量。面板保留脚本状态，每次按按钮前仍需确认。关闭或离开后释放，已保存的变量会保留。不会自动处理消息。",
+              )
+            : tr(
+                "仅授权此版本运行一次。脚本可以读取当前分支的可见消息、读写局部变量，可能影响后续提示词。/echo 显示文本，/setinput 生成草稿预览。不会自动发送消息。",
+              ),
       ),
     )
     let state: ReturnType<typeof listener.review> | undefined
@@ -126,9 +131,10 @@ export function showScripts(
       const { original, delivery } = action
       const sent = delivery === "scriptSent"
       const text = maskSecrets(original)
-      state = listener.review(dialog, cardID, chat, script.digest, source + " · " + title, sent)
+      state = listener.review(dialog, cardID, chat, script.digest, source + " · " + title, sent, confirm)
       check.append(
         state.option,
+        state.consent,
         state.detail,
         state.note,
         el("strong", "", sent ? tr("刚写入的消息原文") : tr("刚收到的回复原文")),
@@ -175,7 +181,13 @@ export function showScripts(
             const response = await state.run(receipt)
             if (dialog.open) {
               result(response.result, true)
-              status.textContent += " " + (response.retained ? tr("已保留监听，下次仍需确认。") : tr("没有后续消息监听，已释放脚本。"))
+              status.textContent +=
+                " " +
+                (!response.retained
+                  ? tr("没有后续消息监听，已释放脚本。")
+                  : state.automatic.checked
+                    ? tr("本次在前台时自动处理后续消息")
+                    : tr("已保留监听，下次仍需确认。"))
             }
             return
           }
@@ -263,5 +275,6 @@ export function showScripts(
       failed(e)
     }
   }
-  void read()
+  if (preview) result(preview, true)
+  else void read()
 }
