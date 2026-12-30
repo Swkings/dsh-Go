@@ -231,6 +231,7 @@ jobs:
           python3 -B build/mobile/ios_recorder_test.py
           python3 -B build/mobile/ios_speech_test.py
           python3 -B build/mobile/ios_dictation_test.py
+          python3 -B build/mobile/ios_shortcuts_test.py
       - name: Compile Android hosts and run JVM tests
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
