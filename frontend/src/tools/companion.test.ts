@@ -89,6 +89,13 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+it("opens host tasks on the connected owner without reusing the memory store", async () => {
+  await mount()
+  await click("伙伴任务")
+  await settle()
+  expect(calls("taskCapabilities")).toEqual([["taskCapabilities", { connection: identity.connection }]])
+})
+
 it("ArkWeb reports a widget update failure without losing the host view or requesting a stage", async () => {
   vi.stubEnv("MODE", "ohos")
   service.Companion.mockResolvedValueOnce({ ...snapshot, widgetError: "companion/widget-failed" })
