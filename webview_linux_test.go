@@ -719,6 +719,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"workspace archive actions",
 			"timeline checkpoint", "list skill sessions", "load project skills", "read skill details", "open skill target", "apply project skill to draft", "open workspace references", "insert workspace reference", "run plan commands", "stage attachments", "post message and files", "preview uploaded image", "read plugin tool card", "preview presented workspace file", "hide turn footer", "restore turn footer", "session usage", "native panel scoped to the current chat", "cancel encrypted sharing before upload", "search session content", "archive conversation", "archived row", "restore dialog", "restore local draft", "switch edited replies", "file search and preview", "file change stream", "stop dynamic plugin", "retained plugin versions",
 			"confirm plugin removal", "verify plugin removal", "native usage panel", "browse bundled market", "inspect local plugin archive", "compare installed plugins",
+			"new conversation in a folder",
 			"cloud sign in", "cloud trust and session read", "backup capability check", "cloud logout",
 		}[step.Load()])
 	}

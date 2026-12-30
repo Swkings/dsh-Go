@@ -1453,6 +1453,13 @@
   await wait(".tool-page [role=status]", "最近核对的主机")
   ;(await wait(".market-entry", mediaPackage)).click()
   ;(await wait(".market-details[open]", "当前主机")).close()
+  await step()
+  ;(await wait(".session-folder-heading .session-folder-start")).click()
+  const destination = await wait(".is-new .new-chat-folder:not([hidden]) select")
+  if (destination.selectedOptions[0]?.text !== "WebView folder" || project.value !== chosenWorkspace) return
+  await sendText("从会话文件夹发起的第一条消息")
+  await wait(".session-row.filed button[aria-current=true]")
+  if (destination.value || project.value !== chosenWorkspace) return
   const login = await (await fetch("/test-cloud")).json()
   if (login) {
     await step()
