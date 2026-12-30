@@ -84,4 +84,31 @@ func TestConnectRelayEngine(t *testing.T) {
 	if _, err := next.ConnectSaved(ctx, list[0].ID, false); err != nil {
 		t.Fatal("relay authentication after restart", err)
 	}
+	view, err := next.ReadComputerSettings(list[0].ID)
+	if err != nil || !view.HasToken || view.Relay != scan.Text() {
+		t.Fatal("missing self-hosted relay", err)
+	}
+	if err := next.SaveComputerSettings(list[0].ID, view.Revision, "Office", view.Relay, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = next.Sessions(ctx); err != nil {
+		t.Fatal("editing interrupted the active session", err)
+	}
+	next.Disconnect()
+	if _, err := next.ConnectPair(ctx, "", "test", "", false); err == nil || err.Error() != "gateway/relay-auth" {
+		t.Fatal("reconnect reused cleared token", err)
+	}
+	if _, err := next.ConnectSaved(ctx, list[0].ID, false); err == nil || err.Error() != "gateway/relay-auth" {
+		t.Fatal("saved connection reused cleared token", err)
+	}
+	changed, err := next.ReadComputerSettings(list[0].ID)
+	if err != nil || changed.Name != "Office" || changed.HasToken {
+		t.Fatal("missing edit", err)
+	}
+	if err := next.SaveComputerSettings(list[0].ID, changed.Revision, "", changed.Relay, key, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := next.ConnectSaved(ctx, list[0].ID, false); err != nil {
+		t.Fatal("updated credential did not reach relay", err)
+	}
 }

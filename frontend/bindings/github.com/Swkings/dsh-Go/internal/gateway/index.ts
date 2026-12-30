@@ -3,5 +3,6 @@
 
 export type {
     Computer,
-    ComputerHint
+    ComputerHint,
+    ComputerSettings
 } from "./models.js";

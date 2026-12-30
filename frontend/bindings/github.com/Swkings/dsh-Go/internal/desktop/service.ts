@@ -621,6 +621,10 @@ export function ReadAgentPresets(connection: string): $CancellablePromise<dsh$0.
     return $Call.ByID(1002534070, connection);
 }
 
+export function ReadComputerSettings(key: string): $CancellablePromise<gateway$0.ComputerSettings> {
+    return $Call.ByID(4234535633, key);
+}
+
 export function ReadHostPlugins(connection: string, bundles: boolean): $CancellablePromise<dsh$0.HostPlugins> {
     return $Call.ByID(811676361, connection, bundles);
 }
@@ -726,6 +730,10 @@ export function RestartMCPServer(connection: string, name: string): $Cancellable
 
 export function SSHProfiles(): $CancellablePromise<$models.SSHProfile[] | null> {
     return $Call.ByID(2350328775);
+}
+
+export function SaveComputerSettings(key: string, revision: string, name: string, relay: string, token: string, clearToken: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2177387184, key, revision, name, relay, token, clearToken);
 }
 
 /**

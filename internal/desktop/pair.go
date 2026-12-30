@@ -17,6 +17,18 @@ func (s *Service) SavedComputers() ([]gateway.Computer, error) {
 	return gateway.Saved(s.computers)
 }
 
+func (s *Service) ReadComputerSettings(key string) (gateway.ComputerSettings, error) {
+	s.switchMu.Lock()
+	defer s.switchMu.Unlock()
+	return gateway.ReadComputerSettings(s.computers, key)
+}
+
+func (s *Service) SaveComputerSettings(key, revision, name, relay, token string, clearToken bool) error {
+	s.switchMu.Lock()
+	defer s.switchMu.Unlock()
+	return s.identity.SaveComputerSettings(s.computers, key, revision, name, relay, token, clearToken)
+}
+
 func (s *Service) ForgetComputer(key string) error {
 	s.switchMu.Lock()
 	defer s.switchMu.Unlock()

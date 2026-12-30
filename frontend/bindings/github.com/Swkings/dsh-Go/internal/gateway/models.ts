@@ -16,3 +16,14 @@ export interface ComputerHint {
     "name": string;
     "fingerprint": string;
 }
+
+/**
+ * The dial endpoint includes the peer's routing ID. Only expose the editable
+ * base URL and whether authentication is configured.
+ */
+export interface ComputerSettings {
+    "name": string;
+    "relay": string;
+    "hasToken": boolean;
+    "revision": string;
+}
