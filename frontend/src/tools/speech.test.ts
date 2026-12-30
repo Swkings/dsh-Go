@@ -7,6 +7,7 @@ import { readWave, toWave } from "./speechMedia"
 
 const service = vi.hoisted(() => ({
   SpeechCatalog: vi.fn(),
+  SpeechSystemGeneration: vi.fn(async () => "7"),
   SpeechFollow: vi.fn(),
   SpeechPrepare: vi.fn(),
   SpeechCancelPreparation: vi.fn(),
@@ -192,6 +193,7 @@ async function nativeInput(ios = false) {
   service.SpeechRecording.mockImplementation((_generation, _id, action) => resolve(action === "stop" ? 32044 : 0))
   const insert = vi.fn()
   const close = openSpeechInput(insert)
+  if (ios) click("改用主机识别…")
   await tick()
   expect(service.SpeechRecording).not.toHaveBeenCalled()
   return { insert, close }

@@ -495,6 +495,10 @@ export class Composer {
   // The native picker may return after a round trip to another conversation.
   // The input element owns both that request and any reads already in flight.
   retirePicker() {
+    if (api.hasSystemVoice) {
+      this.closeSpeech?.()
+      this.closeSpeech = undefined
+    }
     this.choice?.close()
     this.choice = undefined
     const previous = this.picker

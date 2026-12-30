@@ -6,6 +6,7 @@ import { button, copyButton, el, errorText, modal, notify } from "../ui"
 
 import { base64Audio, canRecord, readWave, record } from "./speechMedia"
 import { recordOnDevice } from "./speechRecording"
+import { openDictation } from "./speechDictation"
 
 type Clip = Uint8Array | Awaited<ReturnType<typeof recordOnDevice>>
 
@@ -18,6 +19,10 @@ const errors = translatedLabels({
   "speech/invalid-audio": "请使用至少 0.3 秒的 16 kHz 单声道 PCM16 WAV 文件。",
   "speech/background-unavailable": "无法启动后台通话。请在系统设置中允许麦克风和通话通知，或取消后台选项后重试。",
   "speech/interrupted": "录音已中断，音频已丢弃。",
+  "speech/no-speech": "没有识别到文字。",
+  "speech/dictation-unavailable": "当前语言的 iOS 听写不可用，请检查语音设置或选择其他语言。",
+  "speech/dictation-denied": "未获语音识别授权，请检查 iOS 隐私设置。",
+  "speech/dictation-failed": "iOS 听写失败，请重试。",
   "speech/permission-denied": "没有麦克风权限。请检查系统及应用授权，或选择音频文件。",
   "speech/unauthorized": "主机拒绝访问，请检查登录和语音服务权限。",
   "speech/no-credential": "主机未配置语音服务凭据。",
@@ -76,6 +81,12 @@ export function routes(target: SpeechTarget) {
 }
 
 export function openSpeechInput(insert?: (text: string) => void): () => void {
+  if (insert && import.meta.env.MODE !== "ohos" && System.IsIOS())
+    return openDictation(insert, () => openHostInput(insert), speechError)
+  return openHostInput(insert)
+}
+
+function openHostInput(insert?: (text: string) => void): () => void {
   const dialog = modal(insert ? tr("语音输入") : tr("测试语音识别"))
   const notice = el("p", "muted", tr("正在读取主机语音服务…"))
   notice.setAttribute("aria-live", "polite")
