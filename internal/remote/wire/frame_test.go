@@ -85,6 +85,12 @@ func TestErrorPrivacy(t *testing.T) {
 			t.Fatal("lost explicit compaction refusal")
 		}
 	}
+	refusal, ok := errors.AsType[*Error](rpcError(object{
+		"code": "IMPORT_INVALID_HISTORY", "message": "private",
+	}))
+	if !ok || !refusal.Remote || refusal.Error() != "IMPORT_INVALID_HISTORY" {
+		t.Fatal("snapshot rejection lost at the RPC boundary")
+	}
 	e, ok := errors.AsType[*Error](rpcError(object{
 		"code": "SESSION_TRANSFER_WRITE_FAILED", "message": "private", "details": object{"sessionId": "created"},
 	}))

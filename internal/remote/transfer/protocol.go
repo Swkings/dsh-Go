@@ -284,9 +284,10 @@ func (l Link) upload(ctx context.Context, backup Backup, p payload, pending Rest
 	if !l.Live() {
 		return result{}, ErrDisconnected
 	}
-	// Once invoked, even a malformed reply could mean a session was created.
+	// The page can close before it receives the committing event. Once
+	// started, wait for this receipt under the original link's RPC timeout.
 	committing = true
-	out, err := l.call(ctx, "import.commit", object{
+	out, err := l.call(context.WithoutCancel(ctx), "import.commit", object{
 		"handle": h, "requestId": pending.RequestID, "totalBytes": backup.TotalBytes, "sha256": p.digest,
 	})
 	if err != nil {

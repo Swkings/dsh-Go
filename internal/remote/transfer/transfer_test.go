@@ -348,7 +348,7 @@ func TestUnknownCommitNeverReplayed(t *testing.T) {
 }
 
 func TestKnownAndPartialResults(t *testing.T) {
-	for _, mode := range []string{"detached", "partial", "denied", "malformed", "closed"} {
+	for _, mode := range []string{"detached", "partial", "denied", "history", "malformed", "closed"} {
 		t.Run(mode, func(t *testing.T) {
 			s, l, f := fixture(t)
 			b := exported(t, s, l)
@@ -357,6 +357,8 @@ func TestKnownAndPartialResults(t *testing.T) {
 					switch mode {
 					case "partial":
 						return nil, &wire.Error{Remote: true, Code: "SESSION_TRANSFER_WRITE_FAILED", Details: object{"sessionId": "created"}}
+					case "history":
+						return nil, &wire.Error{Remote: true, Code: "IMPORT_INVALID_HISTORY"}
 					case "denied":
 						return nil, &wire.Error{Remote: true, Code: "PERMISSION_DENIED"}
 					case "closed":
@@ -375,6 +377,10 @@ func TestKnownAndPartialResults(t *testing.T) {
 			case "partial":
 				if err != nil || r.PartialID != "created" || r.SessionID != "" {
 					t.Fatal("lost partial ID")
+				}
+			case "history":
+				if err == nil || err.Error() != "IMPORT_INVALID_HISTORY" || len(s.Restores) != 0 {
+					t.Fatal("rejected snapshot left an unresolved restore")
 				}
 			case "denied":
 				if err == nil || len(s.Restores) != 0 {
@@ -446,5 +452,40 @@ func TestPrecommitFailureAlwaysAborts(t *testing.T) {
 				t.Fatal("failed upload was committed or left pending")
 			}
 		})
+	}
+}
+
+type cancelOnCommit struct {
+	*peerRPC
+	cancel context.CancelFunc
+}
+
+func (f cancelOnCommit) Call(ctx context.Context, method string, params object) (any, error) {
+	reply, err := f.peerRPC.Call(ctx, method, params)
+	if method == "session.transfer.import.commit" {
+		f.cancel()
+		if _, ok := ctx.Deadline(); !ok {
+			f.t.Fatal("commit has no RPC deadline")
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	return reply, err
+}
+
+func TestCommitReceiptSurvivesPageCancellation(t *testing.T) {
+	s, l, f := fixture(t)
+	b := exported(t, s, l)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	l.RPC = cancelOnCommit{f, cancel}
+	got, err := s.Restore(ctx, l, b.ID, "destination", "", func() {})
+	if err != nil || got.SessionID != "restored" || ctx.Err() == nil || f.calls[len(f.calls)-1] != "import.commit" {
+		t.Fatal("the page's cancellation discarded the original receipt", err)
+	}
+	reopened, err := Open(s.dir, s.keys)
+	if err != nil || len(reopened.Restores) != 1 || reopened.Restores[0].SessionID != got.SessionID {
+		t.Fatal("receipt not persisted", err)
 	}
 }
