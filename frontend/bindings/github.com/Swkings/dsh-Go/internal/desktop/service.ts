@@ -1453,6 +1453,10 @@ export function TavernSetStateValue(cardID: string, id: string, revision: string
     return $Call.ByID(2549142399, cardID, id, revision, path, valueJSON);
 }
 
+export function TavernShareScriptEvents(cardID: string, id: string, digests: string[] | null, listenerID: string, reply: string, sent: string): $CancellablePromise<tavern$0.ScriptListenersResult> {
+    return $Call.ByID(679079644, cardID, id, digests, listenerID, reply, sent);
+}
+
 export function TavernShelf(): $CancellablePromise<tavern$0.Character[] | null> {
     return $Call.ByID(4263371817);
 }
