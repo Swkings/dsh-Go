@@ -151,7 +151,7 @@ jobs:
       - name: Install WebKit and Wails
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev xvfb x11-utils dbus-x11 gnome-keyring nsis 7zip squashfs-tools desktop-file-utils
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev xvfb x11-utils dbus-x11 gnome-keyring python3-dbus python3-gi nsis 7zip squashfs-tools desktop-file-utils
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
       - name: Install the locked engine for isolated integration tests
         run: |
@@ -203,6 +203,8 @@ jobs:
         run: |
           wails3 task desktop:deb
           python3 -B build/desktop/deb_test.py
+          dpkg-deb -x dist/wails/dsh-go_*_amd64.deb "$RUNNER_TEMP/tray"
+          /usr/bin/python3 -I -B build/desktop/linux_tray_test.py "$RUNNER_TEMP/tray/usr/bin/dsh-go"
           python3 -B build/desktop/appimage.py
           export HOME="$(mktemp -d)"
           export XDG_RUNTIME_DIR="$HOME" XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache"
