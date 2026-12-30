@@ -10,8 +10,14 @@ func validChatAlertKey(key string) bool {
 	return len(key) == 64 && strings.Trim(key, "0123456789abcdef") == ""
 }
 
-// Only the opaque route and a closed set of labels may cross the notification boundary.
+type AlertCommand func(action, key string, option bool) (string, error)
+
 func PostChatAlert(key, kind string, silent bool) error {
+	return AlertCommand(chatAlertCommand).Post(key, kind, silent)
+}
+
+// Only the opaque route and a closed set of labels may cross the notification boundary.
+func (c AlertCommand) Post(key, kind string, silent bool) error {
 	if !validChatAlertKey(key) {
 		return errors.New("mobile/chat-alert-key")
 	}
@@ -20,7 +26,7 @@ func PostChatAlert(key, kind string, silent bool) error {
 	default:
 		return errors.New("mobile/chat-alert-kind")
 	}
-	state, err := chatAlertCommand(kind, key, silent)
+	state, err := c(kind, key, silent)
 	if err != nil {
 		return err
 	}
@@ -31,12 +37,18 @@ func PostChatAlert(key, kind string, silent bool) error {
 }
 
 func DismissChatAlert(key string) {
+	AlertCommand(chatAlertCommand).Dismiss(key)
+}
+
+func (c AlertCommand) Dismiss(key string) {
 	if validChatAlertKey(key) {
-		_, _ = chatAlertCommand("dismiss", key, false)
+		_, _ = c("dismiss", key, false)
 	}
 }
 
-func ClearChatAlerts() { _, _ = chatAlertCommand("clear", "", false) }
+func (c AlertCommand) Clear() { _, _ = c("clear", "", false) }
+
+func ClearChatAlerts() { AlertCommand(chatAlertCommand).Clear() }
 
 func ChatAlertPermission(request bool) (string, error) {
 	return chatAlertCommand("permission", "", request)

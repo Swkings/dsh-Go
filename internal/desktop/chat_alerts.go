@@ -40,11 +40,13 @@ type alertSource interface {
 }
 
 type chatAlerts struct {
-	mu       sync.Mutex
-	post     func(string, string, bool) error
-	dismiss  func(string)
-	clearAll func()
-	emit     func(string, any)
+	mu         sync.Mutex
+	post       func(string, string, bool) error
+	dismiss    func(string)
+	clearAll   func()
+	emit       func(string, any)
+	permission func(bool) (string, error)
+	listen     func(func(string))
 
 	current   *alertFeed
 	click     string
@@ -73,13 +75,17 @@ func (item *alertItem) pending() bool {
 }
 
 func newChatAlerts(emit func(string, any)) *chatAlerts {
-	a := &chatAlerts{emit: emit, post: mobile.PostChatAlert, dismiss: mobile.DismissChatAlert, clearAll: mobile.ClearChatAlerts}
-	mobile.OnChatAlertClick(a.clicked)
+	a := &chatAlerts{emit: emit, post: mobile.PostChatAlert, dismiss: mobile.DismissChatAlert, clearAll: mobile.ClearChatAlerts,
+		permission: mobile.ChatAlertPermission, listen: mobile.OnChatAlertClick}
+	a.listen(a.clicked)
 	return a
 }
 
 func (s *Service) ChatAlertPermission(request bool) (string, error) {
-	return mobile.ChatAlertPermission(request)
+	if s.alerts == nil {
+		return "unsupported", nil
+	}
+	return s.alerts.permission(request)
 }
 
 func (s *Service) SyncChatAlerts(connection string, foreground bool, viewed string, prefs ChatAlertPrefs) error {

@@ -95,6 +95,8 @@ type Platform struct {
 	StoragePath            func() string
 	TavernPicker           TavernPicker
 	PreferencesPicker      func(context.Context) ([]byte, error)
+	ChatAlerts             mobile.AlertCommand
+	AlertClicks            func(func(string))
 }
 
 func New(emit func(string, any)) *Service {
@@ -136,6 +138,13 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		s.alerts = newChatAlerts(emit)
 		s.exportFile = mobile.ExportFile
 		s.tavern.StoragePath = application.Mobile.StoragePath
+	} else if cmd := platform.ChatAlerts; cmd != nil {
+		s.alerts = &chatAlerts{
+			emit: emit, post: cmd.Post, dismiss: cmd.Dismiss, clearAll: cmd.Clear,
+			permission: func(request bool) (string, error) { return cmd("permission", "", request) },
+			listen:     platform.AlertClicks,
+		}
+		platform.AlertClicks(s.alerts.clicked)
 	}
 	return s
 }
@@ -279,8 +288,8 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
-	if s.alerts != nil {
-		mobile.OnChatAlertClick(nil)
+	if s.alerts != nil && s.alerts.listen != nil {
+		s.alerts.listen(nil)
 	}
 	s.cloud.Close()
 	s.replay.Close()
