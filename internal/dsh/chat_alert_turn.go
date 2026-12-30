@@ -102,7 +102,10 @@ func (c *Client) lastAlertTurn(ctx context.Context, id string) (ChatAlert, error
 		return ChatAlert{}, err
 	}
 	snapshot := obj(raw)
-	if raw == nil || snapshot["kind"] == "migration-required" || obj(snapshot["values"])["subagent"] != nil {
+	values := obj(snapshot["values"])
+	// Companion rooms and private diagnostic sessions aren't tasks in the
+	// drawer. Their pending prompts still belong to the independent $events path.
+	if raw == nil || snapshot["kind"] == "migration-required" || values["subagent"] != nil || InternalPreset(str(values["agentPreset"])) {
 		return ChatAlert{}, nil
 	}
 	cut, ok := integer(snapshot["asOfSeq"])
