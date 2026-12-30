@@ -123,9 +123,37 @@ if (target?.ssh) {
     assert.equal(await next.call("PendingSSHKey", ssh, "test"), "")
   })
 } else if (target?.link) {
-  const {link, remember} = target
+  const {remember} = target
+
+  // Break just the authenticated socket. The same saved address and the
+  // production Agent Host must still be available for a new handshake.
+  async function interruptiblePair(t, link) {
+    const net = require("node:net")
+    const url = new URL(link)
+    const address = /^127\.0\.0\.1:(\d+)(?:,|$)/.exec(url.searchParams.get("a"))
+    assert.ok(address, "expected a loopback gateway")
+    let socket
+    const proxy = net.createServer(client => {
+      socket = client
+      const upstream = net.createConnection(Number(address[1]), "127.0.0.1")
+      const close = () => { client.destroy(); upstream.destroy() }
+      client.on("close", close).on("error", close)
+      upstream.on("close", close).on("error", close)
+      client.pipe(upstream).pipe(client)
+    })
+    await new Promise((resolve, reject) => {
+      proxy.once("error", reject)
+      proxy.listen(0, "127.0.0.1", resolve)
+    })
+    t.after(() => { socket?.destroy(); proxy.close() })
+    url.searchParams.set("a", "127.0.0.1:" + proxy.address().port)
+    return {link: url.toString(), cut: () => socket.destroy()}
+  }
+
   test("loopback Noise pairing reaches DSH and scopes Agent and Hive to one document", {timeout: 30000}, async t => {
     const {document, fixture, vault} = await drafts(t)
+    const route = remember ? await interruptiblePair(t, target.link) : target
+    const {link} = route
     const peer = new URL(link).searchParams.get("k")
     const fp = require("node:crypto").createHash("sha256").update(Buffer.from(peer, "base64url")).digest("hex")
     const picker = preferences(() => JSON.stringify({"flutter.paired_computers": JSON.stringify([
@@ -144,7 +172,7 @@ if (target?.ssh) {
     if (remember) fixture.change({keyQueryError: undefined})
     const connected = remember ? await match(fp) : await web.call("ConnectPair", link, "ArkWeb", "", false)
     assert.equal(connected.dsh, true)
-    assert.deepEqual(Object.keys(connected).sort(), ["dsh", "name"])
+    assert.deepEqual(Object.keys(connected).sort(), remember ? ["dsh", "name", "pairTarget"] : ["dsh", "name"])
     assert.ok(Array.isArray(await web.call("Sessions")))
     const scope = (await web.call("LoadDrafts")).scope
     assert.equal(Boolean(scope), remember)
@@ -158,7 +186,26 @@ if (target?.ssh) {
     const event = await hive
     assert.ok(event.paired === id && event.data.op === "hive" && event.data.watch === "observer")
     await remote("hive-stop", {watch: "observer"})
-    await web.call("Disconnect")
+    await assert.rejects(web.call("WatchPair"), /ohos\/unsupported/)
+    await assert.rejects(web.call("ReconnectPair", id, true), /ohos\/unsupported/)
+    await assert.rejects(web.call("ReconnectPair", id), /gateway\/pair-changed/)
+    if (remember) {
+      assert.equal(connected.pairTarget, id)
+      const ended = web.call("WatchPair", id)
+      route.cut()
+      await ended
+      const again = await web.call("ReconnectPair", id)
+      assert.ok(again.dsh && again.pairTarget && again.pairTarget !== id)
+      await assert.rejects(web.call("ReconnectPair", id), /gateway\/pair-changed/)
+      await assert.rejects(remote("permission", {}), /gateway\/pair-changed/)
+      assert.ok(Array.isArray(await web.call("Sessions")))
+      const switched = web.call("WatchPair", again.pairTarget)
+      await web.call("Disconnect")
+      await switched
+    } else {
+      await web.call("WatchPair", id)
+      await web.call("Disconnect")
+    }
     await assert.rejects(remote("list", {}), /gateway\/pair-required/)
     const next = document()
     if (!remember) {
@@ -186,7 +233,8 @@ if (target?.ssh) {
     const record = await vault.read("wails.computers-v1", () => {})
     assert.ok(record && !record.includes(new URL(link).searchParams.get("s")))
     assert.ok(!fs.readFileSync(fixture.vaultPath).includes(Buffer.from("DeviceKey")))
-    assert.equal((await next.call("ConnectSaved", key, false)).dsh, true)
+    const restored = await next.call("ConnectSaved", key, false)
+    assert.ok(restored.dsh && restored.pairTarget && restored.pairTarget !== id)
     assert.ok(Array.isArray(await next.call("Sessions")))
     await assert.rejects(next.call("Agent", "paired", {id, op: "permission"}), /gateway\/pair-changed/)
     await assert.rejects(next.call("ForgetComputer", key), /gateway\/in-use/)
