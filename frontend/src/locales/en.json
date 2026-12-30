@@ -1272,7 +1272,7 @@
   "无法准备安全模式，请检查内置运行时和恢复目录。": "Safe mode could not be prepared. Check the bundled runtime and recovery directory.",
   "启动环境或补丁会影响安全模式。请检查配置后重试，原文件未移动。": "Startup settings or patches conflict with safe mode. Check the configuration and try again. No files were moved.",
   "启动 PRoot": "Start PRoot",
-  "直启可减少启动开销，文件不兼容时会自动回到 PRoot。": "Direct launch reduces startup overhead. Incompatible files trigger a switch back to PRoot.",
+  "直启可减少启动开销。检测到文件或系统不兼容时，会改用 PRoot 启动。": "Direct launch reduces startup overhead. If a file or system incompatibility is detected, the engine starts with PRoot instead.",
   "直启": "Direct launch",
   "安装进度": "Installation progress",
   "正在应用更新…": "Applying update…",

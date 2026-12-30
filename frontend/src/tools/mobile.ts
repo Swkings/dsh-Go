@@ -157,7 +157,7 @@ export const mobileEngine: Tool = {
           const label = ohos ? tr("启动鸿蒙引擎") : ios ? tr("启动 NodeMobile") : tr("启动 PRoot")
           controls.append(action(label, () => update("start"), "primary"))
           if (state.direct) {
-            info.append(el("p", "muted", tr("直启可减少启动开销，文件不兼容时会自动回到 PRoot。")))
+            info.append(el("p", "muted", tr("直启可减少启动开销。检测到文件或系统不兼容时，会改用 PRoot 启动。")))
             controls.append(action(tr("直启"), () => update("direct")))
           }
           if (state.safeAvailable) {

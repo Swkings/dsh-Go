@@ -134,6 +134,7 @@ it("手机引擎使用安装和启动进度，只在就绪后提供连接并展�
   expect(engine).toHaveBeenLastCalledWith("install")
   expect(root.querySelector("progress")!.value).toBe(45)
   await vi.advanceTimersByTimeAsync(700)
+  expect(root.textContent).toContain("检测到文件或系统不兼容时，会改用 PRoot 启动")
   await click("直启")
   expect(engine).toHaveBeenLastCalledWith("direct")
   expect(root.textContent).not.toContain("连接本机")

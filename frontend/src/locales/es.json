@@ -1272,7 +1272,7 @@
   "无法准备安全模式，请检查内置运行时和恢复目录。": "No se pudo preparar el modo seguro. Revisa el entorno integrado y el directorio de recuperación.",
   "启动环境或补丁会影响安全模式。请检查配置后重试，原文件未移动。": "Hay ajustes o parches de inicio que interfieren con el modo seguro. Revisa la configuración y vuelve a intentarlo. No se movió ningún archivo.",
   "启动 PRoot": "Iniciar PRoot",
-  "直启可减少启动开销，文件不兼容时会自动回到 PRoot。": "El inicio directo reduce el tiempo de arranque. Si hay archivos incompatibles, se volverá automáticamente a PRoot.",
+  "直启可减少启动开销。检测到文件或系统不兼容时，会改用 PRoot 启动。": "El inicio directo reduce el tiempo de arranque. Si se detecta una incompatibilidad con los archivos o el sistema, el motor se iniciará con PRoot.",
   "直启": "Inicio directo",
   "安装进度": "Progreso de instalación",
   "正在应用更新…": "Aplicando actualización…",
