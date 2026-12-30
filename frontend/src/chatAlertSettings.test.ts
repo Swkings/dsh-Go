@@ -92,6 +92,29 @@ it("写入失败或回读不符不会误报保存或派发事件", () => {
   expect(changed).toHaveBeenCalledOnce()
 })
 
+it("系统先恢复焦点再返回授权结果时，自动回读但不重复申请", async () => {
+  vi.useFakeTimers()
+  try {
+    permission.mockResolvedValueOnce("denied").mockResolvedValueOnce("pending").mockResolvedValueOnce("pending")
+    const { dialog, request, status } = settings()
+    await vi.advanceTimersByTimeAsync(0)
+    request.click()
+    await vi.advanceTimersByTimeAsync(0)
+    window.dispatchEvent(new Event("focus"))
+    await vi.advanceTimersByTimeAsync(750)
+    expect(status.textContent).toContain("已允许通知")
+    expect(permission.mock.calls).toEqual([[false],[true],[false],[false]])
+    permission.mockResolvedValueOnce("pending")
+    window.dispatchEvent(new Event("focus"))
+    await vi.advanceTimersByTimeAsync(0)
+    dialog.close()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(permission).toHaveBeenCalledTimes(5)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it("只在明确点击后申请，返回前台和手动刷新仅读取，退出对话框移除监听", async () => {
   permission.mockResolvedValueOnce("denied").mockResolvedValueOnce("pending").mockResolvedValueOnce("disabled")
   const { dialog, request, refresh, status } = settings()

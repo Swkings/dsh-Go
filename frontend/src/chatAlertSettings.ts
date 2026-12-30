@@ -64,12 +64,15 @@ export function showChatAlertSettings() {
 
   // Returning from system settings can start a fresh read before the request resolves.
   let latest = 0
+  let pendingRead: number | undefined
   async function check(ask: boolean) {
+    clearTimeout(pendingRead)
     if (!dialog.open || document.hidden || (ask && (permission.hidden || request.hidden))) return
     const visit = ++latest
+    const waiting = status.textContent === pending && !ask
     request.hidden = refresh.disabled = true
     status.className = "muted"
-    status.textContent = ask ? pending : tr("正在读取…")
+    status.textContent = ask || waiting ? pending : tr("正在读取…")
     let result: string
     try {
       result = await ChatAlertPermission(ask)
@@ -82,6 +85,9 @@ export function showChatAlertSettings() {
     const message = permissions.get(result)
     status.textContent = message ?? tr("无法确认通知权限，请刷新状态。")
     if (!message) status.className = "problem"
+    // The platform's permission callback can arrive after the window regains focus.
+    if (result === "pending" && !document.hidden && !permission.hidden)
+      pendingRead = window.setTimeout(read, 750)
   }
 
   const lifetime = new AbortController()
@@ -90,7 +96,10 @@ export function showChatAlertSettings() {
   refresh.onclick = read
   document.addEventListener("visibilitychange", read, { signal: lifetime.signal })
   window.addEventListener("focus", read, { signal: lifetime.signal })
-  dialog.addEventListener("close", () => lifetime.abort(), { once: true })
+  dialog.addEventListener("close", () => {
+    clearTimeout(pendingRead)
+    lifetime.abort()
+  }, { once: true })
   dialog.showModal()
   read()
   return dialog
