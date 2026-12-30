@@ -36,13 +36,14 @@ type listenerGuest struct {
 // The receipt, cancellation and branch belong to the entire reviewed list.
 // A list remains a list even after only one guest is left.
 type activeScriptListener struct {
-	id      string
-	multi   bool
-	key     scriptSelection
-	digests []string
-	guests  []listenerGuest
-	branch  [32]byte
-	cancel  context.CancelFunc
+	id          string
+	multi       bool
+	cooperative bool
+	key         scriptSelection
+	digests     []string
+	guests      []listenerGuest
+	branch      [32]byte
+	cancel      context.CancelFunc
 }
 
 // Keep the interpreters only across the immediately following turn. Editing,
@@ -166,11 +167,24 @@ func (l *Library) ListenScript(ctx context.Context, cardID, id, digest, listener
 }
 
 func (l *Library) ListenScripts(ctx context.Context, cardID, id string, digests []string, listenerID, reply, sent string, resume bool) (ScriptListenersResult, error) {
+	key := scriptSelection{card: cardID, chat: id, reply: reply, sent: sent}
+	return l.reviewScripts(ctx, &activeScriptListener{id: listenerID, key: key, multi: true}, digests, resume)
+}
+
+func (l *Library) CooperateScripts(ctx context.Context, cardID, id string, digests []string, listenerID, reply, sent string) (ScriptListenersResult, error) {
+	if len(digests) < 2 {
+		return ScriptListenersResult{}, errScriptStale
+	}
+	key := scriptSelection{card: cardID, chat: id, reply: reply, sent: sent}
+	return l.reviewScripts(ctx, &activeScriptListener{id: listenerID, key: key, multi: true, cooperative: true}, digests, false)
+}
+
+func (l *Library) reviewScripts(ctx context.Context, request *activeScriptListener, digests []string, resume bool) (ScriptListenersResult, error) {
 	// Each retained interpreter can grow to 32 MiB of linear memory. Keep
 	// at most 128 MiB across this foreground group and never trim a review.
 	if len(digests) > 4 {
 		return ScriptListenersResult{}, errors.New("tavern/script-limit")
 	}
-	key := scriptSelection{card: cardID, chat: id, reply: reply, sent: sent}
-	return l.listen(ctx, &activeScriptListener{id: listenerID, multi: true, key: key, digests: slices.Clone(digests)}, resume, nil)
+	request.digests = slices.Clone(digests)
+	return l.listen(ctx, request, resume, nil)
 }
