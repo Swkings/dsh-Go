@@ -731,8 +731,8 @@ Go 可读取 Store、Deflate、BZip2 和 LZMA 压缩的 ZIP 项。每包最多 4
 
 | 可用能力 | 范围 |
 |---|---|
-| `getChatMessages`、`getLastMessageId`、`SillyTavern.getContext().chat` | 只传当前分支的可见发言，按可见顺序从 0 编号，支持负索引和角色筛选。隐藏消息、其他候选和原始元数据不传入 |
-| `getVariables`、`replaceVariables`、`updateVariablesWith` | 只读写当前分支局部变量。后续宏可引用并发送给模型。脚本自带数据仅随库保存和导出 |
+| `getChatMessages`、`getLastMessageId`、`SillyTavern.getContext().chat` | 只传当前分支的可见发言，按可见顺序从 0 编号，支持负索引和角色筛选。`include_swipes` 和 `context.chat` 仅给出当前显示正文的单候选副本，索引固定为 0。隐藏消息、其他候选和原始元数据不传入 |
+| `getVariables`、`replaceVariables`、`updateVariablesWith` | 只读写当前分支局部变量。`context.variables.local.get(name)` 和 `context.chatMetadata.variables` 提供只读副本。后续宏可引用并发送给模型。脚本自带数据仅随库保存和导出 |
 | `insertVariables`、`insertOrAssignVariables`、`deleteVariable` | 前两者分别补齐缺项和递归合并，覆盖数组时整体替换。删除支持点路径和方括号下标。异步写入失败时取消整次写回 |
 | `getScriptId`、`getScriptName`、`getIframeName`、`getScriptButtons` | 只提供当前脚本的标识、名称、兼容名称和按钮副本。包括隐藏或停用的声明，不能修改原件或借此执行按钮。不能查询其他脚本或访问真实页面 |
 | `$(fn)`、`eventOnButton`、`eventOn(getButtonEvent(...))` | 运行脚本正文和就绪回调，再触发选定的按钮。脚本不能通过 `eventEmit` 代按按钮 |
