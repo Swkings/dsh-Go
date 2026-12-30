@@ -8,6 +8,7 @@ import { tr, translatedLabels } from "./i18n"
 import { errorText } from "./ui"
 import type { SendMode } from "./turnDelivery"
 
+export const maxAttachments = 9
 export const formats = ["image/png", "image/jpeg", "image/webp", "image/gif"]
 export type DraftFile = File | { name: string; size: number; handle: string; type: string }
 export interface PendingFile {
@@ -58,7 +59,7 @@ export function attachmentBytes(images: Image[], files: PendingFile[]) {
 // Use the original picker's byte and count budgets. Do not trust a file
 // extension or browser MIME type when deciding what to render inline.
 export async function addFiles(
-  input: FileList,
+  input: FileList | File[],
   images: Image[],
   files: PendingFile[],
   allowFiles: boolean,
@@ -70,7 +71,7 @@ export async function addFiles(
   for (const file of Array.from(input)) {
     if (selection && !selection.current()) break
     try {
-      if (images.length + files.length >= 9) throw new Error(tr("每条消息最多添加 9 个附件。"))
+      if (images.length + files.length >= maxAttachments) throw new Error(tr("每条消息最多添加 9 个附件。"))
       if (!file.size) throw new Error(tr("无法发送空文件。"))
       if (file.size > 200 * MiB)
         throw new Error(tr("单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。"))

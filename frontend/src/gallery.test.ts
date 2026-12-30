@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { Composer, Draft } from "./composer"
+import type { CameraBridge } from "./camera"
 import { Chat } from "./chat"
 import { addFiles } from "./promptFiles"
 import { applyLanguage, languages, tr } from "./i18n"
 
 const mobile = vi.hoisted(() => vi.fn())
-vi.mock("@wailsio/runtime", () => ({ System: { IsMobile: mobile } }))
+const ios = vi.hoisted(() => vi.fn())
+vi.mock("@wailsio/runtime", () => ({ System: { IsMobile: mobile, IsIOS: ios } }))
 vi.mock("./api", () => ({ api: { commands: async () => [], onChat: vi.fn(), unwatch: vi.fn() } }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({}))
 
@@ -20,6 +22,7 @@ const MiB = 1024 * 1024
 
 beforeEach(() => {
   mobile.mockReturnValue(true)
+  ios.mockReturnValue(false)
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
   }
@@ -80,6 +83,112 @@ function returnFiles(picker: HTMLInputElement, ...files: File[]) {
   Object.defineProperty(picker, "files", { value: list(...files), configurable: true })
   picker.dispatchEvent(new Event("change"))
 }
+
+function androidCamera() {
+  const postMessage = vi.fn()
+  const camera: CameraBridge = { postMessage, onmessage: null }
+  vi.stubGlobal("dshCamera", camera)
+  const reply = (value: string | number[]) => {
+    const data = typeof value === "string" ? value : new Uint8Array(value).buffer
+    camera.onmessage!(new MessageEvent("message", { data }))
+  }
+  return { postMessage, reply, camera }
+}
+
+it("launches the Android camera only on request and attaches just one normalized image to the draft", async () => {
+  const { postMessage, reply, camera } = androidCamera()
+  const { draft, send } = setup()
+  const { decode } = codecs()
+  const click = vi.spyOn(input(), "click")
+  draft.requestID = "prior"
+  attach()
+  const take = document.querySelectorAll<HTMLButtonElement>(".attachment-choice > button")[1]
+  expect(take.textContent).toContain("拍照")
+  expect(postMessage).not.toHaveBeenCalled()
+  take.click()
+  expect(click).not.toHaveBeenCalled()
+  expect(postMessage).toHaveBeenCalledExactlyOnceWith("take")
+  expect(draft.loading).toBe(true)
+  const text = document.querySelector("textarea")!
+  text.value = "still here"
+  text.dispatchEvent(new Event("input"))
+  reply([0, 0, 255, 216])
+  expect(draft.images).toEqual([])
+  reply([0, 2, 255, 1])
+  await vi.waitFor(() => expect(draft.loading).toBe(false))
+  expect(camera.onmessage).toBeNull()
+  expect(draft.text).toBe("still here")
+  expect(draft.images).toEqual([{ name: "image-1.jpg", mediaType: "image/jpeg", data: "/9j/AQ==" }])
+  expect(draft.files).toEqual([])
+  expect(draft.requestID).toBe("")
+  expect(decode).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it("preserves the draft on camera cancellation, failure or a late result after a conversation switch", async () => {
+  const { postMessage, reply } = androidCamera()
+  const { composer, draft } = setup()
+  draft.text = "keep"
+  draft.requestID = "prior"
+  draft.problem = "existing"
+  choose(1)
+  reply("cancel")
+  await vi.waitFor(() => expect(draft.loading).toBe(false))
+  expect(draft.problem).toBe("existing")
+  choose(1)
+  reply("error")
+  await vi.waitFor(() => expect(draft.loading).toBe(false))
+  expect(draft.problem).toContain("无法拍照")
+  postMessage.mockImplementationOnce(() => {
+    throw new Error("private")
+  })
+  choose(1)
+  await vi.waitFor(() => expect(draft.loading).toBe(false))
+  expect(draft.problem).not.toContain("private")
+  choose(1)
+  reply([0, 2, 1, 2, 3])
+  await vi.waitFor(() => expect(draft.loading).toBe(false))
+  expect(draft.problem).toContain("PNG")
+  draft.problem = ""
+  choose(1)
+  composer.bindSession("B", "two")
+  composer.bindSession("A", "one")
+  reply([0, 3, 137, 80, 78, 71, 13, 10, 26, 10])
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(draft).toMatchObject({ images: [], files: [], requestID: "prior", text: "keep", problem: "", loading: false })
+})
+
+it("does not open the camera after the attachment budget is exhausted", () => {
+  const { postMessage } = androidCamera()
+  const { draft } = setup()
+  draft.files.push(...Array(9).fill({ file: note }))
+  choose(1)
+  expect(postMessage).not.toHaveBeenCalled()
+  expect(draft.problem).toContain("9")
+})
+
+it("uses single iOS capture with gallery processing and restores normal file and album selection", async () => {
+  ios.mockReturnValue(true)
+  const { draft, send } = setup()
+  const { decode } = codecs()
+  choose(1)
+  expect(input().multiple).toBe(false)
+  expect(input().getAttribute("capture")).toBe("environment")
+  expect(input().accept).toBe("image/*")
+  returnFiles(input(), jpeg)
+  await vi.waitFor(() => expect(draft.images).toHaveLength(1))
+  expect(draft.images[0]).toEqual({ name: "image-1.jpg", mediaType: "image/jpeg", data: btoa("copy") })
+  expect(decode).toHaveBeenCalledOnce()
+  expect(send).not.toHaveBeenCalled()
+  choose(2)
+  expect(input().multiple).toBe(true)
+  expect(input().hasAttribute("capture")).toBe(false)
+  expect(input().accept).toBe("")
+  choose(0)
+  expect(input().multiple).toBe(true)
+  expect(input().accept).toBe("image/*")
+  expect(input().hasAttribute("capture")).toBe(false)
+})
 
 it("adds gallery copies on mobile, preserves text edited during selection, and retries identical bytes", async () => {
   const { decode, close, draw, encode } = codecs()
@@ -234,14 +343,17 @@ it("keeps the active chooser on a temporary OS handoff but cancels it when leavi
 it("keeps the image-only boundary in subagents, with the privacy notice in all languages", async () => {
   const { composer, draft } = setup()
   composer.bindSession("A", "one", true)
+  ios.mockReturnValue(true)
   for (const lang of Object.keys(languages)) {
     await applyLanguage(lang)
     attach()
     const buttons = document.querySelectorAll<HTMLButtonElement>(".attachment-choice > button")
     expect(buttons[0].textContent).toContain(tr("相册"))
-    expect(buttons[1].textContent).toContain(tr("原图"))
-    expect(buttons[1].textContent).toContain(tr("保留所选文件的原始内容和元数据，可能包含拍摄地点。"))
-    buttons[1].click()
+    expect(buttons[1].textContent).toContain(tr("拍照"))
+    expect(buttons[1].textContent).toContain(tr("生成最长边不超过 2560 像素的静态图片，移除原始元数据。"))
+    expect(buttons[2].textContent).toContain(tr("原图"))
+    expect(buttons[2].textContent).toContain(tr("保留所选文件的原始内容和元数据，可能包含拍摄地点。"))
+    buttons[2].click()
     expect(input().accept).toContain("image/png")
   }
   returnFiles(input(), note)

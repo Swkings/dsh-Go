@@ -1,9 +1,10 @@
 import { System } from "@wailsio/runtime"
+import { takePhoto, type CameraBridge } from "./camera"
 import { attachmentChoice } from "./gallery"
 import { locale, tr } from "./i18n"
 import { ArrowUp, FileText, FolderOpen, ImagePlus, Mic, Paperclip, Square, X } from "lucide"
 import { api, type ChatSetup, type Image } from "./api"
-import { addFiles, formats, releasePendingFiles, type PendingFile } from "./promptFiles"
+import { addFiles, formats, maxAttachments, releasePendingFiles, type PendingFile } from "./promptFiles"
 import { maskSecrets } from "./privacy"
 import { normalizeQuote, quoteChip } from "./quote"
 import { References } from "./references"
@@ -168,8 +169,17 @@ export class Composer {
     if (this.fileActions) this.acceptFiles(true)
     this.editor.bindAttachment(this.attach, () => {
       if (!options.session || !System.IsMobile()) return this.picker.click()
-      this.choice = attachmentChoice(this.allowFiles, gallery => {
-        this.picker.accept = gallery ? "image/*" : this.allowFiles ? "" : formats.join(",")
+      this.choice = attachmentChoice(this.allowFiles, source => {
+        const camera = source === "camera"
+        if (camera && this.draft.images.length + this.draft.files.length >= maxAttachments) {
+          this.draft.problem = tr("每条消息最多添加 9 个附件。")
+          return this.update()
+        }
+        if (camera && window.dshCamera) return void this.add(window.dshCamera)
+        this.picker.multiple = !camera
+        if (camera) this.picker.setAttribute("capture", "environment")
+        else this.picker.removeAttribute("capture")
+        this.picker.accept = source !== "original" ? "image/*" : this.allowFiles ? "" : formats.join(",")
         this.picker.click()
       })
     })
@@ -536,7 +546,7 @@ export class Composer {
     }
   }
 
-  private async add(files: FileList, gallery = false) {
+  private async add(input: FileList | CameraBridge, gallery = false) {
     if (this.attach.hidden || this.attach.disabled) return
     this.closeSuggestions()
     const draft = this.draft
@@ -547,7 +557,16 @@ export class Composer {
     try {
       const images = draft.images.slice()
       const documents = draft.files.slice()
-      const problem = await addFiles(files, images, documents, this.allowFiles, this.allowImages, {
+      const camera = "postMessage" in input
+      let files: FileList | File[]
+      if (camera) {
+        const photo = await takePhoto(input, images.length + 1).catch(() => {
+          if (current()) draft.problem = tr("无法拍照，请检查系统相机或使用相册。")
+        })
+        if (!photo || !current()) return
+        files = [photo]
+      } else files = input
+      const problem = await addFiles(files, images, documents, !camera && this.allowFiles, this.allowImages, {
         gallery,
         current,
       })

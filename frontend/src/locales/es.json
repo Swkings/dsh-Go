@@ -2520,6 +2520,8 @@
   "无法发送空文件。": "No se pueden enviar archivos vacíos.",
   "单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。": "Hasta 20 MiB por imagen, 200 MiB por archivo y 400 MiB en total.",
   "相册": "Galería",
+  "拍照": "Tomar foto",
+  "无法拍照，请检查系统相机或使用相册。": "No se pudo tomar la foto. Revisa la cámara o elige una imagen de la galería.",
   "生成最长边不超过 2560 像素的静态图片，移除原始元数据。": "Se crea una imagen fija de hasta 2560 píxeles en el lado más largo y se eliminan los metadatos originales.",
   "原文件": "Archivo original",
   "原图": "Imagen original",

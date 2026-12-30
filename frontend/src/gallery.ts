@@ -1,25 +1,31 @@
-import { Files, Images } from "lucide"
+import { System } from "@wailsio/runtime"
+import { Camera, Files, Images } from "lucide"
 import { tr } from "./i18n"
 import { button, el, modal } from "./ui"
 import "./gallery.css"
 
-export function attachmentChoice(allowFiles: boolean, choose: (gallery: boolean) => void) {
+const icons = { gallery: Images, camera: Camera, original: Files }
+type Source = keyof typeof icons
+
+export function attachmentChoice(allowFiles: boolean, choose: (source: Source) => void) {
   const dialog = modal(allowFiles ? tr("添加图片或文件") : tr("添加图片"))
   dialog.className = "attachment-choice"
-  const add = (gallery: boolean, title: string, hint: string) => {
-    const action = button("", gallery ? Images : Files)
+  const add = (source: Source, title: string, hint: string) => {
+    const action = button("", icons[source])
     const label = el("span", "", title)
     label.append(el("small", "", hint))
     action.append(label)
     action.onclick = () => {
       if (!dialog.open) return
       dialog.close()
-      choose(gallery)
+      choose(source)
     }
     dialog.append(action)
   }
-  add(true, tr("相册"), tr("生成最长边不超过 2560 像素的静态图片，移除原始元数据。"))
-  add(false, allowFiles ? tr("原文件") : tr("原图"), tr("保留所选文件的原始内容和元数据，可能包含拍摄地点。"))
+  const photo = tr("生成最长边不超过 2560 像素的静态图片，移除原始元数据。")
+  add("gallery", tr("相册"), photo)
+  if (import.meta.env.MODE !== "ohos" && (window.dshCamera || System.IsIOS())) add("camera", tr("拍照"), photo)
+  add("original", allowFiles ? tr("原文件") : tr("原图"), tr("保留所选文件的原始内容和元数据，可能包含拍摄地点。"))
   dialog.showModal()
   return dialog
 }

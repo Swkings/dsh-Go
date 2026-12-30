@@ -2520,6 +2520,8 @@
   "无法发送空文件。": "Empty files can’t be sent.",
   "单张图片最大 20 MiB，单个文件最大 200 MiB，附件合计最大 400 MiB。": "Up to 20 MiB per image, 200 MiB per file and 400 MiB in total.",
   "相册": "Photo library",
+  "拍照": "Take photo",
+  "无法拍照，请检查系统相机或使用相册。": "Could not take a photo. Check your camera or choose a picture from your library.",
   "生成最长边不超过 2560 像素的静态图片，移除原始元数据。": "Create a still image up to 2,560 pixels on its longest side and remove the original metadata.",
   "原文件": "Original file",
   "原图": "Original image",
