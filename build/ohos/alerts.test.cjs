@@ -13,7 +13,7 @@ const label = "dsh-go.chat:" + key
 
 async function send(alerts, action, command, accepted = true) {
   const replies = []
-  await alerts.execute(action, JSON.stringify(command), state => { replies.push(state); return accepted })
+  await alerts.execute(action, JSON.stringify(command), state => { replies.push(state); return accepted }, () => true)
   assert.equal(replies.length, 1)
   return replies[0]
 }
@@ -123,6 +123,7 @@ test("one ordinary progress entry moves between signed targets, leaving normal p
     const item = active.get(progress)
     assert.equal(item.id, 0)
     assert.equal(item.isAlertOnce, true)
+    assert.deepEqual({...item.notificationFlags}, {soundEnabled: 2, vibrationEnabled: 2, bannerEnabled: 2})
     assert.equal(item.actionButtons, undefined)
     assert.equal(item.content.normal.text, "chat_progress_" + text)
     assert.equal(item.notificationSlotType, manager.SlotType.SERVICE_INFORMATION)
@@ -140,6 +141,64 @@ test("one ordinary progress entry moves between signed targets, leaving normal p
   assert.equal(await send(alerts, "clear", {}), "ok")
   assert.deepEqual(cancelled.slice(2), [[0, label], [0, progress]])
   assert.equal(active.size, 0)
+})
+
+test("a queued or preparing alert which expired in Go never reaches the tray", async () => {
+  const {manager, agent, alerts, published} = fixture()
+  manager.enabled = true
+  const draft = readFileSync(join(__dirname, "app/entry/src/main/ets/DraftChannel.ets"), "utf8")
+  const Draft = vm.runInNewContext(stripTypeScriptTypes(draft).replace(/^export /gm, "") + "\nDraftChannel")
+  const started = Promise.withResolvers(), finish = Promise.withResolvers()
+  manager.getActiveNotifications = () => { started.resolve(); return finish.promise }
+  const pending = new Set(), calls = new Map()
+  let receive
+  const doc = new Draft(null, callback => {
+    receive = callback
+    return {complete(raw) {
+      const msg = JSON.parse(raw)
+      if (msg.chatAlertPending) return pending.has(msg.chatAlertPending)
+      calls.get(msg.id).resolve(msg.state)
+      return pending.delete(msg.id)
+    }, close() {}}
+  }, null, undefined, undefined, undefined, undefined, alerts)
+  const post = (id, action) => {
+    const done = Promise.withResolvers()
+    calls.set(id, done)
+    pending.add(id)
+    receive(JSON.stringify({id, action, value: JSON.stringify({key, proof: "e".repeat(64)})}))
+    return done.promise
+  }
+  const sweep = post("sweep", "alert.clear")
+  await started.promise
+  const queued = post("queued", "alert.approval")
+  pending.delete("queued")
+  finish.resolve([])
+  assert.equal(await sweep, "ok")
+  assert.equal(await queued, "failed")
+  agent.getWantAgent = async info => { pending.delete("preparing"); return info }
+  assert.equal(await post("preparing", "alert.question"), "failed")
+  assert.deepEqual(published, [])
+  assert.equal(await post("current", "alert.completed"), "ok")
+  assert.equal(published.length, 1)
+  doc.close()
+})
+
+test("a new document can take a rejected tap and check permission while the retired page waits", async () => {
+  const {manager, alerts, Alerts, context, execute} = fixture()
+  alerts.attach(() => false)
+  const started = Promise.withResolvers(), finish = Promise.withResolvers()
+  manager.requestEnableNotification = async () => { started.resolve(); await finish.promise }
+  const prompt = execute("permission", true)
+  await started.promise
+  Alerts.receive({action: "dsh.go.CHAT_ALERT", parameters: {chatAlertKey: key, chatAlertProof: "e".repeat(64)}})
+  alerts.close()
+  const next = new Alerts(context), taps = []
+  next.attach(raw => { taps.push(JSON.parse(raw).chatAlertClick.key); return true })
+  assert.deepEqual(taps, [key])
+  assert.equal(await send(next, "permission", {}), "denied")
+  finish.resolve()
+  await prompt
+  next.close()
 })
 
 test("a timed out post is withdrawn before its label is reused", async () => {

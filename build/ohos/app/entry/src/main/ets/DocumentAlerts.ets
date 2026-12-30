@@ -44,8 +44,8 @@ export class DocumentAlerts {
   private static writes: Promise<void> = Promise.resolve();
   private static owner?: DocumentAlerts;
   private static pending?: AlertRoute;
-  private static asking: boolean = false;
   private static asked: boolean = false;
+  private asking: boolean = false;
   private complete?: (raw: string) => boolean;
   private context: common.UIAbilityContext;
 
@@ -77,8 +77,7 @@ export class DocumentAlerts {
   private deliver(): void {
     const tap = DocumentAlerts.pending;
     if (!tap || !this.complete) return;
-    DocumentAlerts.pending = undefined;
-    this.complete(JSON.stringify({ chatAlertClick: tap }));
+    if (this.complete(JSON.stringify({ chatAlertClick: tap }))) DocumentAlerts.pending = undefined;
   }
 
   // One system tray across document reloads. A retiring page must finish
@@ -132,9 +131,9 @@ export class DocumentAlerts {
   private async permission(request: boolean): Promise<string> {
     try {
       if (!await notificationManager.isNotificationEnabled()) {
-        if (DocumentAlerts.asking) return 'pending';
+        if (this.asking) return 'pending';
         if (!request || DocumentAlerts.owner !== this) return 'denied';
-        DocumentAlerts.asking = true;
+        this.asking = true;
         try {
           // A negative answer ends this gesture. Only another explicit request
           // may open settings when the one-time system prompt is exhausted.
@@ -145,7 +144,7 @@ export class DocumentAlerts {
             await notificationManager.requestEnableNotification(this.context);
           }
         } finally {
-          DocumentAlerts.asking = false;
+          this.asking = false;
         }
         if (!await notificationManager.isNotificationEnabled()) return 'denied';
       }
@@ -161,9 +160,9 @@ export class DocumentAlerts {
     }
   }
 
-  execute(action: string, raw: string, reply: (state: string) => boolean): Promise<void> {
+  execute(action: string, raw: string, reply: (state: string) => boolean, pending: () => boolean): Promise<void> {
     const work = async (): Promise<void> => {
-      const result = await this.apply(action, raw);
+      const result = await this.apply(action, raw, pending);
       // Go can time out while the OS is publishing. Remove an unclaimed
       // post before a later command can replace it under the same label.
       if (!reply(result.state) && result.posted !== undefined) {
@@ -176,7 +175,7 @@ export class DocumentAlerts {
     return action === 'permission' ? work() : DocumentAlerts.enqueue(work);
   }
 
-  private async apply(action: string, raw: string): Promise<AlertResult> {
+  private async apply(action: string, raw: string, pending: () => boolean): Promise<AlertResult> {
     try {
       const command = JSON.parse(raw) as AlertRequest;
       if (DocumentAlerts.owner !== this) return { state: 'failed' };
@@ -186,7 +185,7 @@ export class DocumentAlerts {
       }
       if (!valid(command.key)) return { state: 'failed' };
       if (action === 'dismiss') return { state: await DocumentAlerts.withdraw(LABEL + command.key) };
-      if (!valid(command.proof)) return { state: 'failed' };
+      if (!valid(command.proof) || !pending()) return { state: 'failed' };
       // Progress replaces a single ordinary notification, independent of
       // completed turns or prompts for the same conversation.
       const progress = ['live.running', 'live.approval', 'live.question'].includes(action);
@@ -212,10 +211,10 @@ export class DocumentAlerts {
         content: { notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
           normal: { title: 'DSH Go', text: text } }
       };
-      if (command.option) {
+      if (progress || command.option) {
         notice.notificationFlags = { soundEnabled: OFF, vibrationEnabled: OFF, bannerEnabled: OFF };
       }
-      if (DocumentAlerts.owner !== this) return { state: 'failed' };
+      if (DocumentAlerts.owner !== this || !pending()) return { state: 'failed' };
       await notificationManager.publish(notice);
       return { state: 'ok', posted: label };
     } catch (error) {

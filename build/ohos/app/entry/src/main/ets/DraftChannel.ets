@@ -104,7 +104,8 @@ export class DraftChannel implements EngineChannel {
       return this.complete(JSON.stringify(receipt));
     };
     if (this.alerts && typeof command.value === 'string') {
-      this.alerts.execute(command.action.slice('alert.'.length), command.value, reply);
+      this.alerts.execute(command.action.slice('alert.'.length), command.value, reply,
+        (): boolean => this.complete(JSON.stringify({ chatAlertPending: command.id })));
     } else {
       reply('unsupported');
     }

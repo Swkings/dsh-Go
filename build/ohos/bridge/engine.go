@@ -62,12 +62,19 @@ func (b *bridge) complete(raw []byte) bool {
 		ID    string          `json:"id"`
 		State json.RawMessage `json:"state"`
 		Tap   *alertRoute     `json:"chatAlertClick"`
+		Probe string          `json:"chatAlertPending"`
 	}
 	if json.Unmarshal(raw, &result) != nil {
 		return false
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if result.Probe != "" {
+		// A notification queued behind another system call can outlive the
+		// request. The private preflight must not consume its receipt.
+		return result.ID == "" && result.State == nil && result.Tap == nil &&
+			b.alerts != nil && b.alerts.document.Err() == nil && b.receipts[result.Probe] != nil
+	}
 	if result.Tap != nil {
 		return result.ID == "" && result.State == nil && b.alerts.enqueue(*result.Tap)
 	}

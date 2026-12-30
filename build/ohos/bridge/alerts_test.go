@@ -61,7 +61,11 @@ func TestChatAlertPrivateRoute(t *testing.T) {
 		payload.Key != key || !payload.Option || len(payload.Proof) != 64 || strings.Contains(*post.Value, *write.Value) {
 		t.Fatal("invalid public notification envelope")
 	}
-	if !b.complete(receipt(post, "ok")) || <-done != nil {
+	probe, _ := json.Marshal(map[string]string{"chatAlertPending": post.ID})
+	if b.send(probe) || !b.complete(probe) || !b.complete(probe) {
+		t.Fatal("only the native host can check an active post without accepting it")
+	}
+	if !b.complete(receipt(post, "ok")) || <-done != nil || b.complete(probe) {
 		t.Fatal("post acknowledgement failed")
 	}
 	click := func(route alertRoute) []byte {
@@ -170,7 +174,8 @@ func TestChatAlertReceiptCancellation(t *testing.T) {
 		cmd := companionFrame[command](t, requests)
 		cancel()
 		accepted := b.complete(receipt(cmd, "ok"))
-		if accepted != (<-done == nil) {
+		probe, _ := json.Marshal(map[string]string{"chatAlertPending": cmd.ID})
+		if accepted != (<-done == nil) || b.complete(probe) {
 			t.Fatal("Go and the native tray disagreed about ownership of a late post")
 		}
 	}
