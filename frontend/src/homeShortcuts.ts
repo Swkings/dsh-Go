@@ -15,6 +15,7 @@ declare global {
 }
 
 interface Target {
+  limit: number
   chat: Chat
   history: SessionList
   busy(): boolean
@@ -55,7 +56,7 @@ export function watchHomeShortcuts(target: Target) {
     updates = updates.then(async () => {
       const generation = await source
       if (!generation || source !== connection || !target.organized()) return
-      const recent = target.history.recentChats
+      const recent = target.history.recentChats(target.limit)
       const snapshot = JSON.stringify(recent)
       if (snapshot === published) return
       try {
@@ -115,7 +116,10 @@ export function watchHomeShortcuts(target: Target) {
   window.addEventListener("dsh:home-shortcut", receive)
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) cancel()
-    else void resume()
+    else {
+      void resume()
+      publish()
+    }
   })
   receive()
   return { bind, publish, cancel, resume }

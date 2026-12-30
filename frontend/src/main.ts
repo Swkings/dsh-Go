@@ -7,7 +7,7 @@ import { Events, System } from "@wailsio/runtime"
 import { RefreshCw, Unplug } from "lucide"
 import { SetNativeLabels } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { api } from "./api"
-import { watchHomeShortcuts } from "./iosShortcuts"
+import { watchHomeShortcuts } from "./homeShortcuts"
 import { watchReplayOpen } from "./replayOpen"
 import { AutoResume } from "./autoResume"
 import { Chat } from "./chat"
@@ -431,14 +431,16 @@ document.addEventListener("visibilitychange", () => {
     void chat.resumeDrafts()
   }
 })
-if (mobile && !ohos && System.IsAndroid()) {
-  let latest = 0
+const android = mobile && !ohos && System.IsAndroid()
+let latestPetTap = 0
+if (android) {
   Events.On("pet:computer", async ({ data }) => {
     if (!canChat || switching) return
     startup.cancel()
+    shortcuts?.cancel()
     const owner = generation
-    const tap = ++latest
-    const current = () => owner === generation && tap === latest
+    const tap = ++latestPetTap
+    const current = () => owner === generation && tap === latestPetTap
     try {
       const peer = await preparePetComputer(data, current)
       if (peer && !switching && current()) await switchConnection(peer.connect, false, peer)
@@ -451,9 +453,10 @@ if (mobile && !ohos && System.IsAndroid()) {
     if (!canChat || switching || typeof connection !== "string" || !connection) return
     if (typeof sessionID !== "string" || !sessionID.trim()) return
     startup.cancel()
+    shortcuts?.cancel()
     const owner = generation
-    const tap = ++latest
-    const current = () => owner === generation && tap === latest && !switching
+    const tap = ++latestPetTap
+    const current = () => owner === generation && tap === latestPetTap && !switching
     // Android can deliver the tap before the WebView resumes. A dialog's
     // close handler may change hosts or open another confirmation.
     while (current()) {
@@ -471,8 +474,10 @@ if (mobile && !ohos && System.IsAndroid()) {
       return
     }
   })
-} else if (mobile && !ohos) {
+}
+if (mobile && !ohos) {
   shortcuts = watchHomeShortcuts({
+    limit: android ? 3 : 2,
     chat,
     history,
     busy: () => switching,
@@ -481,7 +486,10 @@ if (mobile && !ohos && System.IsAndroid()) {
       if (page && page !== "chat") open("chat")
     },
     openSession,
-    cancelStartup: startup.cancel,
+    cancelStartup: () => {
+      latestPetTap++
+      startup.cancel()
+    },
   })
 }
 if (ohos)

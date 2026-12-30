@@ -24,7 +24,11 @@ const api = vi.hoisted(() => ({
   createNewChat: vi.fn(),
 }))
 const feeds = vi.hoisted(() => new Map<string, (frame: unknown) => void>())
+const android = vi.hoisted(() => vi.fn(() => false))
+const events = vi.hoisted(() => new Map<string, (event: unknown) => unknown>())
 const native = vi.hoisted(() => ({
+  SpeechCatalog: vi.fn(),
+  SpeechTranscribe: vi.fn(),
   UpdateHomeShortcuts: vi.fn(),
   ResolveHomeShortcut: vi.fn(),
   SpeechSystemGeneration: async () => "1",
@@ -41,8 +45,13 @@ vi.mock("./api", async original => ({
 }))
 vi.mock("@wailsio/runtime", async () => ({
   ...(await import("./ohos")),
-  System: { IsMobile: () => true, IsAndroid: () => false, IsIOS: () => true },
-  Events: { On: () => () => {} },
+  System: { IsMobile: () => true, IsAndroid: android, IsIOS: () => !android() },
+  Events: {
+    On(name: string, listen: (event: unknown) => unknown) {
+      events.set(name, listen)
+      return () => events.delete(name)
+    },
+  },
 }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", async original => ({
   ...(await original<object>()),
@@ -74,7 +83,9 @@ async function connect() {
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
+  android.mockReturnValue(false)
   feeds.clear()
+  events.clear()
   api.loadDrafts.mockResolvedValue({
     scope: "host",
     lastSessionId: "saved",
@@ -121,6 +132,7 @@ afterEach(() => {
     for (const [type, listener, options] of vi.mocked(target.addEventListener).mock.calls)
       target.removeEventListener(type, listener, options)
   }
+  Reflect.deleteProperty(navigator, "mediaDevices")
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
@@ -200,4 +212,77 @@ it("新操作使迟到回执失效，已归档或不同主机的条目不能打�
     expect(document.getElementById("notice")?.textContent).toContain("主机上找不到此对话")
   }
   expect(api.watch.mock.calls.map(([id]) => id)).toEqual(["saved"])
+})
+
+it("Android 发布三条最近对话，语音入口使用现有主机识别，不自动录音或发送", async () => {
+  android.mockReturnValue(true)
+  native.SpeechCatalog.mockResolvedValue({
+    host: "Computer",
+    generation: "1",
+    catalog: {
+      maxAudioBytes: 320044,
+      maxDurationSeconds: 10,
+      selection: { providerId: "local", language: "zh" },
+      providers: [{ id: "local", name: "Local", location: "host-local", preparation: { phase: "ready" } }],
+    },
+  })
+  const media = vi.fn()
+  vi.stubGlobal("MediaRecorder", class {})
+  vi.stubGlobal("AudioContext", class {})
+  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: media }, configurable: true })
+  window.dshHomeShortcut = "voice"
+  await import("./main")
+  expect(native.SpeechCatalog).not.toHaveBeenCalled()
+  await connect()
+  baseline()
+  await tick()
+  expect(native.UpdateHomeShortcuts).toHaveBeenCalledExactlyOnceWith("1", [
+    { id: "another", title: "Chosen password=••••••" },
+    { id: "empty", title: "未命名对话" },
+    { id: "saved", title: "Previous" },
+  ])
+  expect(native.SpeechCatalog).toHaveBeenCalledOnce()
+  expect(native.SpeechDictation).not.toHaveBeenCalled()
+  expect(document.querySelector("dialog[open]")?.textContent).toContain("开始录音")
+  expect(media).not.toHaveBeenCalled()
+  expect(native.SpeechTranscribe).not.toHaveBeenCalled()
+  expect(input().value).toBe("new draft")
+})
+
+it("Android 的主机未就绪时只展示语音设置提示", async () => {
+  android.mockReturnValue(true)
+  native.SpeechCatalog.mockResolvedValue({ host: "Computer", generation: "1", bridge: "disabled" })
+  await import("./main")
+  await connect()
+  baseline()
+  tap("voice")
+  await tick()
+  const content = document.querySelector("dialog[open]")?.textContent
+  expect(content).toContain("当前主机没有就绪的识别服务")
+  expect(content).not.toContain("开始录音")
+  expect(native.SpeechDictation).not.toHaveBeenCalled()
+  expect(native.SpeechTranscribe).not.toHaveBeenCalled()
+})
+
+it("Android 桌宠与桌面快捷项只响应最后一次点击", async () => {
+  android.mockReturnValue(true)
+  await import("./main")
+  await connect()
+  baseline()
+  await tick()
+  const petTap = () => events.get("pet:open")!({ data: { connection: "1", sessionID: "saved" } })
+  let release!: (id: string) => void
+  native.ResolveHomeShortcut.mockReturnValueOnce(new Promise(done => (release = done)))
+  tap("chat." + "c".repeat(64))
+  await tick()
+  await petTap()
+  release("another")
+  await tick()
+  expect(title()).toBe("Previous")
+  api.promptConnection.mockReturnValueOnce(new Promise(done => (release = done)))
+  const pending = petTap()
+  tap("new")
+  release("1")
+  await pending
+  expect(title()).toBe("新对话")
 })

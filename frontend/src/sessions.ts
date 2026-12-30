@@ -242,10 +242,10 @@ export class SessionList {
     return this.rows.find(s => s.sessionId === this.active)
   }
 
-  get recentChats() {
+  recentChats(limit: number) {
     return this.rows
       .filter(row => !row.internal && row.origin !== "side" && this.restorable(row))
-      .slice(0, 2)
+      .slice(0, limit)
       .map(row => ({ id: row.sessionId, title: row.title.trim() || tr("未命名对话") }))
   }
 
