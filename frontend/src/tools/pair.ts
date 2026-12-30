@@ -1,5 +1,6 @@
 import { translatedLabels, tr } from "../i18n"
 import { MonitorSmartphone } from "lucide"
+import { readPairImage, readQRCode } from "./pairImage"
 import { api } from "../api"
 import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
@@ -7,24 +8,9 @@ import { el, errorText } from "../ui"
 import { action, card, confirmAction, field, row } from "./common"
 
 export async function readPairCode(pixels: ImageData) {
-  const { default: jsQR } = await import("jsqr")
-  const result = jsQR(pixels.data, pixels.width, pixels.height)
-  if (!result?.data.startsWith("dshgo://pair?")) throw new Error(tr("图片中没有 DSH Go 配对码。"))
-  return result.data
-}
-
-async function readPairImage(file: File) {
-  const image = await createImageBitmap(file)
-  try {
-    const canvas = el("canvas")
-    canvas.width = image.width
-    canvas.height = image.height
-    const ctx = canvas.getContext("2d")!
-    ctx.drawImage(image, 0, 0)
-    return await readPairCode(ctx.getImageData(0, 0, image.width, image.height))
-  } finally {
-    image.close()
-  }
+  const value = await readQRCode(pixels)
+  if (!value.startsWith("dshgo://pair?")) throw new Error(tr("图片中没有 DSH Go 配对码。"))
+  return value
 }
 
 const errors = translatedLabels({
@@ -200,7 +186,7 @@ export const pair: Tool = {
       target.textContent = ""
       status.textContent = tr("正在本机识别配对码…")
       try {
-        const value = await readPairImage(file)
+        const value = await readPairImage(file, readPairCode)
         if (request !== imageRequest) return
         link.value = value
         link.dispatchEvent(new Event("input"))

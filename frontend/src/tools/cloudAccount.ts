@@ -1,4 +1,5 @@
 import { translatedLabels, tr, locale } from "../i18n"
+import { startCloudPairing } from "./cloudPairing"
 import { Cloud } from "lucide"
 import QRCode from "qrcode"
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
@@ -302,7 +303,14 @@ export const cloudAccount: Tool = {
           }),
         "primary",
       )
-      login.append(row(server, name), warning, row(email, password, submit), row(discover), providers)
+      const pair = action(tr("用电脑配对码登录"), () => {
+        password.value = ""
+        cancel = startCloudPairing(server.value, name.value, explain, () => {
+          cancel = undefined
+          if (!disposed) void run(load)
+        })
+      })
+      login.append(row(server, name), warning, row(email, password, submit), row(pair, discover), providers)
       content.replaceChildren(login)
     }
 
