@@ -15,8 +15,8 @@ import (
 )
 
 // The pre-step fixture holds a real turn before model or tool execution.
-// Stopping must dismiss the pending prompt without any approval response.
-func TestCancelTurnEngine(t *testing.T) {
+func approvalEngine(t *testing.T) (string, string) {
+	t.Helper()
 	fixture, err := filepath.Abs("../dsh/testdata/approval.mjs")
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +31,12 @@ func TestCancelTurnEngine(t *testing.T) {
 	if err := os.WriteFile(patch, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
-	base, secret := testengine.Start(t, "--patch", patch)
+	return testengine.Start(t, "--patch", patch)
+}
+
+// Stopping must dismiss the pending prompt without any approval response.
+func TestCancelTurnEngine(t *testing.T) {
+	base, secret := approvalEngine(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	events := make(chan dsh.Event, 32)
 	s := New(func(name string, value any) {
