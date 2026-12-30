@@ -127,6 +127,29 @@ func roomClient(t *testing.T, scenario string) (*Client, *atomic.Int32) {
 	return client, &creates
 }
 
+func TestCheckAlertRoom(t *testing.T) {
+	for _, tc := range []struct {
+		scenario, id string
+		ok           bool
+	}{
+		{"", pickedRoom, true},
+		{"", "normal", false},
+		{"bound", pickedRoom, false},
+		{"changed", pickedRoom, false},
+		{"switched", pickedRoom, false},
+		{"forbidden", pickedRoom, false},
+		{"paired", pickedRoom, false},
+	} {
+		t.Run(tc.scenario+"-"+tc.id, func(t *testing.T) {
+			c, creates := roomClient(t, tc.scenario)
+			c.paired = tc.scenario == "paired"
+			if err := c.CheckAlertRoom(t.Context(), tc.id); (err == nil) != tc.ok || creates.Load() != 0 {
+				t.Fatal("unexpected alert room access", err)
+			}
+		})
+	}
+}
+
 func TestCompanionRooms(t *testing.T) {
 	c, creates := roomClient(t, "")
 	body := object{"storeId": "home", "sessionId": pickedRoom, "agentPreset": "standard", "autoApprove": true, "phoneMemory": "ignore"}

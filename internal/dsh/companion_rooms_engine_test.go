@@ -63,6 +63,9 @@ func TestCompanionRoomsEngine(t *testing.T) {
 	if run("openRoom", body)["sessionId"] != id {
 		t.Fatal("reopened the wrong room")
 	}
+	if err := c.CheckAlertRoom(ctx, id); err != nil {
+		t.Fatal("could not verify room for notification", err)
+	}
 	if current := run("state", nil); current["storeId"] != state["storeId"] || current["revision"] != state["revision"] {
 		t.Fatal("opening a room changed the memory store")
 	}

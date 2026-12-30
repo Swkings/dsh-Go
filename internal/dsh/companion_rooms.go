@@ -34,6 +34,13 @@ func roomFailure(err error) error {
 	return companionFailure(err)
 }
 
+// A notification identifies a session, never a memory store. Pin the current
+// store on the first read and run the same checks as an explicit room open.
+func (c *Client) CheckAlertRoom(ctx context.Context, id string) error {
+	_, err := c.companionRooms(ctx, "openRoom", "", id)
+	return err
+}
+
 // The authenticated bridge owns the store and the room. A room picker never
 // adopts a phone archive, changes the permission policy or posts a prompt.
 func (c *Client) companionRooms(ctx context.Context, op, storeID, id string) (object, error) {
@@ -43,9 +50,11 @@ func (c *Client) companionRooms(ctx context.Context, op, storeID, id string) (ob
 	if op == "openRoom" && strings.TrimSpace(id) == "" {
 		return nil, errors.New("companion/invalid-request")
 	}
-	if _, err := c.companion(ctx, http.MethodGet, "", storeID, nil); err != nil {
+	state, err := c.companion(ctx, http.MethodGet, "", storeID, nil)
+	if err != nil {
 		return nil, err
 	}
+	storeID = str(state["storeId"])
 	catalog, err := c.Call(ctx, "agentPresets/list", nil)
 	if err != nil {
 		return nil, roomFailure(err)
