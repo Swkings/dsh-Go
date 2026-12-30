@@ -52,9 +52,11 @@ func (e *HTTPError) Error() string {
 }
 
 type RemoteError struct {
-	Code     string
-	Message  string
-	endpoint string
+	Code          string
+	Message       string
+	endpoint      string
+	createRefused bool
+	missingPreset string
 }
 
 func (e *RemoteError) Error() string {
@@ -223,7 +225,7 @@ func (c *Client) Call(ctx context.Context, method string, args map[string]any) (
 		case true:
 			return result["value"], nil
 		case false:
-			return nil, remoteError(result["error"])
+			return nil, callRejection(method, args, result)
 		default:
 			return nil, errProtocol
 		}
@@ -251,8 +253,12 @@ func (c *Client) Call(ctx context.Context, method string, args map[string]any) (
 	}
 	result := obj(envelope["result"])
 	if result["ok"] == false {
-		// The gateway may report invalid-request instead of echoing a malformed rpcId.
-		return nil, remoteError(result["error"])
+		// Preserve an uncorrelated gateway error for display, but never
+		// use it to authorize another creation.
+		if envelope["rpcId"] != id {
+			return nil, remoteError(result["error"])
+		}
+		return nil, callRejection(method, args, result)
 	}
 	if result["ok"] != true || envelope["rpcId"] != id {
 		return nil, errProtocol

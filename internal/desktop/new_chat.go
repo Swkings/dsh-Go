@@ -46,6 +46,27 @@ func (s *Service) CreateWithPreset(ctx context.Context, connection, cwd, workspa
 	return id, nil
 }
 
+// CreateNewChat alone accepts both a selected workspace and its independent
+// fallback directory. Dedicated sessions keep CreateWithPreset's exact target.
+func (s *Service) CreateNewChat(ctx context.Context, connection, cwd, workspaceID, preset string) (dsh.NewChatResult, error) {
+	return connectedCall(ctx, s, connection, func(c *dsh.Client) (*dsh.NewChatResult, error) {
+		if workspaceID != "" && !validChatChoice(workspaceID) || preset != "" && (!validChatChoice(preset) || dsh.InternalPreset(preset)) {
+			return nil, errChatOption
+		}
+		created, err := c.CreateNewChat(ctx, cwd, workspaceID, preset, func() bool { return s.clientForConnection(connection) == c })
+		if err == nil {
+			return created, nil
+		}
+		if errors.Is(err, dsh.ErrChatPresetUnconfirmed) {
+			return nil, dsh.ErrChatPresetUnconfirmed
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errChatCreate
+	})
+}
+
 func (s *Service) ApplyChatOption(ctx context.Context, connection, id string, option ChatSetup) error {
 	client := s.clientForConnection(connection)
 	if client == nil {

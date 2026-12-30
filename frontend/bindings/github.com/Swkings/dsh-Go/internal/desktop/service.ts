@@ -254,6 +254,14 @@ export function CreateMCPServer(connection: string, revision: number, name: stri
     return $Call.ByID(3360588132, connection, revision, name, address);
 }
 
+/**
+ * CreateNewChat alone accepts both a selected workspace and its independent
+ * fallback directory. Dedicated sessions keep CreateWithPreset's exact target.
+ */
+export function CreateNewChat(connection: string, cwd: string, workspaceID: string, preset: string): $CancellablePromise<dsh$0.NewChatResult> {
+    return $Call.ByID(3971300387, connection, cwd, workspaceID, preset);
+}
+
 export function CreateProvider(connection: string, revision: number, draft: dsh$0.ProviderDraft): $CancellablePromise<dsh$0.ProviderSettings> {
     return $Call.ByID(3935576008, connection, revision, draft);
 }

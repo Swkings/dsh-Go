@@ -29,6 +29,7 @@ export type {
     NativePanelCopy,
     NativePanelView,
     NativePanels,
+    NewChatResult,
     Page,
     PermissionDefaults,
     PermissionPreset,

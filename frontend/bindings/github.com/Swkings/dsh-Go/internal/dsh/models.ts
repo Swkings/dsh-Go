@@ -235,6 +235,14 @@ export interface NativePanels {
     "items": NativePanel[] | null;
 }
 
+export interface NewChatResult {
+    "sessionId": string;
+    "workspaceFallback"?: boolean;
+    "missingPreset"?: string;
+    "usedPreset"?: string;
+    "usedPresetName"?: string;
+}
+
 export interface Page {
     "marks"?: TurnMark[] | null;
     "turns"?: TurnBoundary[] | null;
