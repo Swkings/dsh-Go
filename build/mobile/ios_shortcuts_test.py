@@ -28,6 +28,7 @@ class ShortcutTest(unittest.TestCase):
                 relative = Path(locale + ".lproj") / "InfoPlist.strings"
                 messages = plistlib.loads((bundle / relative).read_bytes())
                 self.assertEqual(set(messages), set(ios_dictation.KEYS + ios_shortcuts.TITLES))
+                self.assertEqual(messages.pop("NSCameraUsageDescription"), ios_dictation.CAMERA_USAGE[locale])
                 for key, value in messages.items():
                     self.assertIn(f'"{key}" = "{value}";', (ios_shortcuts.RUNNER / relative).read_text(encoding="utf-8"))
 

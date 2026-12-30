@@ -23,11 +23,24 @@ class DictationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp)
             voice.package(bundle)
-            for lang in ("zh-Hans", "en", "ja", "es", "ko", "ru"):
+            prompts = {
+                "en": ("pairing codes", "this device", "draft", "sent"),
+                "zh-Hans": ("配对码", "本机", "草稿", "发送"),
+                "es": ("códigos de vinculación", "este dispositivo", "borrador", "envían"),
+                "ja": ("ペアリングコード", "この端末", "下書き", "送信"),
+                "ko": ("페어링 코드", "이 기기", "초안", "보낼 때"),
+                "ru": ("кодов сопряжения", "этом устройстве", "черновик", "отправляются"),
+            }
+            for lang, words in prompts.items():
                 rel = Path(lang + ".lproj") / "InfoPlist.strings"
                 messages = plistlib.loads((bundle / rel).read_bytes())
                 self.assertEqual(set(messages), keys)
                 self.assertIn("Apple", messages["NSSpeechRecognitionUsageDescription"])
+                camera = messages.pop("NSCameraUsageDescription")
+                if lang == "en":
+                    self.assertEqual(info["NSCameraUsageDescription"], camera)
+                for word in words:
+                    self.assertIn(word, camera)
                 for key, text in messages.items():
                     self.assertIn(f'"{key}" = "{text}";', (voice.RUNNER / rel).read_text(encoding="utf-8"))
 
