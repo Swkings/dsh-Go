@@ -9,7 +9,7 @@
 // caller, since Go worker threads use the bootstrap class loader.
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static JavaVM *vm;
-static jclass bridge, documents, widget, pet, replay;
+static jclass bridge, documents, widget, shortcuts, pet, replay;
 static char *cache;
 
 static void bind_class(JNIEnv *env, jclass clazz, jclass *target) {
@@ -30,6 +30,10 @@ JNIEXPORT void JNICALL Java_com_wails_app_PetOverlay_bind(JNIEnv *env, jclass cl
 
 JNIEXPORT void JNICALL Java_com_wails_app_CompanionWidget_bind(JNIEnv *env, jclass clazz) {
     bind_class(env, clazz, &widget);
+}
+
+JNIEXPORT void JNICALL Java_com_wails_app_HomeShortcuts_bind(JNIEnv *env, jclass clazz) {
+    bind_class(env, clazz, &shortcuts);
 }
 
 JNIEXPORT void JNICALL Java_com_wails_app_DocumentExport_bind(JNIEnv *env, jclass clazz, jstring dir) {
@@ -100,6 +104,31 @@ int dsh_update_widget(const char *activity, long long remaining_ms) {
         jmethodID update = (*env)->GetStaticMethodID(env, widget, "update", "(Ljava/lang/String;J)Z");
         jstring name = update ? (*env)->NewStringUTF(env, activity) : NULL;
         if (name) saved = (*env)->CallStaticBooleanMethod(env, widget, update, name, (jlong)remaining_ms);
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        saved = JNI_FALSE;
+    }
+    if (detach) (*vm)->DetachCurrentThread(vm);
+    return saved == JNI_TRUE;
+}
+
+int dsh_publish_shortcuts(const unsigned char *data, int size) {
+    if (!bound(&shortcuts)) return 0;
+    int detach;
+    JNIEnv *env = attach(&detach);
+    if (!env) return 0;
+    jboolean saved = JNI_FALSE;
+    if ((*env)->PushLocalFrame(env, 1) == JNI_OK) {
+        jmethodID publish = (*env)->GetStaticMethodID(env, shortcuts, "publish", "([B)Z");
+        jbyteArray bytes = publish ? (*env)->NewByteArray(env, size) : NULL;
+        if (bytes) {
+            (*env)->SetByteArrayRegion(env, bytes, 0, size, (const jbyte *)data);
+            if (!(*env)->ExceptionCheck(env)) {
+                saved = (*env)->CallStaticBooleanMethod(env, shortcuts, publish, bytes);
+            }
+        }
         (*env)->PopLocalFrame(env, NULL);
     }
     if ((*env)->ExceptionCheck(env)) {

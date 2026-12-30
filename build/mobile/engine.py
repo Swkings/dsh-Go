@@ -154,11 +154,12 @@ def check_package(apk, abi, target, readelf):
         # JNI uses name lookup. A successful link alone won't detect a missing
         # Java class or an export stripped from the final APK.
         classes = ["com/wails/app/DocumentExport", "com/wails/app/CompanionWidget",
+                   "com/wails/app/HomeShortcutEntry", "com/wails/app/HomeShortcuts",
                    "com/wails/app/VoiceBackground", "com/wails/app/VoiceCallService", "com/wails/app/VoiceMicrophone",
                    "com/wails/app/PetOverlay", "com/wails/app/PetOverlayService", "com/wails/app/PetSprite",
                    "com/wails/app/PetAsk", "com/wails/app/PetReplyBubble", "com/wails/app/PetReplyPolicy"]
         exports = ["DocumentExport_bind", "DocumentExport_complete", "CompanionWidget_bind", "PetOverlay_bind",
-                   "PetAsk_exchange"]
+                   "HomeShortcuts_bind", "PetAsk_exchange"]
         if target != "android":
             classes.extend(["com/wails/app/EngineService", "com/wails/app/RuntimeBridge",
                             "io/github/ccch1mneyyy/dsh_app/phone/ForegroundPhone"])
@@ -221,6 +222,13 @@ android {
     tree = ET.parse(path)
     root = tree.getroot()
     ns = "{http://schemas.android.com/apk/res/android}"
+    # Resource XML does not expand Gradle's applicationId. The sideloaded
+    # launcher must always open its own task, even if both apps are installed.
+    menu = source / "res/xml/shortcuts.xml"
+    actions = ET.parse(menu)
+    for intent in actions.findall("shortcut/intent"):
+        intent.set(ns + "targetPackage", intent.get(ns + "targetPackage") + ".engine")
+    actions.write(menu, encoding="utf-8", xml_declaration=True)
     ET.SubElement(root.find("application"), "service", {
         ns + "name": "com.wails.app.EngineService", ns + "exported": "false",
     })

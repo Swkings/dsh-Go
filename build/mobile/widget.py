@@ -40,7 +40,7 @@ def install(source, app, android):
 
 
 def wire_activity(text):
-    # A widget can be tapped before the first document has loaded, or while a
+    # A widget or launcher shortcut can be tapped before the first document has loaded, or while a
     # singleTask Activity is already running. Never forward Intent extras to JS.
     start = "bridge.initialize();"
     loaded = "bridge.onPageFinished(url);"
@@ -50,24 +50,38 @@ def wire_activity(text):
         raise SystemExit("Review widget dispatch against the new Wails Activity")
     text = text.replace(field, field + """
     private boolean companionPending;
+    private String homePending;
     private boolean companionReady;
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (CompanionWidget.OPEN.equals(intent.getAction())) {
-            companionPending = true;
-            openCompanion();
-        }
+        takeLauncherAction(intent);
     }
 
-    private void openCompanion() {
-        if (!companionPending || !companionReady || !(WAILS_SCHEME + "://" + WAILS_HOST + "/").equals(webView.getUrl())) return;
-        companionPending = false;
-        webView.evaluateJavascript("window.dshCompanionPending = true; window.dispatchEvent(new Event('dsh:open-companion'))", null);
+    private void takeLauncherAction(Intent intent) {
+        String shortcut = HomeShortcutEntry.take(intent);
+        if (shortcut == null && !CompanionWidget.OPEN.equals(intent.getAction())) return;
+        homePending = shortcut;
+        companionPending = shortcut == null;
+        openLauncherAction();
+    }
+
+    private void openLauncherAction() {
+        if (!companionReady || !(WAILS_SCHEME + "://" + WAILS_HOST + "/").equals(webView.getUrl())) return;
+        if (homePending != null) {
+            String action = org.json.JSONObject.quote(homePending);
+            homePending = null;
+            webView.evaluateJavascript("window.dshHomeShortcut = " + action
+                    + "; window.dispatchEvent(new Event('dsh:home-shortcut'))", null);
+        } else if (companionPending) {
+            companionPending = false;
+            webView.evaluateJavascript("window.dshCompanionPending = true; window.dispatchEvent(new Event('dsh:open-companion'))", null);
+        }
     }""")
     text = text.replace(start, """CompanionWidget.attach(this);
-        companionPending = CompanionWidget.OPEN.equals(getIntent().getAction());
+        HomeShortcuts.attach(this);
+        if (savedInstanceState == null) takeLauncherAction(getIntent());
         """ + start)
     text = text.replace(before, """public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 companionReady = false;
@@ -78,4 +92,4 @@ def wire_activity(text):
             """ + before)
     return text.replace(loaded, loaded + """
                 companionReady = (WAILS_SCHEME + "://" + WAILS_HOST + "/").equals(url);
-                openCompanion();""")
+                openLauncherAction();""")

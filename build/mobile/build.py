@@ -22,6 +22,7 @@ import pet
 import voice
 import widget
 import replay
+import shortcuts
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "bin"
@@ -139,6 +140,7 @@ def android_host(stage):
     root.remove(root.find("queries"))
     app.remove(app.find("service"))
     app.remove(app.find("provider"))  # Wails camera captures
+    shortcuts.install(source, app, android, info["productIdentifier"])
     widget.install(source, app, android)
     replay.install(source, app, android)
     pet.install(source, root, app, android)
