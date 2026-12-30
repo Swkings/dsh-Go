@@ -113,12 +113,6 @@ func TestScriptPanelGuards(t *testing.T) {
 	if err != nil || !slices.Equal(v.Result.Echoes, []string{"done"}) || v.Buttons == nil || len(v.Buttons) != 0 || v.Receipt != "" || l.panel != nil {
 		t.Fatal("no active visible listener", err)
 	}
-	g, host, group := groupTurnFixture(t, "manual")
-	defer g.Close()
-	gk := addScript(t, g, host, group.ID, `throw Error()`)
-	if _, err := g.StartScriptPanel(ctx, host, group.ID, gk.digest, "group"); !errors.Is(err, errScriptPanelGroup) {
-		t.Fatal("group script ran", err)
-	}
 	addBound(t, l, PackTarget{Kind: "global"}, directorEveryPack(t, l, "guard", `{"director":{"secretSlots":{}}}`))
 	if _, err := l.StartScriptPanel(ctx, card, id, k.digest, "protected"); !errors.Is(err, errScriptProtected) {
 		t.Fatal("ignored active binding", err)

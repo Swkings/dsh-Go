@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"errors"
 
 	"github.com/Swkings/dsh-Go/internal/tavern/scriptvm"
 )
@@ -15,8 +14,6 @@ type ScriptPanel struct {
 	Buttons []ScriptButton `json:"buttons"`
 	Result  ScriptResult   `json:"result"`
 }
-
-var errScriptPanelGroup = errors.New("tavern/script-panel-group")
 
 // The UI knows the panel ID before startup, so closing can cancel even its
 // first call. Only the server-issued receipt permits one more button press.
@@ -99,9 +96,6 @@ func (l *Library) beginScriptPanel(panelID, receipt string, key scriptSelection,
 	if err != nil {
 		l.stopScriptPanel()
 		return nil, scriptvm.Input{}, nil, err
-	}
-	if t[0].Group != nil {
-		return nil, scriptvm.Input{}, nil, errScriptPanelGroup
 	}
 	in, err := t.scriptSnapshot(s, p.key)
 	if err != nil {
