@@ -289,6 +289,81 @@ if (target?.ssh) {
     await assert.rejects(press(second.receipt), /tavern\/script-stale/)
   })
 
+  test("Tavern resumes ordered listeners across manual sends and streamed replies", {timeout: 10000}, async t => {
+    const {document} = await drafts(t)
+    const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))
+    const picker = {
+      filesDir: fs.mkdtempSync(path.join(process.env.HOME, "files-")), cacheDir,
+      async select(raw) {
+        const {dir, kind} = JSON.parse(raw)
+        assert.equal(kind, "card")
+        const scripts = [
+          {id: "count", name: "Count", enabled: true, content:
+            "let n=0; const record=async () => { await insertOrAssignVariables({round: ++n}); " +
+            "await triggerSlash('/echo ' + n + ' ' + getChatMessages(-1)[0].message) }; " +
+            "eventOn('MESSAGE_SENT', record); eventOn('MESSAGE_RECEIVED', record)"},
+          {id: "fail", name: "Fail", enabled: true, content:
+            "eventOn('MESSAGE_SENT', () => { throw Error('private guest failure') })"},
+          {id: "manual", name: "Manual", enabled: true, content:
+            "let n=0; eventOn('MESSAGE_SENT', () => triggerSlash('/echo ' + ++n + ' of ' + getVariables().round))"},
+        ]
+        const card = {name: "Courier", extensions: {TavernHelper_scripts: scripts}}
+        fs.writeFileSync(path.join(cacheDir, dir, "input"), JSON.stringify(card), {flag: "wx"})
+        return {name: "Courier.json", error: ""}
+      },
+    }
+    const {call, event} = document(null, picker)
+    const card = await call("TavernImportCard")
+    const chat = await call("TavernNewChat", card.id, "Guest")
+    const address = [card.id, chat.id]
+    const line = await call("TavernSendOnly", ...address, "dock")
+    const digests = (await call("TavernChatScripts", ...address)).scripts.map(s => s.digest)
+    const listen = (keys, reply, sent, resume) =>
+      call("TavernListenScripts", ...address, keys, "page", reply, sent, resume)
+    const other = document(null, picker)
+    await assert.rejects(other.call("TavernListenScripts", ...address, digests, "page", "", line.scriptSent, false),
+      /tavern\/script-stale/)
+    await assert.rejects(listen(digests, line.scriptSent, "", false), /tavern\/script-stale/)
+    const first = await listen(digests, "", line.scriptSent, false)
+    assert.deepEqual(first.results.map(r => r.digest), digests)
+    assert.deepEqual(first.results.map(r => r.retained), [true, false, true])
+    assert.deepEqual(first.results[0].result.echoes, ["1 dock"])
+    assert.equal(first.results[1].error, "tavern/script-failed")
+    assert.deepEqual(first.results[2].result.echoes, ["1 of 1"])
+    assert.equal(first.chat.id, chat.id)
+    assert.equal(first.chat.scriptSent, undefined)
+    await assert.rejects(listen(digests, "", line.scriptSent, false), /tavern\/script-stale/)
+
+    const server = require("node:http").createServer(async (req, res) => {
+      assert.equal(req.url, "/v1/chat/completions")
+      let body = ""
+      for await (const chunk of req) body += chunk
+      const request = JSON.parse(body)
+      assert.ok(request.stream && request.messages.some(m => m.content === "sail"))
+      res.writeHead(200, {"content-type": "text/event-stream"})
+      res.end('data: {"choices":[{"delta":{"content":"出发"}}]}\n\ndata: [DONE]\n\n')
+    })
+    t.after(() => { server.close(); server.closeAllConnections() })
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+    const channel = {endpoint: "http://127.0.0.1:" + server.address().port + "/v1", model: "local"}
+    const delta = event("tavern:passage")
+    const answer = await call("TavernSend", ...address, "sail", "passage", channel, {})
+    assert.equal(await delta, "出发")
+    const renewed = (await call("TavernChatScripts", ...address)).scripts.map(s => s.digest)
+    assert.deepEqual(answer.scriptContinuations, [renewed[0], renewed[2]])
+    await assert.rejects(listen([renewed[0]], answer.scriptReply, "", true), /tavern\/script-stale/)
+    const reply = await listen(answer.scriptContinuations, answer.scriptReply, "", true)
+    assert.deepEqual(reply.results[0].result.echoes, ["2 出发"])
+    assert.equal(reply.results[1].skipped, true)
+    assert.equal(reply.results[1].retained, true)
+    const last = await call("TavernSendOnly", ...address, "return")
+    const final = await listen(last.scriptContinuations, "", last.scriptSent, true)
+    assert.deepEqual(final.results.map(r => r.result.echoes), [["3 return"], ["2 of 3"]])
+    const pending = await call("TavernSendOnly", ...address, "stop")
+    await call("TavernCloseScriptListener", "page")
+    await assert.rejects(listen(pending.scriptContinuations, "", pending.scriptSent, true), /tavern\/script-stale/)
+  })
+
   test("Tavern reopens the private library and exports original files after a streamed turn", {timeout: 10000}, async t => {
     const {document} = await drafts(t)
     const cacheDir = fs.mkdtempSync(path.join(process.env.HOME, "cache-"))
