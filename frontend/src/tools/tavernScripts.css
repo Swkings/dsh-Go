@@ -15,4 +15,4 @@
   .tavern-scripts button { min-height: 38px }
 }
 .tavern-listener small { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere }
-.tavern-scripts :is(.tavern-listener-keep, .tavern-listener-auto, .tavern-listener-cooperate) { flex: none; width: auto }
+.tavern-scripts :is(.tavern-listener-keep, .tavern-listener-auto, .tavern-listener-cooperate, .tavern-listener-share-events) { flex: none; width: auto }

@@ -32,11 +32,11 @@ async function invoke(
   reply: string,
   sent: string,
   resume: boolean,
-  cooperate = false,
+  cooperate?: typeof service.TavernCooperateScripts,
 ) {
   const pending = Array.isArray(digest)
     ? cooperate
-      ? service.TavernCooperateScripts(card, chat.id, digest, owner.id, reply, sent)
+      ? cooperate(card, chat.id, digest, owner.id, reply, sent)
       : service.TavernListenScripts(card, chat.id, digest, owner.id, reply, sent, resume)
     : service.TavernListenScript(card, chat.id, digest, owner.id, reply, sent, resume)
   owner.pending = pending
@@ -210,12 +210,28 @@ export function scriptListener(
     consent.append(automatic, el("span", "", tr("本次在前台时自动处理后续消息")))
     const options = [option, consent]
     const cooperate = group && !group.resume ? el("input", "tavern-listener-cooperate") : undefined
+    const share = el("input", "tavern-listener-share-events")
+    const sharing = el("label", "tool-row")
     if (cooperate) {
       cooperate.type = "checkbox"
       cooperate.onchange = explain
       const choice = el("label", "tool-row")
       choice.append(cooperate, el("span", "", tr("仅对本条消息启用协同处理")))
-      options.unshift(choice)
+      share.type = "checkbox"
+      share.onchange = explain
+      const scope = el("span", "", tr("共享自定义事件"))
+      scope.append(
+        el("br"),
+        el(
+          "small",
+          "muted",
+          tr(
+            "仅所选脚本可在本组内互发自定义事件，参数以 JSON 副本传递。各脚本仍监听同一次原生消息事件。自定义广播不能触发其他脚本的原生消息、按钮或生命周期事件。任一脚本失败，整组更改一起回滚。",
+          ),
+        ),
+      )
+      sharing.append(share, scope)
+      options.unshift(choice, sharing)
     }
     const note = el("p")
     const detail = el("small", "muted")
@@ -231,10 +247,12 @@ export function scriptListener(
     function explain() {
       keep.disabled = !!cooperate?.checked
       if (keep.disabled) keep.checked = false
+      sharing.hidden = share.disabled = !cooperate?.checked
+      if (share.disabled) share.checked = false
       consent.hidden = !keep.checked
       if (!keep.checked) automatic.checked = false
       confirm.textContent = cooperate?.checked
-        ? tr("允许协同处理一次")
+        ? share.checked ? tr("允许本次协同并共享自定义事件") : tr("允许协同处理一次")
         : automatic.checked ? tr("允许并开启自动监听") : tr("允许并运行一次")
       note.textContent = cooperate?.checked
         ? tr(
@@ -276,7 +294,9 @@ export function scriptListener(
       if (!dialog.open || document.hidden || lifetime.signal.aborted || (previous && active !== previous))
         throw new Error("tavern/script-stale")
       const resume = !!previous && keep.checked
-      const shared = !!cooperate?.checked
+      const shared = cooperate?.checked
+        ? share.checked ? service.TavernShareScriptEvents : service.TavernCooperateScripts
+        : undefined
       if (!resume) stop()
       const id = resume ? previous.id : requestID()
       const titles = group?.choices.map(c => c.source + " · " + c.title)

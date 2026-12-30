@@ -15,6 +15,7 @@ const service = vi.hoisted(() => ({
   TavernListenScript: vi.fn(),
   TavernListenScripts: vi.fn(),
   TavernCooperateScripts: vi.fn(),
+  TavernShareScriptEvents: vi.fn(),
   TavernCloseScriptListener: vi.fn(async (_id: string) => {}),
 }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
@@ -42,6 +43,7 @@ const dialog = () => q<HTMLDialogElement>("dialog")
 const draft = () => q<HTMLTextAreaElement>("[aria-label=酒馆消息]")
 const keep = () => q<HTMLInputElement>(".tavern-listener-keep")
 const cooperate = () => q<HTMLInputElement>(".tavern-listener-cooperate")
+const share = () => q<HTMLInputElement>(".tavern-listener-share-events")
 const sources = () => [...dialog().querySelectorAll(".tavern-script-source")].map(el => el.textContent)
 const button = (label: string) => [...document.querySelectorAll("button")].find(b => b.textContent === label)!
 const tick = () => vi.advanceTimersByTimeAsync(0)
@@ -133,8 +135,11 @@ async function review(reply = false) {
   expect(dialog().textContent).not.toContain("private-one")
   expect(keep().checked).toBe(false)
   expect(cooperate().checked).toBe(false)
+  expect(share().closest("label")!.hidden).toBe(true)
+  expect(share().disabled).toBe(true)
   expect(service.TavernListenScripts).not.toHaveBeenCalled()
   expect(service.TavernCooperateScripts).not.toHaveBeenCalled()
+  expect(service.TavernShareScriptEvents).not.toHaveBeenCalled()
 }
 
 it.each([false, true])(
@@ -159,6 +164,7 @@ it.each([false, true])(
     )
     expect(service.TavernListenScript).not.toHaveBeenCalled()
     expect(service.TavernCooperateScripts).not.toHaveBeenCalled()
+    expect(service.TavernShareScriptEvents).not.toHaveBeenCalled()
     expect(service.TavernRunSentScript).not.toHaveBeenCalled()
     expect(service.TavernRunReplyScript).not.toHaveBeenCalled()
     expect(service.TavernCloseScriptListener).toHaveBeenCalledWith(service.TavernListenScripts.mock.calls[0][3])
@@ -178,7 +184,12 @@ it.each([false, true])(
   },
 )
 
-it.each([false, true])("authorizes cooperation for this receipt only, reply=%s", async reply => {
+it.each([
+  { reply: false, sharing: false },
+  { reply: true, sharing: false },
+  { reply: false, sharing: true },
+  { reply: true, sharing: true },
+])("authorizes cooperation only for this receipt, reply=$reply sharing=$sharing", async ({ reply, sharing }) => {
   await review(reply)
   const automatic = q<HTMLInputElement>(".tavern-listener-auto")
   keep().click()
@@ -188,11 +199,25 @@ it.each([false, true])("authorizes cooperation for this receipt only, reply=%s",
   expect(keep().disabled).toBe(true)
   expect(keep().checked || automatic.checked).toBe(false)
   expect(automatic.closest("label")!.hidden).toBe(true)
+  const scope = share().closest("label")!
+  expect(scope.hidden).toBe(false)
+  expect(scope.textContent).toContain("仅所选脚本可在本组内互发自定义事件")
+  expect(scope.textContent).toContain("参数以 JSON 副本传递")
+  expect(scope.textContent).toContain("各脚本仍监听同一次原生消息事件")
+  expect(scope.textContent).toContain("自定义广播不能触发其他脚本的原生消息、按钮或生命周期事件")
+  expect(scope.textContent).toContain("整组更改一起回滚")
+  expect(share().checked).toBe(false)
+  share().click()
+  expect(share().checked).toBe(true)
   cooperate().click()
+  expect(scope.hidden).toBe(true)
+  expect(share().checked).toBe(false)
   expect(keep().disabled).toBe(false)
   expect(keep().checked || automatic.checked).toBe(false)
   expect(dialog().textContent).toContain("按列表顺序")
   cooperate().click()
+  expect(share().checked).toBe(false)
+  if (sharing) share().click()
   const digest = digests("one")
   expect([...dialog().querySelectorAll(".tavern-script-digest")].map(el => el.textContent)).toEqual(
     digest.map(d => "内容摘要 · " + d),
@@ -201,17 +226,20 @@ it.each([false, true])("authorizes cooperation for this receipt only, reply=%s",
   expect(dialog().textContent).toContain("调整监听顺序并读取其他脚本尚未提交的局部变量")
   expect(dialog().textContent).toContain("整组结果都会丢弃，不能重试。不会授权处理后续消息")
   expect(service.TavernCooperateScripts).not.toHaveBeenCalled()
+  expect(service.TavernShareScriptEvents).not.toHaveBeenCalled()
   draft().value = "unsent"
-  service.TavernCooperateScripts.mockResolvedValueOnce({
+  const run = sharing ? service.TavernShareScriptEvents : service.TavernCooperateScripts
+  const other = sharing ? service.TavernCooperateScripts : service.TavernShareScriptEvents
+  run.mockResolvedValueOnce({
     results: digest.map(d => ok(d)),
     chat: { ...room, messages: [{ role: "assistant", content: "saved" }] },
   })
   const confirm = q(".tavern-script-confirm")
-  expect(confirm.textContent).toBe("允许协同处理一次")
+  expect(confirm.textContent).toBe(sharing ? "允许本次协同并共享自定义事件" : "允许协同处理一次")
   confirm.click()
   confirm.click()
   await tick()
-  expect(service.TavernCooperateScripts).toHaveBeenCalledExactlyOnceWith(
+  expect(run).toHaveBeenCalledExactlyOnceWith(
     "card",
     "room",
     digest,
@@ -226,7 +254,8 @@ it.each([false, true])("authorizes cooperation for this receipt only, reply=%s",
   expect(draft().value).toBe("unsent")
   dialog().close()
   await send("two", digests("two"))
-  expect(service.TavernCooperateScripts).toHaveBeenCalledOnce()
+  expect(run).toHaveBeenCalledOnce()
+  expect(other).not.toHaveBeenCalled()
   expect(service.TavernListenScripts).not.toHaveBeenCalled()
   catalog("two")
   await click(".tavern-scripts-open")
@@ -235,13 +264,40 @@ it.each([false, true])("authorizes cooperation for this receipt only, reply=%s",
   checks()[1].click()
   await click(".tavern-script-group-review")
   expect(cooperate().checked).toBe(false)
+  cooperate().click()
+  expect(share().checked).toBe(false)
 })
 
-it("does not retry or offer partial results when a cooperating script has no matching listener", async () => {
+it("clears event sharing when the review is replaced or reopened for the same message", async () => {
   await review()
   cooperate().click()
+  share().click()
+  const old = q(".tavern-script-confirm")
+  button("取消").click()
+  checks()[0].click()
+  await click(".tavern-script-group-review")
+  old.click()
+  expect(sources()).toHaveLength(2)
+  cooperate().click()
+  expect(share().checked).toBe(false)
+  share().click()
+  dialog().close()
+  await click(".tavern-scripts-open")
+  checks()[1].click()
+  checks()[2].click()
+  await click(".tavern-script-group-review")
+  cooperate().click()
+  expect(share().checked).toBe(false)
+  expect(service.TavernShareScriptEvents).not.toHaveBeenCalled()
+})
+
+it.each([false, true])("discards the entire group on a missing listener, sharing=%s", async sharing => {
+  await review()
+  cooperate().click()
+  if (sharing) share().click()
   draft().value = "unsent"
-  service.TavernCooperateScripts.mockRejectedValueOnce(new Error("tavern/script-no-sent-listener"))
+  const run = sharing ? service.TavernShareScriptEvents : service.TavernCooperateScripts
+  run.mockRejectedValueOnce(new Error("tavern/script-no-sent-listener"))
   await click(".tavern-script-confirm")
   expect(dialog().querySelector(".problem")!.textContent).toContain("未监听 MESSAGE_SENT")
   expect(dialog().querySelector(".tavern-script-result")).toBeNull()
@@ -250,21 +306,28 @@ it("does not retry or offer partial results when a cooperating script has no mat
   button("刷新").click()
   await tick()
   expect(checks()).toHaveLength(0)
-  expect(service.TavernCooperateScripts).toHaveBeenCalledOnce()
+  expect(run).toHaveBeenCalledOnce()
   expect(service.TavernListenScripts).not.toHaveBeenCalled()
 })
 
-it.each(["blur", "pagehide", "close"])("revokes cooperation on %s and ignores a late response", async event => {
+it.each([
+  { event: "blur", sharing: false },
+  { event: "pagehide", sharing: false },
+  { event: "close", sharing: false },
+  { event: "blur", sharing: true },
+  { event: "pagehide", sharing: true },
+  { event: "close", sharing: true },
+])("revokes cooperation on $event and ignores a late response, sharing=$sharing", async ({ event, sharing }) => {
   await review()
   cooperate().click()
+  if (sharing) share().click()
   draft().value = "unsent"
   let finish!: (value: unknown) => void
   const cancel = vi.fn()
-  service.TavernCooperateScripts.mockReturnValueOnce(
-    Object.assign(new Promise(resolve => (finish = resolve)), { cancel }),
-  )
+  const run = sharing ? service.TavernShareScriptEvents : service.TavernCooperateScripts
+  run.mockReturnValueOnce(Object.assign(new Promise(resolve => (finish = resolve)), { cancel }))
   await click(".tavern-script-confirm")
-  const id = service.TavernCooperateScripts.mock.calls[0][3]
+  const id = run.mock.calls[0][3]
   if (event === "close") dialog().close()
   else window.dispatchEvent(new Event(event))
   expect(cancel).toHaveBeenCalledOnce()
@@ -286,6 +349,7 @@ it("limits the selection to four and cancels review without running anything", a
   expect(checks()).toHaveLength(0)
   await click(".tavern-script-sent")
   expect(cooperate()).toBeNull()
+  expect(share()).toBeNull()
   dialog().close()
   catalog("one", 5)
   await click(".tavern-scripts-open")
@@ -332,6 +396,7 @@ it("requires renewed consent for the single remaining member of a manual group",
   await click(".tavern-scripts-open")
   await click(".tavern-script-group-resume")
   expect(keep().checked).toBe(true)
+  expect(share()).toBeNull()
   expect(sources()).toEqual(["<b>global</b>"])
   expect(service.TavernListenScripts).toHaveBeenCalledOnce()
   service.TavernListenScripts.mockResolvedValueOnce({ results: [ok("global-two")] })
@@ -361,6 +426,7 @@ it("starts a one-off run instead of reusing the group when retention is unchecke
   await click(".tavern-listener-keep")
   expect(q<HTMLInputElement>(".tavern-listener-auto").checked).toBe(false)
   expect(cooperate()).toBeNull()
+  expect(share()).toBeNull()
   expect(service.TavernListenScripts).toHaveBeenCalledOnce()
   service.TavernListenScripts.mockResolvedValueOnce({ results: next.map(digest => ok(digest)) })
   await click(".tavern-script-confirm")
