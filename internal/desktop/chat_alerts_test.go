@@ -183,6 +183,16 @@ func TestChatAlertPostError(t *testing.T) {
 	}
 }
 
+func TestChatAlertColdStartOffline(t *testing.T) {
+	removed := 0
+	a := &chatAlerts{clearAll: func() { removed++ }}
+	s := &Service{alerts: a}
+	a.clicked("tap")
+	if s.TakeChatAlertClick() != "tap" || s.TakeChatAlertClick() != "" || removed != 1 {
+		t.Fatal("cold cleanup must retain one tap")
+	}
+}
+
 func TestChatAlertParent(t *testing.T) {
 	rows := []dsh.Session{
 		{SessionID: "child", Origin: "subagent", ParentSessionID: "parent"},

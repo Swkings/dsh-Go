@@ -26,6 +26,7 @@ func (s *Service) TakeChatAlertClick() string {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.sweepLocked()
 	a.listening = true
 	key := a.click
 	a.click = ""

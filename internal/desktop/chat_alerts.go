@@ -124,15 +124,19 @@ func alertDigest(identity, value string) string {
 	return hex.EncodeToString(b[:16])
 }
 
-func (a *chatAlerts) sync(c alertSource, connection, owner string, foreground bool, viewed string, prefs ChatAlertPrefs) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+func (a *chatAlerts) sweepLocked() {
 	if !a.swept {
 		// A killed process cannot withdraw resolved prompts. Preserve the
 		// pending tap but rebuild the notification shade from live requests.
 		a.clearAll()
 		a.swept = true
 	}
+}
+
+func (a *chatAlerts) sync(c alertSource, connection, owner string, foreground bool, viewed string, prefs ChatAlertPrefs) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.sweepLocked()
 	if !prefs.Enabled {
 		a.stopLocked()
 		return nil
