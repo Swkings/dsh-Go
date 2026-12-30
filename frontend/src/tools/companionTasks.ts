@@ -282,7 +282,8 @@ export function companionTasks(connection: string) {
     }
     if (kind === find) {
       for (const step of task.steps) {
-        if (step.stepKey === "readInputs" && step.result?.completion) matches(task, step.result.completion)
+        if (step.stepKey === "readInputs" && step.result?.completion)
+          matches(task, step.taskRev, step.result.completion)
       }
     } else {
       taskResults(task, view, run, request, capabilities.artifactRead)
@@ -295,9 +296,10 @@ export function companionTasks(connection: string) {
     }
   }
 
-  function matches(task: Task, result: Report) {
+  function matches(task: Task, taskRev: number, result: Report) {
     const { scope, coverage } = result
     view.append(
+      el("h3", "", taskRev === task.taskRev ? tr("任务版本 {0}", taskRev) : tr("历史版本 {0}", taskRev)),
       card(maskSecrets(scope.displayPath), scope.localDate + " · " + scope.timeZone),
       el("p", "", tr("检查了 {0} 项，匹配 {1} 项。", coverage.entriesChecked, coverage.matchingCandidates)),
     )
@@ -311,20 +313,23 @@ export function companionTasks(connection: string) {
     for (const match of result.matches) {
       const item = card(maskSecrets(match.relativePath), formatTime(match.modifiedAtMs))
       if (capabilities.sourceRead && match.openable)
-        item.append(action(tr("查看原文"), () => run(() => openFile(task, match))))
+        item.append(action(tr("查看原文"), () => run(() => openFile(task, { ...match, taskRev }))))
       else item.append(el("small", "muted", tr("无法查看原文。")))
       view.append(item)
     }
   }
 
-  async function openFile(task: Task, file: Match | Task["artifacts"][number]) {
+  async function openFile(task: Task, file: (Match & { taskRev: number }) | Task["artifacts"][number]) {
     const { taskId, hostExecutionId } = task
     const doc =
       "sourceRef" in file
         ? await request("taskSource", { taskId, hostExecutionId, sourceRef: file.sourceRef })
         : await request("taskArtifact", { taskId, hostExecutionId, artifactId: file.artifactId })
     if (!dialog.open) return
-    const available = doc.status === "available" && (!("sourceRef" in file) || doc.version === file.version)
+    const available =
+      doc.status === "available" &&
+      (!("sourceRef" in file) ||
+        (doc.taskRev === file.taskRev && doc.relativePath === file.relativePath && doc.version === file.version))
     view.replaceChildren(
       action(tr("返回"), () => detail(task)),
       el("h3", "", maskSecrets(file.relativePath)),

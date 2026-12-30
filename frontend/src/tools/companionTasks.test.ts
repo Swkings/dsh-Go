@@ -20,7 +20,15 @@ const report = {
     gaps: [{ reason: "unsupported" }],
   },
 }
-const done = { ...summary, steps: [{ stepKey: "readInputs", result: { completion: report } }], artifacts: [] }
+const step = { taskRev: summary.taskRev, stepKey: "readInputs", result: { completion: report } }
+const done = { ...summary, steps: [step], artifacts: [] }
+const source = {
+  status: "available",
+  taskRev: summary.taskRev,
+  relativePath: "A.md",
+  version: "original",
+  content: "<img>原稿",
+}
 const requests = (op: string) => companion.mock.calls.filter(([name]) => name === op).map(([, args]) => args)
 const control = (text: string) => [...document.querySelectorAll("button")].find(b => b.textContent === text)
 const settle = () => vi.advanceTimersByTimeAsync(0)
@@ -98,28 +106,50 @@ it("uses a separate task store and the Host's canonical folder only after review
   expect(requests("task")).toEqual([{ ...route, taskId: sent.taskId }])
 })
 
-it.each(["available", "changed"])(
-  "checks the original execution and version before showing %s source",
-  async status => {
+it.each([
+  ["matching", source, true],
+  ["changed version", { ...source, version: "replacement" }, false],
+  ["different path", { ...source, relativePath: "B.md" }, false],
+  ["different revision", { ...source, taskRev: 3 }, false],
+] as const)(
+  "checks the original execution, revision, path and version before showing %s source",
+  async (_, doc, available) => {
     const dialog = await show()
     await click("加载更多")
     expect(requests("tasks")[1]).toEqual({ ...route, cursor: "next" })
     await click("找草稿 · 已完成")
     expect(requests("task")).toEqual([{ ...route, ...key }])
     expect(dialog.textContent).toContain("结果可能不完整")
-    companion.mockResolvedValueOnce({
-      status: "available",
-      version: status === "available" ? "original" : "replacement",
-      content: "<img>原稿",
-    })
+    expect(dialog.textContent).toContain("任务版本 4")
+    companion.mockResolvedValueOnce(doc)
     await click("查看原文")
     expect(requests("taskSource")).toEqual([{ ...route, ...key, sourceRef: "a" }])
     expect(dialog.querySelector("img")).toBeNull()
-    expect(dialog.textContent!.includes("<img>原稿")).toBe(status === "available")
+    expect(dialog.textContent!.includes("<img>原稿")).toBe(available)
+    if (!available) expect(dialog.textContent).toContain("文件已更改或不可读")
     await click("返回")
     expect(dialog.textContent).toContain("A.md")
   },
 )
+
+it("labels retained results while a revision is pending and opens the original step's source", async () => {
+  const dialog = await show()
+  await click("加载更多")
+  companion.mockResolvedValueOnce({
+    ...done,
+    state: "waiting",
+    steps: [
+      { ...step, taskRev: 3 },
+      { ...step, result: null },
+    ],
+  })
+  await click("找草稿 · 已完成")
+  expect(dialog.textContent).toContain("历史版本 3")
+  expect(dialog.textContent).not.toContain("任务版本 4")
+  companion.mockResolvedValueOnce({ ...source, taskRev: 3 })
+  await click("查看原文")
+  expect(dialog.textContent).toContain("<img>原稿")
+})
 
 it.each(["candidateLimitReached", "entryLimitReached"])(
   "does not imply an exhaustive search after %s",
@@ -129,7 +159,7 @@ it.each(["candidateLimitReached", "entryLimitReached"])(
     const coverage = { ...report.coverage, entriesChecked: 200, matchingCandidates: 21, [flag]: true, gaps: [] }
     companion.mockResolvedValueOnce({
       ...done,
-      steps: [{ stepKey: "readInputs", result: { completion: { ...report, coverage } } }],
+      steps: [{ ...step, result: { completion: { ...report, coverage } } }],
     })
     await click("找草稿 · 已完成")
     expect(dialog.textContent).toContain("匹配 21 项")
