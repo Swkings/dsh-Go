@@ -43,7 +43,6 @@ const knownErrors = translatedLabels({
   "tavern/script-timeout": "脚本运行超时，已停止。",
   "tavern/script-stale": "脚本已变更，请刷新后重新确认。",
   "tavern/script-protected": "此对话含受保护的内容，无法运行脚本。",
-  "tavern/script-panel-group": "脚本面板仅支持单聊。",
   "tavern/script-limit": "脚本或运行数据超出限制。",
   "tavern/invalid-script": "脚本格式无效，请检查脚本 JSON。",
   "tavern/unknown-script": "找不到脚本，请刷新。",

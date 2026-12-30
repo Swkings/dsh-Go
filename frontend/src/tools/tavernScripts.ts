@@ -263,12 +263,9 @@ export function showScripts(
         actions.append(trigger)
       }
       if (actions.childElementCount) {
-        card.append(actions)
-        if (!chat.group) {
-          const open = button(tr("打开脚本面板"), undefined, "tavern-script-panel-open")
-          open.onclick = () => review(script, title, source, open.textContent, { panel: true })
-          card.append(open)
-        }
+        const open = button(tr("打开脚本面板"), undefined, "tavern-script-panel-open")
+        open.onclick = () => review(script, title, source, open.textContent, { panel: true })
+        card.append(actions, open)
       }
     }
     return card

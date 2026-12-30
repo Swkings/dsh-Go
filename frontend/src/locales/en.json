@@ -3851,7 +3851,6 @@
   "脚本运行失败，请检查源码和使用的命令。": "The script failed. Check its source and commands.",
   "脚本运行超时，已停止。": "The script timed out and was stopped.",
   "脚本已变更，请刷新后重新确认。": "The script changed. Refresh and review it again.",
-  "脚本面板仅支持单聊。": "Script panels are only available in one-on-one chats.",
   "打开脚本面板": "Open script panel",
   "允许并打开面板": "Allow and open panel",
   "脚本会立即运行，能读取本分支的可见消息和读写局部变量。面板保留脚本状态，每次按按钮前仍需确认。关闭或离开后释放，已保存的变量会保留。不会自动处理消息。": "The script runs immediately. It can read visible messages and read and write local variables in this branch. The panel keeps the script’s state and asks before each button action. Closing or leaving clears that state. Saved variables remain. Messages are never processed automatically.",

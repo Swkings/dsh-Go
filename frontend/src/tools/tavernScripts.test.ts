@@ -428,7 +428,8 @@ async function startPanel() {
   return id as string
 }
 
-it("reviews each press separately and rotates the receipt without rerunning the script", async () => {
+it.each(["solo", "group"])("reviews each %s press and rotates the receipt without rerunning the script", async mode => {
+  if (mode === "group") service.TavernChat.mockResolvedValueOnce({ ...room, group: { title: "Night", members: [] } })
   service.TavernStartScriptPanel.mockResolvedValue(instance("private-1", 0, true))
   service.TavernPressScriptPanel.mockResolvedValueOnce(instance("private-2", 1)).mockResolvedValueOnce(
     instance("private-3", 2),
