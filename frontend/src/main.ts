@@ -241,7 +241,7 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   const owner = generation
   const archive = canChat ? new SessionArchive(() => owner === generation && !switching) : undefined
   history.workspace.localMobile = localMobile
-  const ownerConnection = shortcuts?.bind(canChat)
+  const ownerConnection = ohos && canChat ? api.promptConnection().catch(() => "") : shortcuts?.bind(canChat)
   history.recent = chat.remoteWorkspace(canChat && !localHost)
   history.reset(canChat, archive)
   workspaces.reset(canChat, archive)
@@ -442,7 +442,7 @@ document.addEventListener("visibilitychange", () => {
 })
 const android = mobile && !ohos && System.IsAndroid()
 let latestPetTap = 0
-if (mobile && !ohos) {
+if (mobile) {
   alerts = watchChatAlerts({
     viewed: () => chat.root.hidden ? "" : chat.sessionID,
     busy: () => switching,

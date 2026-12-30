@@ -117,11 +117,13 @@ afterEach(() => {
   expect(api.send).not.toHaveBeenCalled()
   expect(api.createNewChat).not.toHaveBeenCalled()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   localStorage.clear()
   document.body.replaceChildren()
 })
 
-it.each(["Android", "iOS"])("%s 通知冷启动等待手动连接并优先于恢复上次会话", async platform => {
+it.each(["Android", "iOS", "HarmonyOS"])("%s 通知冷启动等待手动连接并优先于恢复上次会话", async platform => {
+  if (platform === "HarmonyOS") vi.stubEnv("MODE", "ohos")
   ios.mockReturnValue(platform === "iOS")
   alerts.TakeChatAlertClick.mockResolvedValueOnce("tap")
   await import("./main")
