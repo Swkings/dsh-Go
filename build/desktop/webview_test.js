@@ -1170,33 +1170,43 @@
   if (skill.textContent.includes("Private skill contents.")) return
   ;(await wait("dialog[open] button:enabled", "在对话里用")).click()
   await step()
-  const ask = await wait('.composer textarea[aria-autocomplete="list"]')
+  const ask = await wait('.chat:not([hidden]) .composer textarea[aria-autocomplete="list"]')
   await step()
   while (ask.value.trim() !== "/project-guide") await new Promise((resolve) => setTimeout(resolve, 50))
   if (document.querySelector(".history").textContent.includes("/project-guide")) return
   await step()
-  ask.focus()
-  ask.value = "@webv"
-  ask.setSelectionRange(5, 5)
-  ask.dispatchEvent(new Event("input"))
+  const typeDraft = async text => {
+    while (document.hidden || ask.readOnly || !ask.hasAttribute("aria-autocomplete"))
+      await new Promise(resolve => setTimeout(resolve, 50))
+    ask.focus()
+    ask.value = text
+    ask.setSelectionRange(text.length, text.length)
+    ask.dispatchEvent(new Event("input", { bubbles: true }))
+  }
+  await typeDraft("@webv")
   await wait(".references:not([hidden])")
   await step()
   ;(await wait(".references [role=option]", "webview.txt")).click()
   if (ask.value.trim() !== "@webview.txt") return
   await step()
-  ask.value = "/pl"
-  ask.dispatchEvent(new Event("input"))
-  ;(await wait(".slash [role=option]", "/plan")).click()
+  await typeDraft("/pl")
+  ;(await wait(".slash:not([hidden]) [role=option] code", "/plan")).closest("button").click()
   if (ask.value.trim() !== "/plan") return
-  ask.form.requestSubmit()
-  await wait(".history .command", "已完成")
-  while (ask.readOnly) await new Promise((resolve) => setTimeout(resolve, 50))
-  ask.value = "/plan off"
-  ask.dispatchEvent(new Event("input"))
-  ask.form.requestSubmit()
-  await wait(".history .command", "Plan mode off.")
-  while (ask.readOnly) await new Promise((resolve) => setTimeout(resolve, 50))
-  if (document.querySelectorAll(".history .command").length !== 2 || ask.value) return
+  const runPlan = async outcome => {
+    const send = ask.form.querySelector("button[type=submit]")
+    while (document.hidden || send.disabled) await new Promise(resolve => setTimeout(resolve, 50))
+    send.click()
+    // The RPC can create a provisional row before command/run. Wait for
+    // the sequenced row and for the composer to finish the same submission.
+    await wait(".chat:not([hidden]) .history .command[data-seq]:not(.failed)", outcome)
+    while (ask.readOnly || ask.value) await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await runPlan("Plan mode on.")
+  await typeDraft("/plan off")
+  await runPlan("Plan mode off.")
+  const commands = ask.closest(".chat").querySelectorAll(".history .command")
+  if (commands.length !== 2 || commands[0].querySelector("code").textContent !== "/plan" ||
+      commands[1].querySelector("code").textContent !== "/plan off") return
   await step()
   const files = new DataTransfer()
   const png = Uint8Array.from(
