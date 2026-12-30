@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -101,6 +102,14 @@ func Forget(store vault.Store, key string) error {
 }
 
 func (id *Identity) Reconnect(ctx context.Context, store vault.Store, key string, find bool) (*Session, error) {
+	return id.reconnect(ctx, store, key, find, nil)
+}
+
+func (id *Identity) ReconnectSession(ctx context.Context, store vault.Store, previous *Session) (*Session, error) {
+	return id.reconnect(ctx, store, previous.ComputerID, false, previous)
+}
+
+func (id *Identity) reconnect(ctx context.Context, store vault.Store, key string, find bool, previous *Session) (*Session, error) {
 	book, err := load(store)
 	if err != nil {
 		return nil, err
@@ -110,6 +119,11 @@ func (id *Identity) Reconnect(ctx context.Context, store vault.Store, key string
 		return nil, errMissing
 	}
 	host := book.Hosts[i]
+	// ComputerID is a short index, not proof that both endpoints of a
+	// resumed session still match. Check before dialing any saved route.
+	if previous != nil && (!bytes.Equal(host.Peer, previous.peer) || !bytes.Equal(book.DeviceKey.Public, previous.device)) {
+		return nil, errors.New("gateway/computer-changed")
+	}
 	next := Identity{key: book.DeviceKey, peer: host.Peer, addresses: host.Addresses, relay: host.Relay}
 	if find {
 		address, err := findAddress(ctx, key, discovery)

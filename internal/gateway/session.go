@@ -95,6 +95,9 @@ func (id *Identity) Connect(ctx context.Context, link, name, relayToken string) 
 type Session struct {
 	Name       string
 	ComputerID string
+	peer       []byte
+	device     []byte
+	done       chan struct{}
 	token      string
 	socket     net.Conn
 	tx, rx     *noise.CipherState
@@ -146,7 +149,11 @@ func (id *Identity) handshake(socket net.Conn, name, pair string) (*Session, err
 	default:
 		return nil, failed
 	}
-	s := &Session{Name: host.Name, ComputerID: id.ComputerID(), token: host.Token, socket: socket, tx: tx, rx: rx, streams: make(map[uint32]*stream), next: 1}
+	s := &Session{
+		Name: host.Name, ComputerID: id.ComputerID(), peer: id.peer, device: id.key.Public,
+		token: host.Token, socket: socket, tx: tx, rx: rx,
+		streams: make(map[uint32]*stream), next: 1, done: make(chan struct{}),
+	}
 	// The gateway activates a device only after its first encrypted frame.
 	if err := s.send(ping, 0, nil); err != nil {
 		return nil, err
@@ -217,11 +224,16 @@ func (s *Session) receive() {
 	}
 }
 
+func (s *Session) Done() <-chan struct{} { return s.done }
+
 func (s *Session) Close() error {
 	s.socket.Close()
 	s.mu.Lock()
 	streams := s.streams
-	s.streams = nil
+	if streams != nil {
+		s.streams = nil
+		close(s.done)
+	}
 	s.mu.Unlock()
 	for _, st := range streams {
 		st.shutdown(net.ErrClosed)
