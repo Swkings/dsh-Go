@@ -113,6 +113,10 @@ func permitted(name string, args []json.RawMessage) bool {
 		return len(args) == 2
 	case "Watch":
 		return len(args) == 3
+	case "SpeechCreate":
+		return len(args) == 2
+	case "SpeechSend":
+		return len(args) == 5
 	case "Unwatch", "ReadComputerSettings", "WatchPair", "ReconnectPair":
 		return len(args) == 1
 	case "SaveComputerSettings":

@@ -797,8 +797,11 @@ if (target?.ssh) {
     await Promise.all([
       assert.rejects(call("Sessions"), /dsh\/disconnected/),
       assert.rejects(call("SpeechCatalog"), /dsh\/disconnected/),
-      assert.rejects(call("SpeechCreate", "1", "workspace"), /ohos\/unsupported/),
-      assert.rejects(call("SpeechSend", "1", "", "", "", ""), /ohos\/unsupported/),
+      assert.rejects(call("SpeechCreate", "1"), /ohos\/unsupported/),
+      assert.rejects(call("SpeechSend", "1", "id", "scope", "text"), /ohos\/unsupported/),
+      assert.rejects(call("SpeechCreate", "stale", "workspace"), /speech\/target-changed/),
+      assert.rejects(call("SpeechSend", "1", "", "", "", ""), /speech\/target-changed/),
+      assert.rejects(call("SpeechCallControl", "1", "foreground:" + "a".repeat(32)), /ohos\/unsupported/),
       assert.rejects(call("Connect", {}), /ohos\/invalid-arguments/),
       assert.rejects(call("Engine", "start"), /ohos\/unsupported/),
       assert.rejects(call("Credential", "", ""), /ohos\/unsupported/),
@@ -914,6 +917,43 @@ if (target?.ssh) {
   })
 } else {
   require("./alerts.test.cjs")(page, drafts, addon, launch)
+
+  test("voice calls bind creation and delivery to the current Host and chat", {timeout: 20000}, async t => {
+    const {call, event} = open(t)
+    await call("Connect", launch)
+    const previous = (await call("SpeechCatalog")).generation
+    await call("Disconnect")
+    await call("Connect", launch)
+    const {generation} = await call("SpeechCatalog")
+    assert.notEqual(generation, previous)
+    await assert.rejects(call("SpeechCreate", previous, ""), /speech\/target-changed/)
+    const id = await call("SpeechCreate", generation, "")
+    assert.ok((await call("Sessions")).some(session => session.sessionId === id))
+    const watch = async () => {
+      const ready = event("chat", "snapshot")
+      await call("Watch", id, -1, generation)
+      const snapshot = await ready
+      assert.equal(snapshot.sessionId, id)
+      assert.ok(snapshot.scope)
+      return snapshot.scope
+    }
+    const old = await watch(), scope = await watch()
+    assert.notEqual(scope, old)
+    const reject = (owner, target) =>
+      assert.rejects(call("SpeechSend", owner, id, target, "discard", crypto.randomUUID()), /speech\/target-changed/)
+    const receipt = event("chat", "append")
+    await reject(previous, scope)
+    await reject(generation, old)
+    const request = crypto.randomUUID()
+    assert.equal(await call("SpeechSend", generation, id, scope, "voice turn", request), null)
+    const {message} = await receipt
+    assert.equal(message.role, "user")
+    assert.equal(message.text, "voice turn")
+    assert.equal(message.requestId, request)
+    await call("Cancel", id)
+    await call("Unwatch", generation)
+    await reject(generation, scope)
+  })
 
   test("only explicit transcription consumes a private recording from the current host", {timeout: 10000}, async t => {
     const {document} = await drafts(t)
