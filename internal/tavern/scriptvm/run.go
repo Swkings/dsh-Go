@@ -11,7 +11,6 @@ import (
 
 	quickjs "github.com/aperturerobotics/go-quickjs-wasi-reactor"
 	"github.com/tetratelabs/wazero"
-	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 )
 
@@ -149,24 +148,4 @@ func decodeResult(raw []byte) (Result, error) {
 		out.Echo = append(out.Echo, notice)
 	}
 	return out.Result, nil
-}
-
-// A trap invalidates the instance. The entire guest heap is released on
-// module close, so no guest destructors run after an error or timeout.
-type reactor struct {
-	ctx    context.Context
-	module api.Module
-	err    error
-}
-
-func (v *reactor) call(name string, args ...uint64) uint64 {
-	if v.err != nil {
-		return 0
-	}
-	values, err := v.module.ExportedFunction(name).Call(v.ctx, args...)
-	v.err = err
-	if len(values) == 0 {
-		return 0
-	}
-	return values[0]
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 )
 
@@ -65,22 +64,10 @@ func (p *Panel) invoke(ctx context.Context, source, argument string, keep bool) 
 }
 
 func (p *Panel) call(ctx context.Context, source, argument string, keep bool) (Result, error) {
-	if source != "" {
-		r, code := engine()
-		if r == nil {
-			return Result{}, errFailed
-		}
-		mod, err := r.InstantiateModule(ctx, code, wazero.NewModuleConfig().WithName("").WithStartFunctions("_initialize"))
-		if err != nil {
-			return Result{}, errFailed
-		}
-		p.module = mod
-	}
 	vm := reactor{ctx: ctx, module: p.module}
 	if source != "" {
-		p.rt = vm.call("JS_NewRuntime")
-		vm.call("JS_SetMemoryLimit", p.rt, 16<<20)
-		vm.call("JS_SetMaxStackSize", p.rt, 256<<10)
+		p.rt = vm.start()
+		p.module = vm.module
 		p.js = vm.call("JS_NewContext", p.rt)
 	}
 	// Scratch space is reused for the argument, job context and result size.
@@ -88,14 +75,9 @@ func (p *Panel) call(ctx context.Context, source, argument string, keep bool) (R
 	if vm.err != nil || p.js == 0 || buf == 0 {
 		return Result{}, errFailed
 	}
-	mem := p.module.Memory()
 	var promise uint64
 	if source != "" {
-		if !mem.WriteString(uint32(buf), source+"\x00") {
-			return Result{}, errFailed
-		}
-		end := buf + uint64(len(source))
-		value := vm.call("JS_Eval", p.js, buf, uint64(len(source)), end, 0)
+		value := vm.eval(p.js, buf, source)
 		if keep {
 			if vm.call("JS_IsFunction", p.js, value) != 1 {
 				return Result{}, errFailed
@@ -106,48 +88,11 @@ func (p *Panel) call(ctx context.Context, source, argument string, keep bool) (R
 			promise = value
 		}
 	} else {
-		if !mem.WriteString(uint32(buf), argument) {
-			return Result{}, errFailed
-		}
-		arg := vm.call("JS_NewStringLen", p.js, buf, uint64(len(argument)))
-		if vm.err != nil || vm.call("JS_HasException", p.js) != 0 || !mem.WriteUint64Le(uint32(buf), arg) {
-			return Result{}, errFailed
-		}
-		promise = vm.call("JS_Call", p.js, p.dispatch, 0, 1, buf)
-		vm.call("JS_FreeValue", p.js, arg)
+		promise = vm.invoke(p.js, p.dispatch, buf, argument)
 	}
-	for {
-		n := vm.call("JS_ExecutePendingJob", p.rt, buf)
-		if n == 0 {
-			break
-		}
-		if n != 1 {
-			return Result{}, errFailed
-		}
-	}
-	// Without asynchronous host APIs an empty queue cannot make further
-	// progress. Never stringify a rejection, exception, or WASM trap.
-	if vm.call("JS_PromiseState", p.js, promise) != 1 {
-		return Result{}, errFailed
-	}
-	value := vm.call("JS_PromiseResult", p.js, promise)
-	ptr := vm.call("JS_ToCStringLen2", p.js, buf, value, 0)
-	size, ok := mem.ReadUint32Le(uint32(buf))
-	if vm.err != nil || ptr == 0 || !ok {
-		return Result{}, errFailed
-	}
-	if size > maxOutput {
-		return Result{}, errLimit
-	}
-	raw, ok := mem.Read(uint32(ptr), size)
-	if !ok {
-		return Result{}, errFailed
-	}
-	out, err := decodeResult(raw)
+	vm.drain(p.rt, buf)
+	out, err := vm.result(p.js, buf, promise)
 	if keep {
-		vm.call("JS_FreeCString", p.js, ptr)
-		vm.call("JS_FreeValue", p.js, value)
-		vm.call("JS_FreeValue", p.js, promise)
 		vm.call("free", buf)
 		if vm.err != nil {
 			return Result{}, errFailed
