@@ -238,7 +238,7 @@ export function showScripts(
     run.onclick = () => review(script, title, source, run.textContent, { button: "" })
     card.append(row(el("strong", "", title), run))
     if (script.info) card.append(el("p", "", maskSecrets(script.info)))
-    if (!chat.group && last?.content.trim()) {
+    if (last?.content.trim()) {
       const narrated = chat.branches?.at(-1)?.narrator
       if (chat.scriptSent && script.sentAvailable && (last.role === "user" || narrated)) {
         const sent = button(tr("处理刚写入的消息"), undefined, "tavern-script-sent")

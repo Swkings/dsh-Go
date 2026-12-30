@@ -337,11 +337,12 @@ it("retries only the read after a library write whose result could not be checke
   expect(q(".tavern-script-entry").textContent).toContain("Second")
 })
 
-async function manualMessage(narrator: boolean) {
+async function manualMessage(narrator: boolean, group = false) {
   await mount()
   const write = narrator ? service.TavernNarrate : service.TavernSendOnly
   write.mockResolvedValue({
     ...room,
+    group: group ? { title: "Night", members: [] } : undefined,
     messages: [{ role: narrator ? "assistant" : "user", content: '<i>saved</i> password="sample-only"' }],
     branches: [{ node: 2, narrator, choices: [], display: "display only" }],
     scriptSent: "one manual review",
@@ -367,10 +368,10 @@ async function manualMessage(narrator: boolean) {
   await click(".tavern-script-sent")
 }
 
-it.each([false, true])(
-  "reviews a committed manual message without sending to a model (narrator %s)",
-  async narrator => {
-    await manualMessage(narrator)
+it.each([[false, false], [true, false], [false, true], [true, true]])(
+  "reviews a committed manual message without sending to a model (narrator %s, group %s)",
+  async (narrator, group) => {
+    await manualMessage(narrator, group)
     expect(dialog().textContent).toContain("MESSAGE_SENT")
     expect(dialog().textContent).not.toContain("one manual review")
     expect(q(".tavern-script-reply").textContent).toBe('<i>saved</i> password="••••••"')
