@@ -37,6 +37,7 @@ type event struct {
 }
 
 type bridge struct {
+	alerts     *alertChannel
 	service    *desktop.Service
 	bindings   *application.Bindings
 	mu         sync.Mutex
@@ -72,7 +73,10 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 			driver = b.engine
 		}
 	}
+	alerts, clicks := b.openAlerts(ctx)
 	b.service = desktop.NewWithPlatform(func(name string, data any) { b.deliver(event{name, data}) }, driver, desktop.Platform{
+		ChatAlerts:        alerts,
+		AlertClicks:       clicks,
 		Drafts:            nativeStore{ctx, b, "draft"},
 		Computers:         nativeStore{ctx, b, "pair"},
 		SSH:               nativeStore{ctx, b, "ssh"},
@@ -97,7 +101,13 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 
 func permitted(name string, args []json.RawMessage) bool {
 	switch name {
-	case "PendingReplay":
+	case "ChatAlertPermission":
+		return len(args) == 1 && (string(args[0]) == "true" || string(args[0]) == "false")
+	case "SyncChatAlerts":
+		return len(args) == 4
+	case "ResolveChatAlert", "CloseChatBanner":
+		return len(args) == 2
+	case "TakeChatAlertClick", "PendingReplay":
 		return len(args) == 0
 	case "ResolveReplay":
 		return len(args) == 2

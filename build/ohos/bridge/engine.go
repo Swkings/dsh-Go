@@ -55,12 +55,19 @@ func (b *bridge) complete(raw []byte) bool {
 	var result struct {
 		ID    string          `json:"id"`
 		State json.RawMessage `json:"state"`
+		Tap   *alertRoute     `json:"chatAlertClick"`
 	}
-	if json.Unmarshal(raw, &result) != nil || result.State == nil {
+	if json.Unmarshal(raw, &result) != nil {
 		return false
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if result.Tap != nil {
+		return result.ID == "" && result.State == nil && b.alerts.enqueue(*result.Tap)
+	}
+	if result.State == nil {
+		return false
+	}
 	reply := b.receipts[result.ID]
 	if reply == nil || b.native == nil {
 		return false
