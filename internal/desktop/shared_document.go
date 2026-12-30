@@ -11,8 +11,8 @@ import (
 	"github.com/Swkings/dsh-Go/internal/mobile"
 )
 
-// Files live for one connection. Unaccepted files belong to a single native
-// offer. After confirmation, the first staging request also pins the chat.
+// Only an accepted draft can survive re-authentication to the same peer.
+// Its first staging request pins the chat even after a reconnect.
 type sharedDraftFile struct {
 	preview *mobile.OpenedFile
 	name    string
@@ -33,8 +33,14 @@ func (s *Service) reviewDocumentLocked(owner *mobile.OpenedFile, chunk *mobile.S
 }
 
 func (s *Service) dropSharedFilesLocked(owner *mobile.OpenedFile) {
+	s.discardSharedFilesLocked(func(file *sharedDraftFile) bool {
+		return owner == nil || file.preview == owner
+	})
+}
+
+func (s *Service) discardSharedFilesLocked(discard func(*sharedDraftFile) bool) {
 	for key, d := range s.sharedFiles {
-		if owner == nil || d.preview == owner {
+		if discard(d) {
 			d.data.Close()
 			delete(s.sharedFiles, key)
 		}

@@ -38,6 +38,7 @@ func TestReconnectPairEngine(t *testing.T) {
 		t.Fatal("save draft")
 	}
 
+	checkDocument := sharedReconnectFixture(t, s, id)
 	ended := make(chan error, 1)
 	go func() { ended <- s.WatchPair(ctx, first.PairTarget) }()
 	old.Close()
@@ -55,6 +56,7 @@ func TestReconnectPairEngine(t *testing.T) {
 	if err != nil || !next.DSH || next.PairTarget == "" || next.PairTarget == first.PairTarget {
 		t.Fatal("failed to establish a new gateway session", err)
 	}
+	checkDocument()
 	if _, err := old.Login(ctx); err == nil {
 		t.Fatal("old gateway still worked")
 	}
@@ -100,6 +102,9 @@ func TestReconnectPairEngine(t *testing.T) {
 	agent, err := s.ConnectSaved(ctx, old.ComputerID, false)
 	if err != nil || agent.DSH || agent.PairTarget == "" {
 		t.Fatal("agent-only login failed", err)
+	}
+	if len(s.sharedFiles) != 0 {
+		t.Fatal("fresh login inherited a previous chat document")
 	}
 	s.tunnel.Close()
 	offline, err := s.ReconnectPair(ctx, agent.PairTarget)

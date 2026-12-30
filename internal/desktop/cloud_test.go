@@ -159,6 +159,7 @@ func TestCloudEngine(t *testing.T) {
 	if _, err := s.ReconnectCloud(ctx, connected.Target); !errors.Is(err, errPairChanged) {
 		t.Fatal("a live connection was replaced", err)
 	}
+	checkDocument := sharedReconnectFixture(t, s, id)
 	done := make(chan error, 1)
 	go func() { done <- s.WatchCloud(ctx, connected.Target) }()
 	s.cloudSession.Close()
@@ -175,6 +176,7 @@ func TestCloudEngine(t *testing.T) {
 	if err != nil || again.Target != connected.Target || !again.DSH {
 		t.Fatal("reconnect failed", err)
 	}
+	checkDocument()
 	if err := s.Watch(id, -1, watchConnection(t, s)); err != nil {
 		t.Fatal("resume chat", err)
 	}

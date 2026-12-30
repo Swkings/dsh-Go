@@ -30,6 +30,48 @@ func reviewSharedFixture(t *testing.T, s *Service, owner *mobile.OpenedFile, con
 	return part.Handle, f
 }
 
+func sharedReconnectFixture(t *testing.T, s *Service, id string) func() {
+	t.Helper()
+	conn, err := s.PromptConnection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &mobile.OpenedFile{DocumentCount: 2}
+	key, _ := reviewSharedFixture(t, s, owner, []byte("draft"))
+	_, pending := reviewSharedFixture(t, s, owner, []byte("preview"))
+	if err := s.KeepSharedDocuments([]string{key}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StagePromptFile(t.Context(), conn, id, promptPart(0, "ab")); err != nil {
+		t.Fatal(err)
+	}
+	if receipt, err := s.StageSharedDocument(t.Context(), conn, id, key); err != nil || receipt == "" {
+		t.Fatal("initial stage", err)
+	}
+	return func() {
+		t.Helper()
+		fresh, err := s.PromptConnection()
+		if err != nil || fresh == conn {
+			t.Fatal("connection did not rotate")
+		}
+		if _, err := pending.Stat(); !errors.Is(err, os.ErrClosed) || s.sharedAttachments != nil {
+			t.Fatal("retained unconfirmed preview")
+		}
+		if _, err := s.StagePromptFile(t.Context(), fresh, id, promptPart(2, "cd")); !errors.Is(err, invalidPart) {
+			t.Fatal("continued a partial upload across connections")
+		}
+		if _, err := s.StageSharedDocument(t.Context(), conn, id, key); !errors.Is(err, errDisconnected) {
+			t.Fatal("allowed a stale connection to stage the document")
+		}
+		if _, err := s.StageSharedDocument(t.Context(), fresh, "other", key); !errors.Is(err, invalidPart) {
+			t.Fatal("document lost its original chat binding")
+		}
+		if receipt, err := s.StageSharedDocument(t.Context(), fresh, id, key); err != nil || receipt == "" {
+			t.Fatal("confirmed document did not survive reconnect", err)
+		}
+	}
+}
+
 func TestSharedDocumentConfirmRetryRelease(t *testing.T) {
 	s := New(nil)
 	defer s.ServiceShutdown()

@@ -227,6 +227,7 @@ func (s *Service) replaceConnection(next *dsh.Client, tunnel io.Closer, owner st
 		delete(s.streams, key)
 	}
 	old, previous, agents := s.client, s.tunnel, s.paired
+	keepDocuments := change == resumeHost && owner != "" && owner == s.draftScope.owner
 	mobile.DiscardRecording()
 	mobile.StopSystemSpeech()
 	mobile.StopDictation()
@@ -243,7 +244,9 @@ func (s *Service) replaceConnection(next *dsh.Client, tunnel io.Closer, owner st
 		s.created = &sessionCreatedCache{batch: make(chan struct{}, 1)}
 	}
 	clear(s.promptFiles)
-	s.dropSharedFilesLocked(nil)
+	s.discardSharedFilesLocked(func(file *sharedDraftFile) bool {
+		return !keepDocuments || file.preview != nil
+	})
 	s.profile = nil
 	s.openedProfile = nil
 	attachments := s.sharedAttachments

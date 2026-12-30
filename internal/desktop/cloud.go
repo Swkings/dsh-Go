@@ -97,6 +97,10 @@ func (s *Service) connectCloud(ctx context.Context, id, fingerprint string, prev
 		return CloudConnection{}, err
 	}
 	peer := transfer.Peer{Server: session.Server, HostID: session.HostID, Fingerprint: session.Fingerprint, DeviceID: session.DeviceID}
-	s.replace(client, session, "cloud:"+peer.ID())
+	change := switchHost
+	if previous != nil {
+		change = resumeHost
+	}
+	s.replaceConnection(client, session, "cloud:"+peer.ID(), change)
 	return CloudConnection{Name: cfg.HostName, DSH: session.HasDSH, Transport: session.Transport(), Target: s.cloudLink().ID()}, nil
 }
