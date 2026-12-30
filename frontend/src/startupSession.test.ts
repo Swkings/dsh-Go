@@ -27,6 +27,12 @@ const api = vi.hoisted(() => ({
   createNewChat: vi.fn(),
 }))
 const events = vi.hoisted(() => new Map<string, (data: unknown) => unknown>())
+const alerts = vi.hoisted(() => ({
+  TakeChatAlertClick: vi.fn(async () => ""),
+  ResolveChatAlert: vi.fn(async () => "another"),
+  SyncChatAlerts: vi.fn(async () => {}),
+  CloseChatBanner: vi.fn(async () => {}),
+}))
 const feeds = vi.hoisted(() => new Map<string, (frame: unknown) => void>())
 vi.mock("./tools/index", async () => ({ tools: [(await import("./tools/pair")).pair] }))
 vi.mock("./api", async original => ({
@@ -49,6 +55,7 @@ vi.mock("@wailsio/runtime", async () => ({
 }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", async original => ({
   ...(await original<object>()),
+  ...alerts,
   WatchAutoResume: async () => {},
   UnwatchAutoResume: async () => {},
 }))
@@ -110,6 +117,62 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
   document.body.replaceChildren()
+})
+
+it("通知冷启动等待手动连接并优先于恢复上次会话", async () => {
+  alerts.TakeChatAlertClick.mockResolvedValueOnce("tap")
+  await import("./main")
+  expect(alerts.ResolveChatAlert).not.toHaveBeenCalled()
+  expect(api.connect).not.toHaveBeenCalled()
+  await connect()
+  baseline()
+  await tick()
+  expect(alerts.ResolveChatAlert).toHaveBeenCalledExactlyOnceWith("1", "tap")
+  expect(api.watch.mock.calls.map(([id]) => id)).toEqual(["another"])
+  expect(alerts.SyncChatAlerts).toHaveBeenLastCalledWith("1", true, "another", expect.objectContaining({ enabled: true }))
+})
+
+it("同一主机逐项展示提醒，撤销一项不影响其余项或自动跳转", async () => {
+  await import("./main")
+  await connect()
+  baseline()
+  await tick()
+  const send = (kind: string, key: string, connection = "1") =>
+    events.get("chat:alert")!({ data: { connection, kind, key } })
+  send("approval", "wrong", "other")
+  send("question", "q")
+  send("approval", "a")
+  const panel = document.querySelector<HTMLElement>(".chat-alert")!
+  expect(panel.textContent).toContain("向你提问")
+  send("gone", "q")
+  expect(panel.textContent).toContain("等你确认")
+  expect(alerts.ResolveChatAlert).not.toHaveBeenCalled()
+  panel.querySelector("button")!.click()
+  await tick()
+  expect(alerts.CloseChatBanner).toHaveBeenCalledExactlyOnceWith("1", "a")
+  expect(alerts.ResolveChatAlert).toHaveBeenCalledExactlyOnceWith("1", "a")
+  expect(panel.hidden).toBe(true)
+  expect(title()).toBe("Chosen")
+})
+
+it("系统点击等候当前确认框，已失效通知保留原会话草稿", async () => {
+  await import("./main")
+  await connect()
+  baseline()
+  await tick()
+  const dialog = document.createElement("dialog")
+  document.body.append(dialog)
+  dialog.showModal()
+  alerts.TakeChatAlertClick.mockResolvedValueOnce("gone")
+  alerts.ResolveChatAlert.mockResolvedValueOnce("")
+  await events.get("chat:alert-click")!({})
+  expect(alerts.ResolveChatAlert).not.toHaveBeenCalled()
+  dialog.close()
+  await tick()
+  expect(alerts.ResolveChatAlert).toHaveBeenCalledExactlyOnceWith("1", "gone")
+  expect(title()).toBe("Previous")
+  expect(input().value).toBe("draft")
+  expect(document.querySelector("#notice")?.textContent).toContain("找不到此对话")
 })
 
 it("手动连接后等完整列表和归档快照，只恢复一次并加载对应草稿", async () => {

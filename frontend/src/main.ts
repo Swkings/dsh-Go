@@ -8,6 +8,7 @@ import { RefreshCw, Unplug } from "lucide"
 import { SetNativeLabels } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { api } from "./api"
 import { watchHomeShortcuts } from "./homeShortcuts"
+import { watchChatAlerts } from "./chatAlerts"
 import { watchReplayOpen } from "./replayOpen"
 import { AutoResume } from "./autoResume"
 import { Chat } from "./chat"
@@ -47,6 +48,7 @@ let dispose: void | (() => void)
 let toolPage: HTMLElement | undefined
 let switching = false
 let shortcuts: ReturnType<typeof watchHomeShortcuts> | undefined
+let alerts: ReturnType<typeof watchChatAlerts> | undefined
 let showReplay: ReturnType<typeof watchReplayOpen> | undefined
 
 const startup = new StartupSession(id => {
@@ -106,6 +108,7 @@ let navigation = createNavigation()
 const chat: Chat = new Chat(
   id => {
     history.select(id)
+    alerts?.changed()
     updateTitle()
   },
   () => history.refresh(),
@@ -238,13 +241,14 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   const owner = generation
   const archive = canChat ? new SessionArchive(() => owner === generation && !switching) : undefined
   history.workspace.localMobile = localMobile
-  shortcuts?.bind(canChat)
+  const ownerConnection = shortcuts?.bind(canChat)
   history.recent = chat.remoteWorkspace(canChat && !localHost)
   history.reset(canChat, archive)
   workspaces.reset(canChat, archive)
   recovery.reset(canChat)
   if (!resume) chat.reset()
   else if (canChat) chat.resume()
+  alerts?.bind(ownerConnection)
   const selection = chat.bindDrafts(canChat, owner > 1 && !resume)
   if (owner === 1 && canChat && !resume) void startup.bind(app, selection, showReplay?.ready)
   else startup.cancel()
@@ -284,6 +288,7 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
     if (mobile) openCompanion()
     showReplay?.()
     void shortcuts?.resume()
+    void alerts?.resume()
   }
 }
 
@@ -307,6 +312,7 @@ function open(id: string, sessionID?: string, relabel = false) {
   if (canChat && !switching) {
     startup.cancel()
     shortcuts?.cancel()
+    alerts?.cancel()
   }
   // Keep a partially entered launch link in the existing connection form.
   const connecting = mobile && id === "companion" && page === "chat" && !canChat && toolPage
@@ -369,7 +375,10 @@ function open(id: string, sessionID?: string, relabel = false) {
   chat.root.hidden = !canChat || !!tool
   if (chat.root.hidden) chat.leaveForeground()
   // openSession selects its target synchronously after opening the chat page.
-  queueMicrotask(() => history.setVisible(!chat.root.hidden && !document.hidden))
+  queueMicrotask(() => {
+    history.setVisible(!chat.root.hidden && !document.hidden)
+    alerts?.changed()
+  })
   if (tool) navigation.setTitle(tool.label)
   else updateTitle()
 
@@ -434,10 +443,25 @@ document.addEventListener("visibilitychange", () => {
 const android = mobile && !ohos && System.IsAndroid()
 let latestPetTap = 0
 if (android) {
+  alerts = watchChatAlerts({
+    viewed: () => chat.root.hidden ? "" : chat.sessionID,
+    busy: () => switching,
+    inTool: () => page !== "chat",
+    cancelStartup: () => {
+      latestPetTap++
+      startup.cancel()
+      shortcuts?.cancel()
+    },
+    openSession(id) {
+      if (chat.calling) return notify(tr("语音服务繁忙。"))
+      openSession(id)
+    },
+  })
   Events.On("pet:computer", async ({ data }) => {
     if (!canChat || switching) return
     startup.cancel()
     shortcuts?.cancel()
+    alerts?.cancel()
     const owner = generation
     const tap = ++latestPetTap
     const current = () => owner === generation && tap === latestPetTap
@@ -454,6 +478,7 @@ if (android) {
     if (typeof sessionID !== "string" || !sessionID.trim()) return
     startup.cancel()
     shortcuts?.cancel()
+    alerts?.cancel()
     const owner = generation
     const tap = ++latestPetTap
     const current = () => owner === generation && tap === latestPetTap && !switching
@@ -489,6 +514,7 @@ if (mobile && !ohos) {
     cancelStartup: () => {
       latestPetTap++
       startup.cancel()
+      alerts?.cancel()
     },
   })
 }

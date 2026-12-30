@@ -43,6 +43,7 @@ export function watchHomeShortcuts(target: Target) {
     listed = false
     published = ""
     connection = connected ? api.promptConnection().catch(() => "") : undefined
+    return connection
   }
 
   // Loading and failed lists leave the last successful Home Screen items alone.

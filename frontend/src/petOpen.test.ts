@@ -32,6 +32,8 @@ vi.mock("@wailsio/runtime", async () => ({
 }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", async original => ({
   ...(await original<object>()),
+  TakeChatAlertClick: async () => "",
+  SyncChatAlerts: async () => {},
   WatchAutoResume: async () => {},
   UnwatchAutoResume: async () => {},
 }))
