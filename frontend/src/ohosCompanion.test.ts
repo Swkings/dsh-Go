@@ -57,22 +57,33 @@ it("routes cold and warm card taps once through the regular connection UI withou
   localStorage.setItem("dsh-go.language", "zh")
   document.body.innerHTML = '<div id="app"></div><div id="notice"></div>'
   companion.mockImplementation(async operation =>
-    operation === "state"
+    operation === "lightLoad"
       ? {
-          connection: "1",
-          storeId: "home",
-          revision: 1,
-          asOf: 1000,
-          state: { valence: 0.5, closeness: 0.6, energy: 0.7, activity: "idle" },
+          revision: "",
+          api: "anthropic-messages",
+          baseURL: "https://api.deepseek.com/anthropic",
+          model: "deepseek-flash",
+          hasKey: false,
+          lines: [],
+          draft: "",
         }
-      : { available: false },
+      : operation === "state"
+        ? {
+            connection: "1",
+            storeId: "home",
+            revision: 1,
+            asOf: 1000,
+            state: { valence: 0.5, closeness: 0.6, energy: 0.7, activity: "idle" },
+          }
+        : { available: false },
   )
   api.connect.mockResolvedValue("Test host")
   tap()
   await import("./main")
   expect(window.dshCompanionPending).toBe(false)
   expect(title()).toBe("伙伴小屋")
-  expect(companion).not.toHaveBeenCalled()
+  expect(companion).toHaveBeenCalledExactlyOnceWith("lightLoad", null)
+  expect(states()).toHaveLength(0)
   expect(api.connect).not.toHaveBeenCalled()
 
   chat()

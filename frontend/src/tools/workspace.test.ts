@@ -124,7 +124,7 @@ test("memory edits use the book revision and keep a conflicted draft", async () 
     if (op === "remember") throw new Error("companion/conflict")
     throw new Error("unexpected operation " + op)
   })
-  const stop = companion.mount(root, ctx)
+  const stop = companion.mount(root, { ...ctx, connected: true })
   const button = (label: string) => [...document.querySelectorAll("button")].find(b => b.textContent === label)!
   await vi.waitFor(() => expect(button("添加记忆")).toBeTruthy())
   button("添加记忆").click()

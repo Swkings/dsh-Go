@@ -278,7 +278,8 @@ function showConnection(target: Connection, localMobile = false, resume = false)
     notify(tr("电脑上的 DSH 尚未启动，可使用远端 Agent 和蜂巢。启动 DSH 后请重新连接。"))
     return
   }
-  open(resume || (host && tools.find(tool => tool.id === page)?.requiresConnection) ? page : "chat")
+  const continueTool = page === "companion" || tools.find(tool => tool.id === page)?.requiresConnection
+  open(resume || (host && continueTool) ? page : "chat")
 }
 
 async function switchConnection(connect?: () => Promise<Connection>, resume = false, peer?: PetComputer) {
@@ -332,7 +333,8 @@ function open(id: string, sessionID?: string, relabel = false) {
     alerts?.cancel()
   }
   // Keep a partially entered launch link in the existing connection form.
-  const connecting = mobile && id === "companion" && page === "chat" && !canChat && toolPage
+  const connecting = mobile && id === "companion" && page === "chat" && !canChat &&
+    toolPage?.querySelector<HTMLInputElement>(".connect-link input")?.value
   dispose?.()
   dispose = undefined
   if (!connecting) {
@@ -407,8 +409,8 @@ function open(id: string, sessionID?: string, relabel = false) {
   chat.panels.button.remove()
   chat.exportButton.remove()
   chat.artifactsButton.remove()
+  if (connecting) return
   if (!tool || (tool.requiresConnection && !canChat)) {
-    if (connecting) return
     toolPage = connectPage(
       context,
       mobile,

@@ -33,6 +33,7 @@ const settle = () => vi.advanceTimersByTimeAsync(0)
 const order = () => Companion.mock.calls.map(([operation]) => operation)
 const panel = () => document.querySelector<HTMLElement>(".companion-signals")!
 const toggle = () => panel().querySelector("button")!
+const refresh = () => [...document.querySelectorAll("button")].find(button => button.textContent === "刷新")!.click()
 const emit = (data: unknown, index = 0) => on.mock.calls[index][1]({ data })
 const visibility = (value: boolean) => {
   hidden = value
@@ -46,7 +47,7 @@ function pending() {
   return { resolve, cancel: request.cancel }
 }
 async function mount() {
-  dispose = companion.mount(document.body, {} as ToolContext)
+  dispose = companion.mount(document.body, { connected: true } as ToolContext)
   await settle()
 }
 
@@ -76,7 +77,7 @@ it("offers no stream on an unsupported host or a failed metadata probe", async (
   expect(panel().hidden).toBe(true)
   expect(toggle()).toBeNull()
   Companion.mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error("private details"))
-  document.querySelector<HTMLButtonElement>("button")!.click()
+  refresh()
   await settle()
   expect(document.body.textContent).not.toContain("private details")
   expect(panel().hidden).toBe(true)
@@ -146,7 +147,7 @@ it.each(["background", "leave", "stop", "switch"])(
     else if (action === "background") visibility(true)
     else {
       Companion.mockResolvedValueOnce({ ...snapshot, connection: "second" })
-      document.querySelector<HTMLButtonElement>("button")!.click()
+      refresh()
       await settle()
     }
     expect(off).toHaveBeenCalledOnce()
@@ -195,7 +196,7 @@ it("handles failed registration, hides private service errors and requires anoth
   expect(toggle().hidden).toBe(true)
   expect(panel().textContent).not.toContain("private")
   expect(off).toHaveBeenCalledOnce()
-  document.querySelector<HTMLButtonElement>("button")!.click()
+  refresh()
   await settle()
   expect(order()).toEqual(["state", "signals", "watchSignals", "state", "signals"])
   expect(toggle().textContent).toBe("开始留意")
@@ -213,7 +214,7 @@ it("keeps the current subscription during an interaction but retires it on state
   expect(order()).toEqual(["state", "signals", "watchSignals", "interact", "state"])
   expect(panel().querySelector("li")).toBeTruthy()
   Companion.mockRejectedValueOnce(new Error("dsh/disconnected"))
-  document.querySelector<HTMLButtonElement>("button")!.click()
+  refresh()
   await settle()
   expect(panel().hidden).toBe(true)
   expect(panel().querySelector("li")).toBeNull()

@@ -50,7 +50,7 @@ const click = (text: string) => control(text).click()
 const calls = (operation: string) => service.Companion.mock.calls.filter(args => args[0] === operation)
 const settle = () => vi.advanceTimersByTimeAsync(0)
 const mount = async () => {
-  dispose = companion.mount(root, {} as ToolContext)
+  dispose = companion.mount(root, { connected: true } as ToolContext)
   await settle()
 }
 function deferred() {
@@ -87,6 +87,28 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllEnvs()
   document.body.replaceChildren()
+})
+
+it("can open local chat when the connected host has no companion service", async () => {
+  service.Companion.mockRejectedValueOnce(new Error("companion/unavailable"))
+  await mount()
+  service.Companion.mockResolvedValueOnce({
+    revision: "",
+    api: "anthropic-messages",
+    baseURL: "https://api.deepseek.com/anthropic",
+    model: "deepseek-flash",
+    hasKey: false,
+    lines: [],
+    draft: "local only",
+  })
+  click("轻量对话")
+  await settle()
+  expect(calls("lightLoad")).toEqual([["lightLoad", null]])
+  expect(dialog().querySelector("textarea")!.value).toBe("local only")
+  expect(calls("lightSend")).toHaveLength(0)
+  dispose?.()
+  dispose = undefined
+  expect(dialog()).toBeNull()
 })
 
 it("opens host tasks on the connected owner without reusing the memory store", async () => {
@@ -367,7 +389,7 @@ const room = { id: "harbor", title: "Harbor", updatedAt: hostTime, running: fals
 
 async function listRooms() {
   const openSession = vi.fn()
-  dispose = companion.mount(root, { openSession } as unknown as ToolContext)
+  dispose = companion.mount(root, { connected: true, openSession } as unknown as ToolContext)
   await settle()
   expect(calls("rooms")).toHaveLength(0)
   const query = deferred()

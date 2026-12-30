@@ -152,7 +152,7 @@ it("transfers one private port, applies only authorized companion events, and pr
     capabilities: {},
   }
   Companion.mockImplementation(async op => (op === "state" ? snapshot : { eventApplied: true }))
-  dispose = companion.mount(document.body, {} as ToolContext) ?? undefined
+  dispose = companion.mount(document.body, { connected: true } as ToolContext) ?? undefined
   await settle()
   await click("Live2D 舞台")
   await click("打开舞台")

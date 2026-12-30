@@ -9,6 +9,7 @@ import { live2d } from "./live2d"
 import { companionSignals } from "./companionSignals"
 import { companionRooms } from "./companionRooms"
 import { companionTasks } from "./companionTasks"
+import { companionLight } from "./companionLight"
 import {
   changes,
   editMemory,
@@ -101,17 +102,52 @@ export const companion: Tool = {
   get group() {
     return tr("生活")
   },
-  requiresConnection: true,
   mount(root, ctx) {
+    if (!ctx.connected) {
+      const local = el("div", "tool-list")
+      const stage = import.meta.env.MODE === "ohos" ? undefined : live2d("")
+      root.append(
+        row(
+          el("h2", "", tr("轻量对话")),
+          action(tr("连接主机"), () => ctx.open("chat")),
+        ),
+      )
+      if (stage) root.append(stage.element)
+      root.append(local)
+      const dispose = companionLight(local)
+      return () => {
+        dispose()
+        stage?.dispose()
+      }
+    }
     const state = card(tr("正在读取伙伴状态…"))
     const memories = el("div", "tool-list")
     const problem = el("p", "problem")
     problem.setAttribute("role", "alert")
     const refresh = action(tr("刷新"), () => load(true))
+    let closeLocal: (() => void) | undefined
+    const light = action(tr("轻量对话"), () => {
+      const dialog = modal(tr("轻量对话"))
+      const local = el("div", "tool-list")
+      dialog.append(local)
+      dialog.showModal()
+      const dispose = companionLight(local)
+      closeLocal = () => {
+        dispose()
+        dialog.close()
+      }
+      dialog.addEventListener(
+        "close",
+        () => {
+          closeLocal = undefined
+        },
+        { once: true },
+      )
+    })
     let interact: ((type: string) => Promise<void>) | undefined
     const stage = import.meta.env.MODE === "ohos" ? undefined : live2d("", async type => interact?.(type))
     const signals = companionSignals()
-    root.append(row(el("h2", "", tr("伙伴小屋")), refresh), problem, state)
+    root.append(row(el("h2", "", tr("伙伴小屋")), light, refresh), problem, state)
     if (stage) root.append(stage.element)
     root.append(signals.element, memories)
     let active = true
@@ -379,6 +415,7 @@ export const companion: Tool = {
     void load()
     return () => {
       active = false
+      closeLocal?.()
       signals.dispose()
       stage?.dispose()
       cleanup()
