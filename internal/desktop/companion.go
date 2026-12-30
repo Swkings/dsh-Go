@@ -5,6 +5,8 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/Swkings/dsh-Go/internal/mobile"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -29,7 +31,15 @@ func (s *Service) Companion(ctx context.Context, operation string, body map[stri
 	// This window's connection id never travels to the Host.
 	params := maps.Clone(body)
 	delete(params, "connection")
-	value, err := c.Companion(ctx, operation, params)
+	// Workbook bytes stay in Go until the owner selects an export target.
+	op := operation
+	switch operation {
+	case "taskWorkbook":
+		return nil, errors.New("companion/task-forbidden")
+	case "exportTaskWorkbook":
+		op = "taskWorkbook"
+	}
+	value, err := c.Companion(ctx, op, params)
 	update := operation == "state" && body == nil && err == nil && s.widget != nil
 	if update {
 		// No Host I/O under switchMu. Keep the connection current through
@@ -42,6 +52,17 @@ func (s *Service) Companion(ctx context.Context, operation string, body map[stri
 	}
 	if err != nil {
 		return nil, err
+	}
+	if operation == "exportTaskWorkbook" {
+		name := filepath.Base(strings.ReplaceAll(value["relativePath"].(string), "\\", "/"))
+		if !filepath.IsLocal(name) || !strings.EqualFold(filepath.Ext(name), ".xlsx") || strings.ContainsAny(name, ":\x00") {
+			return nil, errors.New("companion/task-invalid-request")
+		}
+		saved, err := s.saveCompanion(ctx, generation, name, "XLSX", value["content"].([]byte))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]bool{"saved": saved}, nil
 	}
 	if operation == "state" {
 		value["connection"] = generation
@@ -70,15 +91,21 @@ func (s *Service) ExportCompanion(ctx context.Context, connection, storeID strin
 	if err != nil {
 		return false, err
 	}
-	if current, _, _ := s.clientConnection(); current != c {
+	return s.saveCompanion(ctx, generation, "DSH Go Companion.json", "JSON", data)
+}
+
+func (s *Service) saveCompanion(ctx context.Context, generation, name, format string, data []byte) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if s.clientForConnection(generation) == nil {
 		return false, companionChanged
 	}
-	const name = "DSH Go Companion.json"
 	if s.exportFile != nil {
 		return s.exportFile.SaveDocument(name, data)
 	}
 	app := application.Get()
-	path, err := app.Dialog.SaveFile().SetFilename(name).AddFilter("JSON", "*.json").
+	path, err := app.Dialog.SaveFile().SetFilename(name).AddFilter(format, "*."+strings.ToLower(format)).
 		AttachToWindow(app.Window.Current()).PromptForSingleSelection()
 	if err != nil {
 		return false, errors.New("export/dialog-failed")
@@ -86,7 +113,10 @@ func (s *Service) ExportCompanion(ctx context.Context, connection, storeID strin
 	if path == "" {
 		return false, nil
 	}
-	if current, _, _ := s.clientConnection(); current != c {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if s.clientForConnection(generation) == nil {
 		return false, companionChanged
 	}
 	if os.WriteFile(path, data, 0600) != nil {
