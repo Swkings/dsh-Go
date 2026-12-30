@@ -3,23 +3,44 @@ import { requestCard } from "../requests"
 import { el } from "../ui"
 import { action } from "./common"
 import type { Task } from "./companionTaskResults"
+import type { TaskForeground } from "./companionTaskForeground"
 
 export function taskApproval(
   task: Task,
   run: (work: () => Promise<void>) => Promise<void>,
   request: (op: string, args: object) => Promise<any>,
+  foreground?: TaskForeground,
 ) {
   const slot = el("div")
   const status = el("p", "muted", tr("主机正在等待审批。"))
   slot.append(status)
-  if (
+  const paused = task.agreement?.afterExit === "pause"
+  if (paused) {
+    if (task.kind !== "host.notes_to_todo" || !foreground?.matches(task) || foreground.signal.aborted) return slot
+  } else if (
     task.agreement?.afterExit !== "continue" ||
     (task.kind !== "host.notes_to_todo" && task.kind !== "host.receipts_to_sheet")
   )
     return slot
   const { taskId, hostExecutionId, kind, taskRev: expectedTaskRev, approval } = task
-  const target = { taskId, hostExecutionId, kind, expectedTaskRev, approval }
-  const current = () => slot.closest("dialog")?.open
+  const owner = paused ? foreground : undefined
+  const target = {
+    taskId,
+    hostExecutionId,
+    kind,
+    expectedTaskRev,
+    approval,
+    ...(owner && { foregroundId: owner.foregroundId }),
+  }
+  const current = () => {
+    const dialog = slot.closest("dialog")
+    return (
+      dialog?.open &&
+      dialog.isConnected &&
+      (!owner || (!dialog.hidden && !document.hidden && !owner.signal.aborted))
+    )
+  }
+  owner?.signal.addEventListener("abort", () => slot.remove(), { once: true })
 
   const review = action(tr("查看审批"), () =>
     run(async () => {

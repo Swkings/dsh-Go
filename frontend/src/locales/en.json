@@ -1,4 +1,12 @@
 {
+  "仅在任务详情页前台运行，离开后暂停": "Run only while task details are open in the foreground. Pause when I leave.",
+  "创建后等待。请在详情页核对并启动前台运行。": "The task will wait after creation. Review it on the details page and start it in the foreground.",
+  "确认前台运行": "Confirm foreground run",
+  "离开详情或切到后台会撤回前台授权。已提交的模型请求仍可能计费。": "Leaving task details or switching to the background revokes permission to run in the foreground. Model requests already sent may still incur charges.",
+  "前台运行中。请刷新查看进度和审批。": "Running in the foreground. Refresh to check progress and approval requests.",
+  "停止前台运行": "Stop foreground run",
+  "前台运行": "Run in foreground",
+  "前台授权已撤回。请刷新查看任务进度。": "Foreground permission withdrawn. Refresh to check task progress.",
   "查看审批": "Review request",
   "已提交审批决定，请刷新查看任务进度。": "Decision submitted. Refresh to check task progress.",
   "轻量对话": "Lightweight chat",

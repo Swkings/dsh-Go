@@ -1,4 +1,12 @@
 {
+  "仅在任务详情页前台运行，离开后暂停": "Ejecutar solo con los detalles de la tarea en primer plano. Pausar al salir.",
+  "创建后等待。请在详情页核对并启动前台运行。": "La tarea quedará en espera al crearla. Revisa los detalles e inicia la ejecución en primer plano.",
+  "确认前台运行": "Confirmar ejecución en primer plano",
+  "离开详情或切到后台会撤回前台授权。已提交的模型请求仍可能计费。": "Si sales de los detalles o pasas al segundo plano, se revoca el permiso de ejecución en primer plano. Las solicitudes ya enviadas al modelo aún pueden generar cargos.",
+  "前台运行中。请刷新查看进度和审批。": "En ejecución en primer plano. Actualiza para ver el progreso y las solicitudes de aprobación.",
+  "停止前台运行": "Detener ejecución en primer plano",
+  "前台运行": "Ejecutar en primer plano",
+  "前台授权已撤回。请刷新查看任务进度。": "Se revocó el permiso de ejecución en primer plano. Actualiza para ver el progreso.",
   "查看审批": "Revisar solicitud",
   "已提交审批决定，请刷新查看任务进度。": "Decisión enviada. Actualiza para ver el progreso de la tarea.",
   "轻量对话": "Chat ligero",

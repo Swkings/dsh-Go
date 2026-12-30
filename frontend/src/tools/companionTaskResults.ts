@@ -3,6 +3,7 @@ import { maskSecrets } from "../privacy"
 import { el } from "../ui"
 import { action, card, row } from "./common"
 import { taskApproval } from "./companionTaskApproval"
+import type { ForegroundFolders, TaskForeground } from "./companionTaskForeground"
 
 interface Artifact {
   artifactId: string
@@ -22,6 +23,10 @@ export interface Task {
   kind: string
   updatedAtMs: number
   cancelRequested: boolean
+  canRunForeground?: boolean
+  foregroundStorageError?: boolean
+  foregroundFolders?: ForegroundFolders
+  origin?: { sourceSessionId: string; messageId: string; itemNo: number } | null
   waitReason?: string | null
   approval?: { taskRev: number } | null
   agreement?: { afterExit?: string; args: { outputName?: string; localDate?: string; timeZone?: string } } | null
@@ -240,6 +245,7 @@ export function taskResults(
   run: Run,
   request: Request,
   artifactRead: boolean,
+  foreground?: TaskForeground,
 ): void {
   const compare = task.kind === "host.compare_drafts"
   if (!compare && task.kind !== "host.receipts_to_sheet" && task.kind !== "host.notes_to_todo") return
@@ -247,9 +253,13 @@ export function taskResults(
   if (args?.outputName) view.append(el("strong", "", maskSecrets(args.outputName)))
   if (args?.localDate && args.timeZone) view.append(note(args.localDate + " · " + args.timeZone))
   if (task.approval?.taskRev === task.taskRev && !task.cancelRequested && task.state === "waiting")
-    view.append(taskApproval(task, run, request))
+    view.append(taskApproval(task, run, request, foreground))
   const reason = reasons[task.waitReason ?? ""]
-  if (reason) view.append(note(reason))
+  if (
+    reason &&
+    !(task.waitReason === "foreground_required" && (task.canRunForeground || task.foregroundStorageError))
+  )
+    view.append(note(reason))
   if (task.kind === "host.notes_to_todo") return notes(task, view)
 
   // A retained observation may precede a published report in the same revision.

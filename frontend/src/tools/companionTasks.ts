@@ -6,6 +6,14 @@ import { el, errorText, modal } from "../ui"
 import { action, card, field, row } from "./common"
 import { failure, formatTime } from "./companionMemory"
 import { taskForm } from "./companionTaskForm"
+import {
+  canRun,
+  reviewNotes,
+  runNotes,
+  type Notes,
+  type ForegroundFolders,
+  type TaskForeground,
+} from "./companionTaskForeground"
 import { taskResults, type Task } from "./companionTaskResults"
 
 const find = "host.find_draft"
@@ -30,6 +38,7 @@ interface Capabilities {
   hostStoreId: string
   durableAcceptance: boolean
   kinds: string[]
+  notesForeground?: boolean
   sourceRead: boolean
   artifactRead: boolean
   receiptInputs?: { formats: string[] }
@@ -72,6 +81,7 @@ function label(task: Summary) {
 function taskError(code: string, error: unknown) {
   if (code.includes("dsh/request-not-pending")) return tr("请求已失效，请查看当前主机上的待处理请求。")
   if (code.includes("companion/task-outcome-unknown")) return tr("主机未确认结果，请刷新核对，勿重复提交。")
+  if (code.includes("companion/task-storage")) return tr("系统安全存储不可用，请检查是否已解锁。")
   if (code.includes("companion/task-unavailable")) return tr("请直连已启用伙伴任务的主机。")
   if (code.includes("companion/task-store-mismatch") || code.includes("companion/task-execution-mismatch"))
     return tr("任务库或执行记录已更换。请重新打开伙伴任务。")
@@ -91,7 +101,21 @@ export function companionTasks(connection: string) {
   dialog.showModal()
   let capabilities: Capabilities
   let pending: ReturnType<typeof Companion> | undefined
-  dialog.addEventListener("close", () => void pending?.cancel(), { once: true })
+  let foreground: TaskForeground | undefined
+  let onIdle: (() => void) | undefined
+  function leaveDetail() {
+    foreground?.leave()
+    foreground = undefined
+    onIdle = undefined
+  }
+  dialog.addEventListener(
+    "close",
+    () => {
+      leaveDetail()
+      void pending?.cancel()
+    },
+    { once: true },
+  )
 
   function request(op: string, args: object = {}) {
     return (pending = Companion(op, { connection, hostStoreId: capabilities.hostStoreId, ...args }))
@@ -110,10 +134,19 @@ export function companionTasks(connection: string) {
     } finally {
       pending = undefined
       view.inert = false
+      const next = onIdle
+      onIdle = undefined
+      next?.()
     }
   }
 
-  const back = () => action(tr("任务列表"), () => run(() => list()))
+  const back = () =>
+    action(tr("任务列表"), () =>
+      run(async () => {
+        leaveDetail()
+        await list()
+      }),
+    )
 
   async function start() {
     capabilities = await (pending = Companion("taskCapabilities", { connection }))
@@ -138,7 +171,16 @@ export function companionTasks(connection: string) {
           continue
         tools.append(
           action(kinds[kind], () =>
-            taskForm(kind, view, back, run, request, create, capabilities.receiptInputs?.formats),
+            taskForm(
+              kind,
+              view,
+              back,
+              run,
+              request,
+              create,
+              capabilities.receiptInputs?.formats,
+              capabilities.notesForeground === true,
+            ),
           ),
         )
       }
@@ -211,7 +253,7 @@ export function companionTasks(connection: string) {
     path.focus()
   }
 
-  async function create(kind: string, args: object) {
+  async function create(kind: string, args: object, foregroundFolders?: ForegroundFolders) {
     const taskId = requestID()
     await submit("createTask", {
       taskId,
@@ -221,7 +263,8 @@ export function companionTasks(connection: string) {
       hostSessionId: null,
       deadlineAtMs: null,
       allowQueue: false,
-      afterExit: "continue",
+      afterExit: foregroundFolders ? "pause" : "continue",
+      ...(foregroundFolders && { foregroundFolders }),
     })
   }
 
@@ -232,7 +275,10 @@ export function companionTasks(connection: string) {
     } catch (error) {
       if (!errorText(error).includes("companion/task-outcome-unknown")) throw error
       const { kind, origin, hostSessionId } = data
-      const creation = op === "createTask" ? { kind, origin, hostSessionId } : undefined
+      const creation =
+        op === "createTask"
+          ? { kind, origin, hostSessionId, ...(data.afterExit === "pause" && { afterExit: "pause" }) }
+          : undefined
       view.replaceChildren(
         card(tr("主机未确认操作结果。请刷新核对，不要重复提交。"), data.taskId),
         row(
@@ -251,7 +297,33 @@ export function companionTasks(connection: string) {
     if (dialog.open) detail(task)
   }
 
-  function detail(task: Task) {
+  function begin(task: Notes) {
+    if (!dialog.open || dialog.hidden || foreground) return
+    const owner = runNotes(task, connection, capabilities.hostStoreId, dialog, (refresh, error) => {
+      if (foreground !== owner) return
+      const revisit = () => {
+        foreground = undefined
+        if (!dialog.open || !dialog.isConnected) return
+        if (!refresh || document.hidden) {
+          status.textContent = tr("前台授权已撤回。请刷新查看任务进度。")
+          return
+        }
+        void run(async () => {
+          await read(task)
+          if (error) throw error
+        })
+      }
+      // A stream can finish while a read or approval is pending. Let that
+      // operation return first, then reconcile if this detail is still open.
+      if (view.inert) onIdle = revisit
+      else revisit()
+    })
+    foreground = owner
+    detail(task, false)
+  }
+
+  function detail(task: Task, fresh = true) {
+    if (foreground && !foreground.matches(task)) leaveDetail()
     const { taskId, hostExecutionId, kind, taskRev, state } = task
     const toolbar = row(
       back(),
@@ -260,11 +332,29 @@ export function companionTasks(connection: string) {
     const info = card(label(task), formatTime(task.updatedAtMs))
     info.append(el("small", "muted", taskId))
     view.replaceChildren(toolbar, info)
+    if (task.foregroundStorageError) info.append(el("p", "problem", tr("系统安全存储不可用，请检查是否已解锁。")))
+    if (capabilities.notesForeground === true && canRun(task) && !foreground) {
+      const review = action(
+        tr("前台运行"),
+        () => {
+          if (review.isConnected && dialog.open)
+            reviewNotes(
+              task,
+              view,
+              () => detail(task),
+              () => begin(task),
+            )
+        },
+        "primary",
+      )
+      toolbar.append(review)
+    }
     if (task.cancelRequested && state !== "cancelled") info.append(el("p", "", tr("已请求取消")))
     // Capabilities describe new jobs. Existing executions can outlive a runner's file support.
     else if (["queued", "waiting", "running", "unknown"].includes(state) && Object.hasOwn(kinds, kind)) {
       toolbar.append(
         action(tr("取消任务"), () => {
+          leaveDetail()
           view.replaceChildren(
             card(tr("取消这项任务？"), label(task) + " · " + taskId),
             row(
@@ -294,7 +384,7 @@ export function companionTasks(connection: string) {
           matches(task, step.taskRev, step.result.completion)
       }
     } else {
-      taskResults(task, view, run, request, capabilities.artifactRead)
+      taskResults(task, view, run, request, capabilities.artifactRead, fresh ? foreground : undefined)
     }
     if (capabilities.artifactRead) {
       for (const file of task.artifacts) {
@@ -329,6 +419,7 @@ export function companionTasks(connection: string) {
 
   async function openFile(task: Task, file: (Match & { taskRev: number }) | Task["artifacts"][number]) {
     const { taskId, hostExecutionId } = task
+    leaveDetail()
     const doc =
       "sourceRef" in file
         ? await request("taskSource", { taskId, hostExecutionId, sourceRef: file.sourceRef })

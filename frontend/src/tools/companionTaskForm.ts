@@ -2,6 +2,7 @@ import { tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { el } from "../ui"
 import { action, card, field, row } from "./common"
+import type { ForegroundFolders } from "./companionTaskForeground"
 
 type Folder = { folderRef: string; displayPath: string }
 type Source = { sourceRef: string; version: string }
@@ -28,8 +29,9 @@ export function taskForm(
   back: () => HTMLButtonElement,
   run: (work: () => Promise<void>) => Promise<void>,
   request: (op: string, args: object) => Promise<any>,
-  create: (kind: string, args: object) => Promise<void>,
+  create: (kind: string, args: object, folders?: ForegroundFolders) => Promise<void>,
   receiptFormats?: string[],
+  notesForeground = false,
 ) {
   const notes = kind === "host.notes_to_todo"
   const receipts = kind === "host.receipts_to_sheet"
@@ -68,6 +70,13 @@ export function taskForm(
   const filename = field(tr("新文件名") + (receipts ? " (.xlsx)" : " (.md / .txt)"))
   const writes = notes || receipts
   if (writes) form.append(el("strong", "", tr("新建文件")), output, filename)
+  const pause = el("input")
+  pause.type = "checkbox"
+  if (notes && notesForeground) {
+    const label = el("label")
+    label.append(pause, tr("仅在任务详情页前台运行，离开后暂停"))
+    form.append(label)
+  }
   const review = action(tr("核对目录和文件"), () => run(prepare), "primary")
   function validate() {
     const unique = new Set(files.map(f => JSON.stringify([f.path.value.trim(), f.name.value.trim()])))
@@ -106,9 +115,11 @@ export function taskForm(
     }
 
     const args: Record<string, unknown> = {}
+    let foreground: ForegroundFolders | undefined
     if (notes) {
       const { folderRef, displayPath } = await bind(folder.value.trim())
       if (!current()) return
+      if (pause.checked) foreground = { input: displayPath, output: "" }
       Object.assign(args, { folderRef, localDate: date.value, timeZone, dateBy: "modified" })
       page.append(
         card(tr("笔记目录"), maskSecrets(displayPath)),
@@ -138,6 +149,7 @@ export function taskForm(
     if (writes) {
       const { folderRef, displayPath } = await bind(output.value.trim())
       if (!current()) return
+      if (foreground) foreground.output = displayPath
       const outputName = filename.value.trim()
       Object.assign(args, { outputDirRef: folderRef, outputName, writeMode: "createNew" })
       page.append(
@@ -146,11 +158,19 @@ export function taskForm(
       )
     }
     page.append(
-      el("small", "muted", tr("离开后任务继续执行。")),
+      el(
+        "small",
+        "muted",
+        foreground ? tr("创建后等待。请在详情页核对并启动前台运行。") : tr("离开后任务继续执行。"),
+      ),
       row(
         back(),
         action(tr("编辑"), () => view.replaceChildren(form)),
-        action(tr("确认创建"), () => run(() => create(kind, args)), "primary"),
+        action(
+          tr("确认创建"),
+          () => run(() => (foreground ? create(kind, args, foreground) : create(kind, args))),
+          "primary",
+        ),
       ),
     )
     view.replaceChildren(page)
