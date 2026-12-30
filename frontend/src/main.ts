@@ -22,6 +22,7 @@ import { SessionArchive } from "./sessionArchive"
 import { ReplyStore } from "./replyStore"
 import type { ToolContext } from "./shell"
 import { tools } from "./tools/index"
+import { MobileStop } from "./tools/mobileStop"
 import { pairProblem } from "./tools/pair"
 import { exportSession } from "./tools/archive"
 import { startWorkshop } from "./tools/workshop"
@@ -44,6 +45,8 @@ let canChat = false
 let generation = 0
 let transport = ""
 let connectedMobile = false
+let mobileStop: MobileStop | undefined
+let afterSwitch: (() => void) | undefined
 let page = ""
 let dispose: void | (() => void)
 let toolPage: HTMLElement | undefined
@@ -250,6 +253,16 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   transport = typeof target === "string" ? "" : target.transport || ""
   connectedMobile = localMobile
   const owner = generation
+  mobileStop = localMobile
+    ? new MobileStop(
+        () => owner === generation,
+        async () => {
+          // A failed or cancelled host switch still owns the stopped engine.
+          if (switching) await new Promise<void>(resolve => (afterSwitch = resolve))
+          if (owner === generation) await switchConnection()
+        },
+      )
+    : undefined
   const archive = canChat ? new SessionArchive(() => owner === generation && !switching) : undefined
   history.workspace.localMobile = localMobile
   const ownerConnection = archive?.connection
@@ -303,6 +316,8 @@ async function switchConnection(connect?: () => Promise<Connection>, resume = fa
     app.inert = false
     history.resumeSearch()
     switching = false
+    afterSwitch?.()
+    afterSwitch = undefined
     if (mobile) openCompanion()
     showReplay?.()
     void shortcuts?.resume()
@@ -371,6 +386,7 @@ function open(id: string, sessionID?: string, relabel = false) {
     notify,
     connected: canChat,
     connectedMobile,
+    mobileStop,
     connectedCloud: !!transport,
     connect: url => switchConnection(() => api.connect(url)),
     connectLocal: () => switchConnection(api.connectLocal),

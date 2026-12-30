@@ -61,7 +61,6 @@ export const mobileEngine: Tool = {
     let timer: number
     let last = ""
     let generation = 0
-    let stopping = false
     let prompt: HTMLDialogElement | undefined
     let protection: MobileProtection | undefined
 
@@ -86,7 +85,8 @@ export const mobileEngine: Tool = {
     async function update(command = "status") {
       clearTimeout(timer)
       const id = ++generation
-      const restarting = command.startsWith("restart:")
+      const operation = ctx.mobileStop?.pending || command
+      const restarting = operation.startsWith("restart:")
       try {
         if (command === "install" || command === "start" || command === "safe") {
           last = ""
@@ -95,29 +95,21 @@ export const mobileEngine: Tool = {
           controls.replaceChildren()
           error.textContent = ""
         }
-        if (restarting) {
+        if (restarting || operation === "stop") {
           controls.replaceChildren()
           phone.hidden = true
           last = ""
+          if (operation === "stop") {
+            prompt?.close()
+            info.replaceChildren(el("h3", "", phases.stopping))
+          }
         }
-        const state = await api.mobileEngine(command)
+        const state = await (ctx.mobileStop?.request(command) ?? api.mobileEngine(command))
         if (closed || generation !== id) return
         showProtection(
           state.method === "ohos-embedded" &&
             (state.phase === "ready" || (state.phase === "idle" && state.current)),
         )
-        if (restarting && state.phase === "stopping" && !state.error && ctx.connectedMobile) {
-          await ctx.disconnect()
-          return
-        }
-        if (command === "stop") stopping = ["stopping", "idle", "restart"].includes(state.phase)
-        if (stopping && (state.phase === "idle" || state.phase === "restart")) {
-          stopping = false
-          if ((!state.error || state.phase === "restart") && ctx.connectedMobile) {
-            await ctx.disconnect()
-            return
-          }
-        }
         if (["checking", "installing", "starting", "stopping", "ready"].includes(state.phase)) {
           timer = window.setTimeout(() => update(), state.phase === "ready" ? 3000 : 700)
         }

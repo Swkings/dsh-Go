@@ -1,5 +1,6 @@
 import type { WorkspacePicker } from "./workspacePicker"
 import type { WorkspaceFeed } from "./workspaceFeed"
+import type { MobileStop } from "./tools/mobileStop"
 import type { IconNode } from "lucide"
 
 export interface ToolContext {
@@ -10,6 +11,7 @@ export interface ToolContext {
   selectedWorkspace?: () => { id: string; label: string } | undefined
   connected: boolean
   connectedMobile: boolean
+  mobileStop?: MobileStop
   connectedCloud: boolean
   open: (id: string) => void
   notify: (text: string) => void

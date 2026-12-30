@@ -2,6 +2,7 @@
 import { WorkspaceFeed } from "../workspaceFeed"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { mobileEngine } from "./mobile"
+import { MobileStop } from "./mobileStop"
 
 const engine = vi.hoisted(() => vi.fn())
 vi.mock("../api", () => ({ api: { mobileEngine: engine } }))
@@ -17,12 +18,14 @@ HTMLDialogElement.prototype.close = function () {
 const connectMobile = vi.fn()
 const disconnect = vi.fn()
 let dispose: void | (() => void)
+let mobileStop: MobileStop | undefined
 
 beforeEach(() => {
   vi.useFakeTimers()
   engine.mockReset()
   connectMobile.mockReset()
   disconnect.mockReset()
+  mobileStop = undefined
 })
 
 afterEach(() => {
@@ -32,12 +35,17 @@ afterEach(() => {
 })
 
 async function mount(connectedMobile = false) {
+  if (connectedMobile && !mobileStop) {
+    const owner: MobileStop = new MobileStop(() => mobileStop === owner, disconnect)
+    mobileStop = owner
+  }
   const root = document.createElement("section")
   document.body.append(root)
   dispose = mobileEngine.mount(root, {
     workspaces: new WorkspaceFeed(vi.fn()),
     connected: true,
     connectedMobile,
+    mobileStop,
     connectMobile,
     disconnect,
     open: vi.fn(),
@@ -152,6 +160,94 @@ it.each([
   expect(disconnect).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(700)
   expect(disconnect).toHaveBeenCalledTimes(count)
+})
+
+it.each([
+  ["proot", "idle", "", 1],
+  ["ios-embedded", "idle", "mobile/ios-memory", 0],
+  ["ohos-embedded", "restart", "mobile/ohos-restart", 1],
+] as const)("切页后仍按本机退出回执处理 %s", async (method, phase, error, count) => {
+  engine.mockResolvedValueOnce({ phase: "ready", method })
+  if (method === "ohos-embedded") engine.mockResolvedValueOnce({ permissionStatus: "unsupported" })
+  engine.mockResolvedValueOnce({ phase: "stopping", method }).mockResolvedValueOnce({ phase, method, error })
+  await mount(true)
+  await click("停止引擎")
+  await click("确定")
+  dispose?.()
+  expect(disconnect).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(700)
+  expect(engine).toHaveBeenLastCalledWith("status")
+  expect(disconnect).toHaveBeenCalledTimes(count)
+})
+
+it("切换语言重建页面时沿用等待中的停止命令和退出检查", async () => {
+  let finish!: (value: unknown) => void
+  engine
+    .mockResolvedValueOnce({ phase: "ready" })
+    .mockReturnValueOnce(new Promise(resolve => (finish = resolve)))
+    .mockResolvedValueOnce({ phase: "stopping" })
+    .mockResolvedValueOnce({ phase: "idle" })
+  const page = await mount(true)
+  await click("停止引擎")
+  await click("确定")
+  dispose?.()
+  page.remove()
+  const next = await mount(true)
+  expect(next.textContent).toContain("正在停止")
+  expect(engine.mock.calls).toEqual([["status"], ["stop"]])
+  finish({ phase: "stopping" })
+  await vi.advanceTimersByTimeAsync(700)
+  expect(disconnect).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(700)
+  expect(disconnect).toHaveBeenCalledOnce()
+  expect(engine.mock.calls).toEqual([["status"], ["stop"], ["status"], ["status"]])
+})
+
+it.each(["stop", "status"])("换主机后迟到的 %s 回执不能影响下一次手机连接", async operation => {
+  let finish!: (value: unknown) => void
+  engine.mockResolvedValueOnce({ phase: "ready" })
+  if (operation === "status") engine.mockResolvedValueOnce({ phase: "stopping" })
+  engine.mockReturnValueOnce(new Promise(resolve => (finish = resolve)))
+  const page = await mount(true)
+  await click("停止引擎")
+  await click("确定")
+  await vi.advanceTimersByTimeAsync(700)
+  expect(engine).toHaveBeenLastCalledWith(operation)
+  dispose?.()
+  page.remove()
+  mobileStop = undefined
+  engine.mockResolvedValueOnce({ phase: "ready" })
+  const next = await mount(true)
+  finish({ phase: "idle" })
+  await vi.advanceTimersByTimeAsync(700)
+  expect(next.textContent).toContain("连接本机")
+  expect(disconnect).not.toHaveBeenCalled()
+})
+
+it("撤销停止或离开未确认的页面都不发送命令", async () => {
+  engine.mockResolvedValue({ phase: "ready" })
+  await mount(true)
+  await click("停止引擎")
+  await click("取消")
+  await click("停止引擎")
+  const old = document.querySelector<HTMLDialogElement>("dialog[open]")!
+  dispose?.()
+  old.querySelector<HTMLButtonElement>("button.danger")!.click()
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(engine.mock.calls).toEqual([["status"]])
+  expect(disconnect).not.toHaveBeenCalled()
+})
+
+it("等待退出期间切换到远端后不再轮询手机引擎", async () => {
+  engine.mockResolvedValueOnce({ phase: "ready" }).mockResolvedValueOnce({ phase: "stopping" })
+  await mount(true)
+  await click("停止引擎")
+  await click("确定")
+  dispose?.()
+  mobileStop = undefined
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(engine.mock.calls).toEqual([["status"], ["stop"]])
+  expect(disconnect).not.toHaveBeenCalled()
 })
 
 it("缺少运行时不提供启动按钮，离开页面后取消轮询", async () => {
@@ -487,6 +583,7 @@ it("离开页面时关闭等待回执的确认框，迟到的受理结果不能�
   dispose?.()
   dispose = undefined
   expect(document.querySelector("dialog[open]")).toBeNull()
+  mobileStop = undefined
   complete({ phase: "stopping" })
   await vi.advanceTimersByTimeAsync(3500)
   expect(disconnect).not.toHaveBeenCalled()
