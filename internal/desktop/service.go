@@ -84,12 +84,14 @@ type Service struct {
 	tavern  tavern.Library
 	imports tavernImports
 	models  modelRoom
+	light   companionLight
 }
 
 // ArkWeb uses Go's Linux ABI, but must never consult desktop SSH files or
 // the desktop keyring. The host sets these once when creating a document.
 type Platform struct {
 	Drafts, Computers, SSH vault.Store
+	CompanionLight         vault.Store
 	PhoneSSH               bool
 	ExportFile             mobile.Exporter
 	Recorder               Recorder
@@ -102,11 +104,12 @@ type Platform struct {
 
 func New(emit func(string, any)) *Service {
 	s := NewWithPlatform(emit, nil, Platform{
-		Drafts:    vault.Record("chat-drafts-v1"),
-		Computers: vault.Record("computers-v1"),
-		SSH:       vault.Record("ssh-profiles-v1"),
-		PhoneSSH:  mobilePlatform,
-		Recorder:  mobile.SpeechRecorder(),
+		Drafts:         vault.Record("chat-drafts-v1"),
+		CompanionLight: vault.Record("companion-light-v1"),
+		Computers:      vault.Record("computers-v1"),
+		SSH:            vault.Record("ssh-profiles-v1"),
+		PhoneSSH:       mobilePlatform,
+		Recorder:       mobile.SpeechRecorder(),
 	})
 	s.pulls.account = workshop.NewPullAccount(vault.Record("github-pulls-v1"))
 	return s
@@ -125,6 +128,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		readPrefs:  platform.PreferencesPicker,
 		porch:      newPorch(),
 		drafts:     drafts{store: platform.Drafts},
+		light:      companionLight{store: platform.CompanionLight},
 		compaction: compactions{store: vault.Record("chat-compactions-v1")},
 		computers:  platform.Computers,
 		sshStore:   platform.SSH,

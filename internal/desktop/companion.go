@@ -15,6 +15,9 @@ import (
 var companionChanged = errors.New("companion/store-changed")
 
 func (s *Service) Companion(ctx context.Context, operation string, body map[string]any) (any, error) {
+	if strings.HasPrefix(operation, "light") {
+		return s.lightChat(ctx, operation, body)
+	}
 	c, generation, err := s.clientConnection()
 	if err != nil {
 		return nil, err
