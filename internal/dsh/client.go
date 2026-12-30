@@ -38,6 +38,7 @@ type Client struct {
 	mux         *mux
 	routes      map[string]subagent
 	rooms       map[string]roomHint
+	foregrounds map[string]*notesForeground
 	search      searchCache
 	listRead    uint64
 	listApplied uint64

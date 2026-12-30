@@ -20,9 +20,8 @@ func (c *Client) taskApproval(ctx context.Context, op, store, id, execution stri
 	}
 	a := obj(doc["approval"])
 	rev, _ := integer(a["taskRev"])
-	// A paused notes task can only be approved by its original foreground owner.
 	if doc["state"] != "waiting" || doc["cancelRequested"] != false || doc["originalCreatePresent"] != true || doc["kind"] != p["kind"] ||
-		doc["taskRev"] != float64(expected) || rev != expected || obj(doc["agreement"])["afterExit"] != "continue" ||
+		doc["taskRev"] != float64(expected) || rev != expected ||
 		str(a["approvalId"]) == "" || !reflect.DeepEqual(a, p["approval"]) {
 		return nil, errTaskConflict
 	}
@@ -38,6 +37,23 @@ func (c *Client) taskApproval(ctx context.Context, op, store, id, execution stri
 
 	c.mu.Lock()
 	m := c.mux
+	// A paused approval must still belong to the original live response.
+	// Its fresh GET and the latest complete streamed snapshot must agree.
+	after := obj(doc["agreement"])["afterExit"]
+	if after == "pause" && doc["kind"] == notesTask {
+		f := c.foregrounds[str(p["foregroundId"])]
+		if f == nil || f.ctx.Err() != nil || !reflect.DeepEqual(f.snapshot, doc) {
+			c.mu.Unlock()
+			return nil, errTaskConflict
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(f.ctx, cancel)()
+	} else if after != "continue" || p["foregroundId"] != nil {
+		c.mu.Unlock()
+		return nil, errTaskConflict
+	}
 	c.mu.Unlock()
 	if m == nil {
 		return nil, errNotPending

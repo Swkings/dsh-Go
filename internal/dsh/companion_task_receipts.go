@@ -57,7 +57,7 @@ func (c *Client) bindTask(ctx context.Context, op, store string, p object) (obje
 		}
 		wire["folderRef"], wire["name"] = p["folderRef"], p["name"]
 	}
-	if err := c.supportsTask(ctx, store, kind); err != nil {
+	if err := c.supportsTask(ctx, store, kind, false); err != nil {
 		return nil, err
 	}
 	doc, err := c.taskRequest(ctx, path, nil, wire)
@@ -103,7 +103,7 @@ func (c *Client) createTask(ctx context.Context, store, id string, p object) (ob
 	if !ok || item < 0 || kind == "" || str(want["sourceSessionId"]) == "" || !taskID.MatchString(str(want["messageId"])) {
 		return nil, errTaskInvalid
 	}
-	if err := c.supportsTask(ctx, store, kind); err != nil {
+	if err := c.supportsTask(ctx, store, kind, kind == notesTask && p["afterExit"] == "pause"); err != nil {
 		return nil, err
 	}
 	wire := object{

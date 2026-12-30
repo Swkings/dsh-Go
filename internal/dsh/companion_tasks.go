@@ -95,6 +95,8 @@ func (c *Client) companionTasks(ctx context.Context, op string, p object) (objec
 		return c.changeTask(ctx, op, store, id, execution, p)
 	case "taskApproval", "respondTaskApproval":
 		return c.taskApproval(ctx, op, store, id, execution, p)
+	case "runTaskForeground", "stopTaskForeground":
+		return c.taskForeground(ctx, op, store, id, execution, p)
 	}
 	return nil, errTaskInvalid
 }
@@ -148,13 +150,13 @@ func (c *Client) taskCapabilities(ctx context.Context) (object, error) {
 	return doc, nil
 }
 
-func (c *Client) supportsTask(ctx context.Context, store, kind string) error {
+func (c *Client) supportsTask(ctx context.Context, store, kind string, foreground bool) error {
 	capabilities, err := c.taskCapabilities(ctx)
 	if err != nil {
 		return err
 	}
 	kinds := list(capabilities["kinds"])
-	if len(kinds) == 0 || kind != "" && !slices.Contains(kinds, any(kind)) {
+	if len(kinds) == 0 || kind != "" && !slices.Contains(kinds, any(kind)) || foreground && capabilities["notesForeground"] != true {
 		return errTaskUnavailable
 	}
 	if capabilities["hostStoreId"] != store {
