@@ -176,6 +176,13 @@ if (target?.ssh) {
     assert.equal(saved.length, 1)
     assert.deepEqual(Object.keys(saved[0]).sort(), ["id", "name"])
     const key = saved[0].id
+    const prefs = await next.call("ReadComputerSettings", key)
+    assert.deepEqual(Object.keys(prefs).sort(), ["hasToken", "name", "relay", "revision"])
+    assert.equal(prefs.hasToken, false)
+    await next.call("SaveComputerSettings", key, prefs.revision, "Office", "", "", false)
+    assert.deepEqual(await next.call("SavedComputers"), [{id: key, name: "Office"}])
+    await assert.rejects(next.call("SaveComputerSettings", key, prefs.revision, "Stale", "", "", false),
+      /gateway\/settings-changed/)
     const record = await vault.read("wails.computers-v1", () => {})
     assert.ok(record && !record.includes(new URL(link).searchParams.get("s")))
     assert.ok(!fs.readFileSync(fixture.vaultPath).includes(Buffer.from("DeviceKey")))
@@ -691,6 +698,8 @@ if (target?.ssh) {
       assert.rejects(call("Agent", "paired-info", {}), /gateway\/pair-required/),
       assert.rejects(call("Agent", "paired", {}), /gateway\/pair-required/),
       assert.rejects(call("Agent", ["paired"], {}), /ohos\/unsupported/),
+      assert.rejects(call("ReadComputerSettings"), /ohos\/unsupported/),
+      assert.rejects(call("SaveComputerSettings", "missing"), /ohos\/unsupported/),
       assert.rejects(call("SavedComputers"), /vault\/unavailable/),
       assert.rejects(call("SSHProfiles"), /vault\/unavailable/),
     ])
