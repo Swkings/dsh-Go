@@ -61,7 +61,7 @@ func (run *modelTurn) offerScriptEvent(ctx context.Context, chat *Chat, placemen
 		chat.ScriptSent = r.sent
 	}
 	if p := l.listener; p != nil {
-		chat.ScriptContinuation = p.advance(r, catalog.Scripts)
+		p.advance(r, catalog.Scripts, chat)
 	}
 }
 

@@ -142,7 +142,7 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 func (run *modelTurn) end() {
 	run.lib.mu.Lock()
 	// Only a successfully published, consecutive event can keep the guest.
-	if run.receipt != nil && run.lib.scriptOffer == run.receipt && run.lib.listener != nil && !run.receipt.matches(run.lib.listener.key) {
+	if p := run.lib.listener; p != nil && run.receipt != nil && run.lib.scriptOffer == run.receipt && !run.receipt.matchesList(p.key, p.digests) {
 		run.lib.stopScriptListener()
 	}
 	delete(run.lib.busy, run.id)

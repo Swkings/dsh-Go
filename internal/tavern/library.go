@@ -43,7 +43,8 @@ type Character struct {
 
 type Chat struct {
 	// Only the next reviewed event may inherit a foreground listener.
-	ScriptContinuation string `json:"scriptContinuation,omitempty"`
+	ScriptContinuation  string   `json:"scriptContinuation,omitempty"`
+	ScriptContinuations []string `json:"scriptContinuations,omitempty"`
 
 	ScriptReply     string    `json:"scriptReply,omitempty"`
 	ScriptSent      string    `json:"scriptSent,omitempty"`

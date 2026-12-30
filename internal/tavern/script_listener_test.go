@@ -250,21 +250,24 @@ func TestScriptListenerSourceAndCommitGuard(t *testing.T) {
 	if _, err := l.ListenScript(t.Context(), card, id, items[1].Digest, listenerPage, "", second.ScriptSent, true); !errors.Is(err, errScriptStale) {
 		t.Fatal("other owner resumed the same code")
 	}
-	k.digest, k.sent = second.ScriptContinuation, second.ScriptSent
-	p, in, err := l.beginListener(t.Context(), func() {}, k, listenerPage, true)
+	request := &activeScriptListener{
+		id: listenerPage, digests: []string{second.ScriptContinuation},
+		key: scriptSelection{card: card, chat: id, sent: second.ScriptSent},
+	}
+	p, in, err := l.beginListener(t.Context(), func() {}, request, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := p.vm.Dispatch(t.Context(), in)
-	if err != nil || out.Input == nil || out.Variables["bad"] != true {
+	out, err := p.dispatch(t.Context(), in)
+	if err != nil || out.items[0].Result.Input == nil || out.after["bad"] != true {
 		t.Fatal("uncommitted result", err)
 	}
 	addBound(t, l, PackTarget{Kind: "global"}, directorEveryPack(t, l, "guard", `{"director":{"secretSlots":{}}}`))
 	l.mu.Lock()
 	p.cancel = nil
-	got, err := l.finishListener(p, in.Variables, out)
+	got, err := l.finishListener(t.Context(), p, out)
 	l.mu.Unlock()
-	if !errors.Is(err, errScriptProtected) || got.Result.Input != nil || savedLocal(t, l, card, id)["bad"] != nil {
+	if !errors.Is(err, errScriptProtected) || len(got.Results) != 0 || savedLocal(t, l, card, id)["bad"] != nil {
 		t.Fatal("returned or saved a result after protection changed", err)
 	}
 }
