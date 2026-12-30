@@ -834,6 +834,7 @@
   inputLine.value = ""
   document.querySelector(bindings).close()
   await step()
+  if (!(await webviewGroup({ wait, step, actors, inputLine, modelURL }))) return
   await tool("创意工坊")
   ;(await wait(".ws-tile .ws-paper")).click()
   ;(await wait(".ws-controls button.primary:not(:disabled)", "应用主题")).click()

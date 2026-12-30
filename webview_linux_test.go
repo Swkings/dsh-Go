@@ -101,8 +101,13 @@ func TestWebView(t *testing.T) {
 	done := make(chan error, 1)
 	var planned, eventPlanned atomic.Bool
 	var lightRequested atomic.Bool
+	relay := webviewGroupModel(t)
 	mcp := &testengine.MCPServer{T: t}
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/relay/chat/completions" {
+			relay(w, r)
+			return
+		}
 		if r.URL.Path == "/mcp" {
 			mcp.ServeHTTP(w, r)
 			return
@@ -245,7 +250,7 @@ data: [DONE]
 `))
 	}))
 	defer model.Close()
-	picker := webviewHistory(t)
+	picker := webviewGroupPicker(t, webviewHistory(t))
 	mainLoop <- func() { done <- runWindow(base, secret, workspace, login, picker, model.URL) }
 	if err := <-done; err != nil {
 		t.Fatal(err)
@@ -396,6 +401,7 @@ func webviewPacks(t *testing.T) func() {
 		for _, c := range shelf {
 			switch c.Card.Name {
 			case "Lighthouse":
+				checkWebviewGroup(t, &reopened, c)
 				drafts, err := reopened.CardDrafts(c.Card.ID)
 				if err != nil || len(drafts) != 1 || drafts[0].Name != "Unselected name" || c.Card.Description != "Coastal watch" {
 					t.Fatal("selected changes and saved draft diverged", err)
@@ -726,7 +732,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	// Command dispatch requires a foreground document. CI uses a private display.
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "DSH Go UI test", Width: 1100, Height: 720, URL: "/",
-		JS: exerciseWebview,
+		JS: exerciseWebviewGroup + "\n" + exerciseWebview,
 	})
 	// Limit stalls at a checkpoint. The go test timeout bounds the full run.
 	idle = time.AfterFunc(55*time.Second, app.Quit)
@@ -743,6 +749,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
 			"Tavern pack draft preview", "Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
 			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "Tavern chat pack links", "Tavern alias edit",
+			"Tavern group listener consent", "Tavern group listener handoff",
 			"workshop theme and pet", "login and language switch", "optional speech bundle", "confirm voice bundle", "verify voice bundle", "voice service",
 			"guide draft", "profile preview", "profile readback", "profile code roundtrip", "default permission roundtrip", "discover and save provider", "remove provider key and route", "create disabled MCP", "find disabled MCP", "probe disabled MCP", "enable and remove MCP", "restore Agent preset",
 			"subagent model selection", "restore runtime preference", "restore subagent depth", "companion memory", "companion search and clear", "workspace sync", "workspace creation", "workspace group and pin readback", "recent folder", "session rename", "pin and archive",
