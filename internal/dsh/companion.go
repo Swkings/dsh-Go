@@ -58,7 +58,7 @@ func (c *Client) Companion(ctx context.Context, operation string, body map[strin
 	case "signals":
 		return c.companionSignals(ctx)
 	case "taskCapabilities", "tasks", "task", "taskSource", "taskArtifact", "taskWorkbook", "taskFolder", "taskInput",
-		"createTask", "cancelTask", "amendTask":
+		"createTask", "cancelTask", "amendTask", "taskApproval", "respondTaskApproval":
 		return c.companionTasks(ctx, operation, body)
 	}
 	storeID := str(body["storeId"])

@@ -93,6 +93,8 @@ func (c *Client) companionTasks(ctx context.Context, op string, p object) (objec
 		return c.taskContent(ctx, op, store, id, execution, p)
 	case "cancelTask", "amendTask":
 		return c.changeTask(ctx, op, store, id, execution, p)
+	case "taskApproval", "respondTaskApproval":
+		return c.taskApproval(ctx, op, store, id, execution, p)
 	}
 	return nil, errTaskInvalid
 }
