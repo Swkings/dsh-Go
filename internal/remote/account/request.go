@@ -85,6 +85,8 @@ func denied(status int, raw []byte) error {
 	}
 	// Never expose arbitrary server messages, headers, or request URLs to Wails.
 	switch code {
+	case "PAIRING_NOT_FOUND", "PAIRING_CLOSED", "PAIRING_PROOF_INVALID", "PAIRING_ACCOUNT_CONFLICT",
+		"PAIRING_UNSUPPORTED", "PAIRING_RESTRICTED", "PAIRING_EXPIRED", "PAIRING_IDENTITY_MISMATCH":
 	case "AUTH_INVALID", "AUTH_REQUIRED", "ACCOUNT_AUTH_REQUIRED", "TOKEN_EXPIRED", "DEVICE_REVOKED", "DEVICE_NOT_FOUND", "MEMBERSHIP_REQUIRED", "DEVICE_OWNERSHIP_REQUIRED", "PEER_IDENTITY_MISMATCH", "METHOD_NOT_FOUND", "NOT_FOUND", "REQUEST_FAILED", "INVALID_MESSAGE", "RATE_LIMITED", "CONNECTION_FAILED", "HOST_OFFLINE", "INVALID_CREDENTIALS", "LOGIN_EXPIRED":
 	default:
 		switch status {
@@ -118,17 +120,28 @@ func denied(status int, raw []byte) error {
 }
 
 func (a *Account) request(ctx context.Context, server, method, path, token string, body, out any) error {
-	var data io.Reader
+	var raw []byte
 	if body != nil {
-		raw, err := json.Marshal(body)
+		var err error
+		raw, err = json.Marshal(body)
 		if err != nil {
 			return errInvalid
 		}
-		data = bytes.NewReader(raw)
+	}
+	return a.requestBytes(ctx, server, method, path, token, "", raw, out)
+}
+
+func (a *Account) requestBytes(ctx context.Context, server, method, path, token, proof string, body []byte, out any) error {
+	var data io.Reader
+	if body != nil {
+		data = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, server+path, data)
 	if err != nil || req.URL.Scheme+"://"+req.URL.Host != server {
 		return errInvalid
+	}
+	if proof != "" {
+		req.Header.Set("X-DSH-Pairing-Proof", proof)
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

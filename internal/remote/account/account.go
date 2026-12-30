@@ -23,6 +23,7 @@ type Account struct {
 	Store     vault.Store
 	transport http.RoundTripper
 	qr        *challenge
+	pair      *pairing
 }
 
 // Only local transactions hold this lock. Two windows can share a vault,
@@ -234,6 +235,7 @@ func (a *Account) register(ctx context.Context, server, name, user, token, provi
 		r.Previous = nil
 		r.Current = &login{State{server, user, id, name, provider}, pair, key.Bytes()}
 		a.qr = nil
+		a.clearPairing()
 		return a.write(r)
 	}
 	return errInvalid

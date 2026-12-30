@@ -184,6 +184,7 @@ func (a *Account) Logout(ctx context.Context) (bool, error) {
 		return revoked, err
 	}
 	a.qr = nil
+	a.clearPairing()
 	if r.Current != nil && (s == nil || s.DeviceID != r.Current.DeviceID) {
 		return revoked, nil
 	}
