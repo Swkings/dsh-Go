@@ -3,6 +3,9 @@
 
 export type {
     Host,
+    PairingCode,
+    PairingPreview,
+    PairingProgress,
     Provider,
     QR,
     State

@@ -262,6 +262,7 @@ func (s *Service) activeLocked() (*dsh.Client, error) {
 }
 
 func (s *Service) ServiceShutdown() error {
+	s.cloud.Close()
 	s.replay.Close()
 	s.hosted.Close()
 	if s.unbindPet != nil {

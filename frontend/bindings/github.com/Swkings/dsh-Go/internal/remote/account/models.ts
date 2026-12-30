@@ -13,6 +13,29 @@ export interface Host {
     "pinned": string;
 }
 
+export interface PairingCode {
+    "code": string;
+    "expiresAt": number;
+}
+
+/**
+ * Only this projection crosses the WebView boundary. The QR ticket, proof
+ * material and new identity stay in Go until the Host approves this client.
+ */
+export interface PairingPreview {
+    "id": string;
+    "server": string;
+    "name": string;
+    "platform": string;
+    "fingerprint": string;
+    "expiresAt": number;
+}
+
+export interface PairingProgress {
+    "state": string;
+    "delay": number;
+}
+
 export interface Provider {
     "id": string;
     "displayName": string;

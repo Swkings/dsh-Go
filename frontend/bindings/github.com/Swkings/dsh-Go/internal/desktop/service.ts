@@ -100,6 +100,14 @@ export function CloudAwaitQR(id: string): $CancellablePromise<void> {
     return $Call.ByID(2504970455, id);
 }
 
+export function CloudCancelPairing(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2003993252, id);
+}
+
+export function CloudClaimPairing(id: string, fingerprint: string): $CancellablePromise<account$0.PairingCode> {
+    return $Call.ByID(2301775218, id, fingerprint);
+}
+
 export function CloudForgetHost(deviceID: string, id: string): $CancellablePromise<boolean> {
     return $Call.ByID(1428878285, deviceID, id);
 }
@@ -116,6 +124,10 @@ export function CloudLogout(deviceID: string): $CancellablePromise<$models.Cloud
     return $Call.ByID(324952460, deviceID);
 }
 
+export function CloudPollPairing(id: string): $CancellablePromise<account$0.PairingProgress> {
+    return $Call.ByID(2647328493, id);
+}
+
 export function CloudProviders(server: string): $CancellablePromise<account$0.Provider[] | null> {
     return $Call.ByID(2740881732, server);
 }
@@ -126,6 +138,10 @@ export function CloudRefresh(deviceID: string): $CancellablePromise<void> {
 
 export function CloudRemoveHost(deviceID: string, id: string): $CancellablePromise<boolean> {
     return $Call.ByID(3599979184, deviceID, id);
+}
+
+export function CloudResolvePairing(server: string, name: string, text: string): $CancellablePromise<account$0.PairingPreview> {
+    return $Call.ByID(947881166, server, name, text);
 }
 
 export function CloudStartQR(server: string, name: string, provider: string): $CancellablePromise<account$0.QR> {
