@@ -45,24 +45,29 @@ func (c *Client) WatchChatAlerts(ctx context.Context, emit func(ChatAlert)) erro
 	ctx, cancel := c.scoped(ctx)
 	defer cancel()
 	tracker := alertTracker{client: c, emit: emit, sessions: make(map[string]*alertSession)}
+	const initial = 250 * time.Millisecond
+	delay := initial
 	for {
 		m, err := c.link(ctx)
-		if err != nil {
-			return err
+		if err == nil {
+			delay = initial
+			err = tracker.watch(ctx, m)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			emit(ChatAlert{Kind: "reset"})
 		}
-		err = tracker.watch(ctx, m)
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		emit(ChatAlert{Kind: "reset"})
+		// A background watcher has no open view to restart it after a failed
+		// dial. Keep using the shared mux, and stop on any Host refusal.
 		if !errors.Is(err, errDisconnected) {
 			return err
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
+		case <-time.After(delay):
 		}
+		delay = min(2*delay, 10*time.Second)
 	}
 }
 
@@ -103,6 +108,7 @@ func (t *alertTracker) watch(ctx context.Context, m *mux) error {
 		defer ticker.Stop()
 		poll = ticker.C
 	}
+	waitingForList := true
 	var requests map[string]ChatAlert
 	var changed <-chan struct{}
 	var due <-chan time.Time
@@ -141,18 +147,19 @@ func (t *alertTracker) watch(ctx context.Context, m *mux) error {
 		}
 		if listed {
 			g.reconcile(rows)
+			waitingForList = false
 		}
 		if periodic && g.dirty == nil {
 			g.refresh()
 		}
-		requests, changed, due = t.requests(m, requests)
+		requests, changed, due = t.requests(m, requests, waitingForList)
 		if outcome.id != "" {
 			g.settle(outcome)
 		}
 	}
 }
 
-func (t *alertTracker) requests(m *mux, previous map[string]ChatAlert) (map[string]ChatAlert, <-chan struct{}, <-chan time.Time) {
+func (t *alertTracker) requests(m *mux, previous map[string]ChatAlert, waitingForList bool) (map[string]ChatAlert, <-chan struct{}, <-chan time.Time) {
 	var current map[string]ChatAlert
 	changed, due := m.visibleRequests(func(id string, r pendingRequest) {
 		if s := t.sessions[r.SessionID]; s != nil && s.removed {
@@ -171,7 +178,14 @@ func (t *alertTracker) requests(m *mux, previous map[string]ChatAlert) (map[stri
 	}
 	for id, alert := range current {
 		if alert.Request != previous[id].Request {
-			alert.RootID = t.root(alert.SessionID)
+			// Already-pending requests can arrive before the first list. An
+			// early child-only key would be impossible to route to its root.
+			root, known := t.root(alert.SessionID)
+			if waitingForList && !known {
+				delete(current, id)
+				continue
+			}
+			alert.RootID = root
 			t.emit(alert)
 		}
 	}

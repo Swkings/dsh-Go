@@ -22,7 +22,7 @@ func alertSummaryOf(row object) alertSummary {
 
 type alertSession struct {
 	known, running, awaiting, pending, child, removed bool
-	historical                                        bool
+	historical, originKnown                           bool
 	updated                                           int64
 	seen, last, parent                                string
 	read                                              *alertRead
@@ -63,6 +63,7 @@ func (g *alertGeneration) apply(edge alertEdge) {
 	switch edge.kind {
 	case "added":
 		s.removed = false
+		s.originKnown = true
 		s.child, s.updated, s.parent = row.child, row.updated, row.parent
 	case "removed":
 		s.invalidate()
@@ -121,9 +122,11 @@ func (g *alertGeneration) reconcile(rows []alertSummary) {
 		s := g.session(row.id)
 		if dirty[row.id] {
 			// A newer status takes precedence, but carries no ancestry.
-			if row.child && !s.removed {
-				s.child, s.parent = true, row.parent
-				s.invalidate()
+			if !s.originKnown && !s.removed {
+				s.originKnown, s.child, s.parent = true, row.child, row.parent
+				if s.child {
+					s.invalidate()
+				}
 			}
 			continue
 		}
@@ -131,7 +134,8 @@ func (g *alertGeneration) reconcile(rows []alertSummary) {
 			continue
 		}
 		missed := s.running || s.pending || s.awaiting || !row.blank && g.seeded && (!s.known || row.updated > s.updated)
-		s.known, s.running, s.child, s.updated, s.parent = true, row.running, row.child, row.updated, row.parent
+		s.known, s.running, s.updated = true, row.running, row.updated
+		s.originKnown, s.child, s.parent = true, row.child, row.parent
 		s.awaiting = false
 		if row.running || row.child {
 			s.invalidate()
@@ -154,24 +158,26 @@ func (g *alertGeneration) reconcile(rows []alertSummary) {
 	g.periodic, g.seeded = true, true
 }
 
-func (t *alertTracker) root(id string) string {
+func (t *alertTracker) root(id string) (string, bool) {
 	visited := map[string]bool{}
 	current := id
 	for !visited[current] {
 		visited[current] = true
+		s := t.sessions[current]
+		known := s != nil && s.originKnown
 		var parent string
-		if s := t.sessions[current]; s != nil && s.child {
-			parent = s.parent
-		} else if s == nil || !s.known {
+		if !known {
 			parent = t.client.route(current).parent
+		} else if s.child {
+			parent = s.parent
 		}
 		if parent == "" {
 			if current == id {
-				return ""
+				return "", known
 			}
-			return current
+			return current, known
 		}
 		current = parent
 	}
-	return ""
+	return "", false
 }
