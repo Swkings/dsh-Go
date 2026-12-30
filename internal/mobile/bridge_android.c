@@ -9,7 +9,7 @@
 // caller, since Go worker threads use the bootstrap class loader.
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static JavaVM *vm;
-static jclass bridge, documents, widget, shortcuts, pet, replay;
+static jclass bridge, documents, widget, shortcuts, chat_alerts, pet, replay;
 static char *cache;
 
 static void bind_class(JNIEnv *env, jclass clazz, jclass *target) {
@@ -34,6 +34,10 @@ JNIEXPORT void JNICALL Java_com_wails_app_CompanionWidget_bind(JNIEnv *env, jcla
 
 JNIEXPORT void JNICALL Java_com_wails_app_HomeShortcuts_bind(JNIEnv *env, jclass clazz) {
     bind_class(env, clazz, &shortcuts);
+}
+
+JNIEXPORT void JNICALL Java_com_wails_app_ChatAlerts_bind(JNIEnv *env, jclass clazz) {
+    bind_class(env, clazz, &chat_alerts);
 }
 
 JNIEXPORT void JNICALL Java_com_wails_app_DocumentExport_bind(JNIEnv *env, jclass clazz, jstring dir) {
@@ -137,6 +141,42 @@ int dsh_publish_shortcuts(const unsigned char *data, int size) {
     }
     if (detach) (*vm)->DetachCurrentThread(vm);
     return saved == JNI_TRUE;
+}
+
+extern void dsh_chat_alert_click(const char *key);
+
+JNIEXPORT void JNICALL Java_com_wails_app_ChatAlerts_clicked(JNIEnv *env, jclass clazz, jstring key) {
+    const char *text = (*env)->GetStringUTFChars(env, key, NULL);
+    if (!text) return;
+    dsh_chat_alert_click(text);
+    (*env)->ReleaseStringUTFChars(env, key, text);
+}
+
+// Only ASCII verbs, opaque keys and status codes cross this boundary.
+char *dsh_chat_alert(const char *action, const char *key, int option) {
+    if (!bound(&chat_alerts)) return NULL;
+    int detach;
+    JNIEnv *env = attach(&detach);
+    if (!env) return NULL;
+    char *state = NULL;
+    if ((*env)->PushLocalFrame(env, 3) == JNI_OK) {
+        jmethodID command = (*env)->GetStaticMethodID(env, chat_alerts, "command",
+                "(Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;");
+        jstring op = command ? (*env)->NewStringUTF(env, action) : NULL;
+        jstring tag = op ? (*env)->NewStringUTF(env, key) : NULL;
+        jstring reply = tag ? (*env)->CallStaticObjectMethod(env, chat_alerts, command, op, tag, (jboolean)option) : NULL;
+        if (!(*env)->ExceptionCheck(env) && reply) {
+            const char *text = (*env)->GetStringUTFChars(env, reply, NULL);
+            if (text) {
+                state = strdup(text);
+                (*env)->ReleaseStringUTFChars(env, reply, text);
+            }
+        }
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (detach) (*vm)->DetachCurrentThread(vm);
+    return state;
 }
 
 extern void dsh_save_complete(int status);
