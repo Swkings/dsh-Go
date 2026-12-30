@@ -61,7 +61,7 @@ final class SharedPhotos extends SharedBatch {
         return part;
     }
 
-    private static boolean encode(RandomAccessFile raw, OutputStream out) throws IOException {
+    static boolean encode(RandomAccessFile raw, OutputStream out) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeFileDescriptor(raw.getFD(), null, options);

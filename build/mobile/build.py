@@ -12,6 +12,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import camera
 import engine
 import ios_dictation
 import ios_replay
@@ -103,6 +104,7 @@ def android_host(stage):
     chrome = "webView.setWebChromeClient(new WebChromeClient() {"
     started = "super.onPageStarted(view, url, favicon);"
     text = replay.wire_activity(widget.wire_activity(picker_lifecycle(source, activity.read_text())))
+    text = camera.wire_activity(text)
     init = "bridge.initialize();"
     copy = "String path = copyUriToCache(uri);"
     if any(text.count(anchor) != 1 for anchor in (chrome, started, parse, init, copy)):
@@ -145,6 +147,7 @@ def android_host(stage):
     replay.install(source, app, android)
     pet.install(source, root, app, android)
     voice.install(source, root, app, android)
+    camera.install(source, app, android)
     ET.indent(tree)
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
