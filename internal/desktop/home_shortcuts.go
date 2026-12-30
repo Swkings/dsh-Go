@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"runtime"
 	"strconv"
 
 	"github.com/Swkings/dsh-Go/internal/mobile"
@@ -16,25 +18,31 @@ func shortcutID(owner, id string) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func (s *Service) UpdateHomeShortcuts(connection string, items []mobile.HomeShortcut) {
-	s.publishShortcuts(connection, items, mobile.PublishShortcuts)
+func (s *Service) UpdateHomeShortcuts(connection string, items []mobile.HomeShortcut) error {
+	limit := 2
+	if runtime.GOOS == "android" {
+		limit = 3
+	}
+	return s.publishShortcuts(connection, items, limit, mobile.PublishShortcuts)
 }
 
-func (s *Service) publishShortcuts(connection string, items []mobile.HomeShortcut, publish func([]mobile.HomeShortcut)) {
+func (s *Service) publishShortcuts(connection string, items []mobile.HomeShortcut, limit int, publish func([]mobile.HomeShortcut) bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := s.activeLocked(); err != nil || connection != strconv.FormatUint(s.connectionGeneration, 10) {
-		return
+		return errDisconnected
 	}
-	// Two slots remain after the two static actions. Temporary pairings have
-	// no persistent identity and must leave no titles on the Home Screen.
-	recent := make([]mobile.HomeShortcut, 0, 2)
+	// Temporary pairings have no persistent identity and must leave no titles.
+	recent := make([]mobile.HomeShortcut, 0, limit)
 	if owner := s.draftScope.owner; owner != "" {
-		for _, item := range items[:min(2, len(items))] {
+		for _, item := range items[:min(limit, len(items))] {
 			recent = append(recent, mobile.HomeShortcut{ID: shortcutID(owner, item.ID), Title: item.Title})
 		}
 	}
-	publish(recent)
+	if !publish(recent) {
+		return errors.New("shortcut/unavailable")
+	}
+	return nil
 }
 
 // A retained shortcut may point at a deleted chat. Only a fresh list from the

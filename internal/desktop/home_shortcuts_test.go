@@ -33,14 +33,23 @@ func TestHomeShortcuts(t *testing.T) {
 	}
 	items := []mobile.HomeShortcut{{ID: "one", Title: "first"}, {ID: "two", Title: "second"}, {ID: "three", Title: "third"}}
 	var published []mobile.HomeShortcut
-	publish := func(recent []mobile.HomeShortcut) { published = recent }
-	s.publishShortcuts("stale", items, publish)
+	publish := func(recent []mobile.HomeShortcut) bool {
+		published = recent
+		return true
+	}
+	s.publishShortcuts("stale", items, 2, publish)
 	if published != nil {
 		t.Fatal("stale connection published")
 	}
-	s.publishShortcuts(connection, items, publish)
+	s.publishShortcuts(connection, items, 2, publish)
 	if len(published) != 2 || published[0].Title != "first" || published[1].Title != "second" || published[0].ID == published[1].ID {
 		t.Fatal("wrong Home Screen items")
+	}
+	if err := s.publishShortcuts(connection, items, 3, publish); err != nil || len(published) != 3 {
+		t.Fatal("missing Android recent", err)
+	}
+	if err := s.publishShortcuts(connection, items, 3, func([]mobile.HomeShortcut) bool { return false }); err == nil || err.Error() != "shortcut/unavailable" {
+		t.Fatal("launcher rejection was treated as success", err)
 	}
 	selector := published[0].ID
 	if raw, err := hex.DecodeString(selector); err != nil || len(raw) != 32 {
@@ -64,7 +73,7 @@ func TestHomeShortcuts(t *testing.T) {
 	s.mu.Lock()
 	s.draftScope = newDraftScope("")
 	s.mu.Unlock()
-	s.publishShortcuts(connection, items, publish)
+	s.publishShortcuts(connection, items, 2, publish)
 	if published == nil || len(published) != 0 {
 		t.Fatal("temporary pairing left titles on the Home Screen")
 	}

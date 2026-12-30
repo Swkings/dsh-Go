@@ -190,7 +190,7 @@ func (s *Service) replace(next *dsh.Client, tunnel io.Closer, owner string) {
 
 func (s *Service) replaceConnection(next *dsh.Client, tunnel io.Closer, owner string, clearShortcuts bool) {
 	s.mu.Lock()
-	if runtime.GOOS == "ios" && clearShortcuts {
+	if clearShortcuts && (runtime.GOOS == "ios" || runtime.GOOS == "android") {
 		mobile.PublishShortcuts([]mobile.HomeShortcut{})
 	}
 	s.petAsks.active = nil

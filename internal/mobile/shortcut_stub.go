@@ -1,5 +1,5 @@
-//go:build !ios || !cgo
+//go:build (!ios && !android) || !cgo
 
 package mobile
 
-func PublishShortcuts([]HomeShortcut) {}
+func PublishShortcuts([]HomeShortcut) bool { return false }
