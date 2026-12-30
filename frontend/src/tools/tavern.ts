@@ -14,6 +14,8 @@ import { field, row } from "./common"
 import { tavernAction as action, tavernError } from "./tavernError"
 import { live2d } from "./live2d"
 import { stageLine } from "./live2dStage"
+import { ReadAloud } from "./speechRead"
+import { api } from "../api"
 import { branches, editCard } from "./tavernEditor"
 import { migrateTavern, worldBooks } from "./tavernMigration"
 import { maskSecrets } from "../privacy"
@@ -54,6 +56,7 @@ export const tavern: Tool = {
   },
   icon: BookOpenText,
   mount(root) {
+    const reading = api.hasSystemVoice ? new ReadAloud("system") : undefined
     let characters: Character[] = []
     let character: Character | undefined
     let chat: Chat | undefined
@@ -432,6 +435,7 @@ export const tavern: Tool = {
       sessionPicker,
     )
     root.append(library, channels.root, error, transcript, controls)
+    if (reading) controls.before(reading.root)
 
     function sessionLabel(summary: Summary, title?: string) {
       if (summary.groupTitle) return tr("群聊 · {0}", summary.groupTitle)
@@ -463,6 +467,7 @@ export const tavern: Tool = {
     }
 
     function draw() {
+      reading?.stop()
       listener.sync(chat)
       deleteChat.hidden = usage.hidden = tree.hidden = search.hidden = controls.hidden = !chat
       channels.root.hidden = !chat
@@ -492,16 +497,18 @@ export const tavern: Tool = {
       for (const [index, item] of (chat.messages ?? []).entries()) {
         const mine = item.role === "user"
         const branch = chat.branches?.[index]
+        const shown = stageLine(branch?.display ?? item.content).text
         const node = bubble(
           branch?.narrator
             ? branch.speaker || tr("旁白")
             : branch?.speaker || (mine ? chat.user : character.card.name),
-          stageLine(branch?.display ?? item.content).text,
+          shown,
           mine,
         )
         if (branch) {
           node.dataset.node = String(branch.node)
-          node.append(branches(dialog, branch, item, change, generate))
+          const read = item.role === "assistant" && !branch.narrator && shown.trim() ? reading?.button(shown) : undefined
+          node.append(branches(dialog, branch, item, change, generate, read))
         }
         transcript.append(node)
       }
@@ -754,6 +761,7 @@ export const tavern: Tool = {
       }
       const models = channels.read(selected, target, speaker.value)
       if (!models) return
+      reading?.stop()
       if (target) {
         const index = selected.branches!.findIndex(branch => branch.node === target)
         for (const node of [...transcript.children].slice(index)) node.remove()
@@ -854,6 +862,7 @@ export const tavern: Tool = {
     void loadShelf()
     return () => {
       disposed = true
+      reading?.stop()
       listener.dispose()
       stage?.dispose()
       popup?.close()

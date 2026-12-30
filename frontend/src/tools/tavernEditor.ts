@@ -109,6 +109,7 @@ export function branches(
   item: Message,
   change: Change,
   generate: (node: number, mode?: "continue") => void,
+  read?: HTMLButtonElement,
 ) {
   const options = branch.choices ?? []
   const selected = options.find(entry => entry.node === branch.node)
@@ -164,6 +165,7 @@ export function branches(
     controls.insertBefore(paths, bar)
     controls.append(error)
   }
+  if (read) bar.append(read)
   bar.append(
     action(tr("编辑"), () => editor("edit", tr("编辑此消息"), item.content)),
     action(tr("新分支"), () => editor("branch", tr("从这里开始新分支"), item.content)),
