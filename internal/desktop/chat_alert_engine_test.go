@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Swkings/dsh-Go/internal/dsh"
+	"github.com/Swkings/dsh-Go/internal/mobile"
 )
 
 // Intercept only the native notification transport. DSH must keep the original
@@ -38,13 +39,17 @@ func TestChatAlertServiceEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	posted, dismissed := make(chan postedAlert, 4), make(chan string, 4)
+	progress := make(chan mobile.ChatActivity, 8)
+	prefs := allAlerts
+	prefs.Live = true
 	s.alerts = &chatAlerts{
+		live:     func(next mobile.ChatActivity) error { progress <- next; return nil },
 		emit:     s.emit,
 		post:     func(key, kind string, silent bool) error { posted <- postedAlert{key, kind, silent}; return nil },
 		dismiss:  func(key string) { dismissed <- key },
 		clearAll: func() {},
 	}
-	if err := s.SyncChatAlerts(connection, false, "", allAlerts); err != nil {
+	if err := s.SyncChatAlerts(connection, false, "", prefs); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Send(ctx, id, "check", rand.Text(), nil); err != nil {
@@ -59,12 +64,26 @@ func TestChatAlertServiceEngine(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("no approval posted")
 	}
+	var activity mobile.ChatActivity
+	for activity.Kind != "approval" {
+		select {
+		case activity = <-progress:
+		case <-ctx.Done():
+			t.Fatal("missing live approval")
+		}
+	}
+	if activity.Key == notice.key {
+		t.Fatal("progress shared a dismissible notification handle")
+	}
+	if target, err := s.ResolveChatAlert(ctx, connection, activity.Key); err != nil || target != id {
+		t.Fatal("progress notification did not open the expected session", err)
+	}
 	s.alerts.clicked(notice.key)
 	target, err := s.ResolveChatAlert(ctx, connection, s.TakeChatAlertClick())
 	if err != nil || target != id {
 		t.Fatal("tap did not resolve", err)
 	}
-	if err := s.SyncChatAlerts(connection, true, id, allAlerts); err != nil {
+	if err := s.SyncChatAlerts(connection, true, id, prefs); err != nil {
 		t.Fatal(err)
 	}
 	select {
