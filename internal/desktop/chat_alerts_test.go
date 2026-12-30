@@ -260,23 +260,45 @@ func TestChatAlertRoomNeedsHostConfirmation(t *testing.T) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		var rpc struct{ RPCID string }
-		if req.URL.Path != "/api/session/list" || json.NewDecoder(req.Body).Decode(&rpc) != nil {
+		type obj = commandObject
+		var rpc struct {
+			RPCID   string
+			Payload struct{ Args obj }
+		}
+		if json.NewDecoder(req.Body).Decode(&rpc) != nil {
 			t.Error("unexpected operation")
 			return
 		}
-		type obj = commandObject
-		row := obj{"sessionId": "room", "projections": obj{"values": obj{"agentPreset": "dsh-go-companion-full"}}}
-		result := obj{"ok": true, "value": obj{"items": []obj{row}}}
+		projection := obj{"values": obj{"agentPreset": "dsh-go-companion-full"}}
+		var value obj
+		switch req.URL.Path {
+		case "/api/session/list":
+			value = obj{"items": []obj{
+				{"sessionId": "room", "projections": projection},
+				{"sessionId": "cold"},
+				{"sessionId": "child", "origin": "subagent", "parentSessionId": "cold"},
+			}}
+		case "/api/session/projections":
+			if rpc.Payload.Args["request"].(obj)["sessionId"] != "cold" {
+				t.Error("read unrelated projection")
+			}
+			value = projection
+		default:
+			t.Error("unexpected operation")
+			return
+		}
+		result := obj{"ok": true, "value": value}
 		json.NewEncoder(w).Encode(obj{"type": "server-response", "rpcId": rpc.RPCID, "result": result})
 	})
 	r, send := watchAlerts(t, "host", true)
 	s.alerts = r.a
 	s.alerts.current.connection = connection
 	s.alerts.emit = func(string, any) {}
-	send(dsh.ChatAlert{Kind: "approval", SessionID: "room", ID: "ask"})
-	if id, err := s.ResolveChatAlert(t.Context(), connection, r.sent[0].key); id != "" || err == nil {
-		t.Fatal("tap bypassed room access", id, err)
+	for i, target := range []string{"room", "child"} {
+		send(dsh.ChatAlert{Kind: "approval", SessionID: target, ID: "ask"})
+		if id, err := s.ResolveChatAlert(t.Context(), connection, r.sent[i].key); id != "" || err == nil || err.Error() != "companion/forbidden" {
+			t.Fatal("tap bypassed room access", id, err)
+		}
 	}
 }
 
@@ -313,7 +335,12 @@ func TestChatAlertClick(t *testing.T) {
 		if method != "session/list" {
 			t.Errorf("unexpected %s", method)
 		}
-		return commandObject{"ok": true, "value": commandObject{"items": []commandObject{{"sessionId": "root"}, {"sessionId": "child", "origin": "subagent"}}}}
+		type obj = commandObject
+		return obj{"ok": true, "value": obj{"items": []obj{
+			{"sessionId": "root", "projections": obj{"values": obj{"agentPreset": "ordinary"}}},
+			{"sessionId": "diagnosis", "projections": obj{"values": obj{"agentPreset": "dsh-go-diagnostics"}}},
+			{"sessionId": "child", "origin": "subagent"},
+		}}}
 	})
 	connection, _ := s.PromptConnection()
 	r, send := watchAlerts(t, "private-host", true)
@@ -331,7 +358,12 @@ func TestChatAlertClick(t *testing.T) {
 	if len(r.signals) != 1 || r.signals[0] != "chat:alert-click" || s.TakeChatAlertClick() != key {
 		t.Fatal("missed warm tap")
 	}
-	for _, test := range []struct{ key, want string }{{key, "root"}, {alertDigest("other-host", "root") + key[32:], ""}, {alertDigest("private-host", "child") + key[32:], ""}} {
+	for _, test := range []struct{ key, want string }{
+		{key, "root"},
+		{alertDigest("other-host", "root") + key[32:], ""},
+		{alertDigest("private-host", "child") + key[32:], ""},
+		{alertDigest("private-host", "diagnosis") + key[32:], "diagnosis"},
+	} {
 		id, err := s.ResolveChatAlert(t.Context(), connection, test.key)
 		if err != nil || id != test.want {
 			t.Fatal(id, err)

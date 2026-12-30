@@ -75,8 +75,8 @@ func (s *Service) ResolveChatAlert(ctx context.Context, connection, key string) 
 		return "", err
 	}
 	row := alertCandidate(rows, f.owner, key)
-	if row.Internal {
-		err = c.CheckAlertRoom(ctx, row.SessionID)
+	if row.SessionID != "" {
+		err = c.CheckSessionRoom(ctx, row)
 		if c != s.clientForConnection(connection) {
 			return "", errDisconnected
 		}
