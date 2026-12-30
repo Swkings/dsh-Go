@@ -52,6 +52,7 @@ async function start(draft: { id: string; text: string; setup?: ChatSetup } = in
   api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [draft] })
   document.body.innerHTML = '<div id="notice"></div>'
   chat = new Chat(vi.fn(), refresh, vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.bindDrafts(true)
   if (draft.id) chat.open(draft.id)
@@ -325,7 +326,7 @@ it.each(["主机", "会话", "会话并切回"])("权限回执前切换%s，迟�
 it.each([true, false])("首条主机指令等待所属快照，定制选项 %s", async configured => {
   const sessionId = "new"
   await start({ id: "", text: "/plan off", setup: configured ? setup : undefined })
-  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith(sessionId, -1))
+  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith(sessionId, -1, "owner"))
   noDelivery()
   expect(api.applyChatOption).toHaveBeenCalledTimes(configured ? 2 : 0)
   emit({ type: "snapshot", sessionId, scope: "current", messages: [] })
@@ -420,7 +421,7 @@ it("核对主机时工作区切换保留原稿并停止本次发送", async () =
 
 it("工作区首条主机指令等待所建会话的快照", async () => {
   await start({ id: "", text: "/plan off" }, "project")
-  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("new", -1))
+  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("new", -1, "owner"))
   expect(api.createNewChat).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
   noDelivery()
   emit({ type: "snapshot", sessionId: "new", scope: "current", messages: [] })

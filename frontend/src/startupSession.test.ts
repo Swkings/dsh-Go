@@ -93,6 +93,7 @@ async function connect() {
 beforeEach(async () => {
   vi.resetModules()
   vi.clearAllMocks()
+  api.promptConnection.mockResolvedValue("1")
   ios.mockReturnValue(false)
   feeds.clear()
   events.clear()
@@ -330,7 +331,10 @@ it("配对断开只显示重连，手动确认后恢复同一会话，不重发�
   api.watchPair.mockImplementationOnce(() => new Promise<void>(resolve => (drop = resolve)))
   api.watchPair.mockImplementationOnce(() => new Promise<void>(() => {}))
   api.reconnectPair.mockRejectedValueOnce(new Error("gateway/unreachable"))
-    .mockResolvedValueOnce({ ...pair, pairTarget: "second" })
+    .mockImplementationOnce(async () => {
+      api.promptConnection.mockResolvedValue("2")
+      return { ...pair, pairTarget: "second" }
+    })
   await connectSaved()
   expect(api.watchPair).toHaveBeenCalledExactlyOnceWith("first")
   const button = [...document.querySelectorAll<HTMLButtonElement>(".app-header button")]
@@ -356,6 +360,6 @@ it("配对断开只显示重连，手动确认后恢复同一会话，不重发�
   expect(api.reconnectCloud).not.toHaveBeenCalled()
   expect(api.connectSaved).toHaveBeenCalledOnce()
   expect(button.hidden).toBe(true)
-  expect(api.watch.mock.calls.map(([id]) => id)).toEqual(["saved", "saved"])
+  expect(api.watch.mock.calls.map(([id, , owner]) => [id, owner])).toEqual([["saved", "1"], ["saved", "2"]])
   expect(input().value).toBe("unfinished")
 })

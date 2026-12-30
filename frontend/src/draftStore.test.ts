@@ -70,6 +70,7 @@ it("does not forward pasted binary data or recognized credentials to the store",
 
 it("keeps the typed invitation in the editor but clears the draft persisted for that slot", async () => {
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.bindDrafts(true)
   const input = chat.root.querySelector("textarea")!
@@ -107,6 +108,7 @@ it("restores text only into its conversation, clearing the new-chat slot and sen
   })
   api.createNewChat.mockResolvedValue({ sessionId: "created" })
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.bindDrafts(true)
   const input = chat.root.querySelector("textarea")!
@@ -130,6 +132,7 @@ it("restores text only into its conversation, clearing the new-chat slot and sen
 it("appends a community prompt after the restored draft, including its final newline, without submitting", async () => {
   api.loadDrafts.mockResolvedValue({ scope: "a", texts: [{ id: "", text: "Existing" }] })
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.bindDrafts(true)
   await chat.usePrompt("Prompt\n")
@@ -239,6 +242,7 @@ async function draftPicker() {
   }
   api.previewLegacyDraft.mockResolvedValue("old <script>\n")
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.bindDrafts(true)
   const input = chat.root.querySelector("textarea")!

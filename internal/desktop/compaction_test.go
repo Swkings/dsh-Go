@@ -45,7 +45,8 @@ func compactPeer(t *testing.T, store vault.Store, cfg wire.Config, id string, rp
 	ctx, cancel := context.WithCancel(t.Context())
 	st := &stream{ctx: ctx, cancel: cancel}
 	s.streams["chat"] = st
-	t.Cleanup(s.Unwatch)
+	connection := watchConnection(t, s)
+	t.Cleanup(func() { s.Unwatch(connection) })
 	return s, s.updateChatScope(st, id, "snapshot")
 }
 

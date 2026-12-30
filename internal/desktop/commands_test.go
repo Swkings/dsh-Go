@@ -162,7 +162,7 @@ func TestCommandSettingsBoundary(t *testing.T) {
 		}
 		return obj{"ok": true, "value": reply}
 	})
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	for _, args := range []obj{
 		{"agentId": "main", "line": "/plan", "submittedAttachments": []any{}},
 		{"agentId": "main", "line": "/permission x\n/plan", "submittedAttachments": []any{}},
@@ -238,7 +238,7 @@ func TestCommandLifetime(t *testing.T) {
 			case "commands/list":
 				s.updateChatScope(st, "main", "snapshot")
 			case "skills/list":
-				s.Unwatch()
+				s.Unwatch(watchConnection(t, s))
 			case "commands/execute":
 				if _, err := s.ExecuteCommand(ctx, "main", scope, "/plan"); err == nil || err.Error() != "dsh/command-busy" {
 					t.Fatal("accepted a concurrent write")
@@ -290,7 +290,7 @@ func TestEngineCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Watch(id, -1); err != nil {
+	if err := s.Watch(id, -1, watchConnection(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	var scope string

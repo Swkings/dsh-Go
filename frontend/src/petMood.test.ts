@@ -42,6 +42,7 @@ beforeEach(() => {
   )
   api.onChat.mockImplementation(callback => (emit = callback))
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root)
   chat.open("a")
   send("snapshot", { scope: "scope", messages: [] })

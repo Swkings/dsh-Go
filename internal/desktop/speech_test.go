@@ -141,7 +141,7 @@ func TestSpeechSendScope(t *testing.T) {
 		}
 	}
 	watch := func() string {
-		if err := s.Watch(id, -1); err != nil {
+		if err := s.Watch(id, -1, watchConnection(t, s)); err != nil {
 			t.Fatal(err)
 		}
 		return wait("snapshot").Scope
@@ -163,7 +163,7 @@ func TestSpeechSendScope(t *testing.T) {
 	if msg := wait("append").Message; msg == nil || msg.RequestID != request || msg.Role != "user" || msg.Text != "confirmed" {
 		t.Fatal("incorrect voice turn receipt")
 	}
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	if !errors.Is(send(target.Generation, id, scope), dsh.ErrSpeechChanged) {
 		t.Fatal("accepted detached recording")
 	}

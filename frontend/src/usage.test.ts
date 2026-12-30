@@ -48,6 +48,7 @@ beforeEach(() => {
   }
   api.onChat.mockImplementation(fn => (emit = fn))
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root)
   chat.open("a")
   trigger = chat.root.querySelector(".compose-bar .usage-trigger")!

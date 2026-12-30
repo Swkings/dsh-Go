@@ -62,7 +62,7 @@ func TestChatUIStreamEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, err := s.Create(ctx, root, "")
-	if err != nil || s.Watch(id, -1) != nil {
+	if err != nil || s.Watch(id, -1, watchConnection(t, s)) != nil {
 		t.Fatal("cannot watch fixture conversation")
 	}
 	var key string
@@ -113,7 +113,7 @@ func TestChatUIStreamEngine(t *testing.T) {
 			t.Fatal("unexpected quick text or unrelated data in chat subscription")
 		}
 	}
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	if frame()["done"] != true {
 		t.Fatal("unwatch did not stop the file observer")
 	}

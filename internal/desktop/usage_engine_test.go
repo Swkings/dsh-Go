@@ -66,7 +66,7 @@ func TestUsageEngine(t *testing.T) {
 	}
 	open := func(id string, want map[string]int64) string {
 		t.Helper()
-		if err := s.Watch(id, -1); err != nil {
+		if err := s.Watch(id, -1, watchConnection(t, s)); err != nil {
 			t.Fatal("cannot follow isolated session")
 		}
 		event := nextUsage(id, "")

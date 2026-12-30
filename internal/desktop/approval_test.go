@@ -141,7 +141,7 @@ func TestApprovalHostAndMuxBinding(t *testing.T) {
 		if _, err := s.Connect(ctx, h.url); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Watch("session", -1); err != nil {
+		if err := s.Watch("session", -1, watchConnection(t, s)); err != nil {
 			t.Fatal(err)
 		}
 		e := next("approval")
@@ -157,7 +157,21 @@ func TestApprovalHostAndMuxBinding(t *testing.T) {
 		}
 	}
 	first := connect(a, "A")
+	old := watchConnection(t, s)
 	second := connect(b, "B")
+	_, current, err := s.chatTarget("session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, connection := range []string{old, ""} {
+		if err := s.Watch("session", -1, connection); err != errDisconnected {
+			t.Fatal("late watch accepted on the replacement Host", err)
+		}
+		s.Unwatch(connection)
+		if _, live, err := s.chatTarget("session"); err != nil || live != current {
+			t.Fatal("late call detached the replacement chat")
+		}
+	}
 	stale(first)
 	stale("event")
 	b.wait <- struct{}{}

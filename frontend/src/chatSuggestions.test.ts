@@ -29,6 +29,7 @@ const agent = vi.fn()
 
 function main() {
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   return chat
 }

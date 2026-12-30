@@ -76,6 +76,7 @@ beforeEach(() => {
   api.onChat.mockImplementation(callback => (emit = callback))
   api.sendDuringTurn.mockResolvedValue("queue")
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root)
   chat.open("a")
 })

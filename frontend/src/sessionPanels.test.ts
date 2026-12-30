@@ -43,6 +43,7 @@ beforeEach(async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} })
   service.ReadSessionPanels.mockResolvedValue({ items: [item] })
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root, chat.panels.button)
   chat.open("a")
 })

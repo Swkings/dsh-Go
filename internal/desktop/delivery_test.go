@@ -177,7 +177,7 @@ func TestDeliveryRetired(t *testing.T) {
 			case "host":
 				promptHost(t, s, func(http.ResponseWriter, *http.Request) { t.Error("sent to replacement host") })
 			case "session":
-				s.Unwatch()
+				s.Unwatch(watchConnection(t, s))
 			case "snapshot":
 				s.updateChatScope(st, "main", "snapshot")
 			case "cancel":

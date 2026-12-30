@@ -252,7 +252,9 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   const owner = generation
   const archive = canChat ? new SessionArchive(() => owner === generation && !switching) : undefined
   history.workspace.localMobile = localMobile
-  const ownerConnection = ohos && canChat ? api.promptConnection().catch(() => "") : shortcuts?.bind(canChat)
+  const ownerConnection = archive?.connection
+  shortcuts?.bind(ownerConnection)
+  chat.bindConnection(ownerConnection)
   history.recent = chat.remoteWorkspace(canChat && !localHost)
   history.reset(canChat, archive)
   workspaces.reset(canChat, archive)

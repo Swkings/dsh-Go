@@ -66,6 +66,7 @@ it("新对话先回读已存草稿，切到所属项目且保留预设和权限�
   api.loadWorkspaceSelection.mockResolvedValue({ scope: "host", workspaceId: "" })
   api.loadDrafts.mockResolvedValue({ scope: "host", texts: [{ id: "", text: "检查尾部", setup }] })
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   const picker = new WorkspacePicker((...args) => chat.setWorkspace(...args), vi.fn())
   picker.reset(true)
@@ -103,6 +104,7 @@ it("新对话先回读已存草稿，切到所属项目且保留预设和权限�
 
 it("技能与本地命令同名，切换会话再返回只交付文字，不调用命令", async () => {
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.open("one")
   await chat.useSkill("new")
@@ -155,6 +157,7 @@ it.each(["session", "workspace", "host", "leave"])("迟到的草稿不写到其�
       }),
   )
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.bindDrafts(true)
   const insert = chat.useSkill("go")

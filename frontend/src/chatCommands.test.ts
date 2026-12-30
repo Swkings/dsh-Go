@@ -80,6 +80,7 @@ beforeEach(() => {
   )
   api.executeCommand.mockResolvedValue(result)
   chat = new Chat(vi.fn(), vi.fn(), vi.fn(), navigate)
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   input = chat.root.querySelector("textarea")!
 })
@@ -136,7 +137,7 @@ it("跨页命令按 run 排序，完成事件不单独占位，命令输出不�
 it("新对话只在收到首个所属快照后提交指令", async () => {
   api.createNewChat.mockResolvedValue({ sessionId: "s" })
   enter("/plan off")
-  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("s", -1))
+  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("s", -1, "owner"))
   expect(api.executeCommand).not.toHaveBeenCalled()
   emit({ type: "reset", sessionId: "s" })
   snapshot()

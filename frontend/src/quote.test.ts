@@ -55,6 +55,7 @@ beforeEach(() => {
   api.inbox.mockResolvedValue({ supported: true, scope: "scope", items: [] })
   api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [] })
   chat = new Chat(vi.fn(), vi.fn(), vi.fn(), navigate)
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.innerHTML = '<div id="notice"></div>'
   document.body.append(chat.root)
   input = chat.root.querySelector("textarea")!

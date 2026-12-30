@@ -97,7 +97,7 @@ func TestPetAskPending(t *testing.T) {
 		}
 		json.NewEncoder(w).Encode(obj{"type": "server-response", "rpcId": req.RPCID, "result": result})
 	})
-	if err := s.Watch("main", -1); err != nil {
+	if err := s.Watch("main", -1, watchConnection(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	wait := func(kind string) dsh.Event {

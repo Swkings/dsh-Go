@@ -25,12 +25,21 @@ func TestLaunchURL(t *testing.T) {
 	}
 }
 
+func watchConnection(t *testing.T, s *Service) string {
+	t.Helper()
+	connection, err := s.PromptConnection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return connection
+}
+
 func TestDisconnected(t *testing.T) {
 	s := New(nil)
 	if _, err := s.Sessions(t.Context()); !errors.Is(err, errDisconnected) {
 		t.Fatal(err)
 	}
-	if err := s.Watch("one", -1); !errors.Is(err, errDisconnected) {
+	if err := s.Watch("one", -1, ""); !errors.Is(err, errDisconnected) {
 		t.Fatal(err)
 	}
 	if _, err := s.Tool(t.Context(), "session/prompt", nil); err == nil {

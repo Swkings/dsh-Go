@@ -160,6 +160,7 @@ it("separates long press from attachment clicks, including a disarmed hold", () 
 
 it("never restores a prior chat's selection or draft over a newly bound session", () => {
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   const emit = api.onChat.mock.calls[0][0] as (event: ChatEvent) => void
   document.body.append(chat.root)
   chat.open("one")
@@ -290,6 +291,7 @@ it("disarms Esc on other keys, blur, composition, suggestions, full-screen editi
 
 it("never carries an Esc press to another chat, subscription or turn", () => {
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   const emit = api.onChat.mock.calls[0][0] as (event: ChatEvent) => void
   document.body.append(chat.root)
   chat.open("one")
@@ -339,6 +341,7 @@ it("pairs Esc across Agent stream updates only for the same active turn", async 
 
 it.each(["切换会话", "切回原会话", "同名会话重连", "更换快照", "下一轮"])("%s后旧回执不干扰当前停止", async change => {
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   const emit = api.onChat.mock.calls[0][0] as (event: ChatEvent) => void
   const notice = document.createElement("div")
   notice.id = "notice"
@@ -385,6 +388,7 @@ it.each(["切换会话", "切回原会话", "同名会话重连", "更换快照"
 
 it("重新同步期间旧的停止意图不能抵达新会话", () => {
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   const emit = api.onChat.mock.calls[0][0] as (event: ChatEvent) => void
   document.body.append(chat.root)
   chat.open("one")

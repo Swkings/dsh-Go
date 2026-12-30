@@ -1509,8 +1509,8 @@ export function Unsubscribe(id: string): $CancellablePromise<void> {
     return $Call.ByID(323914266, id);
 }
 
-export function Unwatch(): $CancellablePromise<void> {
-    return $Call.ByID(2546613349);
+export function Unwatch(connection: string): $CancellablePromise<void> {
+    return $Call.ByID(2546613349, connection);
 }
 
 export function UnwatchAutoResume(id: string): $CancellablePromise<void> {
@@ -1533,8 +1533,12 @@ export function VerifyDesktopPackage(expectedSHA256: string): $CancellablePromis
     return $Call.ByID(3015840032, expectedSHA256);
 }
 
-export function Watch(id: string, cursor: number): $CancellablePromise<void> {
-    return $Call.ByID(2628329740, id, cursor);
+/**
+ * Session IDs may repeat across Hosts. A delayed call must not replace
+ * the new chat stream between checking the generation and subscribing.
+ */
+export function Watch(id: string, cursor: number, connection: string): $CancellablePromise<void> {
+    return $Call.ByID(2628329740, id, cursor, connection);
 }
 
 export function WatchAutoResume(id: string): $CancellablePromise<void> {

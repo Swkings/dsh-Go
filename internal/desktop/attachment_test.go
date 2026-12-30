@@ -115,7 +115,7 @@ func TestAttachmentEngine(t *testing.T) {
 			}
 		}
 	}
-	if err = s.Watch(id, -1); err != nil {
+	if err = s.Watch(id, -1, watchConnection(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	scope := wait("snapshot").Scope
@@ -143,7 +143,7 @@ func TestAttachmentEngine(t *testing.T) {
 	if err = s.Cancel(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	if _, err = s.PreviewAttachment(ctx, id, scope, msg.Seq, 0); !errors.Is(err, errDisconnected) {
 		t.Fatal("accepted detached preview")
 	}
@@ -166,7 +166,7 @@ func TestAttachmentEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.replace(peer, session, "")
-	if err = s.Watch(id, -1); err != nil {
+	if err = s.Watch(id, -1, watchConnection(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	fresh := wait("snapshot")

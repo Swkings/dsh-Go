@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/Swkings/dsh-Go/internal/dsh"
 )
@@ -18,6 +19,10 @@ type stream struct {
 func (s *Service) subscribe(key string, duplex bool, run func(*dsh.Client, *stream) error, finish func(error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.subscribeLocked(key, duplex, run, finish)
+}
+
+func (s *Service) subscribeLocked(key string, duplex bool, run func(*dsh.Client, *stream) error, finish func(error)) error {
 	c, err := s.activeLocked()
 	if err != nil {
 		return err
@@ -51,14 +56,25 @@ func (s *Service) subscribe(key string, duplex bool, run func(*dsh.Client, *stre
 func (s *Service) detach(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.detachLocked(key)
+}
+
+func (s *Service) detachLocked(key string) {
 	if st := s.streams[key]; st != nil {
 		delete(s.streams, key)
 		st.cancel()
 	}
 }
 
-func (s *Service) Watch(id string, cursor int64) error {
-	return s.subscribe("chat", false, func(c *dsh.Client, st *stream) error {
+// Session IDs may repeat across Hosts. A delayed call must not replace
+// the new chat stream between checking the generation and subscribing.
+func (s *Service) Watch(id string, cursor int64, connection string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if connection != strconv.FormatUint(s.connectionGeneration, 10) {
+		return errDisconnected
+	}
+	return s.subscribeLocked("chat", false, func(c *dsh.Client, st *stream) error {
 		return c.WatchFrom(st.ctx, id, cursor, func(e dsh.Event) {
 			if st.ctx.Err() == nil {
 				e.Scope = s.updateChatScope(st, id, e.Type, e.ArtifactBase)
@@ -87,7 +103,13 @@ func (s *Service) Watch(id string, cursor int64) error {
 	})
 }
 
-func (s *Service) Unwatch() { s.detach("chat") }
+func (s *Service) Unwatch(connection string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.activeLocked(); err == nil && connection == strconv.FormatUint(s.connectionGeneration, 10) {
+		s.detachLocked("chat")
+	}
+}
 
 func (s *Service) Subscribe(id, method string, args map[string]any) error {
 	if method == "team" {

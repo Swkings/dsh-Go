@@ -38,12 +38,11 @@ export function watchHomeShortcuts(target: Target) {
     delete window.dshHomeShortcut
   }
 
-  function bind(connected: boolean) {
+  function bind(owner?: Promise<string>) {
     if (connection) cancel()
     listed = false
     published = ""
-    connection = connected ? api.promptConnection().catch(() => "") : undefined
-    return connection
+    connection = owner
   }
 
   // Loading and failed lists leave the last successful Home Screen items alone.

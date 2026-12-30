@@ -102,8 +102,8 @@ func TestNewChatCreation(t *testing.T) {
 				}
 				return row{"ok": true, "value": tc.reply}
 			})
-			s.Unwatch()
 			connection, _ := s.PromptConnection()
+			s.Unwatch(connection)
 			id, err := s.CreateWithPreset(t.Context(), connection, "workspace", "", tc.preset)
 			wantID := ""
 			if tc.want == nil {
@@ -188,8 +188,8 @@ func TestNewChatModel(t *testing.T) {
 				}
 				return row{"ok": true, "value": row{"selected": tc.selected, "defaultSave": row{"status": "failed"}}}
 			})
-			s.Unwatch()
 			connection, _ := s.PromptConnection()
+			s.Unwatch(connection)
 			option := ChatSetup{Provider: "test", Model: "m", ReasoningEffort: tc.effort}
 			if err := s.ApplyChatOption(t.Context(), connection, "one", option); !errors.Is(err, tc.want) || calls.Load() != 1 {
 				t.Fatal("incorrect model selection outcome")

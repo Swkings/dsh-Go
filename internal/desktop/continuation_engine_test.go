@@ -84,7 +84,7 @@ func TestContinuationEngine(t *testing.T) {
 	const ending = 6
 	open := func() string {
 		t.Helper()
-		if err = s.Watch(id, -1); err != nil {
+		if err = s.Watch(id, -1, watchConnection(t, s)); err != nil {
 			t.Fatal(err)
 		}
 		var scope string
@@ -113,7 +113,7 @@ func TestContinuationEngine(t *testing.T) {
 		}
 	}
 	first := open()
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	second := open()
 	if err = s.ContinueConversation(ctx, id, first, ending); !errors.Is(err, errDisconnected) {
 		t.Fatal("accepted stale scope", err)

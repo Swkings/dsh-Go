@@ -43,6 +43,7 @@ beforeEach(() => {
   }
   api.onChat.mockImplementation(fn => (emit = fn))
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root)
   chat.open("source")
   snapshot([ask(23), reply(28)])
@@ -73,7 +74,7 @@ function snapshot(messages: Message[], beforeSeq = 0) {
 
 async function next(seq = 28) {
   nav(seq)[1].click()
-  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("child", -1))
+  await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("child", -1, "owner"))
   expect(chat.sessionID).toBe("child")
 }
 
@@ -183,6 +184,6 @@ it("drops a stale arrow when the host no longer lists its destination", async ()
   old.click()
   await Promise.resolve()
   expect(chat.sessionID).toBe("source")
-  expect(api.watch).not.toHaveBeenCalledWith("child", -1)
+  expect(api.watch).not.toHaveBeenCalledWith("child", -1, "owner")
   expect(scrolled).not.toHaveBeenCalled()
 })

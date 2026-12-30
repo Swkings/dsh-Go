@@ -45,7 +45,7 @@ func TestLegacyReplyVersionsEngine(t *testing.T) {
 	}
 	send := func(id, request string) int64 {
 		t.Helper()
-		if err := s.Watch(id, -1); err != nil {
+		if err := s.Watch(id, -1, watchConnection(t, s)); err != nil {
 			t.Fatal(err)
 		}
 		seq := int64(-1)

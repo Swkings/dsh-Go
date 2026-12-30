@@ -122,6 +122,7 @@ export class Chat {
   private recent?: RemoteWorkspace
   private workspaceLabel = ""
   private workspacePending = false
+  private connection?: Promise<string>
   private watching = Promise.resolve()
   private followBottom = true
   private snapshot = Promise.resolve("")
@@ -518,20 +519,30 @@ export class Chat {
     this.bottom(true)
   }
 
+  bindConnection(connection?: Promise<string>) {
+    this.connection = connection
+    // A pending IPC call to the old Host must not block the new subscription.
+    this.watching = Promise.resolve()
+  }
+
   private watch(id: string) {
     // A new session may finish (or fail) its first follow while its options are
     // still being applied. Keep that result for the command waiting on it.
     this.settleSnapshot("")
     if (id) this.snapshot = new Promise(resolve => (this.firstSnapshot = resolve))
     this.status.textContent = id ? tr("正在同步对话…") : ""
+    const owner = this.connection
+    const current = () => owner === this.connection && id === this.active
     this.watching = this.watching
       .then(async () => {
-        if (id !== this.active) return
-        if (id) await api.watch(id, this.history.cursor)
-        else await api.unwatch()
+        const connection = await owner
+        if (!current()) return
+        if (!connection) throw new Error(tr("主机已断开，请重新连接。"))
+        if (id) await api.watch(id, this.history.cursor, connection)
+        else await api.unwatch(connection)
       })
       .catch(e => {
-        if (id === this.active) this.showError(errorText(e))
+        if (current()) this.showError(errorText(e))
       })
     return this.watching
   }

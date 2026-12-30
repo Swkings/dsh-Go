@@ -55,10 +55,41 @@ beforeEach(() => {
     emit = fn
   })
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root)
 })
 
 describe("会话同步", () => {
+  it("同名会话换机不等旧订阅，旧请求失败也不打断新会话", async () => {
+    let reject!: (error: Error) => void
+    api.watch.mockImplementationOnce(() => new Promise((_, fail) => (reject = fail)))
+    chat.open("same")
+    await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("same", -1, "owner"))
+    chat.open("")
+    chat.bindConnection(Promise.resolve("new"))
+    chat.open("same")
+    await vi.waitFor(() => expect(api.watch).toHaveBeenLastCalledWith("same", -1, "new"))
+    reject(new Error("old watch failed"))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(chat.root.textContent).not.toContain("old watch failed")
+    expect(api.unwatch).not.toHaveBeenCalled()
+    chat.open("")
+    await vi.waitFor(() => expect(api.unwatch).toHaveBeenCalledExactlyOnceWith("new"))
+  })
+
+  it("旧主机身份迟到时不重复订阅新主机的同名会话", async () => {
+    let finish!: (value: string) => void
+    chat.bindConnection(new Promise(resolve => (finish = resolve)))
+    chat.open("same")
+    await Promise.resolve()
+    chat.bindConnection(Promise.resolve("new"))
+    chat.resume()
+    await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("same", -1, "new"))
+    finish("old")
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(api.watch).toHaveBeenCalledOnce()
+  })
+
   it("主机快捷文本只写入当前草稿，换会话移除旧按钮并丢弃迟到更新", () => {
     chat.open("a")
     emit({ type: "snapshot", sessionId: "a", scope: "first" })
@@ -311,10 +342,10 @@ describe("会话同步", () => {
     type("第一条草稿")
     chat.open("b")
     type("第二条草稿")
-    await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("b", -1))
+    await vi.waitFor(() => expect(api.watch).toHaveBeenCalledWith("b", -1, "owner"))
     api.watch.mockClear()
     chat.resume()
-    await vi.waitFor(() => expect(api.watch).toHaveBeenCalledExactlyOnceWith("b", -1))
+    await vi.waitFor(() => expect(api.watch).toHaveBeenCalledExactlyOnceWith("b", -1, "owner"))
     expect(find<HTMLTextAreaElement>("textarea").value).toBe("第二条草稿")
     chat.open("a")
     expect(find<HTMLTextAreaElement>("textarea").value).toBe("第一条草稿")
@@ -643,7 +674,7 @@ it("keeps paged history and replaces only the overlapping suffix after a reconne
   await vi.waitFor(() => expect(chat.root.querySelectorAll(".message")).toHaveLength(3))
   type("draft")
   chat.resume()
-  await vi.waitFor(() => expect(api.watch).toHaveBeenLastCalledWith("a", 10))
+  await vi.waitFor(() => expect(api.watch).toHaveBeenLastCalledWith("a", 10, "owner"))
   expect(find(".history").inert).toBe(true)
   expect(find(".composer .primary").disabled).toBe(true)
   emit({

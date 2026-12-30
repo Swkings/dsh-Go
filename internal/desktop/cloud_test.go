@@ -107,7 +107,7 @@ func TestCloudEngine(t *testing.T) {
 	if err != nil || file["text"] != sample {
 		t.Fatal("workspaceFiles/read", err)
 	}
-	if err = s.Watch(id, -1); err != nil {
+	if err = s.Watch(id, -1, watchConnection(t, s)); err != nil {
 		t.Fatal("session/follow", err)
 	}
 	wait := func(kind string) dsh.Event {
@@ -147,7 +147,7 @@ func TestCloudEngine(t *testing.T) {
 	if err = s.Cancel(ctx, id); err != nil {
 		t.Fatal("session/cancel", err)
 	}
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	if connected.Target == "" {
 		t.Fatal("missing connection identity")
 	}
@@ -175,7 +175,7 @@ func TestCloudEngine(t *testing.T) {
 	if err != nil || again.Target != connected.Target || !again.DSH {
 		t.Fatal("reconnect failed", err)
 	}
-	if err := s.Watch(id, -1); err != nil {
+	if err := s.Watch(id, -1, watchConnection(t, s)); err != nil {
 		t.Fatal("resume chat", err)
 	}
 	wait("reset")
@@ -188,7 +188,7 @@ func TestCloudEngine(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("expected one prompt after reconnect, got %d", count)
 	}
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	logout, err := s.CloudLogout(ctx, state.User.DeviceID)
 	if err != nil || !logout.Disconnected || !logout.Revoked || !user.Revoked.Load() {
 		t.Fatal("device revocation", err)

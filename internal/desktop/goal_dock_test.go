@@ -84,7 +84,7 @@ func TestGoalDockEngine(t *testing.T) {
 		t.Fatal("isolated Host unavailable")
 	}
 	id, err := s.Create(ctx, t.TempDir(), "")
-	if err != nil || s.Watch(id, -1) != nil {
+	if err != nil || s.Watch(id, -1, watchConnection(t, s)) != nil {
 		t.Fatal("cannot watch session")
 	}
 	var scope string
@@ -148,7 +148,7 @@ func TestGoalDockEngine(t *testing.T) {
 		t.Fatal("editing changed the phase or round cap, or did not advance the goal")
 	}
 	ref["revision"] = updated.(obj)["revision"]
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	for next()["done"] != true {
 	}
 	if _, err := s.Tool(ctx, "goals/clear", obj{"agentId": id, "scope": scope, "ref": ref}); !errors.Is(err, errDisconnected) {

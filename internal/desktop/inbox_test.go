@@ -56,7 +56,7 @@ func TestInboxWatchLifetime(t *testing.T) {
 		t.Fatal("duplicate mutation accepted")
 	}
 	st.chat.write.Unlock()
-	s.Unwatch()
+	s.Unwatch(watchConnection(t, s))
 	if st.chat.ctx.Err() == nil {
 		t.Fatal("detached scope survived")
 	}

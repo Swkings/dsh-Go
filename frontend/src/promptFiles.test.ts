@@ -120,6 +120,7 @@ async function compose() {
     emit = fn
   })
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root)
   chat.open("s")
   emit({ type: "snapshot", sessionId: "s", scope: "scope", messages: [] })

@@ -324,6 +324,7 @@ it("retires open menus, pending inputs and read errors on host, conversation and
 
 it("keeps the active chooser on a temporary OS handoff but cancels it when leaving chat", async () => {
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.open("")
   choose(1)

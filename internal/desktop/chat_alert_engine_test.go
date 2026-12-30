@@ -94,7 +94,7 @@ func TestChatAlertServiceEngine(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("notification was not withdrawn")
 	}
-	if err := s.Watch(id, -1); err != nil {
+	if err := s.Watch(id, -1, connection); err != nil {
 		t.Fatal(err)
 	}
 	select {

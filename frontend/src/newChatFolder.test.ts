@@ -67,6 +67,7 @@ beforeEach(async () => {
     (id, title, pending) => chat.setWorkspace(id, title, pending),
   )
   chat = new Chat(id => list.select(id), () => void list.refresh(), vi.fn(), undefined, list.newChatFolder)
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(list.root, chat.root)
   list.reset(true)
   await chat.bindDrafts(true)

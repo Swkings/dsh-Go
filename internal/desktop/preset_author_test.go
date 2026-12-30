@@ -78,10 +78,10 @@ func TestPresetAuthorEngine(t *testing.T) {
 	if err != nil || len(sessions) != 1 || sessions[0].SessionID != id || sessions[0].Cwd != dir {
 		t.Fatal("lost creator workspace", err)
 	}
-	if err := s.Watch(id, 0); err != nil {
+	if err := s.Watch(id, 0, watchConnection(t, s)); err != nil {
 		t.Fatal(err)
 	}
-	defer s.Unwatch()
+	defer s.Unwatch(watchConnection(t, s))
 	wait := func(kind string) dsh.Event {
 		t.Helper()
 		for {

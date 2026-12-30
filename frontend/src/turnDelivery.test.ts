@@ -88,6 +88,7 @@ beforeEach(() => {
     emit = fn
   })
   chat = new Chat(vi.fn(), vi.fn(), vi.fn(), appCommand)
+  chat.bindConnection(Promise.resolve("owner"))
   const notice = document.createElement("div")
   notice.id = "notice"
   document.body.replaceChildren(notice, chat.root)

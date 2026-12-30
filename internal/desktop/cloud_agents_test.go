@@ -47,7 +47,7 @@ func TestCloudAgentsWithoutDSH(t *testing.T) {
 	if _, err := s.Sessions(ctx); !errors.Is(err, errDisconnected) {
 		t.Fatal("chat available without engine", err)
 	}
-	if err := s.Watch("any", -1); !errors.Is(err, errDisconnected) {
+	if err := s.Watch("any", -1, ""); !errors.Is(err, errDisconnected) {
 		t.Fatal("chat watch available without engine", err)
 	}
 	p, err := s.Agent(ctx, "paired-info", nil)

@@ -42,6 +42,7 @@ beforeEach(() => {
   service.ReleaseSharedDocument.mockResolvedValue(undefined)
   service.StageSharedDocument.mockResolvedValue("receipt")
   chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.replaceChildren(chat.root)
   chat.bindDrafts(true)
 })

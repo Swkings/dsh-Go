@@ -31,7 +31,7 @@ test("generated bindings preserve arguments and resolve out of order", async () 
   expect(Create.Array(Create.Any)([3])).toEqual([3])
   const data = "</script>\n测试😀"
   const first = DecodeReplay(data)
-  const second = Watch("conversation", 1)
+  const second = Watch("conversation", 1, "current")
   expect(first).toBeInstanceOf(CancellablePromise)
   expect(frames[0]).toEqual({
     id: expect.stringMatching(/^[a-f0-9]{32}$/),
@@ -39,7 +39,7 @@ test("generated bindings preserve arguments and resolve out of order", async () 
     args: [data],
   })
   expect(frames[1].id).not.toBe(frames[0].id)
-  expect(frames[1].args).toEqual(["conversation", 1])
+  expect(frames[1].args).toEqual(["conversation", 1, "current"])
   receive({ id: frames[1].id, result: null })
   receive({ id: frames[0].id, result: { title: data } })
   await expect(first).resolves.toEqual({ title: data })

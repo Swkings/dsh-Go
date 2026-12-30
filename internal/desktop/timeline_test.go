@@ -144,7 +144,7 @@ func TestTimelineProjectionEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.Watch(id, -1); err != nil {
+	if err = s.Watch(id, -1, watchConnection(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	scope := ""

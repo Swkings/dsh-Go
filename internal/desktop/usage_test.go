@@ -111,7 +111,7 @@ func TestUsageChatScope(t *testing.T) {
 	}
 	watch := func() string {
 		t.Helper()
-		if err := s.Watch("same", -1); err != nil {
+		if err := s.Watch("same", -1, watchConnection(t, s)); err != nil {
 			t.Fatal(err)
 		}
 		snapshot := next()

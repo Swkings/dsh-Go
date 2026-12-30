@@ -39,6 +39,7 @@ it("renders committed assistant fences, leaving drafts, users, tools and other M
     },
   )
   const chat = new Chat(vi.fn(), vi.fn(), vi.fn())
+  chat.bindConnection(Promise.resolve("owner"))
   document.body.append(chat.root)
   chat.open("a")
   const text = fence(metric)
