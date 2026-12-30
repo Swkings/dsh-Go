@@ -18,6 +18,7 @@ function fixedRecord(name: string): string {
     case 'ssh': return 'wails.ssh-profiles-v1';
     case 'cloud': return 'wails.remote-account-v1';
     case 'compact': return 'wails.chat-compactions-v1';
+    case 'backup': return 'wails.remote.session_backup.v1.key';
     default: return '';
   }
 }

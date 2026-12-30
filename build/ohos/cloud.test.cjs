@@ -1,4 +1,7 @@
 const assert = require("node:assert/strict")
+const {createCipheriv, randomBytes} = require("node:crypto")
+const fs = require("node:fs")
+const path = require("node:path")
 const {test} = require("node:test")
 
 module.exports = (drafts, {cloud, password}) => {
@@ -37,5 +40,40 @@ module.exports = (drafts, {cloud, password}) => {
     next.channel.close()
     const after = await document().call("CloudState")
     assert.ok(!after.user.deviceId && !after.connected && !after.retainedHost)
+  })
+
+  test("private backup catalog requires its own key and survives document replacement", async t => {
+    const {document, vault} = await drafts(t)
+    const filesDir = fs.mkdtempSync(path.join(process.env.HOME, "catalog-"))
+    const view = () => document(null, {filesDir})
+    const list = web => web.call("Backup", {action: "list"})
+    const keyName = "wails.remote.session_backup.v1.key"
+    await assert.rejects(list(document()), /backup\/storage/)
+    const first = view()
+    assert.deepEqual((await list(first)).backups, [])
+    assert.equal(await vault.read(keyName, () => {}), null)
+    const dir = path.join(filesDir, "session-backups")
+    fs.mkdirSync(dir)
+    const id = randomBytes(16).toString("hex")
+    const row = {id, formatVersion: 1, title: "Notes", createdAt: "2024-02-02T04:00:00Z",
+      source: {hostName: "Station", deviceId: "private-device"}, sessionId: "private-session"}
+    const key = randomBytes(32), nonce = randomBytes(12)
+    const cipher = createCipheriv("aes-256-gcm", key, nonce)
+    const body = cipher.update(JSON.stringify({version: 1, backups: [row], restores: []}))
+    const catalog = path.join(dir, "catalog.enc")
+    fs.writeFileSync(catalog, Buffer.concat([nonce, body, cipher.final(), cipher.getAuthTag()]))
+    await assert.rejects(list(first), /backup\/key-missing/)
+    await vault.write(keyName, key.toString("base64"), () => {})
+    const saved = await list(first)
+    assert.equal(saved.backups[0].title, "Notes")
+    assert.ok(!JSON.stringify(saved).includes("private-") && !saved.canImport && !saved.canExport)
+    await assert.rejects(first.call("Backup", {action: "delete", id}), /backup\/confirmation/)
+    first.channel.close()
+    const next = view()
+    assert.equal((await list(next)).backups[0].id, id)
+    await next.call("Backup", {action: "delete", id, confirmed: true})
+    next.channel.close()
+    assert.deepEqual((await list(view())).backups, [])
+    assert.ok(fs.existsSync(catalog))
   })
 }

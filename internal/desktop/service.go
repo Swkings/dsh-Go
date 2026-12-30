@@ -61,7 +61,8 @@ type Service struct {
 	cloud                account.Account
 	cloudSession         *remote.Session
 	compaction           compactions
-	backupMu             sync.Mutex
+	backupKey            vault.Store
+	storagePath          func() string
 	connectionGeneration uint64
 	promptFiles          map[string]*pendingFile
 	profile              *pendingProfile
@@ -94,6 +95,7 @@ type Platform struct {
 	Drafts, Computers, SSH vault.Store
 	CloudAccount           vault.Store
 	Compactions            vault.Store
+	BackupKey              vault.Store
 	CompanionLight         vault.Store
 	ForegroundNotes        vault.Store
 	PhoneSSH               bool
@@ -114,6 +116,7 @@ func New(emit func(string, any)) *Service {
 		Computers:       vault.Record("computers-v1"),
 		SSH:             vault.Record("ssh-profiles-v1"),
 		Compactions:     vault.Record("chat-compactions-v1"),
+		BackupKey:       vault.Record("remote.session_backup.v1.key"),
 		PhoneSSH:        mobilePlatform,
 		Recorder:        mobile.SpeechRecorder(),
 	})
@@ -122,26 +125,31 @@ func New(emit func(string, any)) *Service {
 }
 
 func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Platform) *Service {
+	if mobilePlatform {
+		platform.StoragePath = application.Mobile.StoragePath
+	}
 	s := &Service{
-		emit:       emit,
-		engine:     engine,
-		exportFile: platform.ExportFile,
-		openDoc:    mobile.DocumentViewer(),
-		recorder:   platform.Recorder,
-		widget:     mobile.WidgetUpdater(),
-		tavern:     tavern.Library{StoragePath: platform.StoragePath},
-		imports:    tavernImports{pick: platform.TavernPicker},
-		readPrefs:  platform.PreferencesPicker,
-		porch:      newPorch(),
-		drafts:     drafts{store: platform.Drafts},
-		light:      companionLight{store: platform.CompanionLight},
-		notes:      foregroundNotes{store: platform.ForegroundNotes},
-		cloud:      account.Account{Store: platform.CloudAccount},
-		compaction: compactions{store: platform.Compactions},
-		computers:  platform.Computers,
-		sshStore:   platform.SSH,
-		phoneSSH:   platform.PhoneSSH,
-		streams:    make(map[string]*stream),
+		emit:        emit,
+		engine:      engine,
+		exportFile:  platform.ExportFile,
+		openDoc:     mobile.DocumentViewer(),
+		recorder:    platform.Recorder,
+		widget:      mobile.WidgetUpdater(),
+		tavern:      tavern.Library{StoragePath: platform.StoragePath},
+		imports:     tavernImports{pick: platform.TavernPicker},
+		readPrefs:   platform.PreferencesPicker,
+		porch:       newPorch(),
+		drafts:      drafts{store: platform.Drafts},
+		light:       companionLight{store: platform.CompanionLight},
+		notes:       foregroundNotes{store: platform.ForegroundNotes},
+		cloud:       account.Account{Store: platform.CloudAccount},
+		compaction:  compactions{store: platform.Compactions},
+		backupKey:   platform.BackupKey,
+		storagePath: platform.StoragePath,
+		computers:   platform.Computers,
+		sshStore:    platform.SSH,
+		phoneSSH:    platform.PhoneSSH,
+		streams:     make(map[string]*stream),
 	}
 	s.replay.OnUnload = s.unloadSharePage
 	s.voice.post, s.voice.unbind = mobile.BindVoiceCall(s.onVoiceEvent)
@@ -151,7 +159,6 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 	if mobilePlatform {
 		s.alerts = newChatAlerts(emit)
 		s.exportFile = mobile.ExportFile
-		s.tavern.StoragePath = application.Mobile.StoragePath
 	} else if cmd := platform.ChatAlerts; cmd != nil {
 		s.alerts = &chatAlerts{
 			emit: emit, post: cmd.Post, dismiss: cmd.Dismiss, clearAll: cmd.Clear,

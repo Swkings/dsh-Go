@@ -6,34 +6,37 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
+	"sync"
 
 	"github.com/Swkings/dsh-Go/internal/remote/transfer"
 	"github.com/Swkings/dsh-Go/internal/remote/wire"
 	"github.com/Swkings/dsh-Go/internal/vault"
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-func openBackups() (*transfer.Store, error) {
+// A replacement ArkWeb document has a new service while its predecessor
+// may still be finishing a restore. Both use the same on-disk catalog.
+var backupMu sync.Mutex
+
+func (s *Service) openBackups() (*transfer.Store, error) {
 	var root string
-	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
-		root = application.Mobile.StoragePath()
+	if s.storagePath != nil {
+		root = s.storagePath()
 	} else if dir, err := os.UserConfigDir(); err == nil {
 		root = filepath.Join(dir, "dsh-go")
 	}
-	if root == "" {
+	if root == "" || s.backupKey == nil {
 		return nil, transfer.ErrStorage
 	}
-	return transfer.Open(filepath.Join(root, "session-backups"), vault.Record("remote.session_backup.v1.key"))
+	return transfer.Open(filepath.Join(root, "session-backups"), s.backupKey)
 }
 
 // Backup returns metadata only. Raw snapshots, batch IDs and key material stay in Go.
 func (s *Service) Backup(ctx context.Context, command map[string]any) (map[string]any, error) {
-	if !s.backupMu.TryLock() {
+	if !backupMu.TryLock() {
 		return nil, errors.New("backup/busy")
 	}
-	defer s.backupMu.Unlock()
-	store, err := openBackups()
+	defer backupMu.Unlock()
+	store, err := s.openBackups()
 	if err != nil {
 		return nil, backupError(err)
 	}

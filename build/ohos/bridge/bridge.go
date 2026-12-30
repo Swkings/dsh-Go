@@ -37,17 +37,17 @@ type event struct {
 }
 
 type bridge struct {
-	alerts     *alertChannel
-	service    *desktop.Service
-	bindings   *application.Bindings
-	mu         sync.Mutex
-	emit       func([]byte)
-	native     func([]byte)
-	retire     context.CancelFunc
-	receipts   map[string]chan string
-	pending    map[string]context.CancelFunc
-	calls      sync.WaitGroup
-	tavernBase atomic.Pointer[string]
+	alerts   *alertChannel
+	service  *desktop.Service
+	bindings *application.Bindings
+	mu       sync.Mutex
+	emit     func([]byte)
+	native   func([]byte)
+	retire   context.CancelFunc
+	receipts map[string]chan string
+	pending  map[string]context.CancelFunc
+	calls    sync.WaitGroup
+	filesDir atomic.Pointer[string]
 }
 
 // Wails uses the process-wide application for its binding logger. Connections,
@@ -84,13 +84,14 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 		SSH:               nativeStore{ctx, b, "ssh"},
 		CloudAccount:      nativeStore{ctx, b, "cloud"},
 		Compactions:       nativeStore{ctx, b, "compact"},
+		BackupKey:         nativeStore{ctx, b, "backup"},
 		PhoneSSH:          true,
 		ExportFile:        b.exporter(ctx),
 		Recorder:          b.recorder(ctx),
 		TavernPicker:      b.pickTavern,
 		PreferencesPicker: b.pickPreferences,
 		StoragePath: func() string {
-			if base := b.tavernBase.Load(); base != nil && ctx.Err() == nil {
+			if base := b.filesDir.Load(); base != nil && ctx.Err() == nil {
 				return *base
 			}
 			return ""
@@ -132,7 +133,7 @@ func permitted(name string, args []json.RawMessage) bool {
 	case "CloudState", "CloudHosts":
 		return len(args) == 0
 	case "CloudProviders", "CloudAwaitQR", "CloudRefresh", "CloudLogout", "CloudPollPairing",
-		"CloudCancelPairing", "WatchCloud", "ReconnectCloud":
+		"CloudCancelPairing", "WatchCloud", "ReconnectCloud", "Backup":
 		return len(args) == 1
 	case "CloudForgetHost", "CloudRemoveHost", "CloudClaimPairing", "ConnectCloud":
 		return len(args) == 2
@@ -281,8 +282,11 @@ func (b *bridge) invoke(ctx context.Context, r request) response {
 		return reply
 	}
 	isTavern := strings.HasPrefix(method.Name, "Tavern")
-	if isTavern && !b.prepareTavern(ctx) {
-		reply.Error = "tavern/storage"
+	if (isTavern || method.Name == "Backup") && !b.prepareStorage(ctx) {
+		reply.Error = "backup/storage"
+		if isTavern {
+			reply.Error = "tavern/storage"
+		}
 		return reply
 	}
 	value, err := method.Call(ctx, r.Args)

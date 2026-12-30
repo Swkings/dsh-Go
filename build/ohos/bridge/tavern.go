@@ -22,13 +22,13 @@ func (b *bridge) privateDir(ctx context.Context, action string) string {
 
 // Library operations can hold a lock while reading StoragePath. Resolve the
 // private directory before entering the binding, never inside that callback.
-func (b *bridge) prepareTavern(ctx context.Context) bool {
-	if b.tavernBase.Load() == nil {
+func (b *bridge) prepareStorage(ctx context.Context) bool {
+	if b.filesDir.Load() == nil {
 		base := b.privateDir(ctx, "import.base")
 		if base == "" {
 			return false
 		}
-		b.tavernBase.CompareAndSwap(nil, &base)
+		b.filesDir.CompareAndSwap(nil, &base)
 	}
 	return ctx.Err() == nil
 }
