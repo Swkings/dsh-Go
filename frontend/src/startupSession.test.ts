@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
   createNewChat: vi.fn(),
 }))
 const events = vi.hoisted(() => new Map<string, (data: unknown) => unknown>())
+const ios = vi.hoisted(() => vi.fn(() => false))
 const alerts = vi.hoisted(() => ({
   TakeChatAlertClick: vi.fn(async () => ""),
   ResolveChatAlert: vi.fn(async () => "another"),
@@ -45,7 +46,7 @@ vi.mock("./api", async original => ({
 }))
 vi.mock("@wailsio/runtime", async () => ({
   ...(await import("./ohos")),
-  System: { IsMobile: () => true, IsAndroid: () => true },
+  System: { IsMobile: () => true, IsAndroid: () => !ios(), IsIOS: ios },
   Events: {
     On(name: string, listener: (data: unknown) => unknown) {
       events.set(name, listener)
@@ -87,6 +88,7 @@ async function connect() {
 beforeEach(async () => {
   vi.resetModules()
   vi.clearAllMocks()
+  ios.mockReturnValue(false)
   feeds.clear()
   events.clear()
   api.pendingReplay.mockResolvedValue("")
@@ -119,7 +121,8 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it("通知冷启动等待手动连接并优先于恢复上次会话", async () => {
+it.each(["Android", "iOS"])("%s 通知冷启动等待手动连接并优先于恢复上次会话", async platform => {
+  ios.mockReturnValue(platform === "iOS")
   alerts.TakeChatAlertClick.mockResolvedValueOnce("tap")
   await import("./main")
   expect(alerts.ResolveChatAlert).not.toHaveBeenCalled()

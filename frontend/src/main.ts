@@ -442,7 +442,7 @@ document.addEventListener("visibilitychange", () => {
 })
 const android = mobile && !ohos && System.IsAndroid()
 let latestPetTap = 0
-if (android) {
+if (mobile && !ohos) {
   alerts = watchChatAlerts({
     viewed: () => chat.root.hidden ? "" : chat.sessionID,
     busy: () => switching,
@@ -457,6 +457,8 @@ if (android) {
       openSession(id)
     },
   })
+}
+if (android) {
   Events.On("pet:computer", async ({ data }) => {
     if (!canChat || switching) return
     startup.cancel()
