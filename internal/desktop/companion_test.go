@@ -29,6 +29,12 @@ func TestCompanionConnection(t *testing.T) {
 			switch r.URL.Path {
 			case "/dsh-go/v1/companion":
 				io.WriteString(w, `{"storeId":"same","revision":1,"state":{},"capabilities":{"memories":true}}`)
+			case "/dsh-go/v1/companion/tasks":
+				query := r.URL.Query()
+				if r.Method != http.MethodGet || len(query) != 2 || query.Get("hostStoreId") != "tasks" || query.Get("cursor") != "page+2/=" {
+					t.Error("unexpected task store, cursor or leaked connection")
+				}
+				io.WriteString(w, `{"v":1,"hostStoreId":"tasks","tasks":[],"nextCursor":null}`)
 			case "/dsh-go/v1/companion/memories/clear":
 				writes.Add(1)
 				var args map[string]any
@@ -59,7 +65,9 @@ func TestCompanionConnection(t *testing.T) {
 	}
 	old, current := open(), open()
 	params := map[string]any{"connection": old, "storeId": "same", "expectedRevision": 1}
-	for _, op := range []string{"remember", "context", "clear", "forget", "memories", "interact", "rooms", "createRoom", "openRoom"} {
+	for _, op := range []string{"remember", "context", "clear", "forget", "memories", "interact", "rooms", "createRoom", "openRoom",
+		"taskCapabilities", "tasks", "task", "taskFolder", "taskInput", "createTask", "cancelTask", "amendTask",
+		"taskSource", "taskArtifact", "taskWorkbook", "exportTaskWorkbook"} {
 		if _, err := s.Companion(ctx, op, params); !errors.Is(err, companionChanged) {
 			t.Error("stale action accepted", op)
 		}
@@ -70,6 +78,10 @@ func TestCompanionConnection(t *testing.T) {
 	params["connection"] = current
 	if _, err := s.Companion(ctx, "clear", params); err != nil || params["connection"] != current || writes.Load() != 1 {
 		t.Fatal("wrong host, replay or mutated request", err)
+	}
+	page, err := s.Companion(ctx, "tasks", map[string]any{"connection": current, "hostStoreId": "tasks", "cursor": "page+2/="})
+	if err != nil || page.(map[string]any)["hostStoreId"] != "tasks" {
+		t.Fatal("lost Host task page", err)
 	}
 }
 

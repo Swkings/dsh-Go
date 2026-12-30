@@ -33,6 +33,14 @@ func companionBridge(t *testing.T, native bool) (*bridge, chan []byte, chan []by
 			io.WriteString(w, `{"storeId":"private","revision":7,"asOf":1000,"state":{"activity":"play","activityUntil":4500,"thought":"private"},"widgetError":"private"}`)
 		case "/dsh-go/v1/companion/export":
 			io.WriteString(w, `{"storeId":"private","revision":7,"schema":"dsh-go/companion-export","memories":[{"text":"private"}]}`)
+		case "/dsh-go/v1/companion/tasks/capabilities":
+			io.WriteString(w, `{"v":1,"hostStoreId":"tasks","durableAcceptance":true,"kinds":["host.find_draft"],"afterExit":["continue"],"sourceRead":true,"artifactRead":false,"pauseBehavior":"waiting"}`)
+		case "/dsh-go/v1/companion/tasks/one/sources/ref":
+			query := r.URL.Query()
+			if r.Method != "GET" || len(query) != 2 || query.Get("hostStoreId") != "tasks" || query.Get("hostExecutionId") != "run" {
+				t.Error("wrong source identity")
+			}
+			io.WriteString(w, `{"v":1,"hostStoreId":"tasks","taskId":"one","hostExecutionId":"run","taskRev":1,"sourceRef":"ref","stepKey":"readInputs","relativePath":"a.txt","version":"old","mediaType":"text/plain","status":"available","content":"原文","reason":null}`)
 		default:
 			t.Error("unexpected host endpoint")
 		}
@@ -125,6 +133,26 @@ func TestCompanionWithoutNative(t *testing.T) {
 	doc, _ := reply.Result.(map[string]any)
 	if reply.Error != "" || doc["revision"] != 7.0 || doc["widgetError"] != nil {
 		t.Fatal("native support required for reading state")
+	}
+}
+
+func TestCompanionTaskSource(t *testing.T) {
+	b, requests, replies, _ := companionBridge(t, true)
+	generation, _ := b.service.PromptConnection()
+	params := map[string]any{"connection": generation}
+	b.send(message(t, b, "Companion", "taskCapabilities", params))
+	reply := companionFrame[response](t, replies)
+	capabilities, _ := reply.Result.(map[string]any)
+	if reply.Error != "" || capabilities["sourceRead"] != true {
+		t.Fatal("task capabilities unavailable", reply.Error)
+	}
+	params["hostStoreId"] = capabilities["hostStoreId"]
+	params["taskId"], params["hostExecutionId"], params["sourceRef"] = "one", "run", "ref"
+	b.send(message(t, b, "Companion", "taskSource", params))
+	reply = companionFrame[response](t, replies)
+	source, _ := reply.Result.(map[string]any)
+	if reply.Error != "" || source["content"] != "原文" || len(requests) != 0 {
+		t.Fatal("task source was lost or forwarded to the widget", reply.Error)
 	}
 }
 

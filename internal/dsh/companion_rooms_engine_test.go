@@ -12,10 +12,15 @@ import (
 
 // Load the complete bridge preset from the repository, as the runtime overlay
 // does, without installing a plugin into the user's DSH profile.
-func TestCompanionRoomsEngine(t *testing.T) {
+func companionEngine(t *testing.T, tasks bool) *Client {
+	t.Helper()
 	prefix := os.Getenv("COMPANION_DSH_PREFIX")
 	if prefix == "" {
 		t.Skip("COMPANION_DSH_PREFIX is unset, full companion Host not run")
+	}
+	prefix, err := filepath.Abs(prefix)
+	if err != nil {
+		t.Fatal(err)
 	}
 	t.Setenv("DSH_PREFIX", prefix)
 	bridge, err := filepath.Abs("../../runtime/bridge/dsh-go-bridge")
@@ -25,6 +30,21 @@ func TestCompanionRoomsEngine(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(bridge, "cordis.patch.yml"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if tasks {
+		// Task modules resolve zod and Temporal from the Host installation.
+		// Leave both the source tree and the shared engine prefix untouched.
+		stage := t.TempDir()
+		if err := os.Symlink(filepath.Join(prefix, "node_modules"), filepath.Join(stage, "node_modules")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(bridge, "package.json"), filepath.Join(stage, "package.json")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.CopyFS(filepath.Join(stage, "lib"), os.DirFS(filepath.Join(bridge, "lib"))); err != nil {
+			t.Fatal(err)
+		}
+		bridge = stage
 	}
 	patch := strings.NewReplacer(
 		"name: dsh-go-bridge\n", "name: "+strconv.Quote(filepath.Join(bridge, "lib", "index.js"))+"\n",
@@ -40,7 +60,13 @@ func TestCompanionRoomsEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	t.Cleanup(c.Close)
+	return c
+}
+
+func TestCompanionRoomsEngine(t *testing.T) {
+	c := companionEngine(t, false)
+	ctx := t.Context()
 	run := func(op string, body object) object {
 		t.Helper()
 		result, err := c.Companion(ctx, op, body)
