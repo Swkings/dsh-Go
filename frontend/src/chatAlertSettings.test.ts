@@ -5,9 +5,10 @@ import { readChatAlertPrefs, showChatAlertSettings } from "./chatAlertSettings"
 import { applyLanguage, languages, tr } from "./i18n"
 import { Navigation } from "./navigation"
 
-const android = vi.hoisted(() => vi.fn())
+const mobile = vi.hoisted(() => vi.fn())
+const ios = vi.hoisted(() => vi.fn())
 const permission = vi.hoisted(() => vi.fn())
-vi.mock("@wailsio/runtime", () => ({ System: { IsAndroid: android } }))
+vi.mock("@wailsio/runtime", () => ({ System: { IsMobile: mobile, IsIOS: ios } }))
 vi.mock("../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => ({ ChatAlertPermission: permission }))
 
 const defaults = { enabled: true, completed: true, failed: true, approval: true, question: true }
@@ -15,7 +16,8 @@ let events: AbortController
 beforeEach(() => {
   events = new AbortController()
   permission.mockReset().mockResolvedValue("granted")
-  android.mockReturnValue(true)
+  mobile.mockReturnValue(true)
+  ios.mockReturnValue(false)
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn() }))
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
@@ -31,6 +33,7 @@ afterEach(async () => {
   for (const dialog of document.querySelectorAll("dialog")) dialog.close()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   await applyLanguage("zh")
   localStorage.clear()
 })
@@ -129,26 +132,60 @@ it("过期的权限查询不能覆盖新结果，读取失败不显示原生错�
   expect(request.hidden).toBe(true)
 })
 
-it("仅在 Android 的个性化区显示六语离线入口，切换页面时关闭", async () => {
+function navigation() {
   const open = vi.fn()
   const tools = [{ id: "replay", group: tr("个性化"), icon: FileClock, label: "Replay", mount: vi.fn() }]
   const nav = new Navigation(tools, document.createElement("section"), open, vi.fn(), vi.fn(), true)
-  const entry = () =>
-    [...document.querySelectorAll<HTMLButtonElement>(".tool-grid button")].find(b => b.textContent === tr("对话通知"))
-  android.mockReturnValueOnce(false)
-  nav.allTools()
-  expect(entry()).toBeUndefined()
-  document.querySelector("dialog")!.close()
-  expect(permission).not.toHaveBeenCalled()
-  for (const code of Object.keys(languages)) {
-    await applyLanguage(code)
+  const entry = () => {
     tools[0].group = tr("个性化")
     nav.allTools()
+    return [...document.querySelectorAll<HTMLButtonElement>(".tool-grid button")].find(b => b.textContent === tr("对话通知"))
+  }
+  return { open, nav, entry }
+}
+
+it("桌面和鸿蒙不显示对话通知入口，也不查询权限", () => {
+  const { nav, entry } = navigation()
+  mobile.mockReturnValueOnce(false)
+  expect(entry()).toBeUndefined()
+  document.querySelector("dialog")!.close()
+  vi.stubEnv("MODE", "ohos")
+  expect(entry()).toBeUndefined()
+  expect(permission).not.toHaveBeenCalled()
+  nav.destroy()
+})
+
+it.each(["Android", "iOS"])("%s 六语离线入口显示本系统权限提示，切换页面时关闭", async platform => {
+  const { open, nav, entry } = navigation()
+  ios.mockReturnValue(platform === "iOS")
+  const other = platform === "iOS" ? "Android" : "iOS"
+  for (const code of Object.keys(languages)) {
+    await applyLanguage(code)
+    permission.mockClear().mockResolvedValueOnce("denied").mockResolvedValueOnce("pending").mockResolvedValueOnce("disabled")
     entry()!.click()
-    const { dialog, kinds } = settings(document.querySelector(".chat-alert-settings")!)
+    const { dialog, kinds, status, refresh, request } = settings(document.querySelector(".chat-alert-settings")!)
     expect(dialog.getAttribute("aria-label")).toBe(tr("对话通知"))
     expect(kinds[2].textContent).toContain(tr("等你确认"))
     expect(kinds[3].textContent).toContain(tr("向你提问"))
+    if (platform === "iOS") expect(dialog.querySelector(":scope > small")?.textContent).toContain("iOS")
+
+    async function checkStatus() {
+      await vi.waitFor(() => expect(refresh.disabled).toBe(false), { interval: 1 })
+      expect(status.textContent).toContain(platform)
+      expect(dialog.textContent).not.toContain(other)
+    }
+    await checkStatus()
+    expect(request.hidden).toBe(false)
+    request.click()
+    await checkStatus()
+    expect(request.hidden).toBe(true)
+    window.dispatchEvent(new Event("focus"))
+    await checkStatus()
+    expect(request.hidden).toBe(true)
+    refresh.click()
+    await checkStatus()
+    expect(status.textContent).toBe(tr("{0} 已允许通知。", platform))
+    expect(permission.mock.calls).toEqual([[false], [true], [false], [false]])
     nav.select("chat")
     expect(dialog.open).toBe(false)
   }

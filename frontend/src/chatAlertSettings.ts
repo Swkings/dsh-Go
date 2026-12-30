@@ -1,6 +1,7 @@
+import { System } from "@wailsio/runtime"
 import { ChatAlertPermission } from "../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { chatPreference, readChatPreference } from "./chatPreference"
-import { tr, translatedLabels } from "./i18n"
+import { tr } from "./i18n"
 import { button, el, modal } from "./ui"
 import "./chatAlertSettings.css"
 
@@ -16,15 +17,16 @@ export function readChatAlertPrefs() {
   }
 }
 
-const permissions = translatedLabels({
-  granted: "Android 已允许通知。",
-  denied: "尚未获得通知权限。申请时可能跳转到系统设置，也可在 Android 设置中手动开启 DSH Go 的通知。",
-  disabled: "系统通知已关闭，请在 Android 设置中开启 DSH Go 的通知。",
-  pending: "正在等待系统确认通知权限。",
-  unsupported: "此设备不支持对话通知。",
-})
-
 export function showChatAlertSettings() {
+  const platform = System.IsIOS() ? "iOS" : "Android"
+  const pending = tr("正在等待 {0} 确认通知权限。", platform)
+  const permissions = new Map([
+    ["granted", tr("{0} 已允许通知。", platform)],
+    ["denied", tr("尚未获得通知权限。申请时可能跳转到系统设置，也可在 {0} 设置中手动开启 DSH Go 的通知。", platform)],
+    ["disabled", tr("系统通知已关闭，请在 {0} 设置中开启 DSH Go 的通知。", platform)],
+    ["pending", pending],
+    ["unsupported", tr("此设备不支持对话通知。")],
+  ])
   const dialog = modal(tr("对话通知"))
   dialog.className = "chat-alert-settings"
   const permission = el("section")
@@ -54,16 +56,20 @@ export function showChatAlertSettings() {
     permission.hidden = !on
   }
   enable(enabled.getAttribute("aria-checked") === "true")
-  dialog.append(enabled, ...kinds, el("small", "", tr("接收远程主机提醒，需保持 App 运行且在线")), permission)
+  const requirement =
+    platform === "iOS"
+      ? tr("接收远程主机提醒时请保持应用在前台。切到后台后，iOS 可能会暂停连接。")
+      : tr("接收远程主机提醒，需保持 App 运行且在线")
+  dialog.append(enabled, ...kinds, el("small", "", requirement), permission)
 
-  // Returning from the Android prompt can start a fresh read before the request resolves.
+  // Returning from system settings can start a fresh read before the request resolves.
   let latest = 0
   async function check(ask: boolean) {
     if (!dialog.open || document.hidden || (ask && (permission.hidden || request.hidden))) return
     const visit = ++latest
     request.hidden = refresh.disabled = true
     status.className = "muted"
-    status.textContent = ask ? permissions.pending : tr("正在读取…")
+    status.textContent = ask ? pending : tr("正在读取…")
     let result: string
     try {
       result = await ChatAlertPermission(ask)
@@ -73,8 +79,9 @@ export function showChatAlertSettings() {
     if (!dialog.open || latest !== visit) return
     request.hidden = result !== "denied"
     refresh.disabled = false
-    status.textContent = permissions[result] ?? tr("无法确认通知权限，请刷新状态。")
-    if (!permissions[result]) status.className = "problem"
+    const message = permissions.get(result)
+    status.textContent = message ?? tr("无法确认通知权限，请刷新状态。")
+    if (!message) status.className = "problem"
   }
 
   const lifetime = new AbortController()
