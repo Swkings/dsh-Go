@@ -78,6 +78,25 @@ func TestChatAlertPrivateRoute(t *testing.T) {
 		b.service.TakeChatAlertClick() != "" || len(requests) != 0 {
 		t.Fatal("warm tap must wake only the active page, once")
 	}
+	for _, action := range []string{"live.running", "live.approval", "live.question", "live.clear"} {
+		want := payload.alertRoute
+		if action == "live.clear" {
+			want = alertRoute{}
+		}
+		go func() {
+			_, err := b.alerts.command(action, want.Key, false)
+			done <- err
+		}()
+		cmd := companionFrame[command](t, requests)
+		var progress struct {
+			alertRoute
+			Option bool
+		}
+		if cmd.Action != "alert."+action || cmd.Value == nil || json.Unmarshal([]byte(*cmd.Value), &progress) != nil ||
+			progress.alertRoute != want || progress.Option || !b.complete(receipt(cmd, "ok")) || <-done != nil {
+			t.Fatal("progress must use the same signed route and clear without a target", action)
+		}
+	}
 	b.close()
 	if b.complete(tap) {
 		t.Fatal("retired document accepted tap")

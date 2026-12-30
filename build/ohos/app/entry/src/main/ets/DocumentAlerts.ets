@@ -7,6 +7,7 @@ import type { BusinessError } from '@ohos.base';
 
 const ACTION = 'dsh.go.CHAT_ALERT';
 const LABEL = 'dsh-go.chat:';
+const PROGRESS = LABEL + 'live';
 const SLOT = notificationManager.SlotType.SERVICE_INFORMATION;
 // NotificationFlagStatus.TYPE_CLOSE is declared on NotificationRequest but
 // not exported by the public notificationManager module.
@@ -112,15 +113,15 @@ export class DocumentAlerts {
     }
   }
 
-  private static async clear(): Promise<string> {
+  private static async clear(progressOnly: boolean = false): Promise<string> {
     try {
       const active = await notificationManager.getActiveNotifications();
       let state = 'ok';
       for (const item of active) {
-        if (item.id === 0 && item.label?.startsWith(LABEL) && valid(item.label.slice(LABEL.length))) {
-          const result = await DocumentAlerts.withdraw(item.label);
-          if (result !== 'ok') state = result;
-        }
+        if (item.id !== 0 || !item.label?.startsWith(LABEL)) continue;
+        if (item.label !== PROGRESS && (progressOnly || !valid(item.label.slice(LABEL.length)))) continue;
+        const result = await DocumentAlerts.withdraw(item.label);
+        if (result !== 'ok') state = result;
       }
       return state;
     } catch (error) {
@@ -180,11 +181,22 @@ export class DocumentAlerts {
       const command = JSON.parse(raw) as AlertRequest;
       if (DocumentAlerts.owner !== this) return { state: 'failed' };
       if (action === 'permission') return { state: await this.permission(command.option === true) };
-      if (action === 'clear') return { state: await DocumentAlerts.clear() };
+      if (action === 'clear' || action === 'live.clear') {
+        return { state: await DocumentAlerts.clear(action === 'live.clear') };
+      }
       if (!valid(command.key)) return { state: 'failed' };
-      const label = LABEL + command.key;
-      if (action === 'dismiss') return { state: await DocumentAlerts.withdraw(label) };
-      if (!['approval', 'question', 'completed', 'stopped', 'failed'].includes(action) || !valid(command.proof)) return { state: 'failed' };
+      if (action === 'dismiss') return { state: await DocumentAlerts.withdraw(LABEL + command.key) };
+      if (!valid(command.proof)) return { state: 'failed' };
+      // Progress replaces a single ordinary notification, independent of
+      // completed turns or prompts for the same conversation.
+      const progress = ['live.running', 'live.approval', 'live.question'].includes(action);
+      const label = progress ? PROGRESS : LABEL + command.key;
+      let resource = 'chat_alert_' + action;
+      if (progress) {
+        resource = action === 'live.running' ? 'chat_progress_running' : 'chat_progress_waiting';
+      } else if (!['approval', 'question', 'completed', 'stopped', 'failed'].includes(action)) {
+        return { state: 'failed' };
+      }
       const state = await this.permission(false);
       if (state !== 'granted') return { state: state };
       const info = this.context.abilityInfo;
@@ -194,7 +206,7 @@ export class DocumentAlerts {
           parameters: { chatAlertKey: command.key, chatAlertProof: command.proof } }],
         requestCode: 0, actionType: wantAgent.OperationType.START_ABILITY, actionFlags: [wantAgent.WantAgentFlags.CONSTANT_FLAG]
       });
-      const text = this.context.resourceManager.getStringByNameSync('chat_alert_' + action);
+      const text = this.context.resourceManager.getStringByNameSync(resource);
       const notice: notificationManager.NotificationRequest = {
         id: 0, label: label, notificationSlotType: SLOT, tapDismissed: true, isAlertOnce: true, wantAgent: agent,
         content: { notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,

@@ -103,6 +103,45 @@ test("posts expose generic summaries, an immutable review route and no approval 
   assert.deepEqual(published, [])
 })
 
+test("one ordinary progress entry moves between signed targets, leaving normal prompts alone", async () => {
+  const {manager, alerts, Alerts, cancelled, execute} = fixture()
+  manager.enabled = true
+  const active = new Map()
+  const taps = []
+  alerts.attach(raw => { taps.push(JSON.parse(raw).chatAlertClick.key); return true })
+  manager.getActiveNotifications = async () => [...active.values(), {id: 0, label: "other"}, {id: 5, label}]
+  manager.publish = async notice => active.set(notice.label, notice)
+  manager.cancel = async (id, tag) => { cancelled.push([id, tag]); active.delete(tag) }
+  assert.equal(await execute("approval"), "ok")
+  const progress = "dsh-go.chat:live"
+  for (const [action, digit, text] of [
+    ["live.running", "a", "running"], ["live.approval", "b", "waiting"], ["live.question", "c", "waiting"],
+  ]) {
+    const target = digit.repeat(64)
+    assert.equal(await send(alerts, action, {key: target, proof: "f".repeat(64), option: false}), "ok")
+    assert.deepEqual([...active.keys()], [label, progress])
+    const item = active.get(progress)
+    assert.equal(item.id, 0)
+    assert.equal(item.isAlertOnce, true)
+    assert.equal(item.actionButtons, undefined)
+    assert.equal(item.content.normal.text, "chat_progress_" + text)
+    assert.equal(item.notificationSlotType, manager.SlotType.SERVICE_INFORMATION)
+    assert.equal(Alerts.receive(item.wantAgent.wants[0]), true)
+    assert.equal(taps.pop(), target)
+  }
+  assert.equal(await execute("live.completed"), "failed")
+  assert.equal(await send(alerts, "live.clear", {}), "ok")
+  assert.equal(await send(alerts, "live.clear", {}), "ok")
+  assert.deepEqual(cancelled, [[0, progress]])
+  assert.deepEqual([...active.keys()], [label])
+  assert.equal(await execute("live.running", false, false), "ok")
+  assert.deepEqual([...active.keys()], [label])
+  assert.equal(await execute("live.question"), "ok")
+  assert.equal(await send(alerts, "clear", {}), "ok")
+  assert.deepEqual(cancelled.slice(2), [[0, label], [0, progress]])
+  assert.equal(active.size, 0)
+})
+
 test("a timed out post is withdrawn before its label is reused", async () => {
   const {manager, alerts, execute} = fixture()
   manager.enabled = true

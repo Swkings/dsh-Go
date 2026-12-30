@@ -120,6 +120,9 @@ def stage_resources(original, main):
         for kind in ("Approval", "Question", "Done", "Stopped", "Failed"):
             name = "completed" if kind == "Done" else kind.lower()
             data["string"].append({"name": "chat_alert_" + name, "value": public["stateAlertPublic" + kind]})
+        live = json.loads((ROOT / f"app/lib/l10n/parts/live_{lang}.arb").read_bytes())
+        for kind in ("Running", "Waiting"):
+            data["string"].append({"name": "chat_progress_" + kind.lower(), "value": live["livePublic" + kind]})
         write_json(target, data)
 
 
