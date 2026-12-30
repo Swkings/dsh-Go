@@ -776,15 +776,29 @@ export const tavern: Tool = {
       error.textContent = ""
       delete selected.scriptReply
       delete selected.scriptSent
-      const turn = startTurn(transcript, owner, selected, target, text, speaker.value, models, mode === "continue")
+      const groupListener = target ? undefined : listener.groupTurn(selected)
+      const turn = startTurn(
+        transcript,
+        owner,
+        selected,
+        target,
+        text,
+        speaker.value,
+        models,
+        mode === "continue",
+        groupListener?.id,
+      )
       let stopped: Promise<void> | undefined
       cancel = () => {
+        if (groupListener) listener.stop()
         stopped ??= Promise.resolve(turn.call.cancel())
       }
       try {
         const saved = await turn.call
         stop.hidden = true
-        chat = await listener.deliver(owner.id, selected, saved)
+        if (disposed || chat !== selected) return
+        chat =
+          "results" in saved ? groupListener!.finish(saved) : await listener.deliver(owner.id, selected, saved)
         if (!target && !next) message.value = ""
         if (
           selected.group &&

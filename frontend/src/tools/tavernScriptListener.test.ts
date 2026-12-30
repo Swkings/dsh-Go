@@ -9,6 +9,10 @@ const service = vi.hoisted(() => ({
   TavernPersonas: vi.fn(async () => ({ personas: [], defaultPersonaId: "" })),
   TavernSendOnly: vi.fn(),
   TavernSend: vi.fn(),
+  TavernGroupSend: vi.fn(),
+  TavernGroupSendWithListener: vi.fn(),
+  TavernGroupRegenerate: vi.fn(),
+  TavernListenScripts: vi.fn(),
   TavernChatScripts: vi.fn(),
   TavernRunSentScript: vi.fn(),
   TavernListenScript: vi.fn(),
@@ -311,4 +315,217 @@ it("cannot resume a closed request from a late successful reply", async () => {
   expect(banner().hidden).toBe(true)
   await click(".tavern-scripts-open")
   expect(q(".tavern-script-sent")).toBeNull()
+})
+
+const groupChat = {
+  ...room,
+  group: { title: "Crew", activation: "listOrder", members: [{ characterId: "card", modelRole: "main" }] },
+  messages: [{ role: "assistant", content: "Opening" }],
+  branches: [{ node: 1, speaker: "Bird", speakerId: "card", choices: [] }],
+}
+const answered = {
+  ...groupChat,
+  messages: [...groupChat.messages, { role: "user", content: "line" }, { role: "assistant", content: "saved" }],
+  branches: [...groupChat.branches, { node: 2, choices: [] }, { node: 3, speaker: "Bird", choices: [] }],
+}
+const latest = { retained: true, result: { echoes: ["latest"], input: "review me", changed: true } }
+
+async function startGroup(automatic = true, multi = false) {
+  service.TavernChat.mockResolvedValueOnce({ ...groupChat, messages: [], branches: [] })
+  q("[aria-label=选择酒馆对话]").dispatchEvent(new Event("change"))
+  await tick()
+  q<HTMLInputElement>(".tavern-channel input[type=url]").value = "http://localhost"
+  q<HTMLInputElement>("input[placeholder='模型名称']").value = "local"
+  service.TavernGroupSend.mockResolvedValueOnce({ ...groupChat, scriptReply: "first" })
+  button("下一轮").click()
+  await tick()
+  expect(service.TavernGroupSend).toHaveBeenCalledOnce()
+  service.TavernGroupSend.mockClear()
+  const source = { ...script, sentAvailable: false, replyAvailable: true }
+  const scripts = [source]
+  if (multi) scripts.push({ ...source, name: "Map", digest: "two", source: "preset" })
+  service.TavernChatScripts.mockResolvedValue({ scripts })
+  await click(".tavern-scripts-open")
+  if (multi) {
+    for (const box of document.querySelectorAll<HTMLInputElement>(".tavern-script-select")) box.click()
+    await click(".tavern-script-group-review")
+    service.TavernListenScripts.mockResolvedValueOnce({ results: [latest, latest], chat: groupChat })
+  } else {
+    await click(".tavern-script-receive")
+    service.TavernListenScript.mockResolvedValueOnce({ ...latest, chat: groupChat })
+  }
+  expect(keep().checked).toBe(false)
+  await click(".tavern-listener-keep")
+  expect(q<HTMLInputElement>(".tavern-listener-auto").checked).toBe(false)
+  if (automatic) await click(".tavern-listener-auto")
+  expect(dialog().textContent?.includes("每位成员的回复")).toBe(automatic)
+  expect(service.TavernGroupSendWithListener).not.toHaveBeenCalled()
+  await click(".tavern-script-confirm")
+  dialog().close()
+  return (multi ? service.TavernListenScripts : service.TavernListenScript).mock.calls[0][3]
+}
+
+async function generateGroup() {
+  draft().value = "line"
+  button("发送").click()
+  await tick()
+}
+
+it("uses the reviewed listener for the whole group turn and never redelivers the last reply", async () => {
+  const id = await startGroup()
+  service.TavernGroupSendWithListener.mockResolvedValueOnce({ chat: answered, results: [latest] })
+  q<HTMLSelectElement>("[aria-label=本轮发言角色]").value = "card"
+  await generateGroup()
+  expect(service.TavernGroupSendWithListener).toHaveBeenCalledExactlyOnceWith(
+    "card",
+    "room",
+    "line",
+    "card",
+    expect.any(String),
+    id,
+    { endpoint: "http://localhost", model: "local", key: "" },
+    { endpoint: "", model: "", key: "" },
+  )
+  expect(service.TavernGroupSend).not.toHaveBeenCalled()
+  expect(service.TavernListenScript).toHaveBeenCalledOnce()
+  expect(document.body.textContent).toContain("saved")
+  expect(draft().value).toBe("")
+  await click(".tavern-listener-result")
+  expect(q(".tavern-script-echo").textContent).toBe("latest")
+  expect(draft().value).toBe("")
+  await click(".tavern-script-apply")
+  expect(draft().value).toBe("review me")
+  service.TavernGroupSendWithListener.mockResolvedValueOnce({ chat: answered, results: [] })
+  button("下一轮").click()
+  await tick()
+  expect(service.TavernGroupSendWithListener.mock.calls[1][2]).toBe("")
+  expect(service.TavernGroupSendWithListener.mock.calls[1][5]).toBe(id)
+  expect(banner().hidden).toBe(true)
+  expect(draft().value).toBe("review me")
+  service.TavernGroupSend.mockResolvedValueOnce(answered)
+  await generateGroup()
+  expect(service.TavernGroupSend).toHaveBeenCalledOnce()
+})
+
+it("keeps source labels for each group script through partial failure and listener retirement", async () => {
+  await startGroup(true, true)
+  service.TavernGroupSendWithListener.mockResolvedValueOnce({
+    chat: answered,
+    results: [
+      { retained: false, error: "tavern/script-failed", result: { changed: false } },
+      { retained: true, skipped: true, result: { changed: false } },
+    ],
+  })
+  await generateGroup()
+  expect(q("#notice").textContent).toContain("部分脚本未完成")
+  expect(banner().textContent).toContain("当前预设 · Map")
+  expect(banner().textContent).not.toContain("Counter")
+  await click(".tavern-listener-result")
+  const entries = [...dialog().querySelectorAll(".tavern-script-result")]
+  expect(entries[0].textContent).toContain("全局脚本 · Counter")
+  expect(entries[1].textContent).toContain("当前预设 · Map")
+  expect(entries[1].textContent).toContain("未监听本次事件")
+  dialog().close()
+  service.TavernGroupSendWithListener.mockResolvedValueOnce({
+    chat: answered,
+    results: [{ ...latest, retained: false }],
+  })
+  await generateGroup()
+  expect(banner().textContent).toContain("已释放脚本")
+  await click(".tavern-listener-result")
+  expect(q(".tavern-script-result").textContent).toContain("当前预设 · Map")
+  expect(q(".tavern-script-echo").textContent).toBe("latest")
+  expect(service.TavernListenScripts).toHaveBeenCalledOnce()
+})
+
+it.each(["manual", "reopen", "hidden", "regenerate"])("does not attach a group listener on %s", async op => {
+  await startGroup(op !== "manual")
+  service.TavernGroupSend.mockResolvedValueOnce(answered)
+  if (op === "reopen") {
+    service.TavernChat.mockResolvedValueOnce({ ...groupChat })
+    q("[aria-label=选择酒馆对话]").dispatchEvent(new Event("change"))
+    await tick()
+  }
+  if (op === "regenerate") {
+    service.TavernGroupRegenerate.mockResolvedValueOnce(answered)
+    button("重新生成").click()
+    await tick()
+    expect(service.TavernGroupRegenerate).toHaveBeenCalledOnce()
+  } else {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(op === "hidden")
+    await generateGroup()
+    hidden.mockRestore()
+    expect(service.TavernGroupSend).toHaveBeenCalledOnce()
+  }
+  expect(service.TavernGroupSendWithListener).not.toHaveBeenCalled()
+  expect(service.TavernListenScript).toHaveBeenCalledOnce()
+})
+
+it.each(["background", "freeze", "stop", "dispose"])("revokes late group script results on %s", async op => {
+  const id = await startGroup()
+  let finish!: (value: unknown) => void
+  const cancel = vi.fn()
+  service.TavernGroupSendWithListener.mockReturnValueOnce(
+    Object.assign(
+      new Promise(r => {
+        finish = r
+      }),
+      { cancel },
+    ),
+  )
+  await generateGroup()
+  expect(service.TavernGroupSendWithListener).toHaveBeenCalledOnce()
+  if (op === "stop") await click(".tavern-listener-stop")
+  if (op === "dispose") dispose?.()
+  if (op === "freeze") document.dispatchEvent(new Event("freeze"))
+  if (op === "background") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+    document.dispatchEvent(new Event("visibilitychange"))
+    hidden.mockRestore()
+  }
+  expect(service.TavernCloseScriptListener).toHaveBeenCalledExactlyOnceWith(id)
+  expect(cancel).toHaveBeenCalledTimes(op === "dispose" ? 1 : 0)
+  finish({ chat: answered, results: [{ ...latest, error: "tavern/script-failed" }] })
+  await tick()
+  expect(banner().hidden).toBe(true)
+  expect(q("#notice").textContent).not.toContain("部分脚本未完成")
+  expect(draft().value).not.toBe("review me")
+  if (op !== "dispose") {
+    expect(document.body.textContent).toContain("saved")
+    expect(draft().value).toBe("")
+  }
+})
+
+it("stops group delivery immediately and reads back the saved turn after model cancellation", async () => {
+  const id = await startGroup()
+  let reject!: (error: Error) => void
+  let finish!: () => void
+  const cancel = vi.fn(() => {
+    reject(new Error("cancelled"))
+    return new Promise<void>(done => {
+      finish = done
+    })
+  })
+  service.TavernGroupSendWithListener.mockReturnValueOnce(
+    Object.assign(
+      new Promise((_, fail) => {
+        reject = fail
+      }),
+      { cancel },
+    ),
+  )
+  await generateGroup()
+  service.TavernChat.mockClear().mockResolvedValueOnce(answered)
+  button("停止生成").click()
+  expect(service.TavernCloseScriptListener).toHaveBeenCalledExactlyOnceWith(id)
+  expect(cancel).toHaveBeenCalledOnce()
+  await tick()
+  expect(service.TavernChat).not.toHaveBeenCalled()
+  finish()
+  await tick()
+  expect(service.TavernChat).toHaveBeenCalledExactlyOnceWith("card", "room")
+  expect(service.TavernCloseScriptListener).toHaveBeenCalledTimes(1)
+  expect(document.body.textContent).toContain("saved")
+  expect(draft().value).toBe("")
+  expect(banner().hidden).toBe(true)
 })

@@ -1,4 +1,5 @@
 {
+  "群聊中，新发的台词和每位成员的回复都会触发对应事件。脚本写入的变量可能影响下一位成员的回复。每个脚本只展示本轮最后一次执行的结果。": "In group chats, each new user line and each member’s reply triggers its own event. Variables saved by scripts can affect the next member’s reply. Only the latest result for each script is shown for this turn.",
   "脚本还可读取当前对话的本地标识、当前人设名和单聊角色名。没有可见消息时不提供对话标识。": "Scripts can also read the local chat ID, current persona name and, in one-on-one chats, the character name. The chat ID is unavailable if no messages are visible.",
   "仅在任务详情页前台运行，离开后暂停": "Run only while task details are open in the foreground. Pause when I leave.",
   "创建后等待。请在详情页核对并启动前台运行。": "The task will wait after creation. Review it on the details page and start it in the foreground.",

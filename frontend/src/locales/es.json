@@ -1,4 +1,5 @@
 {
+  "群聊中，新发的台词和每位成员的回复都会触发对应事件。脚本写入的变量可能影响下一位成员的回复。每个脚本只展示本轮最后一次执行的结果。": "En los chats de grupo, cada intervención del usuario y cada respuesta de los miembros activa su propio evento. Las variables guardadas por los scripts pueden afectar a la siguiente respuesta. Solo se muestra el último resultado de cada script en este turno.",
   "脚本还可读取当前对话的本地标识、当前人设名和单聊角色名。没有可见消息时不提供对话标识。": "Los scripts también pueden leer el ID local del chat, el nombre de la identidad actual y, en los chats individuales, el del personaje. Si no hay mensajes visibles, el ID del chat no está disponible.",
   "仅在任务详情页前台运行，离开后暂停": "Ejecutar solo con los detalles de la tarea en primer plano. Pausar al salir.",
   "创建后等待。请在详情页核对并启动前台运行。": "La tarea quedará en espera al crearla. Revisa los detalles e inicia la ejecución en primer plano.",

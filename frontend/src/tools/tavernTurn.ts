@@ -113,6 +113,7 @@ export function startTurn(
   speaker: string,
   { main, helper }: { main: Channel; helper: Channel },
   continuing: boolean,
+  listenerID?: string,
 ) {
   const request = requestID()
   const batch = !!chat.group && !target
@@ -140,18 +141,29 @@ export function startTurn(
     } else pending!.append(String(data))
     if (follow) log.scrollTop = log.scrollHeight
   })
-  const call =
-    continuing && target
-      ? service.TavernContinueReply(card.id, chat.id, target, request, main, helper)
-      : chat.group
-        ? target
-          ? service.TavernGroupRegenerate(card.id, chat.id, target, request, main, helper)
-          : service.TavernGroupSend(card.id, chat.id, text, speaker, request, main, helper)
-        : target
-          ? service.TavernRegenerate(card.id, chat.id, target, request, main, helper)
-          : service.TavernSend(card.id, chat.id, text, request, main, helper)
+  function send() {
+    if (continuing && target) return service.TavernContinueReply(card.id, chat.id, target, request, main, helper)
+    if (chat.group) {
+      if (target) return service.TavernGroupRegenerate(card.id, chat.id, target, request, main, helper)
+      if (listenerID)
+        return service.TavernGroupSendWithListener(
+          card.id,
+          chat.id,
+          text,
+          speaker,
+          request,
+          listenerID,
+          main,
+          helper,
+        )
+      return service.TavernGroupSend(card.id, chat.id, text, speaker, request, main, helper)
+    }
+    return target
+      ? service.TavernRegenerate(card.id, chat.id, target, request, main, helper)
+      : service.TavernSend(card.id, chat.id, text, request, main, helper)
+  }
   return {
-    call,
+    call: send(),
     off,
     // The native host may commit the line before cancellation reaches the event listener.
     saved(next: Chat) {

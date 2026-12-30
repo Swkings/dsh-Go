@@ -1,5 +1,10 @@
 import * as service from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
-import type { Chat, ScriptResult } from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
+import type {
+  Chat,
+  ScriptListenerItem,
+  ScriptListenersResult,
+  ScriptResult,
+} from "../../bindings/github.com/Swkings/dsh-Go/internal/tavern/models"
 import { tr } from "../i18n"
 import { requestID } from "../requestID"
 import { button, el, notify } from "../ui"
@@ -35,16 +40,21 @@ async function invoke(
   const next = await pending
   owner.pending = undefined
   if (!("results" in next)) return next
-  const items = next.results!
+  return { ...summarize(owner, next.results!), chat: next.chat }
+}
+
+function summarize(owner: Owner, items: ScriptListenerItem[]) {
+  const titles = owner.titles ?? [owner.title]
   const results = items.map((item, i) => ({
-    title: owner.titles![i],
+    title: titles[i],
     result: item.result,
     error: item.error,
     skipped: item.skipped,
   }))
-  owner.titles = results.filter((_, i) => items[i].retained).map(item => item.title)
-  owner.title = owner.titles.join(" · ")
-  return { result: results, retained: !!owner.titles.length, chat: next.chat }
+  const kept = results.filter((_, i) => items[i].retained).map(item => item.title)
+  if (owner.titles) owner.titles = kept
+  owner.title = kept.join(" · ")
+  return { result: results, retained: !!kept.length }
 }
 
 export function scriptListener(
@@ -81,6 +91,7 @@ export function scriptListener(
   clear()
   end.onclick = stop
   window.addEventListener("pagehide", stop, { signal: lifetime.signal })
+  document.addEventListener("freeze", stop, { signal: lifetime.signal })
   document.addEventListener(
     "visibilitychange",
     () => {
@@ -107,6 +118,44 @@ export function scriptListener(
     banner.hidden = false
   }
 
+  function publish(owner: Owner, chat: Chat, next: { retained: boolean; result: ScriptPreview }) {
+    owner.chat = chat
+    if (next.retained) retained(owner)
+    else {
+      active = undefined
+      last = chat
+      status.textContent = tr("没有后续消息监听，已释放脚本。")
+      end.textContent = tr("关闭")
+    }
+    inspect.hidden = false
+    inspect.onclick = () => preview(next.result)
+    if (Array.isArray(next.result) && next.result.some(item => item.error))
+      notify(tr("部分脚本未完成，请查看结果。"))
+    return chat
+  }
+
+  function groupTurn(chat: Chat) {
+    const owner = active
+    if (!chat.group || !owner?.automatic || owner.chat !== chat || owner.pending) return
+    if (document.hidden) {
+      stop()
+      return
+    }
+    return {
+      id: owner.id,
+      // The host already delivered this turn. Revoking the listener does not
+      // cancel the model or discard the messages it has committed.
+      finish(next: ScriptListenersResult) {
+        const saved = next.chat!
+        if (active !== owner) return saved
+        if (document.hidden || saved.id !== chat.id) stop()
+        else if (!next.results?.length) clear()
+        else return publish(owner, saved, summarize(owner, next.results))
+        return saved
+      },
+    }
+  }
+
   // Only fresh writes carry a one-use receipt and a host-verified continuation.
   // Rendering a saved chat or reopening the tool never dispatches an event.
   async function deliver(card: string, previous: Chat, chat: Chat) {
@@ -123,18 +172,7 @@ export function scriptListener(
     try {
       const next = await invoke(owner, card, chat, scriptContinuation, scriptReply ?? "", scriptSent ?? "", true)
       if (active !== owner || document.hidden) return chat
-      owner.chat = next.chat ?? chat
-      if (next.retained) retained(owner)
-      else {
-        active = undefined
-        last = owner.chat
-        status.textContent = tr("没有后续消息监听，已释放脚本。")
-        end.textContent = tr("关闭")
-      }
-      inspect.hidden = false
-      inspect.onclick = () => preview(next.result)
-      if (Array.isArray(next.result) && next.result.some(item => item.error)) notify(tr("部分脚本未完成，请查看结果。"))
-      return owner.chat
+      return publish(owner, next.chat ?? chat, next)
     } catch (error) {
       if (active === owner) {
         stop()
@@ -200,6 +238,14 @@ export function scriptListener(
           : active
             ? tr("从头运行脚本会结束已保留的监听。")
             : ""
+      if (automatic.checked && chat.group) {
+        detail.append(
+          " ",
+          tr(
+            "群聊中，新发的台词和每位成员的回复都会触发对应事件。脚本写入的变量可能影响下一位成员的回复。每个脚本只展示本轮最后一次执行的结果。",
+          ),
+        )
+      }
       detail.hidden = !detail.textContent
     }
     keep.onchange = explain
@@ -244,6 +290,7 @@ export function scriptListener(
   return {
     banner,
     deliver,
+    groupTurn,
     continuations: (chat: Chat) => active?.chat === chat && active.titles ? chat.scriptContinuations : undefined,
     review,
     stop,
