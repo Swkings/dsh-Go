@@ -35,7 +35,7 @@ func (t tree) scriptVariables() (map[string]any, error) {
 
 // A chat with no messages keeps variables in the header until the first
 // append. Once branches exist only the selected terminal owns this change.
-func (t tree) saveScriptVariables(path string, before, after map[string]any) (bool, error) {
+func (t tree) setScriptVariables(before, after map[string]any) (bool, error) {
 	if after == nil || reflect.DeepEqual(before, after) {
 		return false, nil
 	}
@@ -56,11 +56,15 @@ func (t tree) saveScriptVariables(path string, before, after map[string]any) (bo
 		t[0].Row["chat_metadata"] = encoded(meta)
 	}
 	t[0].Revision++
+	return true, nil
+}
+
+func (t tree) saveScriptVariables(path string) error {
 	raw, err := json.Marshal(t)
 	if err != nil || save(path+".tree", raw) != nil {
-		return false, errShelfStorage
+		return errShelfStorage
 	}
-	return true, nil
+	return nil
 }
 
 func (s Script) hasButton(name string) bool {
@@ -83,40 +87,52 @@ type scriptSelection struct {
 // The caller holds l.mu only for snapshot and publication. A button can
 // never supply source, variables, a path or a replacement script identity.
 func (l *Library) selectedScript(key scriptSelection) (Script, tree, string, error) {
-	if l.busy[key.chat] {
-		return Script{}, nil, "", errShelfBusy
-	}
-	path, err := l.path(key.card, key.chat)
+	scripts, t, path, err := l.selectedScripts(key, []string{key.digest})
 	if err != nil {
 		return Script{}, nil, "", err
 	}
+	return scripts[0], t, path, nil
+}
+
+func (l *Library) selectedScripts(key scriptSelection, digests []string) ([]Script, tree, string, error) {
+	if l.busy[key.chat] {
+		return nil, nil, "", errShelfBusy
+	}
+	path, err := l.path(key.card, key.chat)
+	if err != nil {
+		return nil, nil, "", err
+	}
 	t, err := readTree(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return Script{}, nil, "", errScriptStale
+		return nil, nil, "", errScriptStale
 	}
 	if err != nil {
-		return Script{}, nil, "", errShelfStorage
+		return nil, nil, "", errShelfStorage
 	}
 	if (key.reply != "" || key.sent != "") &&
-		(!l.scriptOffer.matches(key) || l.scriptOffer.leaf != t.leaf() || t.protectedBranch(t.leaf())) {
-		return Script{}, nil, "", errScriptStale
+		(!l.scriptOffer.matchesList(key, digests) || l.scriptOffer.leaf != t.leaf() || t.protectedBranch(t.leaf())) {
+		return nil, nil, "", errScriptStale
 	}
 	// A binding can introduce secret slots without touching the chat tree.
 	host, err := l.hostGameplay(path, t)
 	if errors.Is(err, errDirectorProtected) || host.story != nil && host.story.protected {
-		return Script{}, nil, "", errScriptProtected
+		return nil, nil, "", errScriptProtected
 	}
 	if err != nil {
-		return Script{}, nil, "", err
+		return nil, nil, "", err
 	}
 	catalog, err := l.chatScripts(key.card, key.chat, "", t)
 	if err != nil {
-		return Script{}, nil, "", err
+		return nil, nil, "", err
 	}
+	var selected []Script
 	for _, s := range catalog.Scripts {
-		if s.Digest == key.digest && s.hasButton(key.button) {
-			return s, t, path, nil
+		if s.Digest == digests[len(selected)] && s.hasButton(key.button) {
+			selected = append(selected, s)
+			if len(selected) == len(digests) {
+				return selected, t, path, nil
+			}
 		}
 	}
-	return Script{}, nil, "", errScriptStale
+	return nil, nil, "", errScriptStale
 }

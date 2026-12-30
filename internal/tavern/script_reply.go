@@ -14,7 +14,7 @@ import (
 type scriptOffer struct {
 	card, chat, reply, sent string
 	leaf                    int
-	candidates              map[string]bool
+	candidates              map[string]int
 	claimed                 bool
 }
 
@@ -48,9 +48,9 @@ func (run *modelTurn) offerScriptEvent(ctx context.Context, chat *Chat, placemen
 	if err != nil || len(catalog.Scripts) == 0 || ctx.Err() != nil {
 		return
 	}
-	r.candidates = make(map[string]bool, len(catalog.Scripts))
-	for _, s := range catalog.Scripts {
-		r.candidates[s.Digest] = true
+	r.candidates = make(map[string]int, len(catalog.Scripts))
+	for i, s := range catalog.Scripts {
+		r.candidates[s.Digest] = i + 1
 	}
 	r.leaf = run.parent
 	if placement == regexAI {
@@ -66,8 +66,24 @@ func (run *modelTurn) offerScriptEvent(ctx context.Context, chat *Chat, placemen
 }
 
 func (r *scriptOffer) matches(key scriptSelection) bool {
-	return r != nil && key.button == "" && r.card == key.card && r.chat == key.chat &&
-		r.reply == key.reply && r.sent == key.sent && r.candidates[key.digest]
+	return r.matchesList(key, []string{key.digest})
+}
+
+// One review binds a strictly ordered subset of the published catalog.
+// Positions start at one so missing and repeated digests both fail.
+func (r *scriptOffer) matchesList(key scriptSelection, digests []string) bool {
+	if r == nil || key.button != "" || r.card != key.card || r.chat != key.chat || r.reply != key.reply || r.sent != key.sent {
+		return false
+	}
+	last := 0
+	for _, digest := range digests {
+		position := r.candidates[digest]
+		if position <= last {
+			return false
+		}
+		last = position
+	}
+	return last > 0
 }
 
 func (l *Library) RunReplyScript(ctx context.Context, cardID, id, digest, receipt string) (ScriptResult, error) {

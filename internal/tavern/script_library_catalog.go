@@ -129,7 +129,7 @@ func (l *Library) ChatScripts(cardID, id, characterID string) (ScriptCatalog, er
 	catalog, err := l.chatScripts(cardID, id, characterID, t)
 	if r := l.scriptOffer; r != nil && !r.claimed && r.card == cardID && r.chat == id {
 		for i, s := range catalog.Scripts {
-			if r.candidates[s.Digest] {
+			if r.candidates[s.Digest] != 0 {
 				catalog.Scripts[i].ReplyAvailable = r.reply != ""
 				catalog.Scripts[i].SentAvailable = r.sent != ""
 			}

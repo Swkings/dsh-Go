@@ -33,19 +33,31 @@ func (l *Library) scriptInput(ctx context.Context, key scriptSelection) (scriptv
 }
 
 func (t tree) scriptSnapshot(s Script, key scriptSelection) (scriptvm.Input, error) {
+	in, err := t.scriptContext(key)
+	return s.withSource(in), err
+}
+
+func (s Script) withSource(in scriptvm.Input) scriptvm.Input {
+	in.ID, in.Name, in.Content = s.ID, s.Name, s.Content
+	// The helper reads the owner's whole declaration. Visibility and button
+	// enablement remain independent host-side checks for each press.
+	for _, button := range s.Buttons {
+		in.Buttons = append(in.Buttons, scriptvm.Button(button))
+	}
+	return in
+}
+
+// Visible history and the initial branch state are shared read-only inputs.
+// Each guest receives a serialized copy in its own heap.
+func (t tree) scriptContext(key scriptSelection) (scriptvm.Input, error) {
 	variables, err := t.scriptVariables()
 	if err != nil {
 		return scriptvm.Input{}, err
 	}
 	in := scriptvm.Input{
-		ID: s.ID, Name: s.Name, Content: s.Content, Button: key.button,
+		Button:          key.button,
 		MessageReceived: key.reply != "", MessageSent: key.sent != "",
 		Variables: variables, Messages: []scriptvm.Message{},
-	}
-	// The helper reads the owner's whole declaration. Visibility and button
-	// enablement remain independent host-side checks for each press.
-	for _, button := range s.Buttons {
-		in.Buttons = append(in.Buttons, scriptvm.Button(button))
 	}
 	for i := t[0].Next; i != 0; i = t[i].Next {
 		n := t[i]
@@ -94,7 +106,10 @@ func (l *Library) publishScript(ctx context.Context, key scriptSelection, before
 }
 
 func (t tree) commitScript(path string, before map[string]any, out scriptvm.Result) (ScriptResult, error) {
-	changed, err := t.saveScriptVariables(path, before, out.Variables)
+	changed, err := t.setScriptVariables(before, out.Variables)
+	if changed {
+		err = t.saveScriptVariables(path)
+	}
 	if err != nil {
 		return ScriptResult{}, err
 	}
