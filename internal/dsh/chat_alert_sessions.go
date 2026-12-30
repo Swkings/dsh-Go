@@ -6,23 +6,25 @@ import (
 )
 
 type alertSummary struct {
-	id, parent                  string
-	updated                     int64
-	running, child, blank, cold bool
+	id, parent                            string
+	updated                               int64
+	running, child, blank, cold, internal bool
 }
 
 func alertSummaryOf(row object) alertSummary {
 	updated, _ := integer(row["updatedAt"])
+	values := obj(obj(row["projections"])["values"])
 	return alertSummary{
 		id: str(row["sessionId"]), parent: str(row["parentSessionId"]), updated: updated, running: row["running"] == true,
 		child: row["origin"] == "subagent", blank: row["blank"] == true,
-		cold: row["agentAvailable"] != true && row["projections"] == nil,
+		internal: row["origin"] == "side" || InternalPreset(str(values["agentPreset"])),
+		cold:     row["agentAvailable"] != true && row["projections"] == nil,
 	}
 }
 
 type alertSession struct {
 	known, running, awaiting, pending, child, removed bool
-	historical, originKnown                           bool
+	historical, originKnown, internal                 bool
 	updated                                           int64
 	seen, last, parent                                string
 	read                                              *alertRead
@@ -56,14 +58,14 @@ func (g *alertGeneration) session(id string) *alertSession {
 
 func (g *alertGeneration) apply(edge alertEdge) {
 	row := edge.row
-	if g.dirty != nil {
+	if g.dirty != nil && edge.kind != "refused" {
 		g.dirty[row.id] = true
 	}
 	s := g.session(row.id)
 	switch edge.kind {
 	case "added":
 		s.removed = false
-		s.originKnown = true
+		s.originKnown, s.internal = true, row.internal
 		s.child, s.updated, s.parent = row.child, row.updated, row.parent
 	case "removed":
 		s.invalidate()
@@ -71,6 +73,11 @@ func (g *alertGeneration) apply(edge alertEdge) {
 			g.emit(ChatAlert{Kind: "gone", SessionID: row.id, ID: s.last})
 		}
 		*s = alertSession{removed: true}
+	case "refused":
+		if !s.removed && !s.child && !s.internal {
+			s.last = "rejected:" + edge.requestID
+			g.emit(ChatAlert{Kind: "failed", SessionID: row.id, ID: s.last})
+		}
 	case "prompt":
 		s.awaiting = true
 	case "status":
@@ -120,6 +127,9 @@ func (g *alertGeneration) reconcile(rows []alertSummary) {
 	var cold []alertSummary
 	for _, row := range rows {
 		s := g.session(row.id)
+		if row.internal {
+			s.internal = true
+		}
 		if dirty[row.id] {
 			// A newer status takes precedence, but carries no ancestry.
 			if !s.originKnown && !s.removed {

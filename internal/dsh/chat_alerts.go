@@ -13,8 +13,9 @@ type ChatAlert struct {
 }
 
 type alertEdge struct {
-	kind string
-	row  alertSummary
+	kind      string
+	row       alertSummary
+	requestID string
 }
 
 // The mux reader never waits for a history read or a platform notification.

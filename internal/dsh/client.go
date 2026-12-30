@@ -56,6 +56,7 @@ type RemoteError struct {
 	Message       string
 	endpoint      string
 	createRefused bool
+	promptRefused bool
 	retryable     bool
 	missingPreset string
 }

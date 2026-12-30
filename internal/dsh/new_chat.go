@@ -17,19 +17,23 @@ type NewChatResult struct {
 	UsedPresetName    string `json:"usedPresetName,omitempty"`
 }
 
-// Only a correlated refusal of session/create can authorize a fallback.
-// Keep the original error for all callers, without retaining arbitrary details.
+// Only a correlated refusal can authorize a creation fallback or a prompt
+// failure alert. Keep the original error without retaining arbitrary details.
 func callRejection(method string, args, result object) error {
 	err := remoteError(result["error"])
 	rejection, ok := err.(*RemoteError)
-	if !ok || method != "session/create" || result["value"] != nil {
+	if !ok || result["value"] != nil {
 		return err
 	}
 	details := obj(obj(result["error"])["details"])
-	if details["sessionId"] != nil {
+	request := obj(args["request"])
+	if method == "session/prompt" {
+		rejection.promptRefused = refusedPrompt(rejection.Code, request, details)
 		return err
 	}
-	request := obj(args["request"])
+	if method != "session/create" || details["sessionId"] != nil {
+		return err
+	}
 	switch rejection.Code {
 	case "workspace/not-found":
 		id := str(request["workspaceId"])
