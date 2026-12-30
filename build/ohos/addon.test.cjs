@@ -1231,17 +1231,21 @@ if (target?.ssh) {
       await call("Unsubscribe", stream)
     }
     await call("Unsubscribe", "work")
+    await assert.rejects(call("Watch", id, -1), /ohos\/unsupported/)
+    await assert.rejects(call("Unwatch"), /ohos\/unsupported/)
     const chat = event("chat", "snapshot")
-    await call("Watch", id, -1)
+    await call("Watch", id, -1, generation)
     const snapshot = await chat
     assert.equal(snapshot.type, "snapshot")
     assert.equal(snapshot.sessionId, id)
+    await assert.rejects(call("Watch", id, -1, "stale"), /dsh\/disconnected/)
+    await call("Unwatch", "stale")
     const message = ["steer", "local turn", "7781cfad-ff60-4341-a71e-d16797c96517", [], []]
     await assert.rejects(call("SendDuringTurn", id, "stale", ...message), /dsh\/disconnected/)
     // The previous turn has already ended. The Host must enqueue normally.
     assert.equal(await call("SendDuringTurn", id, snapshot.scope, ...message), "queue")
     await call("Cancel", id)
-    await call("Unwatch")
+    await call("Unwatch", generation)
     await call("Disconnect")
     await assert.rejects(call("Sessions"), /dsh\/disconnected/)
   })

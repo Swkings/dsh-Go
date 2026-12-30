@@ -111,7 +111,9 @@ func permitted(name string, args []json.RawMessage) bool {
 		return len(args) == 0
 	case "ResolveReplay":
 		return len(args) == 2
-	case "ReadComputerSettings", "WatchPair", "ReconnectPair":
+	case "Watch":
+		return len(args) == 3
+	case "Unwatch", "ReadComputerSettings", "WatchPair", "ReconnectPair":
 		return len(args) == 1
 	case "SaveComputerSettings":
 		return len(args) == 6
@@ -137,7 +139,7 @@ func permitted(name string, args []json.RawMessage) bool {
 		"ConnectSSH", "SSHProfiles", "PendingSSHKey", "SaveSSHProfile", "ForgetSSHProfile",
 		"Connect", "Disconnect", "Sessions", "SearchSessions", "Create", "CreateWithPreset", "CreateNewChat", "ApplyChatOption",
 		"Rename", "ArchiveSessions", "UnarchiveSession", "SetSessionsPinned", "Fork", "ForkPrompt", "ReplyVersions",
-		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment", "Watch", "Unwatch",
+		"ContinueConversation", "TimelineEdit", "TimelineNotify", "PreviewAttachment",
 		"PromptConnection", "StagePromptFile", "DiscardPromptFile", "SendWithFiles", "SendDuringTurn", "References",
 		"Commands", "ExecuteCommand", "LoadDrafts", "SaveDrafts", "SaveLastSession", "LoadSessionSeen", "SaveSessionSeen",
 		"LoadWorkspaceSelection", "SaveWorkspaceSelection", "LoadSessionFolders", "SaveSessionFolders", "SessionCreatedAt",
