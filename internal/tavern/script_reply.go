@@ -20,7 +20,7 @@ type scriptOffer struct {
 
 func (run *modelTurn) offerScriptEvent(ctx context.Context, chat *Chat, placement int) {
 	r := run.receipt
-	if r == nil {
+	if r == nil || placement == regexAI && run.blankReply {
 		return
 	}
 	l := run.lib

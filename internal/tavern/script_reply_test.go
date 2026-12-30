@@ -195,9 +195,6 @@ func TestReplyScriptExcludedPaths(t *testing.T) {
 	if _, err := l.RunReplyScript(ctx, k.card, k.chat, k.digest, k.reply); !errors.Is(err, errScriptStale) {
 		t.Fatal("resurrected original", err)
 	}
-	group, host, chat := groupTurnFixture(t, "manual")
-	addScript(t, group, host, chat.ID, replyHandler)
-	check(group.GroupSend(ctx, host, chat.ID, "turn", chat.Group.Members[0].CharacterID, model, Channel{}, func(GroupProgress) {}))
 }
 
 func TestReplyScriptUnfinishedStream(t *testing.T) {

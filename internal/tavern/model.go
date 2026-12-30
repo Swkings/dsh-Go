@@ -93,6 +93,7 @@ type modelTurn struct {
 	more           bool
 	receipt        *scriptOffer
 	mayHaveScripts bool
+	blankReply     bool
 }
 
 func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
@@ -127,7 +128,7 @@ func (l *Library) beginModelTurn(cardID, id string) (*modelTurn, error) {
 	}
 	l.busy[id] = true
 	// A new turn takes precedence even if the earlier model answers later.
-	if group == nil && host.card != nil && (host.story == nil || !host.story.protected) {
+	if host.card != nil && (host.story == nil || !host.story.protected) {
 		l.nextScriptTurn(cardID, id, t)
 	} else {
 		l.clearScriptContext()
@@ -333,9 +334,8 @@ func (run *modelTurn) reply(ctx context.Context, actor, text, generation string,
 		return nil, err
 	}
 	run.parent = child
-	if strings.TrimSpace(turn.text) == "" {
-		run.receipt = nil
-	}
+	// A blank speaker cannot issue a receipt, but the next member may.
+	run.blankReply = strings.TrimSpace(turn.text) == ""
 	if schedule {
 		run.queueDirector()
 	}

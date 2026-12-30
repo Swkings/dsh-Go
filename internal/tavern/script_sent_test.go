@@ -184,8 +184,4 @@ func TestSentScriptExcluded(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(l.SendOnly(card, protected.ID, "restricted"))
-	group, host, chat := groupTurnFixture(t, "manual")
-	addScript(t, group, host, chat.ID, sentHandler)
-	check(group.Narrate(host, chat.ID, "group", nil))
-	check(group.SendOnly(host, chat.ID, "member"))
 }

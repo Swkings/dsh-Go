@@ -79,7 +79,17 @@ func (l *Library) GroupSend(ctx context.Context, cardID, id, text, speakerID str
 		progress.Completed++
 		emit(progress)
 	}
-	return run.view(regex)
+	chat, err := run.view(regex)
+	if err == nil {
+		// Manual review always names the visible last write. A turn with no
+		// speakers and no new user line must not reissue an older receipt.
+		if len(plan) != 0 {
+			run.offerScriptEvent(ctx, &chat, regexAI)
+		} else if text != "" {
+			run.offerScriptEvent(ctx, &chat, regexUser)
+		}
+	}
+	return chat, err
 }
 
 func (run *modelTurn) loadTurnBooks() error {
