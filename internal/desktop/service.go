@@ -68,6 +68,7 @@ type Service struct {
 	sharedAttachments    *mobile.OpenedFile
 	sharedFiles          map[string]*sharedDraftFile
 	workshop             workshop.Library
+	pulls                pullState
 	overlayMu            sync.Mutex
 	petAsks              petAskState
 	unbindPet            func()
@@ -96,13 +97,15 @@ type Platform struct {
 }
 
 func New(emit func(string, any)) *Service {
-	return NewWithPlatform(emit, nil, Platform{
+	s := NewWithPlatform(emit, nil, Platform{
 		Drafts:    vault.Record("chat-drafts-v1"),
 		Computers: vault.Record("computers-v1"),
 		SSH:       vault.Record("ssh-profiles-v1"),
 		PhoneSSH:  mobilePlatform,
 		Recorder:  mobile.SpeechRecorder(),
 	})
+	s.pulls.account = workshop.NewPullAccount(vault.Record("github-pulls-v1"))
+	return s
 }
 
 func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Platform) *Service {

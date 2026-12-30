@@ -621,6 +621,10 @@ export function PublishHosted(reviewed: share$0.Draft, ttl: string, confirmed: b
     return $Call.ByID(643385839, reviewed, ttl, confirmed);
 }
 
+export function PullAccount(action: string, id: string, consent: boolean): $CancellablePromise<{ [_ in string]?: any } | null> {
+    return $Call.ByID(311492237, action, id, consent);
+}
+
 export function ReadAgentPreset(connection: string, id: string): $CancellablePromise<string> {
     return $Call.ByID(1577714241, connection, id);
 }
@@ -655,6 +659,14 @@ export function ReadPresetTemplate(connection: string, baseID: string, edit: boo
 
 export function ReadProfileExport(): $CancellablePromise<$models.ProfileExport | null> {
     return $Call.ByID(2972456256);
+}
+
+/**
+ * A branch or Host switch returns a new preview. GitHub is contacted only
+ * after the user has seen which repository, branch and identity will be used.
+ */
+export function ReadPullRequest(id: string, scope: string): $CancellablePromise<$models.PullRequestView> {
+    return $Call.ByID(2017390383, id, scope);
 }
 
 export function ReadRuntimeSettings(): $CancellablePromise<$models.RuntimeSettings | null> {

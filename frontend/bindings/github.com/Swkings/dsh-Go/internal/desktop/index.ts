@@ -40,6 +40,7 @@ export type {
     ProfileExport,
     ProfilePreview,
     PromptChunk,
+    PullRequestView,
     Reference,
     ReplyFork,
     ReplyIndex,

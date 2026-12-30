@@ -6,6 +6,9 @@
 import * as dsh$0 from "../dsh/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as pulls$0 from "../pulls/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as account$0 from "../remote/account/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -272,6 +275,16 @@ export interface PromptChunk {
     "size": number;
     "offset": number;
     "data": string;
+}
+
+export interface PullRequestView {
+    "repo": string;
+    "branch": string;
+    "bases"?: string[] | null;
+    "scope": string;
+    "canLogin": boolean;
+    "login": string;
+    "result"?: pulls$0.Result | null;
 }
 
 export interface Reference {
