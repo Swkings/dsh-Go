@@ -44,6 +44,7 @@ export function watchChatAlerts(target: Target) {
   let sync = Promise.resolve()
   let tap = 0
   let pending = ""
+  let inactive = false
   const queue = new Map<string, string>()
   let timer: number | undefined
   const panel = el("aside", "chat-alert")
@@ -82,7 +83,7 @@ export function watchChatAlerts(target: Target) {
     if (!owner) return
     const visible = !document.hidden
     const session = visible ? target.viewed() : ""
-    const prefs = readChatAlertPrefs()
+    const prefs = { ...readChatAlertPrefs(), inactive }
     // Preserve transition order even if the WebView resumes before the
     // background call returns. A replaced Host has a different promise.
     sync = sync
@@ -171,7 +172,20 @@ export function watchChatAlerts(target: Target) {
   Events.On("chat:alert-click", take)
   document.addEventListener("dsh:alert-prefs", changed)
   document.addEventListener("dsh:language", render)
+  window.addEventListener("blur", () => {
+    if (!document.hidden) {
+      inactive = true
+      changed()
+    }
+  })
+  window.addEventListener("focus", () => {
+    if (inactive) {
+      inactive = false
+      changed()
+    }
+  })
   document.addEventListener("visibilitychange", () => {
+    inactive = false
     changed()
     if (document.hidden) {
       queue.clear()

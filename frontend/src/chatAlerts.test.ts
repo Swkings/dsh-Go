@@ -33,6 +33,13 @@ it("仅向已连接的主机同步前后台与偏好，旧通知不能打断用�
     "foreground",
     expect.objectContaining({ enabled: true }),
   )
+  window.dispatchEvent(new Event("blur"))
+  await tick()
+  expect(mobile.SyncChatAlerts).toHaveBeenLastCalledWith("first", true, "foreground", expect.objectContaining({ inactive: true }))
+  window.dispatchEvent(new Event("focus"))
+  await tick()
+  expect(mobile.SyncChatAlerts).toHaveBeenLastCalledWith("first", true, "foreground", expect.objectContaining({ inactive: false }))
+  window.dispatchEvent(new Event("blur"))
   events.get("chat:alert")!({ data: { connection: "first", kind: "approval", key: "first-key" } })
   const panel = document.querySelector<HTMLElement>(".chat-alert")!
   expect(panel.hidden).toBe(false)
@@ -43,7 +50,7 @@ it("仅向已连接的主机同步前后台与偏好，旧通知不能打断用�
     "first",
     false,
     "",
-    expect.objectContaining({ enabled: true }),
+    expect.objectContaining({ enabled: true, inactive: false }),
   )
   expect(panel.hidden).toBe(true)
   let finish!: (value: string) => void
