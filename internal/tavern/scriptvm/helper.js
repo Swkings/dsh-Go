@@ -198,6 +198,10 @@
   const SillyTavern = {
     getContext: () => SillyTavern,
     eventTypes: tavern_events, event_types: tavern_events,
+    variables: {
+      local: { get: name => Object.hasOwn(variables, name) ? clone(variables[name]) : undefined },
+    },
+    get chatMetadata() { return { variables: getVariables() } },
     eventSource: {
       on: eventOn, once: eventOnce, removeListener: eventRemoveListener, off: eventRemoveListener,
       emit: eventEmit, makeFirst: eventMakeFirst, makeLast: eventMakeLast,
