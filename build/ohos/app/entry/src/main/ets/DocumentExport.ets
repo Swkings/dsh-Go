@@ -111,7 +111,8 @@ export class DocumentExport {
       try {
         const target = await fs.stat(output.fd);
         if (!target.isFile() || target.size !== 0 || (await fs.lstat(dir)).ino !== ino) return selection('share/read');
-        const result = await this.copy(source.fd, output.fd, info.size, current);
+        const staged = async (): Promise<boolean> => (await fs.lstat(path)).ino === target.ino;
+        const result = await this.copy(source.fd, output.fd, info.size, current, upload ? staged : undefined);
         if (result === 'cancelled' || !current()) return selection();
         if (result !== 'saved' || (await fs.stat(source.fd)).size !== info.size ||
           (await fs.lstat(dir)).ino !== ino || (await fs.lstat(path)).ino !== target.ino) return selection('share/read');
@@ -159,10 +160,19 @@ export class DocumentExport {
     }
   }
 
-  private async copy(source: number, output: number, size: number, current: Current): Promise<string> {
+  private async copy(source: number, output: number, size: number, current: Current,
+    staged?: () => Promise<boolean>): Promise<string> {
     const buffer = new ArrayBuffer(256 * 1024);
     let offset = 0;
+    const checkInterval = 1024 * 1024;
+    let nextCheck = checkInterval;
     while (offset < size) {
+      // Cancelling one upload unlinks its stage but leaves ArkWeb and both fds alive.
+      // Check by bytes copied, independent of short reads or writes.
+      if (staged && offset >= nextCheck) {
+        if (!(await staged())) return 'share/write';
+        nextCheck += checkInterval;
+      }
       if (!current()) return 'cancelled';
       const count = await fs.read(source, buffer, { offset: offset, length: Math.min(size - offset, buffer.byteLength) });
       if (count === 0) return 'share/write';
@@ -175,6 +185,7 @@ export class DocumentExport {
       }
       offset += count;
     }
+    if (staged && !(await staged())) return 'share/write';
     if (!current()) return 'cancelled';
     await fs.fsync(output);
     return 'saved';

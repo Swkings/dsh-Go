@@ -151,6 +151,32 @@ test("workspace uploads reject files over 1 GiB before creating a private copy",
   assert.deepEqual(await fs.readdir(f.folder), [])
 })
 
+test("cancelling an upload without closing ArkWeb stops the private copy before sync", async t => {
+  const size = 3 * 1024 * 1024
+  for (const cancelAt of [0, size / 2, size - 1]) {
+    const f = await prepare(t, "upload.bin")
+    await fs.truncate(f.input, size)
+    const {read, write} = f.api
+    let bytes = 0, syncs = 0
+    f.api.read = async (...args) => {
+      const count = await read(...args)
+      bytes += count
+      return count
+    }
+    f.api.write = async (fd, data, options) => {
+      const count = await write(fd, data, options)
+      // Go's cancelled picker removes just this request's staging directory.
+      if (options.offset <= cancelAt && options.offset + count > cancelAt)
+        await fs.rm(f.folder, {recursive: true})
+      return count
+    }
+    f.api.fsync = async () => { syncs++ }
+    assert.deepEqual(await f.pick({kind: "upload", dir: f.dir}), failed)
+    assert.deepEqual({readAll: bytes === size, syncs}, {readAll: cancelAt === size - 1, syncs: 0})
+    assert.equal((await fs.stat(f.input)).size, size)
+  }
+})
+
 test("the supported kinds filter one document and cancelling leaves the stage empty", async t => {
   const f = await prepare(t)
   f.picker.choose = () => []
