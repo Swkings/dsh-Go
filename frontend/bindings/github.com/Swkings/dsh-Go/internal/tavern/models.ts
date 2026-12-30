@@ -108,6 +108,7 @@ export interface Chat {
      * Only the next reviewed event may inherit a foreground listener.
      */
     "scriptContinuation"?: string;
+    "scriptContinuations"?: string[] | null;
     "scriptReply"?: string;
     "scriptSent"?: string;
     "rememberPending"?: number;
@@ -614,9 +615,22 @@ export interface ScriptIssue {
     "code": string;
 }
 
+export interface ScriptListenerItem {
+    "digest": string;
+    "result": ScriptResult;
+    "retained": boolean;
+    "skipped"?: boolean;
+    "error"?: string;
+}
+
 export interface ScriptListenerResult {
     "result": ScriptResult;
     "retained": boolean;
+    "chat"?: Chat | null;
+}
+
+export interface ScriptListenersResult {
+    "results": ScriptListenerItem[] | null;
     "chat"?: Chat | null;
 }
 

@@ -72,6 +72,10 @@ func (s *Service) TavernListenScript(ctx context.Context, cardID, id, digest, li
 	return s.tavern.ListenScript(ctx, cardID, id, digest, listenerID, reply, sent, resume)
 }
 
+func (s *Service) TavernListenScripts(ctx context.Context, cardID, id string, digests []string, listenerID, reply, sent string, resume bool) (tavern.ScriptListenersResult, error) {
+	return s.tavern.ListenScripts(ctx, cardID, id, digests, listenerID, reply, sent, resume)
+}
+
 func (s *Service) TavernCloseScriptListener(listenerID string) error {
 	return s.tavern.CloseScriptListener(listenerID)
 }

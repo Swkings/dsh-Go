@@ -1225,6 +1225,10 @@ export function TavernListenScript(cardID: string, id: string, digest: string, l
     return $Call.ByID(1903590323, cardID, id, digest, listenerID, reply, sent, resume);
 }
 
+export function TavernListenScripts(cardID: string, id: string, digests: string[] | null, listenerID: string, reply: string, sent: string, resume: boolean): $CancellablePromise<tavern$0.ScriptListenersResult> {
+    return $Call.ByID(1568984896, cardID, id, digests, listenerID, reply, sent, resume);
+}
+
 export function TavernNarrate(cardID: string, id: string, text: string, speaker: string | null): $CancellablePromise<tavern$0.Chat> {
     return $Call.ByID(2332717046, cardID, id, text, speaker);
 }
