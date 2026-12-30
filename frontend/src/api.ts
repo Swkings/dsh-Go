@@ -142,6 +142,13 @@ export const api = {
   get hasSystemVoice() {
     return import.meta.env.MODE !== "ohos" && System.IsIOS()
   },
+  get callPlatform() {
+    if (import.meta.env.MODE === "ohos") return window.dshBridge ? "ohos" : undefined
+    return System.IsIOS() ? "ios" : undefined
+  },
+  onCallAudio: (receive: (message: string) => void) =>
+    Events.On("voice:call", event => receive(event.data)),
+  callAudio: service.SpeechCallControl,
   hasMobileEngine: service.HasMobileEngine,
   mobileEngine: async (action: string) => (await service.MobileEngine(action))!,
   connectMobile: service.ConnectMobile,

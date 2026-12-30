@@ -1,11 +1,14 @@
 import { Utterance, type CaptureMode } from "./voiceCapture"
 
+export interface CallBridge {
+  postMessage(message: string): void
+  onmessage: ((event: MessageEvent<string>) => void) | null
+  id?: string
+}
+
 declare global {
   interface Window {
-    dshVoiceBackground?: {
-      postMessage(message: string): void
-      onmessage: ((event: MessageEvent<string>) => void) | null
-    }
+    dshVoiceBackground?: CallBridge
   }
 }
 
@@ -19,15 +22,16 @@ export function backgroundCall(
   utterance: (frames: Float32Array[]) => void,
   setMuted: (muted: boolean) => void,
   interrupted: () => void,
+  bridge = window.dshVoiceBackground,
+  background = true,
 ) {
   return new Promise<{
     enable(mode: CaptureMode): void
     mute(value: boolean): void
     confirm(signal: AbortSignal): Promise<void>
   }>((resolve, reject) => {
-    const bridge = window.dshVoiceBackground
     if (!bridge) throw new Error("speech/background-unavailable")
-    const call = String(++nextCall)
+    const call = bridge.id ?? String(++nextCall)
     const gate = new Utterance(Math.min(seconds, 110), pauseMs, false)
     let ready = false
     let listening = false
@@ -101,7 +105,8 @@ export function backgroundCall(
       if (signal.aborted) return
       const [op, owner, block, data] = event.data.split(":")
       if (owner !== call) return
-      if (op === "cancel" || op === "denied") return fail("speech/background-unavailable")
+      if (op === "cancel" || op === "denied")
+        return fail(bridge === window.dshVoiceBackground ? "speech/background-unavailable" : "speech/call-unavailable")
       if (op === "ready") {
         ready = true
         resolve({
@@ -143,6 +148,6 @@ export function backgroundCall(
       },
       { once: true },
     )
-    post("start")
+    post(background ? "start" : "foreground")
   })
 }

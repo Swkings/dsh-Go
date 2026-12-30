@@ -1743,6 +1743,8 @@
   "音频超过主机的大小或时长限制。": "Audio exceeds the host's size or duration limit.",
   "请使用至少 0.3 秒的 16 kHz 单声道 PCM16 WAV 文件。": "Use a 16 kHz mono PCM16 WAV file of at least 0.3 seconds.",
   "录音已中断，音频已丢弃。": "Recording interrupted. Audio discarded.",
+  "无法开启通话。请检查麦克风权限，或结束正在使用麦克风的任务。": "Cannot start the call. Check microphone access or stop the task using the microphone.",
+  "允许后，切到后台或锁屏时仍会收音、自动发送和朗读。静音期间不处理或传输声音。请返回应用挂断。": "If allowed, listening, automatic sending and playback continue in the background or when locked. While muted, audio is neither processed nor sent. Return to the app to hang up.",
   "主机拒绝访问，请检查登录和语音服务权限。": "Host denied access. Check sign-in and speech permissions.",
   "主机未配置语音服务凭据。": "No speech credentials on the host.",
   "请先在主机登录 DeepSeek。": "Sign in to DeepSeek on the host first.",

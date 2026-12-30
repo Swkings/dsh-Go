@@ -152,10 +152,11 @@ export class Chat {
         usage: this.usage.root,
         command: (draft, choice, line) => this.command(draft, choice, line),
         call:
-          import.meta.env.MODE !== "ohos" &&
           typeof AudioContext !== "undefined" &&
-          typeof OfflineAudioContext !== "undefined" &&
-          typeof navigator.mediaDevices?.getUserMedia === "function"
+          (api.callPlatform ||
+            (import.meta.env.MODE !== "ohos" &&
+              typeof OfflineAudioContext !== "undefined" &&
+              typeof navigator.mediaDevices?.getUserMedia === "function"))
             ? this.callButton
             : undefined,
         speech: insert => {

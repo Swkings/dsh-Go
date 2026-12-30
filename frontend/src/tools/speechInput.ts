@@ -18,6 +18,7 @@ const errors = translatedLabels({
   "speech/too-large": "音频超过主机的大小或时长限制。",
   "speech/invalid-audio": "请使用至少 0.3 秒的 16 kHz 单声道 PCM16 WAV 文件。",
   "speech/background-unavailable": "无法启动后台通话。请在系统设置中允许麦克风和通话通知，或取消后台选项后重试。",
+  "speech/call-unavailable": "无法开启通话。请检查麦克风权限，或结束正在使用麦克风的任务。",
   "speech/interrupted": "录音已中断，音频已丢弃。",
   "speech/no-speech": "没有识别到文字。",
   "speech/dictation-unavailable": "当前语言的 iOS 听写不可用，请检查语音设置或选择其他语言。",

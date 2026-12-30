@@ -4,7 +4,7 @@ import {
   SpeechSend,
   SpeechTranscribe,
 } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
-import type { ChatEvent } from "../api"
+import { api, type ChatEvent } from "../api"
 import { requestID } from "../requestID"
 import { tr } from "../i18n"
 import { el, errorText, icon, iconButton, notify, setIconTitle } from "../ui"
@@ -15,6 +15,7 @@ import { speechPieces } from "./speechText"
 import { microphone, wave, type CaptureMode } from "./voiceCapture"
 import { confirmCall, duringCall, type CallTarget } from "./voiceConsent"
 import { backgroundCall } from "./voiceBackground"
+import { nativeAudio } from "./voiceNative"
 import { overWords } from "./voiceOverlap"
 
 type Turn = { request: string; echoed: boolean; sent: boolean; finished: boolean; replies: string[] }
@@ -37,7 +38,7 @@ export class VoiceCall {
   private audio?: AudioContext
   private target!: CallTarget
   private enable?: (mode: CaptureMode) => void
-  private background?: Awaited<ReturnType<typeof backgroundCall>>
+  private nativeCapture?: Awaited<ReturnType<typeof backgroundCall>>
   private muted = false
   private processing?: AbortController
   private reading?: AbortController
@@ -59,12 +60,12 @@ export class VoiceCall {
     this.mute.disabled = true
     this.mute.onclick = () => {
       const muted = !this.muted
-      if (!this.background) return this.setMuted(muted)
+      if (!this.nativeCapture) return this.setMuted(muted)
       // Discard an in-flight recognition immediately. Only an acknowledgement
       // from the microphone owner can resume capture.
       this.mute.disabled = true
       if (muted) this.setMuted(true)
-      this.background.mute(muted)
+      this.nativeCapture.mute(muted)
     }
     bar.append(icon(Phone), this.status, this.mute, this.hangup)
     this.player.hidden = this.root.hidden = true
@@ -91,10 +92,14 @@ export class VoiceCall {
     document.addEventListener(
       "visibilitychange",
       () => {
-        if (document.hidden && !this.background) this.stop()
+        if (document.hidden && !this.canContinueHidden()) this.stop()
       },
       { signal },
     )
+  }
+
+  private canContinueHidden() {
+    return !!this.nativeCapture && this.target.background
   }
 
   confirm(workspace?: { id: string; label: string }) {
@@ -139,8 +144,8 @@ export class VoiceCall {
       const speaking = () => this.speaking()
       const utterance = (frames: Float32Array[]) => void this.transcribe(frames)
       const { route, pauseMs, background } = this.target
-      if (background) {
-        this.background = await backgroundCall(
+      if (background || api.callPlatform) {
+        this.nativeCapture = await backgroundCall(
           signal,
           route.seconds,
           pauseMs,
@@ -151,8 +156,10 @@ export class VoiceCall {
             this.setMuted(muted)
           },
           interrupted,
+          api.callPlatform ? nativeAudio(this.target.generation, signal, interrupted) : undefined,
+          background,
         )
-        this.enable = this.background.enable
+        this.enable = this.nativeCapture.enable
       } else {
         this.enable = await microphone(
           this.audio!,
@@ -166,6 +173,8 @@ export class VoiceCall {
       }
       if (signal.aborted) return
       this.audio!.onstatechange = () => {
+        // Background capture owns a native microphone independent of Web Audio output.
+        if (!this.reading && this.canContinueHidden() && this.audio?.state === "suspended") return
         if ((!this.reading || this.clip) && this.audio?.state !== "running") interrupted()
       }
       this.mute.disabled = false
@@ -194,7 +203,7 @@ export class VoiceCall {
 
   private listen() {
     if (this.run.signal.aborted) return
-    if (document.hidden && !this.background) return this.stop()
+    if (document.hidden && !this.canContinueHidden()) return this.stop()
     if (this.muted || (this.reading && !this.clip)) {
       this.enable!(false)
       this.status.textContent = this.muted ? tr("已静音") : tr("语音通话")
@@ -249,14 +258,14 @@ export class VoiceCall {
     const { signal } = process
     const { generation, route } = this.target
     try {
-      const data = await wave(frames, this.background ? 16000 : this.audio!.sampleRate, route.seconds)
-      if (this.background && !signal.aborted) await this.background.confirm(signal)
+      const data = await wave(frames, this.nativeCapture ? 16000 : this.audio!.sampleRate, route.seconds)
+      if (this.nativeCapture && !signal.aborted) await this.nativeCapture.confirm(signal)
       if (signal.aborted) return
       const text = await duringCall(
         SpeechTranscribe(generation, route.provider, route.location, route.language, data),
         signal,
       )
-      if (this.background && !signal.aborted) await this.background.confirm(signal)
+      if (this.nativeCapture && !signal.aborted) await this.nativeCapture.confirm(signal)
       if (signal.aborted) return
       const words = over ? overWords(text, over.text) : "speech"
       if (over && words !== "continue") this.reading?.abort()

@@ -1,6 +1,7 @@
 import { Phone } from "lucide"
 import { SpeechCatalog, SpeechVoices } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
 import { locale, tr } from "../i18n"
+import { api } from "../api"
 import { maskSecrets } from "../privacy"
 import { button, el, modal } from "../ui"
 import { routes, speechError, type Route } from "./speechInput"
@@ -131,13 +132,15 @@ export async function confirmCall(
       duration,
       interrupt,
       el("p", "muted", tr("开启后，朗读时也会收音并识别。说“停”可停止朗读。扬声器回声可能被误发，建议佩戴耳机。")),
-      ...(window.dshVoiceBackground
+      ...(window.dshVoiceBackground || api.callPlatform
         ? [
             keep,
             el(
               "p",
               "muted",
-              tr("允许后，即使离开应用也会继续收音、自动发送和朗读。需要麦克风与通知权限，可在通知中静音或挂断。"),
+              api.callPlatform
+                ? tr("允许后，切到后台或锁屏时仍会收音、自动发送和朗读。静音期间不处理或传输声音。请返回应用挂断。")
+                : tr("允许后，即使离开应用也会继续收音、自动发送和朗读。需要麦克风与通知权限，可在通知中静音或挂断。"),
             ),
           ]
         : []),
