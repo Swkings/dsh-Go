@@ -45,8 +45,9 @@ func (s *Service) ForgetComputer(key string) error {
 }
 
 type PairConnection struct {
-	Name string `json:"name"`
-	DSH  bool   `json:"dsh"`
+	PairTarget string `json:"pairTarget,omitempty"`
+	Name       string `json:"name"`
+	DSH        bool   `json:"dsh"`
 }
 
 func (s *Service) ConnectSaved(ctx context.Context, key string, find bool) (PairConnection, error) {
@@ -98,7 +99,11 @@ func (s *Service) loginPair(ctx context.Context, session *gateway.Session, remem
 		owner = "pair:" + session.ComputerID
 	}
 	s.replace(c, session, owner)
-	return PairConnection{Name: session.Name, DSH: c != nil}, nil
+	result := PairConnection{Name: session.Name, DSH: c != nil}
+	if remembered {
+		result.PairTarget = s.paired.id
+	}
+	return result, nil
 }
 
 type pairedHost struct {

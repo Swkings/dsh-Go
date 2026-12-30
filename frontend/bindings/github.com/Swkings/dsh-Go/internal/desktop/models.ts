@@ -263,6 +263,7 @@ export interface OpenedShare {
 }
 
 export interface PairConnection {
+    "pairTarget"?: string;
     "name": string;
     "dsh": boolean;
 }

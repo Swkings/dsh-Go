@@ -717,6 +717,10 @@ export function ReconnectCloud(target: string): $CancellablePromise<$models.Clou
     return $Call.ByID(2359378543, target);
 }
 
+export function ReconnectPair(target: string): $CancellablePromise<$models.PairConnection> {
+    return $Call.ByID(2074403338, target);
+}
+
 /**
  * A draft's @ query belongs only to the chat snapshot in which it was typed.
  */
@@ -1539,6 +1543,10 @@ export function WatchAutoResume(id: string): $CancellablePromise<void> {
 
 export function WatchCloud(target: string): $CancellablePromise<void> {
     return $Call.ByID(4016196133, target);
+}
+
+export function WatchPair(target: string): $CancellablePromise<void> {
+    return $Call.ByID(3679206528, target);
 }
 
 /**

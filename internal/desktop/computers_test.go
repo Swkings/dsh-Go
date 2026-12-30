@@ -122,16 +122,29 @@ func TestSavedComputersStayIndependent(t *testing.T) {
 	defer cancel()
 	s, first := pairFixture(t, ctx)
 	s.computers = new(memoryStore)
-	if _, err := s.ConnectPair(ctx, first, "Laptop", "", true); err != nil {
+	original, err := s.ConnectPair(ctx, first, "Laptop", "", true)
+	if err != nil {
 		t.Fatal(err)
 	}
+	firstIdentity := s.identity
 	_, second := pairFixture(t, ctx)
-	if _, err := s.ConnectPair(ctx, second, "Laptop", "", true); err != nil {
+	current, err := s.ConnectPair(ctx, second, "Laptop", "", true)
+	if err != nil {
 		t.Fatal(err)
 	}
 	list, err := s.SavedComputers()
 	if err != nil || len(list) != 2 || list[0].ID == list[1].ID {
 		t.Fatal("distinct computers were not preserved", err)
+	}
+	s.tunnel.Close()
+	if _, err := s.ReconnectPair(ctx, original.PairTarget); !errors.Is(err, errPairChanged) {
+		t.Fatal("an old reconnect switched computers")
+	}
+	// A cached identity can change before login succeeds and the active
+	// tunnel is replaced. Only the dropped tunnel determines the target.
+	s.identity = firstIdentity
+	if _, err := s.ReconnectPair(ctx, current.PairTarget); err != nil || s.identity.ComputerID() != list[1].ID {
+		t.Fatal("reconnect followed the cached computer", err)
 	}
 	if _, err := s.ConnectSaved(ctx, list[0].ID, false); err != nil {
 		t.Fatal("could not switch to the first computer", err)
