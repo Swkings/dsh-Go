@@ -1,5 +1,6 @@
 import type AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import util from '@ohos.util';
+import { DocumentAlerts } from '../DocumentAlerts';
 import { DocumentShare } from '../DocumentShare';
 import { readShare } from '../ShareSource';
 import UIAbility from '@ohos.app.ability.UIAbility';
@@ -19,6 +20,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   private route(want: Want, launch: AbilityConstant.LaunchParam): void {
+    if (DocumentAlerts.receive(want)) return;
     if (!DocumentShare.receive(want, launch, readShare, (): string => util.generateRandomUUID())) {
       DocumentBridge.route(want.uri);
     }
@@ -49,6 +51,7 @@ export default class EntryAbility extends UIAbility {
 
   onDestroy(): void {
     DocumentShare.foreground(false);
+    DocumentAlerts.forget();
     DocumentBridge.forgetRoute();
     DocumentRecord.background(this.context);
     engine?.onDestroy(this);

@@ -3,6 +3,7 @@ import { webview } from '@kit.ArkWeb';
 import dsh from 'libdsh_ark.so';
 import { engine } from '../Engine';
 import type { Channel, EngineChannel } from 'libdsh_ark.so';
+import { DocumentAlerts } from '../DocumentAlerts';
 import { DocumentShare } from '../DocumentShare';
 import { DraftChannel } from '../DraftChannel';
 import { DocumentExport } from '../DocumentExport';
@@ -23,7 +24,7 @@ struct Index {
         (receive: (raw: string) => void, hasEngine: boolean): EngineChannel =>
           dsh.open(listener, receive, hasEngine), null, new DocumentExport(this.context),
         new DocumentRecord(this.context), new DocumentWidget(this.context.getApplicationContext()),
-        new DocumentShare(listener)) :
+        new DocumentShare(listener), new DocumentAlerts(this.context)) :
         engine.open(this.context, listener),
     (): string => this.controller.getUrl(),
     (script: string): Promise<string> => this.controller.runJavaScript(script),

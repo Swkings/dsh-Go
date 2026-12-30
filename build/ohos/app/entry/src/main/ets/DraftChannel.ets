@@ -2,6 +2,7 @@ import type { EngineChannel } from 'libdsh_ark.so';
 import type { DocumentExport, ImportState } from './DocumentExport';
 import type { DocumentRecord, RecordState } from './DocumentRecord';
 import type { DocumentShare, ShareState } from './DocumentShare';
+import type { DocumentAlerts } from './DocumentAlerts';
 import type { DocumentWidget } from './DocumentWidget';
 import type { SecretVault } from './SecretVault';
 
@@ -11,6 +12,7 @@ function fixedRecord(name: string): string {
   switch (name) {
     case 'draft': return 'wails.chat-drafts-v1';
     case 'pair': return 'wails.computers-v1';
+    case 'alertKey': return 'wails.chat-alert-signing-v1';
     case 'ssh': return 'wails.ssh-profiles-v1';
     default: return '';
   }
@@ -43,9 +45,10 @@ export class DraftChannel implements EngineChannel {
   private channel: EngineChannel | null = null;
   private recorder?: DocumentRecord;
   private shares?: DocumentShare;
+  private alerts?: DocumentAlerts;
 
   constructor(vault: SecretVault, open: OpenNative, engine: Receive | null, documents?: DocumentExport,
-    recorder?: DocumentRecord, widget?: DocumentWidget, shares?: DocumentShare) {
+    recorder?: DocumentRecord, widget?: DocumentWidget, shares?: DocumentShare, alerts?: DocumentAlerts) {
     this.vault = vault;
     this.recorder = recorder;
     this.shares = shares;
@@ -63,12 +66,16 @@ export class DraftChannel implements EngineChannel {
         this.updateWidget(command, widget);
       } else if (command.action.startsWith('share.')) {
         this.share(command);
+      } else if (command.action.startsWith('alert.')) {
+        this.alert(command);
       } else if (dot >= 0) {
         this.execute(command, fixedRecord(command.action.substring(0, dot)), command.action.substring(dot + 1));
       } else if (engine !== null) {
         engine(raw);
       }
     }, engine !== null);
+    this.alerts = alerts;
+    alerts?.attach((raw: string): boolean => this.complete(raw));
   }
 
   send(raw: string): boolean {
@@ -82,11 +89,22 @@ export class DraftChannel implements EngineChannel {
   close(): void {
     const old = this.channel;
     this.channel = null;
+    this.alerts?.close();
+    this.alerts = undefined;
     this.shares?.close();
     this.shares = undefined;
     this.recorder?.close();
     this.recorder = undefined;
     old?.close();
+  }
+
+  private async alert(command: DraftCommand): Promise<void> {
+    let state = 'unsupported';
+    if (this.alerts && typeof command.value === 'string') {
+      state = await this.alerts.execute(command.action.slice('alert.'.length), command.value);
+    }
+    const receipt: DraftReceipt = { id: command.id, state: state };
+    this.complete(JSON.stringify(receipt));
   }
 
   private async share(command: DraftCommand): Promise<void> {

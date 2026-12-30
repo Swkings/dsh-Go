@@ -91,7 +91,7 @@ def engine_stage():
     return adapter
 
 
-def stage_widget(original, main):
+def stage_resources(original, main):
     sources = ("ets/formability/CompanionFormAbility.ets", "ets/widget/pages/CompanionCard.ets",
                "ets/companion/CompanionWidgetStore.ets", "ets/companion/CompanionWidgetForms.ets",
                "ets/companion/CompanionWidgetData.ets")
@@ -116,6 +116,10 @@ def stage_widget(original, main):
         for state, suffix in states.items():
             data["string"].append({"name": "companion_widget_status_" + state,
                                    "value": labels["companionStatus" + suffix]})
+        public = json.loads((ROOT / f"app/lib/l10n/parts/state_{lang}.arb").read_bytes())
+        for kind in ("Approval", "Question", "Done", "Stopped", "Failed"):
+            name = "completed" if kind == "Done" else kind.lower()
+            data["string"].append({"name": "chat_alert_" + name, "value": public["stateAlertPublic" + kind]})
         write_json(target, data)
 
 
@@ -193,7 +197,7 @@ def stage(out, public, engine=False, task_keeping=False):
         icon = Path("resources/base/media/start_icon.png")
         (main / icon).parent.mkdir()
         shutil.copyfile(original / "entry/src/main" / icon, main / icon)
-        stage_widget(original / "entry/src/main", main)
+        stage_resources(original / "entry/src/main", main)
         (main / PAGE).parent.mkdir(parents=True)
         shutil.copyfile(web, main / PAGE)
         (entry / LIBDIR).mkdir(parents=True)
