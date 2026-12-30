@@ -724,6 +724,10 @@ export function SaveDrafts(scope: string, changes: $models.DraftText[] | null): 
     return $Call.ByID(1279850844, scope, changes);
 }
 
+export function SaveLastSession(scope: string, sessionID: string): $CancellablePromise<void> {
+    return $Call.ByID(1769021088, scope, sessionID);
+}
+
 export function SaveProfile(selection: $models.ProfileExport): $CancellablePromise<boolean> {
     return $Call.ByID(2585067889, selection);
 }

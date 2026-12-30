@@ -28,8 +28,16 @@ type DraftText struct {
 }
 
 type DraftPage struct {
-	Scope string      `json:"scope"`
-	Texts []DraftText `json:"texts"`
+	Scope         string      `json:"scope"`
+	Texts         []DraftText `json:"texts"`
+	LastSessionID string      `json:"lastSessionId,omitempty"`
+}
+
+// Like last_session_selection, New Chat supersedes the previous choice
+// even when that conversation belonged to a different Host.
+type savedSelection struct {
+	Owner     string `json:"owner"`
+	SessionID string `json:"sessionId"`
 }
 
 type savedDraft struct {
@@ -53,6 +61,7 @@ type drafts struct {
 
 // Text eviction must leave the other per-Host data in this encrypted record intact.
 type draftArchive struct {
+	LastSession  *savedSelection                  `json:"lastSession,omitempty"`
 	Texts        []savedDraft                     `json:"texts"`
 	Replies      map[string]ReplyIndex            `json:"replyVersions"`
 	Seen         map[string]savedSessionSeen      `json:"sessionSeen,omitempty"`
@@ -81,7 +90,7 @@ func (d *drafts) read() (draftArchive, error) {
 
 func (d *drafts) write(record draftArchive) error {
 	var payload any = record.Texts
-	if len(record.Replies) != 0 || len(record.Seen) != 0 || len(record.Workspace) != 0 || len(record.Organization) != 0 ||
+	if record.LastSession != nil || len(record.Replies) != 0 || len(record.Seen) != 0 || len(record.Workspace) != 0 || len(record.Organization) != 0 ||
 		len(record.Folders) != 0 || len(record.ByCreated) != 0 || len(record.Created) != 0 {
 		// Older clients require a replyVersions object in this format.
 		if record.Replies == nil {
@@ -121,6 +130,9 @@ func (s *Service) LoadDrafts() (DraftPage, error) {
 	}
 	if target != s.draftTarget() {
 		return DraftPage{}, errDisconnected
+	}
+	if last := record.LastSession; last != nil && last.Owner == target.owner {
+		page.LastSessionID = last.SessionID
 	}
 	for _, row := range record.Texts {
 		if row.Owner == target.owner && !share.ContainsSocialInvite(row.Text) {
@@ -164,5 +176,34 @@ func (s *Service) SaveDrafts(scope string, changes []DraftText) error {
 		rows = rows[len(rows)-limit:]
 	}
 	record.Texts = rows
+	return s.drafts.write(record)
+}
+
+func (s *Service) SaveLastSession(scope, sessionID string) error {
+	s.drafts.mu.Lock()
+	defer s.drafts.mu.Unlock()
+	target := s.draftTarget()
+	if scope == "" || target.key != scope {
+		return errDisconnected
+	}
+	record, err := s.drafts.read()
+	if err != nil {
+		return err
+	}
+	if target != s.draftTarget() {
+		return errDisconnected
+	}
+	if sessionID == "" {
+		if record.LastSession == nil {
+			return nil
+		}
+		record.LastSession = nil
+	} else {
+		choice := savedSelection{Owner: target.owner, SessionID: sessionID}
+		if record.LastSession != nil && *record.LastSession == choice {
+			return nil
+		}
+		record.LastSession = &choice
+	}
 	return s.drafts.write(record)
 }

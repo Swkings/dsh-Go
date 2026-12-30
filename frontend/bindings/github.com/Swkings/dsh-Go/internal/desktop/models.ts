@@ -133,6 +133,7 @@ export interface DesktopPackage {
 export interface DraftPage {
     "scope": string;
     "texts": DraftText[] | null;
+    "lastSessionId"?: string;
 }
 
 export interface DraftText {
