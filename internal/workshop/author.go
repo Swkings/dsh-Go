@@ -80,7 +80,7 @@ func (l *Library) github(ctx context.Context, path string, fields url.Values, ds
 	return l.request(ctx, req, dst, 64<<10)
 }
 
-func (l *Library) login(ctx context.Context, cmd object) (object, error) {
+func (l *Library) login(ctx context.Context, a *authorState, scope string, cmd object) (object, error) {
 	if cmd["consent"] != true || cmd["worker"] != Origin || cmd["account"] != githubOrigin {
 		return nil, errors.New("workshop_consent_required")
 	}
@@ -100,7 +100,7 @@ func (l *Library) login(ctx context.Context, cmd object) (object, error) {
 		Interval     int
 	}
 	code.Interval = 5
-	if err := l.github(ctx, "/login/device/code", url.Values{"client_id": {client}, "scope": {""}}, &code); err != nil {
+	if err := l.github(ctx, "/login/device/code", url.Values{"client_id": {client}, "scope": {scope}}, &code); err != nil {
 		return nil, err
 	}
 	if !text(code.Device, 255) || !githubCode.MatchString(code.User) || code.Verification != githubOrigin+"/login/device" || code.Expires < 1 || code.Interval < 1 {
@@ -109,12 +109,12 @@ func (l *Library) login(ctx context.Context, cmd object) (object, error) {
 	now := time.Now()
 	delay := time.Duration(code.Interval) * time.Second
 	f := &deviceFlow{rand.Text(), client, code.Device, now.Add(time.Duration(code.Expires) * time.Second), now.Add(delay), delay}
-	l.author.flow = f
+	a.flow = f
 	return object{"flowId": f.id, "userCode": code.User, "expiresAt": f.expires.UnixMilli(), "wait": delay.Milliseconds()}, nil
 }
 
-func (l *Library) poll(ctx context.Context, id string) (object, error) {
-	f := l.author.flow
+func (l *Library) poll(ctx context.Context, a *authorState, scope, id string) (object, error) {
+	f := a.flow
 	expired := errors.New("workshop_login_expired")
 	if f == nil || f.id != id || !time.Now().Before(f.expires) {
 		return nil, expired
@@ -137,14 +137,14 @@ func (l *Library) poll(ctx context.Context, id string) (object, error) {
 		f.next = time.Now().Add(f.delay)
 		return object{"wait": f.delay.Milliseconds()}, nil
 	}
-	l.author.flow = nil
+	a.flow = nil
 	switch result.Error {
 	case "expired_token":
 		return nil, expired
 	case "access_denied":
 		return nil, errors.New("workshop_login_denied")
 	}
-	if result.Error != "" || !githubToken.MatchString(result.Token) || result.Scope != "" {
+	if result.Error != "" || !githubToken.MatchString(result.Token) || result.Scope != scope {
 		return nil, authUnavailable
 	}
 	req, _ := http.NewRequest("GET", "https://api.github.com/user", nil)
@@ -165,7 +165,7 @@ func (l *Library) poll(ctx context.Context, id string) (object, error) {
 		return nil, ctx.Err()
 	}
 	data, _ := json.Marshal(author{profile.ID, profile.Login, result.Token, Origin, githubOrigin})
-	if err := l.author.store.Write(data); err != nil {
+	if err := a.store.Write(data); err != nil {
 		return nil, err
 	}
 	return object{"ok": true}, nil
@@ -199,9 +199,9 @@ func (l *Library) authorAction(ctx context.Context, dir, action string, cmd obje
 	if u.ID == 0 {
 		switch action {
 		case "authorLogin":
-			return l.login(ctx, cmd)
+			return l.login(ctx, a, "", cmd)
 		case "authorPoll":
-			return l.poll(ctx, str(cmd["flowId"]))
+			return l.poll(ctx, a, "", str(cmd["flowId"]))
 		case "authorCancel":
 			if a.flow != nil && a.flow.id == cmd["flowId"] {
 				a.flow = nil
