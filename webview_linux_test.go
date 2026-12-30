@@ -571,6 +571,13 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	app := application.New(application.Options{
 		Name:     "DSH Go UI test",
 		Services: []application.Service{application.NewService(service)},
+		// Quitting inside a scheme request can destroy WebKit before its response is delivered.
+		RawMessageHandler: func(_ application.Window, message string, _ *application.OriginInfo) {
+			if message == "dsh-webview-test-passed" {
+				passed.Store(true)
+				application.Get().Quit()
+			}
+		},
 		Assets: application.AssetOptions{
 			Handler:        application.AssetFileServerFS(assets),
 			DisableLogging: true,
@@ -685,9 +692,6 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 						}
 					case "/test-step":
 						step.Add(1)
-					case "/test-passed":
-						passed.Store(true)
-						go application.Get().Quit()
 					default:
 						next.ServeHTTP(w, r)
 					}

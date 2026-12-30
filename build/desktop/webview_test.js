@@ -1484,5 +1484,5 @@
     ;(await wait("dialog button", "确定")).click()
     await wait(".connect-link input")
   }
-  await fetch("/test-passed")
+  window.webkit.messageHandlers.external.postMessage("dsh-webview-test-passed")
 })()
