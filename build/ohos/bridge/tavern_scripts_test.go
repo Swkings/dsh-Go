@@ -108,3 +108,52 @@ func TestTavernScriptListener(t *testing.T) {
 		}
 	}
 }
+
+func TestTavernScriptListeners(t *testing.T) {
+	type obj = map[string]any
+	v := openTavern(t)
+	v.start("TavernCreateCard", "Courier", "", "")
+	card := v.result("").(obj)["id"]
+	v.start("TavernNewChat", card, "Guest")
+	chat := v.result("").(obj)["id"]
+	v.start("TavernImportGlobalScripts")
+	v.stage("script", "events.json", []byte(`[
+		{"type":"script","enabled":true,"content":"eventOnce('MESSAGE_SENT', () => triggerSlash('/echo once'))"},
+		{"type":"script","enabled":true,"content":"let n=0; eventOn('MESSAGE_SENT', () => triggerSlash('/echo ' + ++n))"}
+	]`))
+	v.result("")
+	v.start("TavernSendOnly", card, chat, "A")
+	sent := v.result("").(obj)["scriptSent"]
+	v.start("TavernChatScripts", card, chat)
+	rows := v.result("").(obj)["scripts"].([]any)
+	a, b := rows[0].(obj)["digest"], rows[1].(obj)["digest"]
+	listen := func(digests any, token any, resume bool) {
+		v.start("TavernListenScripts", card, chat, digests, "view", "", token, resume)
+	}
+	listen(a, sent, false)
+	v.result("ohos/invalid-arguments")
+	for _, invalid := range [][]any{nil, {}, {a, a}, {b, a}} {
+		listen(invalid, sent, false)
+		v.result("tavern/script-stale")
+	}
+	listen([]any{a, b}, sent, false)
+	first := v.result("").(obj)["results"].([]any)
+	if len(first) != 2 || first[0].(obj)["digest"] != a || first[0].(obj)["retained"] != false ||
+		first[1].(obj)["digest"] != b || first[1].(obj)["retained"] != true {
+		t.Fatal("unexpected ordered listener receipts")
+	}
+	listen([]any{a, b}, sent, false)
+	v.result("tavern/script-stale")
+	v.start("TavernSendOnly", card, chat, "B")
+	next := v.result("").(obj)
+	renewed := next["scriptContinuations"].([]any)
+	if len(renewed) != 1 || renewed[0] == b || next["scriptContinuation"] != nil {
+		t.Fatal("remaining group member became a single listener")
+	}
+	listen(renewed, next["scriptSent"], true)
+	second := v.result("").(obj)["results"].([]any)
+	if len(second) != 1 || second[0].(obj)["digest"] != renewed[0] ||
+		second[0].(obj)["result"].(obj)["echoes"].([]any)[0] != "2" {
+		t.Fatal("the remaining listener lost its state")
+	}
+}
