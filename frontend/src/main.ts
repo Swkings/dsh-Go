@@ -70,7 +70,11 @@ const history = new SessionList(
 )
 const workspaces = new WorkspaceFeed(
   (pinned, archived) => history.organize(pinned, archived),
-  spaces => history.workspace.setWorkspaces(spaces),
+  spaces => {
+    history.workspace.setWorkspaces(spaces)
+    if (workspaces.loaded) history.recent?.registry(spaces)
+    else if (workspaces.error) history.recent?.registry(null)
+  },
 )
 const replies = new ReplyStore(index => {
   history.setReplyIndex(index)
@@ -225,6 +229,7 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   const owner = generation
   const archive = canChat ? new SessionArchive(() => owner === generation && !switching) : undefined
   history.workspace.localMobile = localMobile
+  history.recent = chat.remoteWorkspace(canChat && !localHost)
   history.reset(canChat, archive)
   workspaces.reset(canChat, archive)
   recovery.reset(canChat)

@@ -12,6 +12,7 @@ import {
   Search,
 } from "lucide"
 import { api, subscribe, type Session } from "./api"
+import type { RemoteWorkspace } from "./recentWorkspace"
 import { showSessionEditor } from "./sessionEditor"
 import { WorkspacePicker } from "./workspacePicker"
 import type { ReplyIndex } from "./replyIndex"
@@ -69,6 +70,7 @@ export class SessionList {
   folders?: SessionFolders
   private refreshButton = iconButton(tr("刷新会话"), RefreshCw)
   private rows: Session[] = []
+  recent?: RemoteWorkspace
   private pinned: string[] = []
   private archived = new Set<string>()
   private archive?: SessionArchive
@@ -300,6 +302,7 @@ export class SessionList {
           // Older session/list reads may still include an acknowledged deletion.
           this.deleted.add(id)
           this.rows = this.rows.filter(row => row.sessionId !== id)
+          this.recent?.sessions(this.rows)
           this.folders?.removeSession(id)
           this.removed(id)
           this.changed()
@@ -401,10 +404,14 @@ export class SessionList {
         .map(row => ({ ...row, title: maskSecrets(row.title), cwd: maskSecrets(row.cwd || "") }))
         .sort((a, b) => b.updatedAt - a.updatedAt)
       this.problem = ""
+      this.recent?.sessions(this.rows)
       this.observe()
       this.changed()
     } catch (e) {
-      if (version === this.version) this.problem = errorText(e)
+      if (version === this.version) {
+        this.problem = errorText(e)
+        this.recent?.sessions(null)
+      }
     } finally {
       if (version === this.version) {
         this.refreshButton.disabled = false

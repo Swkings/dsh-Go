@@ -50,7 +50,7 @@ beforeEach(() => {
   api.executeCommand.mockResolvedValue({ kind: "success", commandId: "plan-1" })
 })
 
-async function start(draft: { id: string; text: string; setup?: ChatSetup } = initial, space = "") {
+async function start(draft: { id: string; text: string; setup?: ChatSetup } = initial, space = "", submit = true) {
   api.loadDrafts.mockResolvedValue({ scope: "owner", texts: [draft] })
   document.body.innerHTML = '<div id="notice"></div>'
   chat = new Chat(vi.fn(), refresh, vi.fn())
@@ -62,8 +62,64 @@ async function start(draft: { id: string; text: string; setup?: ChatSetup } = in
   expect(input.value).toBe(draft.text)
   noDelivery()
   if (space) chat.setWorkspace(space, "Selected project")
-  input.form!.requestSubmit()
+  if (submit) input.form!.requestSubmit()
 }
+
+const recentSpaces = new Map([
+  ["project", { workspaceId: "project", path: "/work", title: "Project", sessionIds: ["a"] }],
+])
+
+it("远程首发等待工作区与会话，提示最近使用项并沿用原连接", async () => {
+  await start({ id: "", text }, "", false)
+  const remote = chat.remoteWorkspace(true)!
+  remote.sessions([])
+  input.form!.requestSubmit()
+  await vi.waitFor(() => expect(api.promptConnection).toHaveBeenCalledOnce())
+  expect(api.createWithPreset).not.toHaveBeenCalled()
+  remote.registry(recentSpaces)
+  expect(chat.root.querySelector<HTMLInputElement>(".directory input")!.placeholder).toContain("Project")
+  await vi.waitFor(() => expect(api.sendWithFiles).toHaveBeenCalledOnce())
+  expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "project", "")
+  expect(api.sendWithFiles).toHaveBeenCalledWith("generation", "new", text, expect.any(String), [], [])
+})
+
+it.each(["host", "workspace"])("等待远程列表期间切换 %s 不再创建或发送", async change => {
+  await start({ id: "", text }, "", false)
+  const remote = chat.remoteWorkspace(true)!
+  remote.sessions([])
+  input.form!.requestSubmit()
+  await vi.waitFor(() => expect(api.promptConnection).toHaveBeenCalledOnce())
+  if (change === "host") chat.remoteWorkspace(true)
+  else chat.setWorkspace("other", "Other")
+  remote.registry(recentSpaces)
+  await vi.waitFor(() => expect(input.readOnly).toBe(false))
+  expect(api.create).not.toHaveBeenCalled()
+  expect(api.createWithPreset).not.toHaveBeenCalled()
+  expect(input.value).toBe(text)
+  noDelivery()
+})
+
+it("手填目录优先于最近使用的工作区", async () => {
+  await start({ id: "", text }, "", false)
+  const remote = chat.remoteWorkspace(true)!
+  remote.sessions([])
+  remote.registry(recentSpaces)
+  const directory = chat.root.querySelector<HTMLInputElement>(".directory input")!
+  directory.value = "/notes"
+  directory.dispatchEvent(new Event("input"))
+  input.form!.requestSubmit()
+  await vi.waitFor(() => expect(api.create).toHaveBeenCalledExactlyOnceWith("/notes", ""))
+  expect(api.createWithPreset).not.toHaveBeenCalled()
+})
+
+it("手动工作区不等待最近使用项", async () => {
+  await start({ id: "", text }, "manual", false)
+  chat.remoteWorkspace(true)
+  input.form!.requestSubmit()
+  await vi.waitFor(() =>
+    expect(api.createWithPreset).toHaveBeenCalledExactlyOnceWith("generation", "", "manual", ""),
+  )
+})
 
 function noDelivery() {
   expect(api.send).not.toHaveBeenCalled()

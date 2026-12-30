@@ -45,6 +45,7 @@ export class Composer {
   )
   private directory = el("input")
   private workspace = ""
+  private recent?: string
   private previews = el("div", "previews")
   private uploading = el("small", "muted")
   private problem = el("p", "problem")
@@ -309,6 +310,15 @@ export class Composer {
     if (quote) this.quoteSlot.append(quoteChip(quote, delivering, () => this.quote("")))
   }
 
+  setRecent(label?: string) {
+    this.recent = label
+    this.directory.placeholder = label
+      ? tr("最近工作区 · {0}", label)
+      : label === ""
+        ? tr("主机默认工作区")
+        : tr("默认工作目录")
+  }
+
   setWorkspace(label: string) {
     this.workspace = label
     this.directory.disabled = !!label
@@ -412,7 +422,7 @@ export class Composer {
     this.editor.relabel()
     this.message.placeholder = tr("给 DSH 发送消息…")
     this.message.setAttribute("aria-label", tr("消息"))
-    this.directory.placeholder = tr("默认工作目录")
+    this.setRecent(this.recent)
     this.directory.setAttribute("aria-label", tr("主机工作目录"))
     this.root.querySelector(".enter-hint")!.textContent = enterHint()
     setIconTitle(this.cancel, tr("停止生成"))

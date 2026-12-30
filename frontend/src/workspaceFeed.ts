@@ -6,6 +6,7 @@ export interface Workspace {
   path: string
   title: string
   sessionIds: string[]
+  createdAt?: string
 }
 
 type Frame =

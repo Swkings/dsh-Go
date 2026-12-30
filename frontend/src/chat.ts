@@ -15,6 +15,8 @@ import { DraftStore } from "./draftStore"
 import { showDraftImport } from "./draftImport"
 import { ChatStarters } from "./chatStarters"
 import type { NewChatFolder } from "./newChatFolder"
+import { RemoteWorkspace } from "./recentWorkspace"
+import { workspaceLabel } from "./workspaceOrganization"
 import { NewChatOptions } from "./newChatOptions"
 import type { ReplyTarget } from "./replyVersions"
 import type { ReplyIndex } from "./replyIndex"
@@ -116,6 +118,7 @@ export class Chat {
   private running = false
   private working = false
   private workspaceID = ""
+  private recent?: RemoteWorkspace
   private workspaceLabel = ""
   private workspacePending = false
   private watching = Promise.resolve()
@@ -518,6 +521,15 @@ export class Chat {
     return this.watching
   }
 
+  remoteWorkspace(remote: boolean) {
+    this.recent?.registry(null)
+    this.composer.setRecent(remote ? "" : undefined)
+    this.recent = remote
+      ? new RemoteWorkspace(space => this.composer.setRecent(space ? workspaceLabel(space, false) : ""))
+      : undefined
+    return this.recent
+  }
+
   setWorkspace(id: string, label: string, pending = false) {
     if (!this.active && id !== this.workspaceID)
       this.call?.stop(tr("通话已结束。对话状态发生变化，请核对消息后再试。"))
@@ -533,14 +545,26 @@ export class Chat {
 
   private async createFor(input: Draft, connection: string) {
     const folder = this.folder?.target
+    let workspace = this.workspaceID
+    const remote = !workspace && !input.cwd ? this.recent : undefined
+    if (remote) {
+      workspace = await remote.destination()
+      if (
+        this.recent !== remote ||
+        this.active ||
+        this.drafts.get("") !== input ||
+        this.workspaceID ||
+        input.cwd ||
+        this.workspacePending ||
+        folder !== this.folder?.target ||
+        this.root.hidden ||
+        document.hidden
+      )
+        throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
+    }
     const id =
-      input.setup || this.workspaceID
-        ? await api.createWithPreset(
-            connection,
-            this.workspaceID ? "" : input.cwd,
-            this.workspaceID,
-            input.setup?.preset || "",
-          )
+      input.setup || workspace || remote
+        ? await api.createWithPreset(connection, workspace ? "" : input.cwd, workspace, input.setup?.preset || "")
         : await api.create(input.cwd, "")
     if (this.drafts.get("") !== input) return
     if (folder !== this.folder?.target)
@@ -624,7 +648,8 @@ export class Chat {
       if (!id || input.setup) {
         const configured = !!input.setup
         const workspace = this.workspaceID
-        const connection = configured || workspace ? await api.promptConnection() : ""
+        const connection =
+          configured || workspace || (!id && !input.cwd && this.recent) ? await api.promptConnection() : ""
         if (
           this.drafts.get(id) !== input ||
           this.active !== id ||
@@ -722,7 +747,9 @@ export class Chat {
     const workspace = this.workspaceID
     const folder = this.folder?.target
     const connection =
-      input.files.length || input.setup || (!current && workspace) ? await api.promptConnection() : ""
+      input.files.length || input.setup || (!current && (workspace || (!input.cwd && this.recent)))
+        ? await api.promptConnection()
+        : ""
     if (
       this.drafts.get(current) !== input ||
       this.active !== current ||
