@@ -34,6 +34,9 @@ func (s *Service) Companion(ctx context.Context, operation string, body map[stri
 	// This window's connection id never travels to the Host.
 	params := maps.Clone(body)
 	delete(params, "connection")
+	if err := s.notes.prepare(operation, params); err != nil {
+		return nil, err
+	}
 	// Workbook bytes stay in Go until the owner selects an export target.
 	op := operation
 	switch operation {
@@ -55,6 +58,17 @@ func (s *Service) Companion(ctx context.Context, operation string, body map[stri
 	}
 	if err != nil {
 		return nil, err
+	}
+	switch operation {
+	case "task", "createTask", "cancelTask", "amendTask", "runTaskForeground":
+		if err := s.notes.project(value); err != nil {
+			// A locked local vault must not hide a confirmed Host result or
+			// prevent the owner from viewing and cancelling an existing task.
+			value["foregroundStorageError"] = true
+		}
+		if s.clientForConnection(generation) != c {
+			return nil, companionChanged
+		}
 	}
 	if operation == "exportTaskWorkbook" {
 		name := filepath.Base(strings.ReplaceAll(value["relativePath"].(string), "\\", "/"))
