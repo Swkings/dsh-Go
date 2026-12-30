@@ -1,3 +1,4 @@
+import hilog from '@ohos.hilog';
 import notificationManager from '@ohos.notificationManager';
 import wantAgent from '@ohos.app.ability.wantAgent';
 import type common from '@ohos.app.ability.common';
@@ -20,6 +21,11 @@ interface AlertRequest extends AlertRoute {
   option: boolean;
 }
 
+interface AlertResult {
+  state: string;
+  posted?: string;
+}
+
 function valid(value: string): boolean {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 }
@@ -34,6 +40,7 @@ function failure(error: BusinessError): string {
 // The exported singleton may receive a Want before its ArkWeb document.
 // Only Go verifies its proof, through the native channel, never page script.
 export class DocumentAlerts {
+  private static writes: Promise<void> = Promise.resolve();
   private static owner?: DocumentAlerts;
   private static pending?: AlertRoute;
   private static asking: boolean = false;
@@ -73,9 +80,52 @@ export class DocumentAlerts {
     this.complete(JSON.stringify({ chatAlertClick: tap }));
   }
 
+  // One system tray across document reloads. A retiring page must finish
+  // cleanup before the replacement can reuse any of its notification ids.
+  private static enqueue(work: () => Promise<void>): Promise<void> {
+    DocumentAlerts.writes = DocumentAlerts.writes.then(work).catch((): void => {
+      hilog.warn(0x3F00, 'DshAlerts', 'Notification cleanup failed');
+    });
+    return DocumentAlerts.writes;
+  }
+
   close(): void {
-    if (DocumentAlerts.owner === this) DocumentAlerts.owner = undefined;
     this.complete = undefined;
+    if (DocumentAlerts.owner !== this) return;
+    DocumentAlerts.owner = undefined;
+    // N-API can no longer receive Go's shutdown sweep.
+    DocumentAlerts.enqueue(async (): Promise<void> => {
+      if (await DocumentAlerts.clear() !== 'ok') {
+        hilog.warn(0x3F00, 'DshAlerts', 'Notification cleanup failed');
+      }
+    });
+  }
+
+  private static async withdraw(label: string): Promise<string> {
+    try {
+      await notificationManager.cancel(0, label);
+      return 'ok';
+    } catch (error) {
+      // A tap or swipe can dismiss the notification after we listed it.
+      const reason = error as BusinessError;
+      return reason.code === 1600007 ? 'ok' : failure(reason);
+    }
+  }
+
+  private static async clear(): Promise<string> {
+    try {
+      const active = await notificationManager.getActiveNotifications();
+      let state = 'ok';
+      for (const item of active) {
+        if (item.id === 0 && item.label?.startsWith(LABEL) && valid(item.label.slice(LABEL.length))) {
+          const result = await DocumentAlerts.withdraw(item.label);
+          if (result !== 'ok') state = result;
+        }
+      }
+      return state;
+    } catch (error) {
+      return failure(error as BusinessError);
+    }
   }
 
   private async permission(request: boolean): Promise<string> {
@@ -110,28 +160,33 @@ export class DocumentAlerts {
     }
   }
 
-  async execute(action: string, raw: string): Promise<string> {
+  execute(action: string, raw: string, reply: (state: string) => boolean): Promise<void> {
+    const work = async (): Promise<void> => {
+      const result = await this.apply(action, raw);
+      // Go can time out while the OS is publishing. Remove an unclaimed
+      // post before a later command can replace it under the same label.
+      if (!reply(result.state) && result.posted !== undefined) {
+        if (await DocumentAlerts.withdraw(result.posted) !== 'ok') {
+          hilog.warn(0x3F00, 'DshAlerts', 'Late notification cleanup failed');
+        }
+      }
+    };
+    // A user can leave the permission sheet open indefinitely.
+    return action === 'permission' ? work() : DocumentAlerts.enqueue(work);
+  }
+
+  private async apply(action: string, raw: string): Promise<AlertResult> {
     try {
       const command = JSON.parse(raw) as AlertRequest;
-      if (DocumentAlerts.owner !== this) return 'failed';
-      if (action === 'permission') return await this.permission(command.option === true);
-      if (action === 'clear') {
-        const active = await notificationManager.getActiveNotifications();
-        for (const item of active) {
-          if (DocumentAlerts.owner !== this) return 'failed';
-          if (item.id === 0 && item.label?.startsWith(LABEL)) await notificationManager.cancel(0, item.label);
-        }
-        return 'ok';
-      }
-      if (!valid(command.key)) return 'failed';
+      if (DocumentAlerts.owner !== this) return { state: 'failed' };
+      if (action === 'permission') return { state: await this.permission(command.option === true) };
+      if (action === 'clear') return { state: await DocumentAlerts.clear() };
+      if (!valid(command.key)) return { state: 'failed' };
       const label = LABEL + command.key;
-      if (action === 'dismiss') {
-        await notificationManager.cancel(0, label);
-        return 'ok';
-      }
-      if (!['approval', 'question', 'completed', 'stopped', 'failed'].includes(action) || !valid(command.proof)) return 'failed';
+      if (action === 'dismiss') return { state: await DocumentAlerts.withdraw(label) };
+      if (!['approval', 'question', 'completed', 'stopped', 'failed'].includes(action) || !valid(command.proof)) return { state: 'failed' };
       const state = await this.permission(false);
-      if (state !== 'granted') return state;
+      if (state !== 'granted') return { state: state };
       const info = this.context.abilityInfo;
       const agent = await wantAgent.getWantAgent({
         wants: [{ bundleName: info.bundleName, abilityName: info.name, action: ACTION,
@@ -148,11 +203,11 @@ export class DocumentAlerts {
       if (command.option) {
         notice.notificationFlags = { soundEnabled: OFF, vibrationEnabled: OFF, bannerEnabled: OFF };
       }
-      if (DocumentAlerts.owner !== this) return 'failed';
+      if (DocumentAlerts.owner !== this) return { state: 'failed' };
       await notificationManager.publish(notice);
-      return 'ok';
+      return { state: 'ok', posted: label };
     } catch (error) {
-      return failure(error as BusinessError);
+      return { state: failure(error as BusinessError) };
     }
   }
 }

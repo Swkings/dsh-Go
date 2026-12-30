@@ -11,6 +11,13 @@ const source = stripTypeScriptTypes(readFileSync(file, "utf8")).replace(/^import
 const key = "a".repeat(64)
 const label = "dsh-go.chat:" + key
 
+async function send(alerts, action, command, accepted = true) {
+  const replies = []
+  await alerts.execute(action, JSON.stringify(command), state => { replies.push(state); return accepted })
+  assert.equal(replies.length, 1)
+  return replies[0]
+}
+
 function fixture() {
   const published = [], cancelled = [], prompts = []
   let slot = null
@@ -33,12 +40,14 @@ function fixture() {
   }
   const Alerts = vm.runInNewContext(source + "\nDocumentAlerts", {notificationManager: manager, wantAgent: agent},
     {filename: file})
-  const alerts = new Alerts({
+  const context = {
     abilityInfo: {bundleName: "dsh.test", name: "EntryAbility"},
     resourceManager: {getStringByNameSync: name => name},
-  })
-  const execute = (action, option = false) => alerts.execute(action, JSON.stringify({key, proof: "f".repeat(64), option}))
-  return {manager, agent, alerts, Alerts, published, cancelled, prompts, execute}
+  }
+  const alerts = new Alerts(context)
+  const execute = (action, option = false, accepted = true) =>
+    send(alerts, action, {key, proof: "f".repeat(64), option}, accepted)
+  return {manager, agent, alerts, Alerts, context, published, cancelled, prompts, execute}
 }
 
 test("only an explicit gesture opens one permission dialog and the slot is checked separately", async () => {
@@ -94,6 +103,91 @@ test("posts expose generic summaries, an immutable review route and no approval 
   assert.deepEqual(published, [])
 })
 
+test("a timed out post is withdrawn before its label is reused", async () => {
+  const {manager, alerts, execute} = fixture()
+  manager.enabled = true
+  alerts.attach(assert.fail)
+  const started = Promise.withResolvers(), finish = Promise.withResolvers()
+  const order = []
+  manager.publish = async notice => {
+    order.push(notice.content.normal.text)
+    started.resolve()
+    await finish.promise
+  }
+  manager.cancel = async (id, tag) => order.push([id, tag])
+  const expired = execute("completed", false, false)
+  await started.promise
+  const current = execute("question")
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(order, ["chat_alert_completed"])
+  finish.resolve()
+  assert.equal(await expired, "ok")
+  assert.equal(await current, "ok")
+  assert.deepEqual(order, ["chat_alert_completed", [0, label], "chat_alert_question"])
+})
+
+test("retiring a document serializes cleanup with in-flight publication and its replacement", async () => {
+  const {manager, Alerts, alerts, context, execute} = fixture()
+  manager.enabled = true
+  alerts.attach(assert.fail)
+  const started = Promise.withResolvers(), finish = Promise.withResolvers()
+  const active = []
+  const order = []
+  manager.getActiveNotifications = async () => [...active]
+  manager.publish = async notice => {
+    started.resolve()
+    await finish.promise
+    order.push(notice.content.normal.text)
+    active.push(notice)
+  }
+  manager.cancel = async (id, tag) => {
+    order.push([id, tag])
+    active.length = 0
+  }
+  const old = execute("failed", false, false)
+  await started.promise
+  const queued = execute("stopped")
+  alerts.close()
+  const next = new Alerts(context)
+  next.attach(assert.fail)
+  alerts.close()
+  const fresh = send(next, "approval", {key, proof: "b".repeat(64)})
+  finish.resolve()
+  await old
+  assert.equal(await queued, "failed")
+  assert.equal(await fresh, "ok")
+  assert.deepEqual(order, ["chat_alert_failed", [0, label], "chat_alert_approval"])
+  assert.equal(active.length, 1)
+})
+
+test("a swiped notification does not block cleanup of other conversation alerts", async () => {
+  const {manager, alerts, execute, cancelled} = fixture()
+  const next = "dsh-go.chat:" + "b".repeat(64)
+  alerts.attach(assert.fail)
+  manager.getActiveNotifications = async () => [
+    {id: 0, label}, {id: 0, label: "dsh-go.chat:unrelated"}, {id: 0, label: next},
+  ]
+  manager.cancel = async (id, tag) => {
+    if (tag === label) throw {code: 1600007}
+    cancelled.push([id, tag])
+  }
+  assert.equal(await execute("clear"), "ok")
+  assert.deepEqual(cancelled, [[0, next]])
+})
+
+test("a pending permission prompt cannot postpone clearing this app's notifications", async () => {
+  const {manager, alerts, execute, cancelled} = fixture()
+  alerts.attach(assert.fail)
+  const started = Promise.withResolvers(), finish = Promise.withResolvers()
+  manager.requestEnableNotification = async () => { started.resolve(); await finish.promise }
+  const prompt = execute("permission", true)
+  await started.promise
+  assert.equal(await execute("clear"), "ok")
+  assert.deepEqual(cancelled, [[0, label]])
+  finish.resolve()
+  assert.equal(await prompt, "denied")
+})
+
 module.exports = function register(page, drafts, addon, launch) {
   test("only a signed native tap reaches Wails through the private document channel", {timeout: 10000}, async t => {
     const {manager, alerts, Alerts, published, cancelled, prompts} = fixture()
@@ -117,7 +211,7 @@ module.exports = function register(page, drafts, addon, launch) {
     assert.deepEqual(prompts, [])
     assert.equal(await call("ChatAlertPermission", true), "denied")
     assert.equal(await call("ChatAlertPermission", true), "granted")
-    assert.equal(await alerts.execute("question", JSON.stringify({key, proof})), "ok")
+    assert.equal(await send(alerts, "question", {key, proof}), "ok")
     const warm = event("chat:alert-click")
     Alerts.receive(published[0].wantAgent.wants[0])
     await warm
@@ -136,7 +230,10 @@ module.exports = function register(page, drafts, addon, launch) {
     call("ChatAlertPermission", true).then(assert.fail, assert.fail)
     await opened.promise
     assert.equal(await call("ChatAlertPermission", false), "pending")
+    const cleared = Promise.withResolvers()
+    manager.cancel = async (id, tag) => cleared.resolve([id, tag])
     channel.close()
+    assert.deepEqual(await cleared.promise, [0, label])
     closed.resolve()
     assert.equal(channel.send("{}"), false)
   })

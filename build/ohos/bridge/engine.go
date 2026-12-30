@@ -43,6 +43,12 @@ func (b *bridge) requestNative(ctx context.Context, cmd command) (string, error)
 		return state, nil
 	case <-ctx.Done():
 		b.mu.Lock()
+		// complete already promised the native side that Go accepted this
+		// result. A concurrent timeout cannot revoke that acknowledgement.
+		if b.receipts[id] == nil {
+			b.mu.Unlock()
+			return <-reply, nil
+		}
 		delete(b.receipts, id)
 		b.mu.Unlock()
 		return "", ctx.Err()

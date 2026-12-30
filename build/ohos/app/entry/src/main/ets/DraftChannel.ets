@@ -98,13 +98,16 @@ export class DraftChannel implements EngineChannel {
     old?.close();
   }
 
-  private async alert(command: DraftCommand): Promise<void> {
-    let state = 'unsupported';
+  private alert(command: DraftCommand): void {
+    const reply = (state: string): boolean => {
+      const receipt: DraftReceipt = { id: command.id, state: state };
+      return this.complete(JSON.stringify(receipt));
+    };
     if (this.alerts && typeof command.value === 'string') {
-      state = await this.alerts.execute(command.action.slice('alert.'.length), command.value);
+      this.alerts.execute(command.action.slice('alert.'.length), command.value, reply);
+    } else {
+      reply('unsupported');
     }
-    const receipt: DraftReceipt = { id: command.id, state: state };
-    this.complete(JSON.stringify(receipt));
   }
 
   private async share(command: DraftCommand): Promise<void> {

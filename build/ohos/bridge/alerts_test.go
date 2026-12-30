@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -135,5 +136,23 @@ func TestChatAlertUnknownPermission(t *testing.T) {
 		!b.complete(receipt(companionFrame[command](t, requests), "private failure")) ||
 		companionFrame[response](t, replies).Error != errAlert.Error() {
 		t.Fatal("unknown native status must fail without leaking platform details")
+	}
+}
+
+func TestChatAlertReceiptCancellation(t *testing.T) {
+	b, requests, _ := alertBridge(t)
+	for range 20 {
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			_, err := b.requestNative(ctx, command{Action: "alert.completed"})
+			done <- err
+		}()
+		cmd := companionFrame[command](t, requests)
+		cancel()
+		accepted := b.complete(receipt(cmd, "ok"))
+		if accepted != (<-done == nil) {
+			t.Fatal("Go and the native tray disagreed about ownership of a late post")
+		}
 	}
 }
