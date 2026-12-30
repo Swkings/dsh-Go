@@ -1050,6 +1050,31 @@
   }
   await step()
   await tool("伙伴小屋")
+  const light = "dialog[open] .companion-light "
+  ;(await wait(".tool-page button", "轻量对话")).click()
+  const modelAPI = await wait(light + "details[open] select:enabled")
+  modelAPI.value = "openai-completions"
+  modelAPI.dispatchEvent(new Event("change"))
+  for (const [selector, value] of [["input[type=url]", modelURL], ["input[type=text]", "cabin"]]) {
+    const input = await wait(light + selector)
+    input.value = value
+    input.dispatchEvent(new Event("input"))
+  }
+  ;(await wait(light + "button:enabled", "保存设置")).click()
+  await wait(light + "p.memory-text", "cabin")
+  const message = await wait(light + "textarea:enabled")
+  message.value = "Local message"
+  message.dispatchEvent(new Event("input"))
+  ;(await wait(light + "button:enabled", "发送")).click()
+  const review = await wait('dialog[open][aria-label="确认发送"]', "Local message")
+  if (!review.textContent.includes(modelURL)) return
+  review.querySelector("button.primary").click()
+  await wait(light + ".agent-log", "Cabin reply")
+  await wait(light + "textarea:enabled")
+  if (message.value) return
+  message.closest("dialog").close()
+  ;(await wait(".tool-page button", "轻量对话")).click()
+  ;(await wait(light + ".agent-log", "Cabin reply")).closest("dialog").close()
   ;(await wait(".tool-page button", "伙伴对话")).click()
   const companionList = await wait("dialog[open]", "请直连支持完整伙伴预设的主机。")
   if (companionList.querySelector("button.primary")) return

@@ -100,6 +100,7 @@ func TestWebView(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	var planned, eventPlanned atomic.Bool
+	var lightRequested atomic.Bool
 	mcp := &testengine.MCPServer{T: t}
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/mcp" {
@@ -136,6 +137,18 @@ func TestWebView(t *testing.T) {
 			return
 		}
 		request := string(raw)
+		if body.Model == "cabin" {
+			if lightRequested.Swap(true) || !body.Stream || len(body.Messages) != 2 ||
+				body.Messages[0].Role != "system" || body.Messages[1].Role != "user" ||
+				body.Messages[1].Content != "Local message" || r.Header.Get("Authorization") != "" {
+				t.Error("unexpected local companion context, duplicate request or credentials")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"Cabin reply\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+			return
+		}
 		if body.Model == "voyage" || body.Model == "voyage-planner" {
 			for _, private := range []string{"eventRules", "private-berth", "hiddenRoute", "Moon reef", "Mooring confirmed", "Harbor badge", "raw-docking-proposal", "Unsent navigation note", "Alongside pier"} {
 				if strings.Contains(request, private) {
@@ -239,6 +252,9 @@ data: [DONE]
 	}
 	checkPacks()
 	checkAgent()
+	if !lightRequested.Load() {
+		t.Error("local companion did not reach the reviewed model")
+	}
 	if !planned.Load() || !eventPlanned.Load() {
 		t.Fatal("director tool request missing")
 	}
@@ -572,6 +588,7 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	var idle *time.Timer
 	service := desktop.NewWithPlatform(func(name string, data any) { application.Get().Event.Emit(name, data) }, nil, desktop.Platform{
 		Drafts: vault.Record("chat-drafts-v1"), Computers: vault.Record("computers-v1"), SSH: vault.Record("ssh-profiles-v1"), TavernPicker: picker,
+		CompanionLight: vault.Record("companion-light-v1"),
 	})
 	service.UpdateTray = func(desktop.NativeLabels) {}
 	app := application.New(application.Options{
