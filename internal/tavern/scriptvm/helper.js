@@ -1,7 +1,8 @@
-(input => {
+((input, shared) => {
   "use strict"
   const { ID, Name, Button, Buttons, MessageReceived, MessageSent, Listen, PanelButtons, Content, Messages, Variables } = input
   const parse = JSON.parse
+  const stringify = JSON.stringify
   let rows = Messages || []
   function clone(value) {
     if (value === undefined || value === null || typeof value === "string" || typeof value === "boolean") return value
@@ -21,25 +22,41 @@
     while (pending.size) await Promise.all(pending)
   }
   let variables = Variables || {}
+  // Only the one-shot group can see another guest's pending JSON. Never
+  // hand an object or a function from one guest realm to another.
+  function currentVariables() {
+    return shared ? parse(shared()) ?? variables : variables
+  }
   function chatOnly(options) {
     if (options?.type && options.type !== "chat") throw new TypeError()
   }
   function getVariables(options) {
     chatOnly(options)
-    return clone(variables)
+    return clone(currentVariables())
   }
   function replaceVariables(value, options) {
     chatOnly(options)
     const next = clone(value)
     if (!next || typeof next !== "object" || Array.isArray(next)) throw new TypeError()
+    if (shared) {
+      const value = stringify(next)
+      if (value === stringify(currentVariables())) return Promise.resolve(clone(next))
+      shared(value)
+    }
     variables = result.Variables = next
     return Promise.resolve(clone(next))
   }
   function updateVariablesWith(update, options) {
+    const before = shared && stringify(currentVariables())
     const copy = getVariables(options)
     const save = next => replaceVariables(next === undefined ? copy : next, options)
     const next = update(copy)
-    return typeof next?.then === "function" ? track(Promise.resolve(next).then(save)) : save(next)
+    if (typeof next?.then !== "function") return save(next)
+    return track(Promise.resolve(next).then(value => {
+      // A suspended updater must not replace a sibling's intervening write.
+      if (shared && stringify(currentVariables()) !== before) throw new Error()
+      return save(value)
+    }))
   }
   const plain = value => value !== null && typeof value === "object" && !Array.isArray(value)
   function merge(into, values, overwrite) {
@@ -162,6 +179,7 @@
     const entry = i < 0 ? { fn, once } : group[i]
     if (i < 0 || position) {
       if (i >= 0) group.splice(i, 1)
+      entry.first = position === "first"
       if (position === "first") group.unshift(entry)
       else group.push(entry)
       handlers.set(key, group)
@@ -216,7 +234,10 @@
     get name2() { return getCurrentCharacterName() || undefined },
     eventTypes: tavern_events, event_types: tavern_events,
     variables: {
-      local: { get: name => Object.hasOwn(variables, name) ? clone(variables[name]) : undefined },
+      local: { get: name => {
+        const state = currentVariables()
+        return Object.hasOwn(state, name) ? clone(state[name]) : undefined
+      } },
     },
     get chatMetadata() { return { variables: getVariables() } },
     eventSource: {
@@ -246,8 +267,24 @@
     Object.defineProperty(globalThis, key, { configurable: true, get: () => SillyTavern[key] })
   }
   const AsyncFunction = (async () => {}).constructor
+  let delivery
+  function report() {
+    if (notices.size) result.Toasts = [...notices.values()]
+    if (Listen) result.Listening = ["MESSAGE_RECEIVED", "MESSAGE_SENT"].filter(name => handlers.get(name)?.length)
+    if (PanelButtons) result.Listening = PanelButtons.filter(name => handlers.get(getButtonEvent(name))?.length)
+    return stringify(result)
+  }
   // Only the host holds this closure. No global dispatch hook is installed.
   const dispatch = async argument => {
+    if (shared && argument !== undefined) {
+      if (argument === "result") {
+        await settle()
+        return report()
+      }
+      const callbacks = delivery.filter(h => h.first === (argument === "first"))
+      await Promise.all(callbacks.map(async h => h.fn.apply(null, [])))
+      return
+    }
     result = { Echo: [] }
     notices.clear()
     let button = argument
@@ -270,6 +307,12 @@
     if (event) {
       // Native callbacks have no arguments. The floor is in the visible snapshot.
       if (!handlers.get(event)?.length) return '{"NoListener":true}'
+      if (shared) {
+        const group = handlers.get(event)
+        delivery = group.map(({ fn, first }) => ({ fn, first }))
+        handlers.set(event, group.filter(h => !h.once))
+        return "{}"
+      }
       await eventEmit(event)
       await settle()
     }
@@ -281,10 +324,7 @@
       await fire(key, group, [])
       await settle()
     }
-    if (notices.size) result.Toasts = [...notices.values()]
-    if (Listen) result.Listening = ["MESSAGE_RECEIVED", "MESSAGE_SENT"].filter(name => handlers.get(name)?.length)
-    if (PanelButtons) result.Listening = PanelButtons.filter(name => handlers.get(getButtonEvent(name))?.length)
-    return JSON.stringify(result)
+    return report()
   }
-  return Listen || PanelButtons ? dispatch : dispatch()
+  return Listen || PanelButtons || shared ? dispatch : dispatch()
 })
