@@ -1,5 +1,6 @@
 import { Heart } from "lucide"
 import { Companion, ExportCompanion } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { api } from "../api"
 import { translatedLabels, tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
@@ -147,7 +148,8 @@ export const companion: Tool = {
     let interact: ((type: string) => Promise<void>) | undefined
     const stage = import.meta.env.MODE === "ohos" ? undefined : live2d("", async type => interact?.(type))
     const signals = companionSignals()
-    root.append(row(el("h2", "", tr("伙伴小屋")), light, refresh), problem, state)
+    const toolbar = row(el("h2", "", tr("伙伴小屋")), light, refresh)
+    root.append(toolbar, problem, state)
     if (stage) root.append(stage.element)
     root.append(signals.element, memories)
     let active = true
@@ -160,6 +162,14 @@ export const companion: Tool = {
       cleanup()
       const current = () => active && owner === generation
       let popup: HTMLDialogElement | undefined
+      let taskOwner: string | undefined
+      // The task store remains usable if the separate memory snapshot fails.
+      const tasks = action(tr("伙伴任务"), async () => {
+        if (!current()) return
+        const connection = taskOwner ?? (await api.promptConnection())
+        if (current()) popup = companionTasks(connection)
+      })
+      toolbar.insertBefore(tasks, refresh)
       let timer: number | undefined
       let pending: ReturnType<typeof Companion> | undefined
       const cancel = () => {
@@ -169,6 +179,7 @@ export const companion: Tool = {
       }
       cleanup = () => {
         interact = undefined
+        tasks.remove()
         cancel()
         clearInterval(timer)
         popup?.close()
@@ -200,6 +211,7 @@ export const companion: Tool = {
         pending = undefined
         if (!current()) return
         const { capabilities, connection, storeId, revision } = snapshot
+        taskOwner = connection
         void signals.bind({ connection, storeId }, refreshSignals)
         // The phone and host clocks can be hours apart. Only elapsed time
         // since this projection is measured on this device.
@@ -225,9 +237,6 @@ export const companion: Tool = {
         state.append(
           action(tr("伙伴对话"), () => {
             popup = companionRooms(snapshot, ctx.openSession)
-          }),
-          action(tr("伙伴任务"), () => {
-            popup = companionTasks(connection)
           }),
         )
         if (snapshot.widgetError === "companion/widget-failed") {

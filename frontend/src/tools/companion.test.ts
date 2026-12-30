@@ -5,7 +5,8 @@ import { companion } from "./companion"
 
 const service = vi.hoisted(() => ({ Companion: vi.fn(), ExportCompanion: vi.fn(), Live2D: vi.fn() }))
 vi.mock("../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service", () => service)
-vi.mock("../api", () => ({ api: {} }))
+const currentConnection = vi.hoisted(() => vi.fn())
+vi.mock("../api", () => ({ api: { promptConnection: currentConnection } }))
 vi.mock("@wailsio/runtime", () => ({ Events: { On: vi.fn() } }))
 
 const hostTime = Date.UTC(2001, 0, 1)
@@ -116,6 +117,37 @@ it("opens host tasks on the connected owner without reusing the memory store", a
   await click("伙伴任务")
   await settle()
   expect(calls("taskCapabilities")).toEqual([["taskCapabilities", { connection: identity.connection }]])
+  expect(currentConnection).not.toHaveBeenCalled()
+})
+
+it("opens the independent task store even when the memory store is corrupt", async () => {
+  service.Companion.mockRejectedValueOnce(new Error("companion/corrupt-store"))
+  await mount()
+  currentConnection.mockResolvedValueOnce("host")
+  service.Companion.mockResolvedValueOnce({
+    durableAcceptance: true,
+    hostStoreId: "jobs",
+    kinds: [],
+  }).mockResolvedValueOnce({ tasks: [] })
+  click("伙伴任务")
+  await settle()
+  expect(calls("taskCapabilities")).toEqual([["taskCapabilities", { connection: "host" }]])
+  expect(calls("tasks")).toEqual([["tasks", { connection: "host", hostStoreId: "jobs" }]])
+  expect(calls("memories")).toHaveLength(0)
+})
+
+it("ignores a late task entry after leaving a failed memory view", async () => {
+  service.Companion.mockRejectedValueOnce(new Error("companion/corrupt-store"))
+  await mount()
+  const owner = deferred()
+  currentConnection.mockReturnValueOnce(owner.request)
+  click("伙伴任务")
+  dispose?.()
+  dispose = undefined
+  owner.resolve("other host")
+  await settle()
+  expect(calls("taskCapabilities")).toHaveLength(0)
+  expect(dialog()).toBeNull()
 })
 
 it("ArkWeb reports a widget update failure without losing the host view or requesting a stage", async () => {
