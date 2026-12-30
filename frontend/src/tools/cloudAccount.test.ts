@@ -7,6 +7,10 @@ const service = vi.hoisted(() => ({
   CloudState: vi.fn(),
   CloudLogin: vi.fn(),
   CloudProviders: vi.fn(),
+  CloudResolvePairing: vi.fn(),
+  CloudClaimPairing: vi.fn(),
+  CloudPollPairing: vi.fn(),
+  CloudCancelPairing: vi.fn(),
   CloudStartQR: vi.fn(),
   CloudAwaitQR: vi.fn(),
   CloudHosts: vi.fn(),
@@ -187,4 +191,101 @@ test("a changed descriptor between listing and dialing refreshes trust without c
   await vi.waitFor(() => expect(page.root.textContent).toContain("原指纹 B00B 99FF 8877"))
   expect(page.cloudDisconnected).not.toHaveBeenCalled()
   page.cancel()
+})
+
+const pairing = {
+  id: "attempt",
+  name: "Office",
+  server: loggedOut.user.server,
+  platform: "linux",
+  fingerprint: "ab".repeat(32),
+  expiresAt: Date.now() + 180000,
+}
+
+async function beginPairing() {
+  service.CloudState.mockResolvedValueOnce(loggedOut).mockResolvedValue(signed)
+  service.CloudHosts.mockResolvedValue([{ ...host, trust: "pinned" }])
+  service.CloudCancelPairing.mockResolvedValue(undefined)
+  const page = open()
+  await vi.waitFor(() => expect(page.root.textContent).toContain("登录客户端"))
+  const password = page.root.querySelector<HTMLInputElement>('input[type="password"]')!
+  password.value = crypto.randomUUID()
+  click("用电脑配对码登录")
+  expect(password.value).toBe("")
+  const field = document.querySelector<HTMLInputElement>('dialog input[type="password"]')!
+  field.value = crypto.randomUUID()
+  click("核对主机身份")
+  expect(field.value).toBe("")
+  return page
+}
+
+test("a new Remote client requires full host confirmation and user input on the computer", async () => {
+  service.CloudResolvePairing.mockResolvedValue(pairing)
+  service.CloudClaimPairing.mockResolvedValue({ code: "00012345", expiresAt: pairing.expiresAt })
+  service.CloudPollPairing.mockResolvedValueOnce({ state: "approved", delay: 2500 }).mockResolvedValue({
+    state: "completed",
+  })
+  const page = await beginPairing()
+  await vi.waitFor(() =>
+    expect(document.querySelector("dialog code")?.textContent?.replaceAll(" ", "")).toBe(
+      pairing.fingerprint.toUpperCase(),
+    ),
+  )
+  expect(service.CloudClaimPairing).not.toHaveBeenCalled()
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+  vi.useFakeTimers()
+  try {
+    click("指纹一致，继续配对")
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(service.CloudClaimPairing).toHaveBeenCalledExactlyOnceWith(pairing.id, pairing.fingerprint)
+    const code = document.querySelector<HTMLElement>(".cloud-pair-code")!
+    expect(code.hidden).toBe(true)
+    expect(code.textContent?.startsWith("000")).toBe(true)
+    expect(service.CloudPollPairing).not.toHaveBeenCalled()
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(service.CloudPollPairing).toHaveBeenCalledExactlyOnceWith(pairing.id)
+    expect(code.textContent).toBe("")
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(document.querySelector("dialog")).toBeNull()
+    expect(page.root.textContent).toContain("Office")
+    expect(page.connectCloud).not.toHaveBeenCalled()
+    expect(service.CloudCancelPairing).not.toHaveBeenCalled()
+  } finally {
+    page.cancel()
+    hidden.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+test("leaving after a claim removes the code and cancels only that attempt", async () => {
+  service.CloudResolvePairing.mockResolvedValue(pairing)
+  service.CloudClaimPairing.mockResolvedValue({ code: "00012345", expiresAt: pairing.expiresAt })
+  const page = await beginPairing()
+  await vi.waitFor(() => expect(document.querySelector("dialog code")).not.toBeNull())
+  click("指纹一致，继续配对")
+  await vi.waitFor(() => expect(document.querySelector(".cloud-pair-code")).not.toBeNull())
+  const code = document.querySelector(".cloud-pair-code")!
+  page.cancel()
+  expect(code.textContent).toBe("")
+  expect(document.querySelector("dialog")).toBeNull()
+  expect(service.CloudCancelPairing).toHaveBeenCalledExactlyOnceWith(pairing.id)
+  expect(service.CloudPollPairing).not.toHaveBeenCalled()
+})
+
+test("a QR preview arriving after navigation never starts a claim", async () => {
+  let resolve!: (offer: typeof pairing) => void
+  const cancel = vi.fn()
+  const late = new Promise<typeof pairing>(accept => {
+    resolve = accept
+  })
+  service.CloudResolvePairing.mockReturnValue(Object.assign(late, { cancel }))
+  const page = await beginPairing()
+  page.cancel()
+  expect(cancel).toHaveBeenCalledOnce()
+  resolve(pairing)
+  await vi.waitFor(() => expect(service.CloudCancelPairing).toHaveBeenCalledExactlyOnceWith(pairing.id))
+  expect(service.CloudClaimPairing).not.toHaveBeenCalled()
+  expect(document.querySelector("dialog")).toBeNull()
 })

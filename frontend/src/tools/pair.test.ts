@@ -2,6 +2,7 @@
 import QRCode from "qrcode"
 import { expect, test, vi } from "vitest"
 import { pair, readPairCode } from "./pair"
+import { readQRCode } from "./pairImage"
 import { connectPage } from "../connect"
 import type { ToolContext } from "../shell"
 
@@ -55,6 +56,9 @@ test("the generated QR can be read offline without opening arbitrary links", asy
   }
   const link = "dshgo://pair?v=1&n=test"
   expect(await readPairCode(qr(link))).toBe(link)
+  const account = "https://server.test/pair#v1." + "a".repeat(43)
+  expect(await readQRCode(qr(account))).toBe(account)
+  await expect(readPairCode(qr(account))).rejects.toThrow("配对码")
   await expect(readPairCode(qr("https://example.com/"))).rejects.toThrow("配对码")
 })
 
