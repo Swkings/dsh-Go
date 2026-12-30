@@ -126,11 +126,14 @@ class IOSEngineTest(unittest.TestCase):
             self.assertIn(("-framework", "QuickLook"), zip(args, args[1:]))
             self.assertIn(("-framework", "WidgetKit"), zip(args, args[1:]))
             self.assertIn(HERE / "iosWidget.swift", args)
+            self.assertIn(("-framework", "UserNotifications"), zip(args, args[1:]))
+            self.assertIn(HERE / "iosChatAlerts.swift", args)
             self.assertEqual("DSH_WAILS_ENGINE" in args, embedded)
             self.assertEqual(embed.called, embedded)
             product = "dsh-go-engine" if embedded else "dsh-go"
             bundle = self.root / f"{product}-device.app"
             host = plistlib.loads((bundle / "Info.plist").read_bytes())
+            self.assertTrue((bundle / "zh-Hans.lproj/ChatAlerts.strings").is_file())
             group = "group.io.example.dsh"
             self.assertEqual(host["DSHShareGroup"], group)
             self.assertEqual(plistlib.loads(bundle.with_suffix(".entitlements").read_bytes()),

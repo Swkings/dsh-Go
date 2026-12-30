@@ -75,7 +75,8 @@ def link(source, stage, bundle, archive, sdk, sysroot, triple, libs, *, embedded
                     RUNNER / "VoiceChannel.swift", ROOT / "build/mobile/iosRecorder.swift", audio,
                     ROOT / "build/mobile/iosDictation.swift", "-framework", "Speech",
                     "-D", "DSH_WAILS_SPEECH", RUNNER / "IOSCompanionVoice.swift", ROOT / "build/mobile/iosSpeech.swift",
-                    ROOT / "build/mobile/iosWidget.swift", main, "-Xlinker", "-force_load", "-Xlinker", archive,
+                    ROOT / "build/mobile/iosChatAlerts.swift", ROOT / "build/mobile/iosWidget.swift",
+                    main, "-Xlinker", "-force_load", "-Xlinker", archive,
                     *libs, "-framework", "WidgetKit", "-lresolv", "-o", bundle / "dsh-go"], check=True)
     if embedded:
         embed(stage, bundle, sdk)

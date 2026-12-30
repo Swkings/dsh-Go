@@ -1,4 +1,8 @@
 #import "application_ios_delegate.h"
+#import <UserNotifications/UserNotifications.h>
+
+extern void dsh_chat_alert_install(void);
+extern void dsh_chat_alert_launch(const char *, double);
 
 extern void dsh_replay_open(UIScene *, NSSet<UIOpenURLContext *> *);
 extern void dsh_replay_disconnect(UIScene *);
@@ -26,6 +30,11 @@ static void openContext(UIScene *scene, NSSet<UIOpenURLContext *> *contexts) {
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
       options:(UISceneConnectionOptions *)options {
     [super scene:scene willConnectToSession:session options:options];
+    UNNotificationResponse *response = options.notificationResponse;
+    if (self.window && [response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier]) {
+        dsh_chat_alert_launch(response.notification.request.identifier.UTF8String,
+                              response.notification.date.timeIntervalSinceReferenceDate);
+    }
     if (self.window && options.shortcutItem) dsh_handle_shortcut(options.shortcutItem);
     else if (self.window) openContext(scene, options.URLContexts);
 }
@@ -59,6 +68,13 @@ static void openContext(UIScene *scene, NSSet<UIOpenURLContext *> *contexts) {
 @end
 
 @implementation DSHReplayAppDelegate
+- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+    BOOL started = [super application:app didFinishLaunchingWithOptions:options];
+    // Wails installs its own notification delegate during super.
+    if (started) dsh_chat_alert_install();
+    return started;
+}
+
 - (UISceneConfiguration *)application:(UIApplication *)app
     configurationForConnectingSceneSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     UISceneConfiguration *config = [super application:app configurationForConnectingSceneSession:session options:options];
