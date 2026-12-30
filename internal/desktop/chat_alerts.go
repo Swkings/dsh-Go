@@ -15,12 +15,14 @@ import (
 )
 
 type ChatAlertPrefs struct {
-	Enabled   bool `json:"enabled"`
-	Completed bool `json:"completed"`
-	Failed    bool `json:"failed"`
-	Approval  bool `json:"approval"`
-	Question  bool `json:"question"`
-	Inactive  bool `json:"inactive,omitempty"` // Transient blur before the WebView reports visibility.
+	Enabled     bool `json:"enabled"`
+	Completed   bool `json:"completed"`
+	Failed      bool `json:"failed"`
+	Approval    bool `json:"approval"`
+	Question    bool `json:"question"`
+	Live        bool `json:"live"`
+	Inactive    bool `json:"inactive,omitempty"`    // Transient blur before the WebView reports visibility.
+	RefreshLive bool `json:"refreshLive,omitempty"` // A system sheet may grant access without hiding the app.
 }
 
 func (p ChatAlertPrefs) allows(kind string) bool {
@@ -38,7 +40,7 @@ func (p ChatAlertPrefs) allows(kind string) bool {
 }
 
 type alertSource interface {
-	WatchChatAlerts(context.Context, func(dsh.ChatAlert)) error
+	WatchChatActivity(context.Context, <-chan bool, func(dsh.ChatAlert)) error
 }
 
 type chatAlerts struct {
@@ -49,6 +51,7 @@ type chatAlerts struct {
 	emit       func(string, any)
 	permission func(bool) (string, error)
 	listen     func(func(string))
+	live       func(mobile.ChatActivity) error
 
 	current   *alertFeed
 	click     string
@@ -65,12 +68,17 @@ type alertFeed struct {
 	items             map[string]*alertItem
 	replayed          map[string]bool
 	failed            bool
+	running           map[string]int64
+	progress          chan bool
+	live              mobile.ChatActivity
+	order             uint64
 }
 
 type alertItem struct {
 	kind, root, occurrence string
 	posted, banner, shown  bool
 	buffered               time.Time
+	order                  uint64
 }
 
 func (item *alertItem) pending() bool {
@@ -79,7 +87,7 @@ func (item *alertItem) pending() bool {
 
 func newChatAlerts(emit func(string, any)) *chatAlerts {
 	a := &chatAlerts{emit: emit, post: mobile.PostChatAlert, dismiss: mobile.DismissChatAlert, clearAll: mobile.ClearChatAlerts,
-		permission: mobile.ChatAlertPermission, listen: mobile.OnChatAlertClick}
+		permission: mobile.ChatAlertPermission, listen: mobile.OnChatAlertClick, live: mobile.UpdateChatActivity}
 	a.listen(a.clicked)
 	return a
 }
@@ -151,10 +159,12 @@ func (a *chatAlerts) sync(c alertSource, connection, owner string, foreground bo
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		f = &alertFeed{cancel: cancel, connection: connection, owner: owner,
-			items: make(map[string]*alertItem), replayed: make(map[string]bool)}
+			progress: make(chan bool, 1),
+			items:    make(map[string]*alertItem), replayed: make(map[string]bool)}
+		f.progress <- prefs.Live
 		a.current = f
 		go func() {
-			err := c.WatchChatAlerts(ctx, func(event dsh.ChatAlert) { a.receive(f, event) })
+			err := c.WatchChatActivity(ctx, f.progress, func(event dsh.ChatAlert) { a.receive(f, event) })
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if a.current == f && err != nil && ctx.Err() == nil {
@@ -162,8 +172,17 @@ func (a *chatAlerts) sync(c alertSource, connection, owner string, foreground bo
 				a.signal(f, "unavailable", "")
 			}
 		}()
+	} else if f.prefs.Live != prefs.Live {
+		// Only the latest preference matters. Toggling progress must never
+		// restart the request watcher or replay outstanding approvals.
+		select {
+		case <-f.progress:
+		default:
+		}
+		f.progress <- prefs.Live
 	}
 	previous := f.prefs
+	resumed := !f.foreground && foreground
 	background := f.foreground && !foreground
 	f.foreground, f.viewed, f.prefs = foreground, viewed, prefs
 	for id, item := range f.items {
@@ -197,6 +216,7 @@ func (a *chatAlerts) sync(c alertSource, connection, owner string, foreground bo
 			a.postSystem(f, id, item)
 		}
 	}
+	a.updateActivity(f, resumed || prefs.RefreshLive)
 	if foreground && f.failed {
 		f.failed = false
 		return errors.New("notifications/not-delivered")
@@ -249,7 +269,16 @@ func (a *chatAlerts) receive(f *alertFeed, event dsh.ChatAlert) {
 	if a.current != f {
 		return
 	}
-	if event.Kind == "reset" {
+	defer a.updateActivity(f, false)
+	switch event.Kind {
+	case "running":
+		f.start(event.SessionID, event.Since)
+		return
+	case "idle":
+		delete(f.running, event.SessionID)
+		return
+	case "reset":
+		clear(f.running)
 		// A disconnected mux has no authority over outstanding requests.
 		// Remember which ones already rang so a replay can be posted silently.
 		for key, item := range f.items {
@@ -306,6 +335,8 @@ func (a *chatAlerts) receive(f *alertFeed, event dsh.ChatAlert) {
 			item.buffered = time.Now()
 		}
 	}
+	f.order++
+	item.order = f.order
 	f.items[key] = item
 	if f.prefs.allows(item.kind) {
 		a.show(f, key, item)

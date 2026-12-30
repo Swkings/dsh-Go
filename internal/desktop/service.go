@@ -143,6 +143,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 			emit: emit, post: cmd.Post, dismiss: cmd.Dismiss, clearAll: cmd.Clear,
 			permission: func(request bool) (string, error) { return cmd("permission", "", request) },
 			listen:     platform.AlertClicks,
+			live:       cmd.Activity,
 		}
 		platform.AlertClicks(s.alerts.clicked)
 	}

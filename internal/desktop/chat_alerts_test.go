@@ -17,7 +17,7 @@ type alertProbe struct {
 	done     chan struct{}
 }
 
-func (p *alertProbe) WatchChatAlerts(ctx context.Context, send func(dsh.ChatAlert)) error {
+func (p *alertProbe) WatchChatActivity(ctx context.Context, _ <-chan bool, send func(dsh.ChatAlert)) error {
 	p.listener <- send
 	<-ctx.Done()
 	close(p.done)

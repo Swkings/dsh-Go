@@ -71,11 +71,17 @@ export interface ChatAlertPrefs {
     "failed": boolean;
     "approval": boolean;
     "question": boolean;
+    "live": boolean;
 
     /**
      * Transient blur before the WebView reports visibility.
      */
     "inactive"?: boolean;
+
+    /**
+     * A system sheet may grant access without hiding the app.
+     */
+    "refreshLive"?: boolean;
 }
 
 /**

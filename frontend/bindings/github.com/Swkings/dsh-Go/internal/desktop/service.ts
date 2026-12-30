@@ -104,6 +104,10 @@ export function ChangeBot(cmd: $models.BotCommand): $CancellablePromise<void> {
     return $Call.ByID(70220146, cmd);
 }
 
+export function ChatActivityStatus(): $CancellablePromise<string> {
+    return $Call.ByID(3468268624);
+}
+
 export function ChatAlertPermission(request: boolean): $CancellablePromise<string> {
     return $Call.ByID(4153409956, request);
 }
