@@ -9,17 +9,22 @@ type alertSummary struct {
 	id, parent                            string
 	updated                               int64
 	running, child, blank, cold, internal bool
+	root, hasStatus                       bool
 }
 
 func alertSummaryOf(row object) alertSummary {
 	updated, _ := integer(row["updatedAt"])
 	values := obj(obj(row["projections"])["values"])
-	return alertSummary{
-		id: str(row["sessionId"]), parent: str(row["parentSessionId"]), updated: updated, running: row["running"] == true,
+	running, hasStatus := row["running"].(bool)
+	summary := alertSummary{
+		id: str(row["sessionId"]), parent: str(row["parentSessionId"]), updated: updated,
+		running: running, hasStatus: hasStatus,
 		child: row["origin"] == "subagent", blank: row["blank"] == true,
 		internal: row["origin"] == "side" || InternalPreset(str(values["agentPreset"])),
 		cold:     row["agentAvailable"] != true && row["projections"] == nil,
 	}
+	summary.root = !summary.internal && !summary.child && summary.parent == "" && values["subagent"] == nil
+	return summary
 }
 
 type alertSession struct {
@@ -45,6 +50,8 @@ type alertGeneration struct {
 	listed   chan []alertSummary
 	dirty    map[string]bool
 	periodic bool
+	runs     map[string]chatRun
+	lookup   bool
 }
 
 func (g *alertGeneration) session(id string) *alertSession {
@@ -58,6 +65,9 @@ func (g *alertGeneration) session(id string) *alertSession {
 
 func (g *alertGeneration) apply(edge alertEdge) {
 	row := edge.row
+	if g.runs != nil {
+		g.runEdge(edge)
+	}
 	if g.dirty != nil && edge.kind != "refused" {
 		g.dirty[row.id] = true
 	}
@@ -118,15 +128,22 @@ func (g *alertGeneration) refresh() {
 }
 
 func (g *alertGeneration) reconcile(rows []alertSummary) {
-	dirty := g.dirty
-	g.dirty = nil
+	dirty, lookup := g.dirty, g.lookup
+	g.dirty, g.lookup = nil, false
 	if rows == nil {
 		return
 	}
 	computer := g.client.paired || g.client.tunnel != nil
 	var cold []alertSummary
 	for _, row := range rows {
+		// An extra ancestry lookup must not replay unrelated historical turns.
+		if lookup && !dirty[row.id] {
+			continue
+		}
 		s := g.session(row.id)
+		if g.runs != nil {
+			g.runSummary(row, dirty[row.id])
+		}
 		if row.internal {
 			s.internal = true
 		}
@@ -165,7 +182,9 @@ func (g *alertGeneration) reconcile(rows []alertSummary) {
 		s := g.sessions[row.id]
 		g.probe(row.id, s, s.historical)
 	}
-	g.periodic, g.seeded = true, true
+	if !lookup {
+		g.periodic, g.seeded = true, true
+	}
 }
 
 func (t *alertTracker) root(id string) (string, bool) {

@@ -10,6 +10,7 @@ import (
 // belongs to this connection and can address the pending occurrence.
 type ChatAlert struct {
 	Kind, SessionID, ID, Request, RootID string
+	Since                                int64 // Host summary timestamp in milliseconds for running, or zero if unknown.
 }
 
 type alertEdge struct {
@@ -43,6 +44,16 @@ func (m *mux) alertEdge(edge alertEdge) {
 // WatchChatAlerts observes all sessions through the existing $events stream,
 // including when no session/follow or sidebar subscription is open.
 func (c *Client) WatchChatAlerts(ctx context.Context, emit func(ChatAlert)) error {
+	return c.watchChatAlerts(ctx, emit, false)
+}
+
+// WatchChatActivity includes the same alerts plus running and idle edges for
+// public root sessions. A reset retires every running session at once.
+func (c *Client) WatchChatActivity(ctx context.Context, emit func(ChatAlert)) error {
+	return c.watchChatAlerts(ctx, emit, true)
+}
+
+func (c *Client) watchChatAlerts(ctx context.Context, emit func(ChatAlert), activity bool) error {
 	ctx, cancel := c.scoped(ctx)
 	defer cancel()
 	tracker := alertTracker{client: c, emit: emit, sessions: make(map[string]*alertSession)}
@@ -52,7 +63,7 @@ func (c *Client) WatchChatAlerts(ctx context.Context, emit func(ChatAlert)) erro
 		m, err := c.link(ctx)
 		if err == nil {
 			delay = initial
-			err = tracker.watch(ctx, m)
+			err = tracker.watch(ctx, m, activity)
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -79,7 +90,7 @@ type alertTracker struct {
 	seeded   bool
 }
 
-func (t *alertTracker) watch(ctx context.Context, m *mux) error {
+func (t *alertTracker) watch(ctx context.Context, m *mux, activity bool) error {
 	ctx, cancel := context.WithCancel(ctx)
 	feed := &alertFeed{wake: make(chan struct{}, 1)}
 	feed.wake <- struct{}{}
@@ -102,6 +113,9 @@ func (t *alertTracker) watch(ctx context.Context, m *mux) error {
 	// Results and cancellation belong to this generation. Only the dedup
 	// cursor, last known status and unresolved idle edges survive reconnect.
 	g := alertGeneration{alertTracker: t, ctx: ctx, outcomes: make(chan alertOutcome), listed: make(chan []alertSummary)}
+	if activity {
+		g.runs = make(map[string]chatRun)
+	}
 	g.refresh()
 	var poll <-chan time.Time
 	if t.client.paired || t.client.tunnel != nil {

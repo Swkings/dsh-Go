@@ -24,13 +24,17 @@ func alertMux() *mux {
 }
 
 func newAlerts(t *testing.T, rpc profileRPC, paired bool) *alertFixture {
+	return startAlerts(t, rpc, paired, (*Client).WatchChatAlerts)
+}
+
+func startAlerts(t *testing.T, rpc profileRPC, paired bool, watch func(*Client, context.Context, func(ChatAlert)) error) *alertFixture {
 	c := profileClient(t, rpc)
 	c.mux = alertMux()
 	c.paired = paired
 	ctx, cancel := context.WithCancel(t.Context())
 	f := &alertFixture{t: t, c: c, m: c.mux, cancel: cancel, stopped: make(chan error, 1), alerts: make(chan ChatAlert, 16)}
 	go func() {
-		f.stopped <- c.WatchChatAlerts(ctx, func(a ChatAlert) { f.alerts <- a })
+		f.stopped <- watch(c, ctx, func(a ChatAlert) { f.alerts <- a })
 	}()
 	t.Cleanup(func() {
 		cancel()
