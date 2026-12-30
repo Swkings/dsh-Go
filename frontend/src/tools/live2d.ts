@@ -24,7 +24,15 @@ const errors = translatedLabels({
   stale: "本机素材已更改，请刷新并重新确认。",
 })
 
+interface Character {
+  key: string
+  name: string
+  author: string
+  ticket: string
+}
+
 interface Pack {
+  shelf?: Character[]
   installed: boolean
   revision?: string
   name?: string
@@ -66,7 +74,10 @@ export function live2d(cardID: string, interact?: (type: string) => Promise<void
       return
     }
     const { installed, name, author, license, source } = pack
-    if (installed && !pack.problem) controls.append(action(tr("打开舞台"), () => run("open"), "primary"))
+    if (installed && !pack.problem) {
+      controls.append(action(tr("打开舞台"), () => run("open"), "primary"))
+      if (!cardID) controls.append(action(tr("添加角色"), () => run("add")))
+    }
     controls.append(
       action(installed ? tr("替换素材包") : tr("导入素材包"), () =>
         installed ? confirm("import") : run("import"),
@@ -82,6 +93,7 @@ export function live2d(cardID: string, interact?: (type: string) => Promise<void
     )
     if (!installed) {
       info.append(el("p", "muted", tr("请选择有权使用的 Live2D 素材包（ZIP），仅安装在本机。")))
+      drawShelf(pack)
       return
     }
     info.append(el("bdi", "", name ? maskSecrets(name) : tr("已安装")))
@@ -96,6 +108,45 @@ export function live2d(cardID: string, interact?: (type: string) => Promise<void
       const credit = el("small", "muted", label + " · ")
       credit.append(el("bdi", "", maskSecrets(value)))
       info.append(credit)
+    }
+    drawShelf(pack)
+  }
+
+  function drawShelf(current: Pack) {
+    if (cardID) return
+    if (current.installed && !current.problem)
+      info.append(el("small", "muted", tr("添加角色会保留当前素材。替换只覆盖当前角色的素材。")))
+    if (!current.shelf?.length) return
+    info.append(el("strong", "", tr("其他角色")))
+    for (const character of current.shelf) {
+      // Local ZIPs can have identical names and authors.
+      const name = maskSecrets(
+        [character.name, character.author, character.key.slice(0, 6)].filter(Boolean).join(" · "),
+      )
+      const line = row(el("bdi", "", name))
+      if (!current.problem) line.append(action(tr("切换角色"), () => run("activate", character.ticket)))
+      line.append(
+        action(
+          tr("移除素材"),
+          () => {
+            if (!active || busy || pack !== current) return
+            const modal = confirmAction(
+              tr("移除「{0}」？", name),
+              tr("只删除这个角色在本机的素材，不会删除聊天记录。"),
+              async () => {
+                if (!active || !modal.open || pack !== current || ticket) return
+                modal.close()
+                await run("removeShelved", character.ticket)
+              },
+            )
+            dialog = modal
+          },
+          "danger",
+        ),
+      )
+      for (const button of line.querySelectorAll("button"))
+        button.setAttribute("aria-label", button.textContent + " · " + name)
+      info.append(line)
     }
   }
 
@@ -124,7 +175,7 @@ export function live2d(cardID: string, interact?: (type: string) => Promise<void
     if (!ticket) return
     stage.stop()
     if (failed) problem.textContent = tr("模型加载失败，请重试或重新导入素材包。")
-    controls.inert = true
+    controls.inert = info.inert = true
     const token = ticket
     ticket = ""
     try {
@@ -136,15 +187,18 @@ export function live2d(cardID: string, interact?: (type: string) => Promise<void
       }
     } finally {
       if (active) {
-        controls.inert = false
+        controls.inert = info.inert = false
         draw()
       }
     }
   }
 
-  async function run(operation: "info" | "open" | "import" | "remove") {
+  async function run(
+    operation: "info" | "open" | "import" | "remove" | "add" | "activate" | "removeShelved",
+    selection?: string,
+  ) {
     if (!active || busy || ticket) return
-    busy = controls.inert = true
+    busy = controls.inert = info.inert = true
     problem.textContent = ""
     status.textContent = tr("正在加载…")
     try {
@@ -157,8 +211,8 @@ export function live2d(cardID: string, interact?: (type: string) => Promise<void
         stage.start(result.url)
       } else {
         if (operation !== "info") {
-          const request = Live2D(operation, cardID, pack!.revision ?? "")
-          if (operation === "import") pendingImport = request
+          const request = Live2D(operation, cardID, selection ?? pack!.revision ?? "")
+          if (operation === "import" || operation === "add") pendingImport = request
           const changed = await request
           if (!active || changed?.cancelled) return
           pack = undefined
@@ -175,7 +229,7 @@ export function live2d(cardID: string, interact?: (type: string) => Promise<void
       }
     } finally {
       pendingImport = undefined
-      busy = controls.inert = false
+      busy = controls.inert = info.inert = false
       if (active) {
         if (!ticket) status.textContent = ""
         draw()

@@ -1,4 +1,9 @@
 {
+  "添加角色": "Añadir personaje",
+  "添加角色会保留当前素材。替换只覆盖当前角色的素材。": "Añadir un personaje conserva los recursos actuales. Reemplazar un paquete solo sobrescribe los recursos del personaje actual.",
+  "其他角色": "Otros personajes",
+  "切换角色": "Cambiar de personaje",
+  "只删除这个角色在本机的素材，不会删除聊天记录。": "Solo se eliminarán los recursos locales de este personaje. Se conservará el historial de chat.",
   "显示实时活动": "Mostrar Actividad en vivo",
   "显示进度通知": "Mostrar notificación de progreso",
   "当前系统不支持实时活动": "No compatible con este sistema",

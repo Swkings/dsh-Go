@@ -283,3 +283,68 @@ it("releases failed and timed-out frames and ignores a stale channel", async () 
   expect(document.body.textContent).not.toContain("private")
   expect(Live2D.mock.calls.filter(([op]) => op === "close")).toHaveLength(2)
 })
+
+const stored = { name: "<b>A</b>", author: "Maker", key: "abcdef01234567", ticket: "selected" }
+
+it("keeps the current character on add, then switches with the reviewed ticket and rereads", async () => {
+  mount()
+  await click("Live2D 舞台")
+  Live2D.mockResolvedValueOnce({}).mockResolvedValueOnce({ ...pack, revision: "r2", name: "B", shelf: [stored] })
+  await click("添加角色")
+  expect(document.querySelector(".live2d-info")?.textContent).toContain("<b>A</b> · Maker · abcdef")
+  expect(document.querySelector(".live2d-info b")).toBeNull()
+  await click("切换角色")
+  expect(Live2D.mock.calls).toEqual([
+    ["info", "", ""],
+    ["add", "", "r1"],
+    ["info", "", ""],
+    ["activate", "", "selected"],
+    ["info", "", ""],
+  ])
+  expect(document.body.textContent).not.toContain("其他角色")
+  expect(document.querySelector(".live2d-info")?.textContent).not.toContain("<b>A</b>")
+})
+
+it("permits bringing a character back with no active model and rejects stale choices", async () => {
+  Live2D.mockResolvedValueOnce({ installed: false, shelf: [stored] })
+  mount()
+  await click("Live2D 舞台")
+  expect(control("打开舞台")).toBeUndefined()
+  Live2D.mockRejectedValueOnce(new Error("live2d/stale"))
+  await click("切换角色")
+  expect(Live2D).toHaveBeenLastCalledWith("activate", "", "selected")
+  expect(control("切换角色")).toBeUndefined()
+  expect(document.body.textContent).toContain("本机素材已更改")
+})
+
+it("confirms deletion of the named inactive character independently of the active stage", async () => {
+  Live2D.mockResolvedValueOnce({ ...pack, shelf: [stored] })
+  mount()
+  await click("Live2D 舞台")
+  const remove = [...document.querySelectorAll<HTMLButtonElement>(".live2d-info button")].find(
+    b => b.textContent === "移除素材",
+  )!
+  remove.click()
+  expect(document.querySelector("dialog")?.textContent).toContain("<b>A</b>")
+  await click("取消")
+  expect(Live2D).toHaveBeenCalledOnce()
+  remove.click()
+  await click("确定")
+  expect(Live2D.mock.calls).toEqual([
+    ["info", "", ""],
+    ["removeShelved", "", "selected"],
+    ["info", "", ""],
+  ])
+  expect(control("打开舞台")).toBeDefined()
+  expect(document.body.textContent).not.toContain("<b>A</b>")
+})
+
+it("never shows companion shelf controls for a tavern character", async () => {
+  Live2D.mockResolvedValueOnce({ ...pack, shelf: [stored] })
+  mount("card")
+  await click("Live2D 舞台")
+  expect(control("添加角色")).toBeUndefined()
+  expect(control("切换角色")).toBeUndefined()
+  expect(document.body.textContent).not.toContain("<b>A</b>")
+  expect(control("替换素材包")).toBeDefined()
+})
