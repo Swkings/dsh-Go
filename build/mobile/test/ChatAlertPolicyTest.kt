@@ -6,6 +6,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ChatAlertPolicyTest {
+    @Test fun progressRequiresPromotionAndAnOpenChannel() {
+        assertEquals("unsupported", ChatAlertPolicy.progress(false, false, true, true))
+        assertEquals("disabled", ChatAlertPolicy.progress(true, false, true, true))
+        assertEquals("disabled", ChatAlertPolicy.progress(true, true, false, true))
+        assertEquals("disabled", ChatAlertPolicy.progress(true, true, true, false))
+        assertEquals("granted", ChatAlertPolicy.progress(true, true, true, true))
+    }
+
     private val key = "13af".repeat(16)
 
     @Test fun onlyPrivateTicketsCanOpenAChatNotice() {

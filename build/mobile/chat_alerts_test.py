@@ -24,6 +24,7 @@ class ChatAlertsTest(unittest.TestCase):
                 tree = ET.parse(source / "AndroidManifest.xml")
                 permissions = [p.get(android + "name") for p in tree.findall("uses-permission")]
                 self.assertEqual(permissions.count("android.permission.POST_NOTIFICATIONS"), 1)
+                self.assertEqual(permissions.count("android.permission.POST_PROMOTED_NOTIFICATIONS"), 1)
                 activities = {a.get(android + "name"): a for a in tree.findall("application/activity")}
                 self.assertEqual(activities[".HomeShortcutEntry"].get(android + "exported"), "false")
                 self.assertEqual(activities[".MainActivity"].get(android + "launchMode"), "singleTask")
@@ -41,6 +42,15 @@ class ChatAlertsTest(unittest.TestCase):
                 self.assertIn("PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT", alerts)
                 self.assertIn(".setPublicVersion(redacted)", alerts)
                 self.assertIn(".setSilent(silent)", alerts)
+                self.assertIn("ChatProgress.clear(manager)", alerts)
+                progress = (java / "ChatProgress.java").read_text()
+                self.assertIn("manager.canPostPromotedNotifications()", progress)
+                self.assertIn("FocusProgress.allowed(app)", progress)
+                self.assertLess(progress.index('!"granted".equals(status)'), progress.index("createNotificationChannel"))
+                self.assertIn("PendingIntent.getActivity(app, ID,", progress)
+                self.assertIn("manager.cancel(CHANNEL, ID)", progress)
+                self.assertNotIn(".addAction(", progress)
+                self.assertIn("canShowFocus", (java / "FocusProgress.java").read_text())
                 self.assertNotIn(".addAction(", alerts)
                 self.assertNotIn(".putExtra(", alerts[alerts.index("private static PendingIntent tap("):])
                 self.assertIn("String status = permission(manager, false);", alerts)
@@ -56,6 +66,10 @@ class ChatAlertsTest(unittest.TestCase):
             generated = ET.parse(source / "res" / folder / "chat_alerts.xml")
             labels = {item.get("name"): item.text for item in generated.findall("string")}
             self.assertEqual(labels["pet_open_chat"], original.find("string[@name='pet_open_chat']").text)
+            live = json.loads((build.ROOT / f"app/lib/l10n/parts/live_{lang}.arb").read_bytes())
+            for key in ("PublicRunning", "PublicWaiting", "ChipWorking", "ChipApproval", "ChipQuestion",
+                        "FocusChipWorking", "FocusChipApproval", "FocusChipQuestion"):
+                self.assertEqual(labels["live_" + key.lower()], live["live" + key].replace("'", "\\'"))
             for name in ("Approval", "Question", "Done", "Stopped", "Failed"):
                 self.assertEqual(labels["chat_alert_" + name.lower()], strings["stateAlertPublic" + name])
 
