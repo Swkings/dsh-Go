@@ -19,6 +19,11 @@ const labels = translatedLabels({
   failed: "回合失败",
 })
 
+function priority(kind: string) {
+  if (kind === "approval" || kind === "question") return 2
+  return kind === "failed" ? 1 : 0
+}
+
 interface Target {
   viewed(): string
   busy(): boolean
@@ -45,28 +50,33 @@ export function watchChatAlerts(target: Target) {
   let tap = 0
   let pending = ""
   let inactive = false
-  const queue = new Map<string, string>()
+  const queue: { key: string; kind: string }[] = []
   let timer: number | undefined
   const panel = el("aside", "chat-alert")
   panel.setAttribute("aria-live", "polite")
   panel.hidden = true
   document.body.append(panel)
 
+  function closeBanner(key: string) {
+    const owner = source
+    void CloseChatBanner(connection, key).catch(() => {
+      if (owner === source) notify(tr("操作未完成，请刷新后重试。"))
+    })
+  }
+
   function render() {
     clearTimeout(timer)
-    const entry = queue.entries().next().value
+    const entry = queue[0]
     panel.hidden = !entry || document.hidden
     if (!entry || panel.hidden) return
-    const [key, kind] = entry
+    const { key, kind } = entry
     const open = button(labels[kind], Bell)
     open.append(el("small", "", tr("打开对话")))
     const close = iconButton(tr("关闭"), X)
     const dismiss = () => {
-      queue.delete(key)
-      const owner = source
-      void CloseChatBanner(connection, key).catch(() => {
-        if (owner === source) notify(tr("操作未完成，请刷新后重试。"))
-      })
+      if (queue[0] !== entry) return
+      queue.shift()
+      closeBanner(key)
       render()
     }
     close.onclick = dismiss
@@ -102,7 +112,7 @@ export function watchChatAlerts(target: Target) {
     if (source) cancel()
     source = next
     connection = ""
-    queue.clear()
+    queue.length = 0
     render()
     sync = Promise.resolve()
     changed()
@@ -154,11 +164,22 @@ export function watchChatAlerts(target: Target) {
     if (!connection || data?.connection !== connection) return
     const { kind, key } = data
     if (kind === "unavailable") return notify(tr("未能投递对话通知，请检查通知设置和主机连接。"))
-    const first = queue.keys().next().value
-    if (kind === "reset") queue.clear()
-    else if (kind === "gone") queue.delete(key)
-    else if (labels[kind]) queue.set(key, kind)
-    if (first !== queue.keys().next().value) render()
+    const first = queue[0]
+    const at = queue.findIndex(item => item.key === key)
+    if (kind === "reset") queue.length = 0
+    else if (kind === "gone") {
+      if (at >= 0) queue.splice(at, 1)
+    } else if (labels[kind] && at < 0) {
+      // Keep one visible banner and three waiting, retaining FIFO within a priority.
+      const before = queue.findIndex(item => priority(item.kind) < priority(kind))
+      queue.splice(before < 0 ? queue.length : before, 0, { key, kind })
+      if (queue.length > 4) {
+        const lowest = priority(queue[queue.length - 1].kind)
+        const discard = queue.findIndex((item, i) => i > 0 && priority(item.kind) === lowest)
+        closeBanner(queue.splice(discard, 1)[0].key)
+      }
+    }
+    if (first !== queue[0]) render()
   })
   async function take() {
     const sequence = tap
@@ -188,7 +209,7 @@ export function watchChatAlerts(target: Target) {
     inactive = false
     changed()
     if (document.hidden) {
-      queue.clear()
+      queue.length = 0
       render()
     } else void resume()
   })

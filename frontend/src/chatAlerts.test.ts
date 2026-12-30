@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest"
 import { watchChatAlerts } from "./chatAlerts"
+import { tr } from "./i18n"
 
 const mobile = vi.hoisted(() => ({
   TakeChatAlertClick: vi.fn(async () => ""),
@@ -81,4 +82,37 @@ it("仅向已连接的主机同步前后台与偏好，旧通知不能打断用�
   expect(mobile.ResolveChatAlert).toHaveBeenCalledOnce()
   visibility.mockRestore()
   localStorage.clear()
+})
+
+it("优先展示待办，保留同级顺序，积压时只关闭最早的低优先级横幅", async () => {
+  document.body.replaceChildren()
+  const alerts = watchChatAlerts({
+    viewed: () => "",
+    busy: () => false,
+    inTool: () => false,
+    cancelStartup: vi.fn(),
+    openSession: vi.fn(),
+  })
+  alerts.bind(Promise.resolve("one"))
+  await tick()
+  const panel = document.querySelector<HTMLElement>(".chat-alert")!
+  const send = (kind: string, key: string) =>
+    events.get("chat:alert")!({ data: { connection: "one", kind, key } })
+  send("completed", "1")
+  send("completed", "2")
+  send("failed", "3")
+  expect(panel.textContent).toContain(tr("回合失败"))
+  send("question", "4")
+  send("approval", "5")
+  send("approval", "5")
+  expect(panel.textContent).toContain(tr("向你提问"))
+  expect(mobile.CloseChatBanner).toHaveBeenCalledExactlyOnceWith("one", "1")
+  send("gone", "4")
+  expect(panel.textContent).toContain(tr("等你确认"))
+  send("gone", "5")
+  expect(panel.textContent).toContain(tr("回合失败"))
+  send("gone", "3")
+  expect(panel.textContent).toContain(tr("一轮完成"))
+  send("gone", "2")
+  expect(panel.hidden).toBe(true)
 })
