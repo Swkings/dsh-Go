@@ -1093,6 +1093,10 @@ export function TavernContinueReply(cardID: string, id: string, target: number, 
     return $Call.ByID(2243978594, cardID, id, target, requestID, channel, helper);
 }
 
+export function TavernCooperateScripts(cardID: string, id: string, digests: string[] | null, listenerID: string, reply: string, sent: string): $CancellablePromise<tavern$0.ScriptListenersResult> {
+    return $Call.ByID(2616171693, cardID, id, digests, listenerID, reply, sent);
+}
+
 export function TavernCreateCard(name: string, description: string, greeting: string): $CancellablePromise<tavern$0.Card> {
     return $Call.ByID(1057409705, name, description, greeting);
 }
