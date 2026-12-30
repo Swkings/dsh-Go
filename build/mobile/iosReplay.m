@@ -4,6 +4,7 @@ extern void dsh_replay_open(UIScene *, NSSet<UIOpenURLContext *> *);
 extern void dsh_replay_disconnect(UIScene *);
 extern void dsh_share_scene(BOOL);
 extern void dsh_widget_open(void);
+extern BOOL dsh_handle_shortcut(UIApplicationShortcutItem *);
 
 static void openContext(UIScene *scene, NSSet<UIOpenURLContext *> *contexts) {
     if (contexts.count != 1) return;
@@ -25,7 +26,13 @@ static void openContext(UIScene *scene, NSSet<UIOpenURLContext *> *contexts) {
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
       options:(UISceneConnectionOptions *)options {
     [super scene:scene willConnectToSession:session options:options];
-    if (self.window) openContext(scene, options.URLContexts);
+    if (self.window && options.shortcutItem) dsh_handle_shortcut(options.shortcutItem);
+    else if (self.window) openContext(scene, options.URLContexts);
+}
+
+- (void)windowScene:(UIWindowScene *)scene performActionForShortcutItem:(UIApplicationShortcutItem *)item
+      completionHandler:(void (^)(BOOL))completionHandler {
+    completionHandler(dsh_handle_shortcut(item));
 }
 
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
