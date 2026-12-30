@@ -65,7 +65,7 @@ class IOSEngineTest(unittest.TestCase):
             self.assertNotIn(key, info)
         self.assertTrue(info["NSMicrophoneUsageDescription"])
         self.assertIn("Apple", info["NSSpeechRecognitionUsageDescription"])
-        self.assertNotIn("audio", info.get("UIBackgroundModes", []))
+        self.assertEqual(info["UIBackgroundModes"].count("audio"), 1)
         registration, = info["CFBundleURLTypes"]
         self.assertEqual(registration["CFBundleURLSchemes"], [info["CFBundleIdentifier"]])
         self.assertEqual(info["DSHCompanionURL"], info["CFBundleIdentifier"] + "://open/companion")
@@ -119,6 +119,8 @@ class IOSEngineTest(unittest.TestCase):
             self.assertIn("DSH_WAILS_RECORDER", args)
             self.assertIn(HERE / "iosRecorder.h", args)
             self.assertIn(HERE / "iosRecorder.swift", args)
+            self.assertIn(HERE / "iosVoiceCall.swift", args)
+            self.assertIn(HERE / "iosVoiceHost.swift", args)
             self.assertIn(engine.RUNNER / "VoiceChannel.swift", args)
             self.assertIn(engine.RUNNER / "IOSAudioSessionCoordinator.swift", args)
             self.assertIn(engine.RUNNER / "PetOverlay/PetOverlayState.swift", args)

@@ -62,7 +62,7 @@ def link(source, stage, bundle, archive, sdk, sysroot, triple, libs, *, embedded
     audio = stage / "DshAudioSafe.o"
     subprocess.run([*xcrun, "clang", "-isysroot", sysroot, "-target", triple, "-fobjc-arc", "-c",
                     RUNNER / "DshAudioSafe.m", "-o", audio], check=True)
-    # Both hosts use WidgetCenter and foreground recording. The Objective-C entry point starts Go,
+    # Both hosts use WidgetCenter and native voice capture. The Objective-C entry point starts Go,
     # and only the embedded host needs NodeMobile and its native libraries.
     swift = ["-sdk", sysroot, "-target", triple, "-module-name", "DshGoEngine" if embedded else "DshGo"]
     if embedded:
@@ -73,6 +73,7 @@ def link(source, stage, bundle, archive, sdk, sysroot, triple, libs, *, embedded
                     "-D", "DSH_WAILS_RECORDER", "-import-objc-header", ROOT / "build/mobile/iosRecorder.h",
                     RUNNER / "PetOverlay/PetOverlayState.swift", RUNNER / "IOSAudioSessionCoordinator.swift",
                     RUNNER / "VoiceChannel.swift", ROOT / "build/mobile/iosRecorder.swift", audio,
+                    ROOT / "build/mobile/iosVoiceCall.swift", ROOT / "build/mobile/iosVoiceHost.swift",
                     ROOT / "build/mobile/iosDictation.swift", "-framework", "Speech",
                     "-D", "DSH_WAILS_SPEECH", RUNNER / "IOSCompanionVoice.swift", ROOT / "build/mobile/iosSpeech.swift",
                     ROOT / "build/mobile/iosLive.swift", ROOT / "build/mobile/iosLiveHost.swift", "-framework", "ActivityKit",

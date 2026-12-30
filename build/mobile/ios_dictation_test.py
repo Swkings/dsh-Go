@@ -14,9 +14,11 @@ HERE = Path(__file__).resolve().parent
 
 class DictationTest(unittest.TestCase):
     def test_permission_locales(self):
-        info = {}
+        info = {"UIBackgroundModes": ["fetch"]}
+        voice.install(info)
         voice.install(info)
         keys = {"NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"}
+        self.assertEqual(info.pop("UIBackgroundModes"), ["fetch", "audio"])
         self.assertEqual(set(info), keys)
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp)

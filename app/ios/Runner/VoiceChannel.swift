@@ -495,11 +495,13 @@ struct IOSPCMChunkJoiner {
     return result
   }
 }
+#endif
 
 // The call UI uses dsh/speech, while dictation uses dsh/voice above. Keep a
 // single native input/output graph for calls so the microphone and reply can
 // coexist under iOS voice processing. Android's channel owns the same wire ABI.
 final class IOSSpeechChannel: NSObject {
+  #if !DSH_WAILS_RECORDER
   private final class Playback {
     let id: String
     let format: AVAudioFormat
@@ -512,6 +514,7 @@ final class IOSSpeechChannel: NSObject {
       self.id = id; self.format = format; self.levels = levels
     }
   }
+  #endif
 
   private final class AudioGraph {
     var engine = AVAudioEngine()
@@ -541,9 +544,34 @@ final class IOSSpeechChannel: NSObject {
     }
   }
 
-  private let channel: FlutterMethodChannel
   private let graph = AudioGraph()
   private let callAudio = IOSAudioSessionLease(role: .call)
+  #if DSH_WAILS_RECORDER
+  private let packets: WailsVoicePackets
+
+  init(packets: WailsVoicePackets, revoked: @escaping () -> Void) {
+    self.packets = packets
+    super.init()
+    callAudio.onRevoked = { _ in revoked() }
+  }
+
+  func start() throws {
+    IOSAudioSessionCoordinator.shared.retry(userInitiated: true)
+    callAudio.setOutputStop { [graph] in graph.stop() }
+    try callAudio.acquire()
+    try installCallTap()
+    guard callAudio.isHeld else { graph.stop(); throw NoMicrophone() }
+    if DshAudioTryEngineStart(graph.engine) != nil { throw NoMicrophone() }
+    IOSAudioSessionCoordinator.shared.adoptSessionConfiguration()
+    guard callAudio.isValid else { graph.stop(); throw NoMicrophone() }
+  }
+
+  func stop() {
+    graph.stop()
+    callAudio.release()
+  }
+  #else
+  private let channel: FlutterMethodChannel
   private let mediaAudio = IOSAudioSessionLease(role: .nativeMedia)
   private var playback: Playback?
   private var graphSuspect = false
@@ -652,6 +680,7 @@ final class IOSSpeechChannel: NSObject {
     default: 950
     }
   }
+  #endif
 
   private func installCallTap() throws {
     let input = graph.engine.inputNode
@@ -661,6 +690,19 @@ final class IOSSpeechChannel: NSObject {
       let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000,
         channels: 1, interleaved: true),
       let converter = AVAudioConverter(from: format, to: target) else { throw NoMicrophone() }
+    #if DSH_WAILS_RECORDER
+    let packets = self.packets
+    var interval = 0
+    if DshAudioTryInstallTap(input, 0, 2048, format, { buffer, _ in
+      let active = packets.listening
+      guard active != 0 else { return }
+      // Converter history also belongs to the previous listening interval.
+      if interval != active { converter.reset(); interval = active }
+      if let pcm = Self.convert(buffer, converter: converter, target: target) {
+        packets.append(pcm, to: active)
+      }
+    }) != nil { throw NoMicrophone() }
+    #else
     if let err = DshAudioTryInstallTap(input, 0, 2048, format, { [weak self] buffer, _ in
       guard let pcm = Self.convert(buffer, converter: converter, target: target) else { return }
       let level = inputLevel(buffer)
@@ -669,9 +711,11 @@ final class IOSSpeechChannel: NSObject {
       trace("call-tap-err-\(err)")
       throw NoMicrophone()
     }
+    #endif
     graph.tapInstalled = true
   }
 
+  #if !DSH_WAILS_RECORDER
   /// Ensures the call graph has both the VPIO input tap and the player node
   /// connected before `engine.start()`. Connecting `player` to an already
   /// running VPIO engine skips IO cycle allocation and causes `player.play()`
@@ -911,6 +955,7 @@ final class IOSSpeechChannel: NSObject {
     }
   }
 
+  #endif
   private static func convert(_ input: AVAudioPCMBuffer, converter: AVAudioConverter,
                               target: AVAudioFormat) -> Data? {
     let frames = AVAudioFrameCount(Double(input.frameLength) * target.sampleRate / input.format.sampleRate) + 1
@@ -925,6 +970,7 @@ final class IOSSpeechChannel: NSObject {
     return Data(bytes: samples, count: Int(output.frameLength) * 2)
   }
 
+  #if !DSH_WAILS_RECORDER
   private static func wav(_ pcm: Data) -> Data {
     var data = Data()
     func tag(_ text: String) { data.append(contentsOf: text.utf8) }
@@ -935,5 +981,5 @@ final class IOSSpeechChannel: NSObject {
     tag("data"); put(UInt32(pcm.count)); data.append(pcm)
     return data
   }
+  #endif
 }
-#endif

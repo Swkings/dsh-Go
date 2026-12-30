@@ -35,6 +35,7 @@ type Service struct {
 	exportFile mobile.Exporter
 	openDoc    mobile.DocumentOpener
 	recorder   Recorder
+	voice      speechCall
 	widget     func(mobile.WidgetState) bool
 	alerts     *chatAlerts
 	switchMu   sync.Mutex
@@ -131,6 +132,7 @@ func NewWithPlatform(emit func(string, any), engine mobile.Driver, platform Plat
 		streams:    make(map[string]*stream),
 	}
 	s.replay.OnUnload = s.unloadSharePage
+	s.voice.post, s.voice.unbind = mobile.BindVoiceCall(s.onVoiceEvent)
 	if runtime.GOOS == "android" {
 		s.unbindPet = mobile.BindPetAsk(s.petAsk)
 	}
@@ -229,6 +231,7 @@ func (s *Service) replaceConnection(next *dsh.Client, tunnel io.Closer, owner st
 	old, previous, agents := s.client, s.tunnel, s.paired
 	keepDocuments := change == resumeHost && owner != "" && owner == s.draftScope.owner
 	mobile.DiscardRecording()
+	s.voice.stop()
 	mobile.StopSystemSpeech()
 	mobile.StopDictation()
 	s.client, s.tunnel = next, tunnel
@@ -316,6 +319,9 @@ func (s *Service) ServiceShutdown() error {
 	s.switchMu.Lock()
 	s.replaceConnection(nil, nil, "", shutdownHost)
 	s.switchMu.Unlock()
+	if s.voice.unbind != nil {
+		s.voice.unbind()
+	}
 	s.localMu.Lock()
 	defer s.localMu.Unlock()
 	s.closeComputerLocked()

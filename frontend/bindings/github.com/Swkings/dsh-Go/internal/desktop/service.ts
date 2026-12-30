@@ -918,6 +918,14 @@ export function SetTeamEnabled(root: string, enabled: boolean): $CancellableProm
     return $Call.ByID(422674579, root, enabled);
 }
 
+/**
+ * Commands and disconnects join the same queue on the iOS main actor. The
+ * microphone may still be waiting for permission when the Host is replaced.
+ */
+export function SpeechCallControl(generation: string, message: string): $CancellablePromise<void> {
+    return $Call.ByID(3907158484, generation, message);
+}
+
 export function SpeechCancelPreparation(generation: string, provider: string): $CancellablePromise<void> {
     return $Call.ByID(730455610, generation, provider);
 }

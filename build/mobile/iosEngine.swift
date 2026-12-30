@@ -20,8 +20,10 @@ protocol EmbeddedLifecycle: AnyObject {
   init(queue: DispatchQueue, updateNative: @escaping (Bool, Bool) -> Void,
        changed: @escaping () -> Void, lostServer: @escaping () -> Void)
   var foreground: Bool { get }
+  var continued: Bool { get }
   var failure: String? { get }
   func observe(foreground: Bool)
+  func observe(voiceCall: Bool)
   func runtime(baseUrl: String?, token: String?)
   func status() -> [String: Any?]
 }
@@ -206,7 +208,7 @@ final class WailsEngine {
       let runner = try native ?? host.init()
       native = runner
       try runner.configureGuest([:])
-      runner.updateLifecycle(foreground: lifecycle.foreground, continued: false)
+      runner.updateLifecycle(foreground: lifecycle.foreground, continued: lifecycle.continued)
       NSTimeZone.resetSystemTimeZone()
       try runner.begin(runtime: installer.root.path, guest: guest.path, home: home.path, cache: cache.path,
                        linuxDirectory: linux.path, workspace: workspace.path, env: ["TZ": TimeZone.current.identifier])
@@ -284,9 +286,17 @@ final class WailsEngine {
   }
 
   func observe(foreground: Bool, paused: (() -> Void)? = nil) {
+    observe(paused) { $0.observe(foreground: foreground) }
+  }
+
+  func observe(voiceCall: Bool, paused: (() -> Void)? = nil) {
+    observe(paused) { $0.observe(voiceCall: voiceCall) }
+  }
+
+  private func observe(_ paused: (() -> Void)?, _ update: @escaping (EmbeddedLifecycle) -> Void) {
     queue.async { [self] in
       self.paused = paused
-      lifecycle.observe(foreground: foreground)
+      update(lifecycle)
       // The listener may have started or exited since the last timer tick.
       if timer != nil { collect() }
       acknowledgePause()
@@ -320,16 +330,29 @@ final class WailsEngine {
     let center = NotificationCenter.default
     center.addObserver(self, selector: #selector(background), name: UIApplication.didEnterBackgroundNotification, object: nil)
     center.addObserver(self, selector: #selector(foreground), name: UIApplication.willEnterForegroundNotification, object: nil)
+    let voice = WailsVoiceHost.shared
+    voice.backgroundChanged = { [weak self] active in
+      guard let self else { return }
+      // Hangup or interruption can remove the last execution source while
+      // backgrounded. Wait for this revision, not the original scene pause.
+      let pause = !active && UIApplication.shared.applicationState == .background
+      self.engine.observe(voiceCall: active, paused: pause ? self.pauseReceipt() : nil)
+    }
+    if voice.call.backgroundActive { engine.observe(voiceCall: true) }
     engine.observe(foreground: UIApplication.shared.applicationState != .background)
   }
 
   @objc private func background() {
+    engine.observe(foreground: false, paused: pauseReceipt())
+  }
+
+  private func pauseReceipt() -> () -> Void {
     let ticket = UUID()
     owner = ticket
     if task == .invalid {
       task = UIApplication.shared.beginBackgroundTask(withName: "dsh.engine.pause") { [weak self] in self?.end() }
     }
-    engine.observe(foreground: false) { [weak self] in
+    return { [weak self] in
       DispatchQueue.main.async {
         if self?.owner == ticket { self?.end() }
       }

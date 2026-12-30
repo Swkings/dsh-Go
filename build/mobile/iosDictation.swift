@@ -193,7 +193,7 @@ extension WailsDictation {
       UIApplication.shared.isProtectedDataAvailable && WailsRecorder.page != nil
     }, available: {
       guard let page = WailsRecorder.page else { return false }
-      return page.microphoneCaptureState == .none && !WailsRecorder.shared.busy
+      return page.microphoneCaptureState == .none && !WailsRecorder.shared.busy && !WailsVoiceHost.shared.call.busy
     }, probe: { language in
       let status = SFSpeechRecognizer.authorizationStatus()
       if status == .denied || status == .restricted { throw DictationError.denied }

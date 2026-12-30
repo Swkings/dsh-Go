@@ -11,6 +11,9 @@ KEYS = ("NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSSpeechRec
 def install(info):
     original = plistlib.loads((RUNNER / "Info.plist").read_bytes())
     info.update({key: original[key] for key in KEYS})
+    modes = info.setdefault("UIBackgroundModes", [])
+    if "audio" not in modes:
+        modes.append("audio")
 
 
 def package(bundle, shortcut_titles=()):

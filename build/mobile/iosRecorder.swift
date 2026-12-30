@@ -197,7 +197,7 @@ extension WailsRecorder {
 public func dshRecord(_ command: UnsafePointer<CChar>, _ key: UnsafePointer<CChar>, _ seconds: Int32, _ ticket: UInt) {
   let action = String(cString: command), id = String(cString: key)
   DispatchQueue.main.async {
-    if action == "start", WailsDictation.shared.busy {
+    if action == "start", WailsDictation.shared.busy || WailsVoiceHost.shared.call.busy {
       return dsh_record_reply(ticket, "speech/busy", 0, nil)
     }
     WailsRecorder.shared.run(action, id: id, seconds: Int(seconds)) { error, length, wave in

@@ -35,10 +35,12 @@ private final class Node: EmbeddedNode {
   static var count = 0
   static var holdStart = false
   static var holdStop = false
+  static var continued = false
+  static var startedContinued = false
   static var state: [String: Any] = [:]
   static var origin = "http://127.0.0.1:12345"
   func configureGuest(_ snapshot: [String: Any]) { precondition(snapshot.isEmpty) }
-  func updateLifecycle(foreground: Bool, continued: Bool) { precondition(!continued) }
+  func updateLifecycle(foreground: Bool, continued: Bool) { Self.continued = continued }
   func begin(runtime: String, guest: String, home: String, cache: String, linuxDirectory: String,
              workspace: String, env: [String: String]) throws {
     precondition(home == guest + "/root/.dsh" && workspace == guest + "/root/workspace")
@@ -46,6 +48,7 @@ private final class Node: EmbeddedNode {
     let patch = try Data(contentsOf: URL(fileURLWithPath: home + "/ios-host.patch.json"))
     precondition(patch == Data("[]".utf8))
     Self.count += 1
+    Self.startedContinued = Self.continued
     Self.state = ["phase": "running", "baseUrl": Self.origin, "token": "fixture"]
   }
   func currentState() -> [String: Any] { Self.holdStart ? ["phase": "starting"] : Self.state }
@@ -61,8 +64,10 @@ private final class Lifecycle: EmbeddedLifecycle {
   static var current: Lifecycle?
   let queue: DispatchQueue
   let lostServer: () -> Void
+  let update: (Bool, Bool) -> Void
   let changed: () -> Void
   var foreground = true
+  var continued = false
   var failure: String?
   var revision = 0
   var acknowledged = 0
@@ -72,14 +77,21 @@ private final class Lifecycle: EmbeddedLifecycle {
   required init(queue: DispatchQueue, updateNative: @escaping (Bool, Bool) -> Void,
                 changed: @escaping () -> Void, lostServer: @escaping () -> Void) {
     self.queue = queue
+    self.update = updateNative
     self.changed = changed
     self.lostServer = lostServer
     Lifecycle.current = self
   }
   func observe(foreground: Bool) {
     self.foreground = foreground
+    update(foreground, continued)
     revision += 1
     observing?()
+  }
+  func observe(voiceCall: Bool) {
+    continued = voiceCall
+    update(foreground, continued)
+    revision += 1
   }
   func runtime(baseUrl: String?, token: String?) {
     connected = baseUrl != nil
@@ -119,6 +131,8 @@ private final class Lifecycle: EmbeddedLifecycle {
     precondition(engine.command("direct") == nil)
     precondition(check("install")["phase"] as? String == "installing")
     precondition(wait("idle")["current"] as? Bool == true)
+    // An existing background-authorized call survives a local engine start.
+    engine.observe(voiceCall: true)
     precondition(check("start")["phase"] as? String == "starting")
     let first = wait("ready")
     precondition(first["method"] as? String == "ios-embedded")
@@ -126,12 +140,20 @@ private final class Lifecycle: EmbeddedLifecycle {
     precondition(check("credentials")["port"] as? Int == 12345)
     precondition(check("start")["phase"] as? String == "ready" && Node.count == 1)
     let lifecycle = Lifecycle.current!
+    precondition(Node.startedContinued)
     lifecycle.queue.sync { lifecycle.failure = "fixture" }
     precondition(check()["error"] as? String == "mobile/ios-lifecycle")
     lifecycle.queue.sync { lifecycle.failure = nil }
     var pauses = 0
     engine.observe(foreground: false) { pauses += 1 }
     lifecycle.queue.sync {
+      precondition(Node.continued && !lifecycle.foreground)
+      lifecycle.acknowledged = lifecycle.revision
+    }
+    engine.observe(voiceCall: false) { pauses += 1 }
+    lifecycle.queue.sync {
+      precondition(!Node.continued && !lifecycle.foreground)
+      lifecycle.changed()
       precondition(pauses == 0)
       lifecycle.acknowledged = lifecycle.revision
       lifecycle.changed()
