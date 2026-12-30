@@ -130,6 +130,8 @@ export const api = {
   connectCloud: service.ConnectCloud,
   reconnectCloud: service.ReconnectCloud,
   watchCloud: service.WatchCloud,
+  watchPair: service.WatchPair,
+  reconnectPair: service.ReconnectPair,
   backup: service.Backup,
   savedComputers: async () => (await service.SavedComputers()) ?? [],
   connectSaved: service.ConnectSaved,

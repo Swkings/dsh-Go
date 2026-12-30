@@ -22,6 +22,7 @@ const errors = translatedLabels({
   "gateway/settings-changed": "电脑设置已更改，请重新打开编辑窗口。",
   "gateway/settings-unconfirmed": "无法确认电脑设置已保存，请重新打开并核对。",
   "gateway/in-use": "请先断开与这台电脑的连接。",
+  "gateway/pair-changed": "主机连接已断开",
   "gateway/save-failed": "配对成功，但本机保存失败。可用「重新连接」在本次启动期间继续使用。",
   "gateway/invalid-relay": "中继地址无效，公网中继需要 HTTPS 或 WSS。",
   "gateway/relay-auth": "中继拒绝访问，请检查令牌。",
@@ -39,7 +40,7 @@ const errors = translatedLabels({
   "gateway/dsh-not-running": "电脑尚未运行 DSH。请在电脑上启动引擎，然后选择重新连接。",
 })
 
-function problem(e: unknown) {
+export function pairProblem(e: unknown) {
   const message = errorText(e)
   return errors[message] || message
 }
@@ -76,7 +77,7 @@ export const pair: Tool = {
               try {
                 await ctx.connectSaved(host.id, find)
               } catch (e) {
-                savedStatus.textContent = problem(e)
+                savedStatus.textContent = pairProblem(e)
               }
             })
           const forget = action(tr("忘记"), () => {
@@ -88,7 +89,7 @@ export const pair: Tool = {
                 try {
                   await api.forgetComputer(host.id)
                 } catch (e) {
-                  throw new Error(problem(e))
+                  throw new Error(pairProblem(e))
                 }
                 await refresh()
               },
@@ -101,7 +102,7 @@ export const pair: Tool = {
               reconnect(false),
               reconnect(true),
               action(tr("编辑"), () => {
-                popup = editComputer(host.id, refresh, problem)
+                popup = editComputer(host.id, refresh, pairProblem)
               }),
               forget,
             ),
@@ -110,7 +111,7 @@ export const pair: Tool = {
         savedStatus.textContent = ""
       } catch (e) {
         saved.hidden = false
-        savedStatus.textContent = problem(e)
+        savedStatus.textContent = pairProblem(e)
       }
       saved.append(savedStatus)
     }
@@ -160,7 +161,7 @@ export const pair: Tool = {
         match.hidden = false
         reconnect.hidden = true
       } catch (e) {
-        status.textContent = problem(e)
+        status.textContent = pairProblem(e)
       }
     })
     let imageRequest = 0
@@ -220,7 +221,7 @@ export const pair: Tool = {
           await ctx.connectPair(value, name.value.trim(), relayToken, remember.checked, previous.value)
         else await ctx.connectPair(value, name.value.trim(), relayToken, !reuse && remember.checked)
       } catch (e) {
-        status.textContent = problem(e)
+        status.textContent = pairProblem(e)
         if (remember.checked) await refresh()
       }
     }

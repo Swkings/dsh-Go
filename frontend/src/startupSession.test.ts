@@ -4,7 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 const api = vi.hoisted(() => ({
   connect: vi.fn(async () => "Computer"),
   savedComputers: async () => [{ id: "desk", name: "Saved computer" }],
-  connectSaved: vi.fn(async () => ({ dsh: true, name: "Saved computer" })),
+  connectSaved: vi.fn(async (): Promise<{ dsh: boolean; name: string; pairTarget?: string }> => ({
+    dsh: true, name: "Saved computer",
+  })),
+  watchPair: vi.fn<(target: string) => Promise<void>>(),
+  reconnectPair: vi.fn(),
+  reconnectCloud: vi.fn(),
   disconnect: vi.fn(async () => {}),
   hasMobileEngine: async () => false,
   pendingReplay: vi.fn(),
@@ -297,7 +302,7 @@ it("已打开的会话优先，迟到的工作区快照不切回旧会话", asyn
   expect(api.watch.mock.calls.map(([id]) => id)).toEqual(["another"])
 })
 
-it("从已配对电脑页面手动连接，等主机列表返回再恢复", async () => {
+async function connectSaved() {
   await import("./main")
   document.querySelector<HTMLButtonElement>(".connect-primary")!.click()
   await tick()
@@ -311,4 +316,46 @@ it("从已配对电脑页面手动连接，等主机列表返回再恢复", asyn
   list()
   await tick()
   expect(title()).toBe("Previous")
+}
+
+it("从已配对电脑页面手动连接，等主机列表返回再恢复", async () => {
+  await connectSaved()
+  expect(api.watchPair).not.toHaveBeenCalled()
+})
+
+it("配对断开只显示重连，手动确认后恢复同一会话，不重发或覆盖输入", async () => {
+  const pair = { dsh: true, name: "Saved computer", pairTarget: "first" }
+  let drop!: () => void
+  api.connectSaved.mockResolvedValueOnce(pair)
+  api.watchPair.mockImplementationOnce(() => new Promise<void>(resolve => (drop = resolve)))
+  api.watchPair.mockImplementationOnce(() => new Promise<void>(() => {}))
+  api.reconnectPair.mockRejectedValueOnce(new Error("gateway/unreachable"))
+    .mockResolvedValueOnce({ ...pair, pairTarget: "second" })
+  await connectSaved()
+  expect(api.watchPair).toHaveBeenCalledExactlyOnceWith("first")
+  const button = [...document.querySelectorAll<HTMLButtonElement>(".app-header button")]
+    .find(node => node.textContent === "重连")!
+  expect(button.hidden).toBe(true)
+  input().value = "unfinished"
+  input().dispatchEvent(new Event("input"))
+  drop()
+  await tick()
+  expect(button.hidden).toBe(false)
+  expect(api.reconnectPair).not.toHaveBeenCalled()
+  const retry = button.onclick!
+  button.click()
+  await vi.waitFor(() => expect(document.getElementById("notice")!.textContent).toContain("无法连接电脑"))
+  expect(api.reconnectPair).toHaveBeenCalledExactlyOnceWith("first")
+  expect(button.hidden).toBe(false)
+  expect(input().value).toBe("unfinished")
+  button.click()
+  await vi.waitFor(() => expect(api.watchPair).toHaveBeenLastCalledWith("second"))
+  retry.call(button, new PointerEvent("click"))
+  await tick()
+  expect(api.reconnectPair.mock.calls).toEqual([["first"], ["first"]])
+  expect(api.reconnectCloud).not.toHaveBeenCalled()
+  expect(api.connectSaved).toHaveBeenCalledOnce()
+  expect(button.hidden).toBe(true)
+  expect(api.watch.mock.calls.map(([id]) => id)).toEqual(["saved", "saved"])
+  expect(input().value).toBe("unfinished")
 })

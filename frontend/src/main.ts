@@ -22,6 +22,7 @@ import { SessionArchive } from "./sessionArchive"
 import { ReplyStore } from "./replyStore"
 import type { ToolContext } from "./shell"
 import { tools } from "./tools/index"
+import { pairProblem } from "./tools/pair"
 import { exportSession } from "./tools/archive"
 import { startWorkshop } from "./tools/workshop"
 import { button, el, errorText, modal, notify } from "./ui"
@@ -164,7 +165,13 @@ function confirmSwitch(peer?: PetComputer) {
   return choice
 }
 
-type Connection = string | { name: string; dsh: boolean; transport?: string; target?: string }
+type Connection = string | {
+  name: string
+  dsh: boolean
+  transport?: string
+  target?: string
+  pairTarget?: string
+}
 
 const reconnect = button(tr("重连"), RefreshCw, "danger")
 reconnect.hidden = true
@@ -208,10 +215,16 @@ function changeLanguage() {
   open(page, undefined, true)
 }
 
-function monitor(target: string) {
+function monitor(
+  disconnected: Promise<void>,
+  reconnectHost: () => Promise<Connection>,
+  problem = errorText,
+) {
   const owner = generation
-  void api
-    .watchCloud(target)
+  const report = (error: unknown) => {
+    if (owner === generation) notify(problem(error))
+  }
+  void disconnected
     .then(() => {
       if (owner !== generation) return
       chat.leaveForeground()
@@ -220,12 +233,10 @@ function monitor(target: string) {
       reconnect.hidden = false
       reconnect.onclick = () => {
         if (owner !== generation) return
-        void switchConnection(() => api.reconnectCloud(target), true).catch(error => notify(errorText(error)))
+        void switchConnection(reconnectHost, true).catch(report)
       }
     })
-    .catch(error => {
-      if (owner === generation) notify(errorText(error))
-    })
+    .catch(report)
 }
 
 function showConnection(target: Connection, localMobile = false, resume = false) {
@@ -255,7 +266,11 @@ function showConnection(target: Connection, localMobile = false, resume = false)
   replies.reset(canChat)
   chat.setCloud(!!transport)
   navigation.setHost(host, canChat)
-  if (typeof target !== "string" && target.target) monitor(target.target)
+  if (typeof target !== "string") {
+    const { target: cloud, pairTarget } = target
+    if (cloud) monitor(api.watchCloud(cloud), () => api.reconnectCloud(cloud))
+    else if (pairTarget) monitor(api.watchPair(pairTarget), () => api.reconnectPair(pairTarget), pairProblem)
+  }
   if (host && !canChat) {
     open("paired-agents")
     notify(tr("电脑上的 DSH 尚未启动，可使用远端 Agent 和蜂巢。启动 DSH 后请重新连接。"))
