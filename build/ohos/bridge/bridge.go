@@ -79,6 +79,7 @@ func open(emit, native func([]byte), hasEngine bool) (*bridge, error) {
 		AlertClicks:       clicks,
 		Drafts:            nativeStore{ctx, b, "draft"},
 		CompanionLight:    nativeStore{ctx, b, "light"},
+		ForegroundNotes:   nativeStore{ctx, b, "notes"},
 		Computers:         nativeStore{ctx, b, "pair"},
 		SSH:               nativeStore{ctx, b, "ssh"},
 		PhoneSSH:          true,

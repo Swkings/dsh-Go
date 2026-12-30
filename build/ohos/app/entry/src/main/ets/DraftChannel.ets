@@ -12,6 +12,7 @@ function fixedRecord(name: string): string {
   switch (name) {
     case 'draft': return 'wails.chat-drafts-v1';
     case 'light': return 'wails.companion-light-v1';
+    case 'notes': return 'wails.companion-notes-v1';
     case 'pair': return 'wails.computers-v1';
     case 'alertKey': return 'wails.chat-alert-signing-v1';
     case 'ssh': return 'wails.ssh-profiles-v1';

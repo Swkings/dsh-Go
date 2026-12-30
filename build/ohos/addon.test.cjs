@@ -855,7 +855,7 @@ if (target?.ssh) {
     const {call} = document()
     assert.equal(await call("HasMobileEngine"), false)
     assert.equal((await call("MobileEngine", "status")).phase, "unavailable")
-    for (const action of ["draft.read", "draft.write", "draft.delete", "light.read", "light.write", "pair.read", "ssh.read", "ssh.delete", "alertKey.read", "alert.permission"]) {
+    for (const action of ["draft.read", "draft.write", "draft.delete", "light.read", "light.write", "notes.read", "notes.write", "notes.delete", "pair.read", "ssh.read", "ssh.delete", "alertKey.read", "alert.permission"]) {
       await assert.rejects(call("MobileEngine", action))
     }
     let receive, done
