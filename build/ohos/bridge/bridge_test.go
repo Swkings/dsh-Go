@@ -140,3 +140,15 @@ func TestNativeReceiptCannotBeSubmittedFromPage(t *testing.T) {
 		t.Fatal("stale native receipt after document close")
 	}
 }
+
+func TestCancelTurnBinding(t *testing.T) {
+	replies := make(chan []byte, 1)
+	b, err := open(func(raw []byte) { replies <- raw }, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	if !b.send(message(t, b, "CancelTurn", "main", "retired")) || companionFrame[response](t, replies).Error != "dsh/disconnected" {
+		t.Fatal("scoped stop did not reach the chat connection check")
+	}
+}
