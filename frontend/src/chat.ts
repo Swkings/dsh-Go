@@ -14,6 +14,7 @@ import { mergeSharedText } from "./shareText"
 import { DraftStore } from "./draftStore"
 import { showDraftImport } from "./draftImport"
 import { ChatStarters } from "./chatStarters"
+import type { NewChatFolder } from "./newChatFolder"
 import { NewChatOptions } from "./newChatOptions"
 import type { ReplyTarget } from "./replyVersions"
 import type { ReplyIndex } from "./replyIndex"
@@ -92,6 +93,7 @@ export class Chat {
   private updateQuestions = () => this.composer.setQuestions(pendingQuestions(this.requests))
   private drafts = new Map<string, Draft>()
   private welcome = el("div", "new-chat")
+  private choices = el("div", "new-chat-choices")
   private starters = new ChatStarters(this.welcome, (text, custom) => {
     if (this.root.hidden || this.call) return
     return custom ? this.composer.insertQuickAction(text) : this.composer.restoreText(text)
@@ -124,9 +126,11 @@ export class Chat {
     private refresh: () => void,
     private waiting: (count: number) => void,
     private appCommand?: (name: string) => void,
+    private folder?: NewChatFolder,
   ) {
     this.exportButton.hidden = true
-    this.welcome.append(el("div", "brand-mark"), el("h2", "", tr("想从哪里开始？")))
+    if (folder) this.choices.append(folder.root)
+    this.welcome.append(el("div", "brand-mark"), el("h2", "", tr("想从哪里开始？")), this.choices)
     this.scroll.append(this.welcome, this.history.root, this.draft)
     this.pending.setAttribute("aria-live", "polite")
     this.status.setAttribute("role", "status")
@@ -241,10 +245,14 @@ export class Chat {
     if (this.active && !this.scope) return notify(tr("正在同步对话…"))
     this.stopReading()
     this.composer.closeSuggestions()
+    const folder = this.folder?.target
     this.call = new VoiceCall(
       this.active,
       this.scope,
       id => {
+        if (folder !== this.folder?.target)
+          return this.call?.stop(tr("通话已结束。对话状态发生变化，请核对消息后再试。"))
+        if (folder) folder.owner.change({ kind: "assign", id: folder.id }, [id])
         this.show(id, true)
         this.refresh()
         void this.watch(id)
@@ -479,7 +487,7 @@ export class Chat {
     this.setRunning(false)
     if (!this.drafts.has(id)) this.drafts.set(id, new Draft())
     if (id) this.composer.root.before(this.options.root)
-    else this.welcome.append(this.options.root)
+    else this.choices.append(this.options.root)
     this.showSuggestions()
     this.options.bind(this.drafts.get(id)!, !!id)
     this.composer.fill(this.drafts.get(id)!, !id)
@@ -520,6 +528,7 @@ export class Chat {
   }
 
   private async createFor(input: Draft, connection: string) {
+    const folder = this.folder?.target
     const id =
       input.setup || this.workspaceID
         ? await api.createWithPreset(
@@ -530,6 +539,9 @@ export class Chat {
           )
         : await api.create(input.cwd, "")
     if (this.drafts.get("") !== input) return
+    if (folder !== this.folder?.target)
+      throw new Error(tr("会话已创建，但文件夹选择已变更。草稿未发送，请检查会话列表。"))
+    if (folder) folder.owner.change({ kind: "assign", id: folder.id }, [id])
     if (input.setup) {
       const { permission, provider, model, reasoningEffort } = input.setup
       input.setup = permission || model ? { permission, provider, model, reasoningEffort } : undefined
@@ -589,6 +601,7 @@ export class Chat {
     this.stopCall()
     this.stopReading()
     let id = this.active
+    const folder = this.folder?.target
     if (choice.kind === "app") {
       this.appCommand!(choice.name)
     } else {
@@ -597,6 +610,7 @@ export class Chat {
       if (!line) return false
       if (
         scope !== this.scope ||
+        folder !== this.folder?.target ||
         this.active !== id ||
         this.drafts.get(id) !== input ||
         this.root.hidden ||
@@ -607,7 +621,11 @@ export class Chat {
         const configured = !!input.setup
         const workspace = this.workspaceID
         const connection = configured || workspace ? await api.promptConnection() : ""
-        if (this.drafts.get(id) !== input || this.active !== id || (!id && workspace !== this.workspaceID))
+        if (
+          this.drafts.get(id) !== input ||
+          this.active !== id ||
+          (!id && (workspace !== this.workspaceID || folder !== this.folder?.target))
+        )
           return false
         const created = await this.prepare(input, connection)
         if (!configured) this.refresh()
@@ -698,12 +716,13 @@ export class Chat {
           }
         : undefined
     const workspace = this.workspaceID
+    const folder = this.folder?.target
     const connection =
       input.files.length || input.setup || (!current && workspace) ? await api.promptConnection() : ""
     if (
       this.drafts.get(current) !== input ||
       this.active !== current ||
-      (!current && workspace !== this.workspaceID)
+      (!current && (workspace !== this.workspaceID || folder !== this.folder?.target))
     )
       throw new Error(tr("已保留草稿，请返回对话后重新发送。"))
     const id = await this.prepare(input, connection)

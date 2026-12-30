@@ -113,6 +113,7 @@ const chat: Chat = new Chat(
         return exportSession(chat.sessionID)
     }
   },
+  history.newChatFolder,
 )
 
 function updateTitle() {

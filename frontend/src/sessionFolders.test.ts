@@ -40,7 +40,7 @@ const saved = {
   folders: [folder("Ideas", "branch", "quiet"), folder("Archive", "root", "later"), folder("Empty")],
 }
 const actions = () =>
-  [...list.root.querySelectorAll(".session-list > :is(.session-folder-toggle,.session-row)")].map(
+  [...list.root.querySelectorAll(".session-list > :is(.session-folder-heading,.session-row)")].map(
     node => node.textContent,
   )
 const click = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!.click()

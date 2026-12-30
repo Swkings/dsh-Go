@@ -1,3 +1,33 @@
+.new-chat-choices {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  order: 1;
+  min-width: 0;
+  max-width: 100%;
+  gap: 0 6px;
+}
+.new-chat-folder {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  margin-bottom: 8px;
+  padding-inline-start: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.chat.calling .new-chat-folder { display: none; }
+.new-chat-folder select {
+  min-width: 0;
+  max-width: min(22ch, 65vw);
+  padding-block: 6px;
+  border-radius: 18px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
 .new-chat-options {
   min-width: 0;
   max-width: 100%;
@@ -37,7 +67,7 @@
 .new-chat-settings .actions { margin-top: 18px; }
 .new-chat-settings .setup-reset { margin-right: auto; }
 @media (max-width: 480px), (pointer: coarse) {
-  .new-chat-options { min-height: 40px; }
+  .new-chat-options, .new-chat-folder select { min-height: 40px; }
   .new-chat-settings { padding: 16px; }
   .new-chat-settings select { font-size: 16px; }
   .new-chat-settings .actions button { min-height: 42px; }

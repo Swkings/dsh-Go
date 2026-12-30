@@ -121,9 +121,14 @@
 }
 .empty-sessions svg { opacity: .72; }
 .session-row { border-radius: 9px; margin: 2px 0; }
+.session-folder-heading { display: flex; align-items: center; gap: 2px; margin-top: 5px; }
+.session-folder-heading .session-folder-start { width: 36px; height: 36px; }
+@media (pointer: coarse) {
+  .session-folder-heading .session-folder-start { width: 42px; height: 42px; }
+}
 .session-folder-toggle {
-  width: 100%;
-  margin-top: 5px;
+  flex: 1;
+  min-width: 0;
   padding: 7px 10px 7px 4px;
   justify-content: flex-start;
   gap: 6px;

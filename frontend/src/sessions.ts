@@ -6,6 +6,7 @@ import {
   Folders,
   History,
   MessageSquare,
+  MessageSquarePlus,
   Pin,
   RefreshCw,
   Search,
@@ -22,6 +23,7 @@ import { SessionUndo } from "./sessionUndo"
 import { folderMark, showFolderEditor } from "./sessionFolderEditor"
 import { showFolderImport } from "./sessionFolderImport"
 import { showReplyImport } from "./replyImport"
+import { NewChatFolder } from "./newChatFolder"
 import { SessionFolderMoves } from "./sessionFolderMoves"
 import { organizeRows, SessionFolders, type DrawerItem } from "./sessionFolders"
 import { orderChoice } from "./sessionOrder"
@@ -63,6 +65,7 @@ export class SessionList {
   private list = el("div", "session-list")
   private manage = iconButton(tr("管理文件夹"), Folders)
   private moves = new SessionFolderMoves()
+  readonly newChatFolder = new NewChatFolder()
   folders?: SessionFolders
   private refreshButton = iconButton(tr("刷新会话"), RefreshCw)
   private rows: Session[] = []
@@ -148,6 +151,7 @@ export class SessionList {
     setIconTitle(this.refreshButton, tr("刷新会话"))
     setIconTitle(this.manage, tr("管理文件夹"))
     this.workspace.relabel()
+    this.newChatFolder.bind(this.folders)
     this.search.placeholder = tr("在主机上搜索对话")
     this.search.title = tr("搜索标题、正文、目录或会话 ID")
     this.search.setAttribute("aria-label", this.search.title)
@@ -192,6 +196,7 @@ export class SessionList {
   // Cancel pending input before Go swaps connections.
   suspendSearch() {
     this.suspended = true
+    this.newChatFolder.choose("")
     this.undo.suspend()
     this.deletion?.close()
     this.moves.reset()
@@ -225,6 +230,7 @@ export class SessionList {
 
   select(id: string) {
     this.revision++
+    this.newChatFolder.choose("")
     this.active = id
     this.observe()
     this.render()
@@ -279,6 +285,7 @@ export class SessionList {
     this.reads = undefined
     this.folders?.order.observe([])
     this.folders = undefined
+    this.newChatFolder.bind()
     this.rows = []
     this.pinned = []
     this.archived.clear()
@@ -310,7 +317,9 @@ export class SessionList {
     this.refreshButton.hidden = !connected
     if (connected) {
       const folders = new SessionFolders(() => {
-        if (folders === this.folders) this.render()
+        if (folders !== this.folders) return
+        this.newChatFolder.bind(folders)
+        this.render()
       })
       this.folders = folders
       void folders.load()
@@ -546,7 +555,7 @@ export class SessionList {
     this.folders?.order.observe(order && canRead ? items : [])
     const focused = [...this.results].find(([, button]) => button === document.activeElement)?.[0]
     this.results.clear()
-    const focusFolder = this.list.querySelector<HTMLElement>(".session-folder-toggle:focus")?.dataset.folder
+    const focusFolder = this.list.querySelector<HTMLElement>(".session-folder-heading button:focus")
     let restore: HTMLButtonElement | undefined
     const fragment = document.createDocumentFragment()
     const problem = this.problem || this.syncProblem
@@ -591,8 +600,19 @@ export class SessionList {
           el("small", "", String(count)),
         )
         toggle.onclick = () => this.folders?.toggle(folder.id)
-        if (focusFolder === folder.id) restore = toggle
-        fragment.append(toggle)
+        const start = iconButton(tr("在「{0}」中新建对话", folder.name), MessageSquarePlus)
+        start.classList.add("session-folder-start")
+        start.dataset.folder = folder.id
+        if (focusFolder?.dataset.folder === folder.id)
+          restore = focusFolder.classList.contains("session-folder-start") ? start : toggle
+        start.onclick = () => {
+          if (this.suspended || !start.isConnected) return
+          this.open("")
+          this.newChatFolder.choose(folder.id)
+        }
+        const heading = el("div", "session-folder-heading")
+        heading.append(toggle, start)
+        fragment.append(heading)
         previous = ""
         continue
       }
