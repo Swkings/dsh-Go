@@ -26,7 +26,8 @@ func webviewGroupPicker(t *testing.T, pick desktop.TavernPicker) desktop.TavernP
 	t.Helper()
 	const name = "Watch relay.json"
 	path := filepath.Join(t.TempDir(), name)
-	source, _ := json.Marshal(`
+	scripts, err := json.Marshal([]map[string]any{
+		{"id": "relay", "enabled": true, "name": "Watch relay", "content": `
 let n = 0
 async function signal(actor) {
   const phase = actor + '-' + ++n
@@ -35,9 +36,32 @@ async function signal(actor) {
 }
 eventOn('MESSAGE_SENT', () => signal('cue'))
 eventOn('MESSAGE_RECEIVED', () => signal(getChatMessages(-1)[0].name))
-`)
-	preset := `{"main_prompt":"Phase {{getvar::phase}}","extensions":{"tavern_helper":{"scripts":[
-		{"id":"relay","enabled":true,"name":"Watch relay","content":` + string(source) + `}]}}}`
+`},
+		{"id": "lookout", "enabled": true, "name": "Lookout", "content": `
+eventOn('MESSAGE_SENT', async () => {
+  const packet = {signal:[getChatMessages(-1)[0].message, getVariables().period]}
+  await Promise.resolve()
+  packet.signal.push(getVariables().period)
+  await eventEmit('beacon', packet)
+  await triggerSlash('/echo ' + packet.signal[0] + ' / ' + getVariables().beacon)
+})
+`},
+		{"id": "beacon", "enabled": true, "name": "Beacon", "content": `
+eventMakeFirst('MESSAGE_SENT', () => insertOrAssignVariables({period:'early'}))
+eventOn('MESSAGE_SENT', () => insertOrAssignVariables({period:'late'}))
+eventOn('beacon', async packet => {
+  const beacon = packet.signal.join(':')
+  const word = packet.signal.shift()
+  await insertOrAssignVariables({beacon})
+  await triggerSlash('/setinput ' + word + ' signals')
+})
+`},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	preset := `{"main_prompt":"Phase {{getvar::phase}} / Beacon {{getvar::beacon}}",
+		"extensions":{"tavern_helper":{"scripts":` + string(scripts) + `}}}`
 	if err := os.WriteFile(path, []byte(preset), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -78,12 +102,12 @@ func webviewGroupModel(t *testing.T) http.HandlerFunc {
 			if strings.Contains(m.Content, "insertOrAssignVariables") {
 				t.Error("group prompt included the script source")
 			}
-			if m.Role == "system" && strings.Contains(m.Content, "Phase "+phase) {
+			if m.Role == "system" && strings.Contains(m.Content, "Phase "+phase+" / Beacon Check:early:late") {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("speaker %d did not see the preceding event variable", turn)
+			t.Errorf("speaker %d did not see the shared and ongoing listener variables", turn)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\""+reply+"\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
@@ -96,12 +120,13 @@ func checkWebviewGroup(t *testing.T, library *tavern.Library, host tavern.Charac
 		t.Fatal("missing saved group")
 	}
 	chat, err := library.Open(host.Card.ID, host.Chats[0].ID)
-	if err != nil || len(chat.Messages) < 4 || chat.ScriptSent != "" || chat.ScriptReply != "" ||
+	want := []string{"Check", "Check signals", "Stand by", "Lamp lit", "Dock ready"}
+	if err != nil || len(chat.Messages) < len(want) || chat.ScriptSent != "" || chat.ScriptReply != "" ||
 		chat.ScriptContinuation != "" || len(chat.ScriptContinuations) != 0 {
 		t.Fatal("expected saved group lines without reusable script receipts", err)
 	}
-	for i, want := range []string{"Check signals", "Stand by", "Lamp lit", "Dock ready"} {
-		if chat.Messages[len(chat.Messages)-4+i].Content != want {
+	for i, line := range want {
+		if chat.Messages[len(chat.Messages)-len(want)+i].Content != line {
 			t.Fatalf("unexpected saved group line %d", i)
 		}
 	}
