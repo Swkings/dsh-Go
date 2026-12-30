@@ -269,8 +269,7 @@ export class Navigation {
         appearance.append(entry)
       }
       appearance.append(chatSuggestionsSwitch(dialog), turnProcessSwitch(dialog))
-      if (import.meta.env.MODE !== "ohos" && System.IsMobile())
-        setting(button(tr("对话通知"), Bell), showChatAlertSettings)
+      if (System.IsMobile()) setting(button(tr("对话通知"), Bell), showChatAlertSettings)
       setting(chatTextSizeButton(), showChatTextSize)
     }
     dialog.showModal()

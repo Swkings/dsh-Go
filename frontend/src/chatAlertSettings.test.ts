@@ -167,18 +167,16 @@ function navigation() {
   return { open, nav, entry }
 }
 
-it("桌面和鸿蒙不显示对话通知入口，也不查询权限", () => {
+it("桌面不显示对话通知入口，也不查询权限", () => {
   const { nav, entry } = navigation()
   mobile.mockReturnValueOnce(false)
-  expect(entry()).toBeUndefined()
-  document.querySelector("dialog")!.close()
-  vi.stubEnv("MODE", "ohos")
   expect(entry()).toBeUndefined()
   expect(permission).not.toHaveBeenCalled()
   nav.destroy()
 })
 
-it.each(["Android", "iOS"])("%s 六语离线入口显示本系统权限提示，切换页面时关闭", async platform => {
+it.each(["Android", "iOS", "HarmonyOS"])("%s 六语离线入口显示本系统权限提示，切换页面时关闭", async platform => {
+  if (platform === "HarmonyOS") vi.stubEnv("MODE", "ohos")
   const { open, nav, entry } = navigation()
   ios.mockReturnValue(platform === "iOS")
   const other = platform === "iOS" ? "Android" : "iOS"

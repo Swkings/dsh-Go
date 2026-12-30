@@ -18,7 +18,7 @@ export function readChatAlertPrefs() {
 }
 
 export function showChatAlertSettings() {
-  const platform = System.IsIOS() ? "iOS" : "Android"
+  const platform = import.meta.env.MODE === "ohos" ? "HarmonyOS" : System.IsIOS() ? "iOS" : "Android"
   const pending = tr("正在等待 {0} 确认通知权限。", platform)
   const permissions = new Map([
     ["granted", tr("{0} 已允许通知。", platform)],
