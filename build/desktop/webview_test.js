@@ -569,6 +569,44 @@
   await openPanel()
   await pressMark(1)
   ;(await wait(".tavern-script-panel-close")).click()
+  await step()
+  inputLine.value = "Raise sail"
+  ;(await wait(".tool-page button:enabled", "只发台词")).click()
+  await wait(".tavern-bubble.mine", "Raise sail")
+  inputLine.value = "Keep this draft"
+  ;(await wait(".tavern-scripts-open:enabled")).click()
+  // Selection order must not let the reader run before the writer.
+  for (const name of ["Signal reader", "Log writer"]) {
+    ;(await wait(".tavern-script-entry", name)).querySelector(".tavern-script-select").click()
+  }
+  ;(await wait(".tavern-script-group-review:enabled")).click()
+  await wait(".tavern-script-reply", "Raise sail")
+  const sources = document.querySelectorAll(".tavern-script-source")
+  if (sources.length !== 2 || !sources[0].textContent.includes("insertOrAssignVariables") ||
+      !sources[1].textContent.includes("getVariables().mark") || document.querySelector(".tavern-script-result")) return
+  ;(await wait(".tavern-listener-keep")).click()
+  ;(await wait(".tavern-listener-auto")).click()
+  ;(await wait(".tavern-script-confirm:enabled", "允许并开启自动监听")).click()
+  await wait(".tavern-script-echo", "write 1: Raise sail")
+  const readSignal = await wait(".tavern-script-echo", "read 1 / 1: Raise sail")
+  if (inputLine.value !== "Keep this draft" || document.querySelectorAll(".tavern-script-result").length !== 2) return
+  readSignal.closest("dialog").close()
+  await wait(".tavern-listener:not([hidden])", "自动监听中")
+  inputLine.value = "Change course"
+  ;(await wait(".tool-page button:enabled", "只发台词")).click()
+  await wait(".tavern-bubble.mine", "Change course")
+  if (inputLine.value) return
+  inputLine.value = "Still unsent"
+  ;(await wait(".tavern-listener-result:not([hidden])")).click()
+  await wait(".tavern-script-echo", "write 2: Change course")
+  await wait(".tavern-script-input", "Writer 2")
+  const signalDraft = await wait(".tavern-script-input", "read 2 / 2: Change course")
+  if (inputLine.value !== "Still unsent") return
+  signalDraft.closest(".tavern-script-result").querySelector(".tavern-script-apply").click()
+  if (inputLine.value !== "read 2 / 2: Change course" || document.querySelector(".tavern-pending")) return
+  ;(await wait(".tavern-listener-stop")).click()
+  await wait(".tavern-listener[hidden]")
+  inputLine.value = ""
   ;(await wait(".tavern-library button:enabled", "新建对话")).click()
   while (document.querySelector(".tavern-bubble.mine")) await new Promise((resolve) => setTimeout(resolve, 50))
   await wait(".tavern-bubble", "At anchor")

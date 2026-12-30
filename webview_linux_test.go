@@ -390,10 +390,11 @@ func webviewPacks(t *testing.T) func() {
 					t.Fatal("expected the active story and the manual Voyage chat")
 				}
 				manual, err := reopened.Open(c.Card.ID, c.Chats[1].ID)
-				if err != nil || len(manual.Messages) != 3 || manual.Messages[1].Content != "Check the log" ||
-					manual.Messages[2].Content != "Full speed" ||
-					manual.ScriptSent != "" || manual.ScriptReply != "" {
-					t.Fatal("expected the manual line without a reusable script receipt", err)
+				if err != nil || len(manual.Messages) != 5 || manual.Messages[1].Content != "Check the log" ||
+					manual.Messages[2].Content != "Full speed" || manual.Messages[3].Content != "Raise sail" ||
+					manual.Messages[4].Content != "Change course" || manual.ScriptSent != "" || manual.ScriptReply != "" ||
+					manual.ScriptContinuation != "" || len(manual.ScriptContinuations) != 0 {
+					t.Fatal("expected only the manual lines without reusable script receipts", err)
 				}
 				target = tavern.PackTarget{Kind: "chat", CardID: c.Card.ID, ChatID: c.Chats[0].ID}
 			case "Pier guide":
@@ -534,7 +535,11 @@ func webviewHistory(t *testing.T) desktop.TavernPicker {
 	if err = os.WriteFile(card, []byte(`{"spec":"chara_card_v3","data":{"name":"Voyage","first_mes":"At anchor","extensions":{
 "tavern_helper":{"scripts":[{"id":"aboard","name":"Crew","enabled":true,
 "button":{"buttons":[{"name":"Board"},{"name":"Mark"}]},
-"content":"let n = 0;eventOnButton('Mark', () => triggerSlash('/echo mark ' + ++n));eventOn('MESSAGE_SENT', () => triggerSlash('/echo log ' + ++n + ': ' + getChatMessages(-1)[0].message));eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"}]},
+"content":"let n = 0;eventOnButton('Mark', () => triggerSlash('/echo mark ' + ++n));eventOn('MESSAGE_SENT', () => triggerSlash('/echo log ' + ++n + ': ' + getChatMessages(-1)[0].message));eventOnButton('Board', async () => {await replaceVariables({aboard:true});await triggerSlash('/echo ' + getChatMessages(-1)[0].message);await triggerSlash('/setinput Set sail')})"},
+{"id":"writer","name":"Log writer","enabled":true,
+"content":"let n = 0;eventOn('MESSAGE_SENT', async () => {const mark = ++n + ': ' + getChatMessages(-1)[0].message;await insertOrAssignVariables({mark});await triggerSlash('/echo write ' + mark);await triggerSlash('/setinput Writer ' + n)})"},
+{"id":"reader","name":"Signal reader","enabled":true,
+"content":"let n = 0;eventOn('MESSAGE_SENT', async () => {const text = 'read ' + ++n + ' / ' + getVariables().mark;await triggerSlash('/echo ' + text);await triggerSlash('/setinput ' + text)})"}]},
 "dshgo":{"v":1,"state":{"schema":{"type":"object","properties":{
 "cargo":{"type":"integer","default":0,"x-dsh-step":5},
 "hiddenRoute":{"type":"string","default":"Moon reef","x-dsh-hidden":true}}},
@@ -716,7 +721,8 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 		return errors.New("WebView did not complete " + []string{
 			"language", "desktop settings", "login item registration", "login item removal", "tray preference",
 			"Agent history preview", "Agent resume and attach", "Agent image limit", "Agent file delivery", "Agent output and stop", "Agent paginated child history",
-			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "settings without losing draft", "Tavern card draft review", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern manual script consent and receipt", "Tavern script review and draft", "Tavern state edit and readback",
+			"offline dshgo replay", "empty private sharing history", "offline porch card", "sandboxed island", "Tavern shelf", "Tavern card", "Tavern greeting", "settings without losing draft", "Tavern card draft review", "Tavern persona and draft", "Tavern readback", "Tavern manual group", "Tavern group readback", "Tavern default persona", "Tavern manual lines", "Tavern undo subtree", "Tavern hide and restore", "Tavern delete chat", "DeepSeek archive selection", "DeepSeek archive deduplication", "Tavern saved sampling and budgets", "Tavern usage receipt", "Tavern usage by chat", "Tavern director tool", "Tavern director settings and draft", "Tavern recent group", "Tavern story import", "Tavern manual script consent and receipt",
+			"Tavern shared variables and automatic script group", "Tavern script review and draft", "Tavern state edit and readback",
 			"Tavern card event proposal", "Tavern story progress and event settlement", "Tavern event prompt delivery",
 			"Tavern pack draft preview", "Tavern pack versions", "Tavern binding preview", "Tavern binding readback", "Tavern binding disable",
 			"Tavern independent cast", "Tavern pack removal", "Tavern removed pack filter", "Tavern chat pack links", "Tavern alias edit",
