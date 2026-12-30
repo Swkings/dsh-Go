@@ -8,6 +8,7 @@ import { action, card, confirmAction, field, row } from "./common"
 import { live2d } from "./live2d"
 import { companionSignals } from "./companionSignals"
 import { companionRooms } from "./companionRooms"
+import { companionTasks } from "./companionTasks"
 import {
   changes,
   editMemory,
@@ -188,6 +189,9 @@ export const companion: Tool = {
         state.append(
           action(tr("伙伴对话"), () => {
             popup = companionRooms(snapshot, ctx.openSession)
+          }),
+          action(tr("伙伴任务"), () => {
+            popup = companionTasks(connection)
           }),
         )
         if (snapshot.widgetError === "companion/widget-failed") {

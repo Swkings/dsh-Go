@@ -11,7 +11,7 @@
 .memory-editor input[type=datetime-local] { display: block; width: 100%; margin-top: 6px; }
 .memory-editor .tool-list:empty { display: none; }
 .memory-editor p { margin: 0; }
-.memory-text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.memory-text, .companion-source { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .companion-clock { font-variant-numeric: tabular-nums; }
 .companion-clock > small { display: block; }
 .companion-status:empty { display: none; }

@@ -1,0 +1,329 @@
+import { Companion } from "../../bindings/github.com/Swkings/dsh-Go/internal/desktop/service"
+import { tr, translatedLabels } from "../i18n"
+import { maskSecrets } from "../privacy"
+import { requestID } from "../requestID"
+import { el, errorText, modal } from "../ui"
+import { action, card, field, row } from "./common"
+import { failure, formatTime } from "./companionMemory"
+
+const find = "host.find_draft"
+const kinds = translatedLabels({
+  [find]: "找草稿",
+  "host.notes_to_todo": "整理待办",
+  "host.compare_drafts": "对比草稿",
+  "host.receipts_to_sheet": "整理票据",
+})
+const states = translatedLabels({
+  queued: "排队中",
+  running: "进行中",
+  waiting: "等待中",
+  unknown: "结果未知",
+  done: "已完成",
+  partial: "部分完成",
+  failed: "失败",
+  cancelled: "已取消",
+})
+
+interface Capabilities {
+  hostStoreId: string
+  durableAcceptance: boolean
+  kinds: string[]
+  sourceRead: boolean
+  artifactRead: boolean
+}
+
+interface Summary {
+  taskId: string
+  hostExecutionId: string
+  taskRev: number
+  state: string
+  kind: string
+  updatedAtMs: number
+}
+
+interface Match {
+  sourceRef: string
+  relativePath: string
+  version: string
+  modifiedAtMs: number
+  openable: boolean
+}
+
+interface Report {
+  scope: { displayPath: string; localDate: string; timeZone: string }
+  matches: Match[]
+  coverage: {
+    entriesChecked: number
+    matchingCandidates: number
+    enumerationComplete: boolean
+    entryLimitReached: boolean
+    candidateLimitReached: boolean
+    gaps: { relativePath: string | null; reason: string }[]
+  }
+}
+
+interface Task extends Summary {
+  cancelRequested: boolean
+  steps: { taskRev: number; stepKey: string; result?: { completion?: Report } }[]
+  artifacts: { artifactId: string; mediaType: string; relativePath: string }[]
+}
+
+function label(task: Summary) {
+  return (kinds[task.kind] || tr("任务")) + " · " + (states[task.state] || tr("结果未知"))
+}
+
+function taskError(code: string, error: unknown) {
+  if (code.includes("companion/task-unavailable")) return tr("请直连已启用伙伴任务的主机。")
+  if (code.includes("companion/task-store-mismatch") || code.includes("companion/task-execution-mismatch"))
+    return tr("任务库或执行记录已更换。请重新打开伙伴任务。")
+  if (code.includes("companion/task-not-found")) return tr("主机未找到这项任务。")
+  if (code.includes("companion/task-conflict")) return tr("操作未完成，请刷新后重试。")
+  if (code.includes("companion/task-forbidden")) return tr("主机拒绝访问伙伴数据。")
+  if (code.includes("companion/task-")) return tr("主机无法完成操作，请核对目录和任务要求。")
+  return failure(error)
+}
+
+export function companionTasks(connection: string) {
+  const dialog = modal(tr("伙伴任务"))
+  const status = el("p", "muted")
+  status.setAttribute("role", "status")
+  const view = el("div", "tool-list")
+  dialog.append(status, view)
+  dialog.showModal()
+  let capabilities: Capabilities
+  let pending: ReturnType<typeof Companion> | undefined
+  dialog.addEventListener("close", () => void pending?.cancel(), { once: true })
+
+  function request(op: string, args: object = {}) {
+    return (pending = Companion(op, { connection, hostStoreId: capabilities.hostStoreId, ...args }))
+  }
+
+  async function run(work: () => Promise<void>) {
+    if (!dialog.open || view.inert) return
+    view.inert = true
+    status.textContent = tr("正在加载…")
+    try {
+      await work()
+      status.textContent = ""
+    } catch (error) {
+      const code = errorText(error)
+      status.textContent = taskError(code, error)
+    } finally {
+      pending = undefined
+      view.inert = false
+    }
+  }
+
+  const back = () => action(tr("任务列表"), () => run(() => list()))
+
+  async function start() {
+    capabilities = await (pending = Companion("taskCapabilities", { connection }))
+    if (!dialog.open) return
+    if (!capabilities.durableAcceptance || !capabilities.hostStoreId) throw new Error("companion/task-unavailable")
+    await list()
+  }
+
+  async function list(cursor?: string) {
+    const { tasks, nextCursor }: { tasks: Summary[]; nextCursor?: string } = await request(
+      "tasks",
+      cursor ? { cursor } : {},
+    )
+    if (!dialog.open) return
+    if (!cursor) {
+      const tools = row(action(tr("刷新"), () => run(start)))
+      if (capabilities.kinds.includes(find) && capabilities.sourceRead)
+        tools.prepend(action(tr("找草稿"), chooseFolder, "primary"))
+      view.replaceChildren(tools)
+      if (!tasks.length) view.append(el("p", "muted", tr("暂无任务。")))
+    } else {
+      view.lastElementChild!.remove()
+    }
+    for (const task of tasks) {
+      view.append(
+        row(
+          action(label(task), () => run(() => read(task))),
+          el("small", "muted", formatTime(task.updatedAtMs)),
+        ),
+      )
+    }
+    if (nextCursor) view.append(action(tr("加载更多"), () => run(() => list(nextCursor))))
+  }
+
+  function chooseFolder() {
+    const path = field(tr("主机目录"))
+    path.placeholder = tr("主机上的绝对路径")
+    const now = new Date()
+    const date = field(
+      tr("修改日期"),
+      "date",
+      new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10),
+    )
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const next = action(tr("确认目录"), () =>
+      run(async () => {
+        const localDate = date.value
+        const { folderRef, displayPath } = await request("taskFolder", { path: path.value.trim() })
+        if (!dialog.open) return
+        const args = {
+          folderRef,
+          scope: "currentLevel",
+          localDate,
+          timeZone,
+          dateBy: "modified",
+          extensions: ["md", "txt"],
+        }
+        view.replaceChildren(
+          card(tr("找草稿"), maskSecrets(displayPath)),
+          el("p", "", localDate + " · " + timeZone),
+          el(
+            "p",
+            "",
+            tr("仅检查这一层的 Markdown 和文本文件。主机会读取匹配的文件，不调用模型。离开后继续执行。"),
+          ),
+          row(
+            back(),
+            action(tr("开始查找"), () => run(() => create(args)), "primary"),
+          ),
+        )
+      }),
+    )
+    const validate = () => {
+      next.disabled = !date.value || !path.value.trim()
+    }
+    path.oninput = date.oninput = validate
+    validate()
+    view.replaceChildren(
+      el("h3", "", tr("找草稿")),
+      path,
+      row(date, el("small", "muted", timeZone)),
+      row(back(), next),
+    )
+    path.focus()
+  }
+
+  async function create(args: object) {
+    const taskId = requestID()
+    await submit("createTask", {
+      taskId,
+      kind: find,
+      args,
+      origin: { sourceSessionId: "companion", messageId: requestID(), itemNo: 0 },
+      hostSessionId: null,
+      deadlineAtMs: null,
+      allowQueue: false,
+      afterExit: "continue",
+    })
+  }
+
+  async function submit(op: string, data: { taskId: string; hostExecutionId?: string; [key: string]: unknown }) {
+    try {
+      const task = await request(op, data)
+      if (dialog.open) detail(task)
+    } catch (error) {
+      if (!errorText(error).includes("companion/task-outcome-unknown")) throw error
+      view.replaceChildren(
+        card(tr("主机未确认操作结果。请刷新核对，不要重复提交。"), data.taskId),
+        row(
+          back(),
+          action(tr("刷新"), () => run(() => read(data))),
+        ),
+      )
+    }
+  }
+
+  async function read({ taskId, hostExecutionId }: { taskId: string; hostExecutionId?: string }) {
+    const task = await request("task", { taskId, hostExecutionId })
+    if (dialog.open) detail(task)
+  }
+
+  function detail(task: Task) {
+    const { taskId, hostExecutionId, kind, taskRev, state } = task
+    const toolbar = row(
+      back(),
+      action(tr("刷新"), () => run(() => read(task))),
+    )
+    const info = card(label(task), formatTime(task.updatedAtMs))
+    info.append(el("small", "muted", taskId))
+    view.replaceChildren(toolbar, info)
+    if (task.cancelRequested && state !== "cancelled") info.append(el("p", "", tr("已请求取消")))
+    else if (["queued", "waiting", "running", "unknown"].includes(state) && capabilities.kinds.includes(kind)) {
+      toolbar.append(
+        action(tr("取消任务"), () => {
+          view.replaceChildren(
+            card(tr("取消这项任务？"), label(task) + " · " + taskId),
+            row(
+              action(tr("返回"), () => detail(task)),
+              action(
+                tr("确认取消"),
+                () =>
+                  run(() =>
+                    submit("cancelTask", {
+                      taskId,
+                      hostExecutionId,
+                      kind,
+                      expectedTaskRev: taskRev,
+                      operationId: requestID(),
+                    }),
+                  ),
+                "danger",
+              ),
+            ),
+          )
+        }),
+      )
+    }
+    if (kind === find) {
+      for (const step of task.steps) {
+        if (step.stepKey === "readInputs" && step.result?.completion) matches(task, step.result.completion)
+      }
+    }
+    if (capabilities.artifactRead) {
+      for (const file of task.artifacts) {
+        if (!["text/plain", "text/markdown"].includes(file.mediaType)) continue
+        view.append(action(maskSecrets(file.relativePath), () => run(() => openFile(task, file))))
+      }
+    }
+  }
+
+  function matches(task: Task, result: Report) {
+    const { scope, coverage } = result
+    view.append(
+      card(maskSecrets(scope.displayPath), scope.localDate + " · " + scope.timeZone),
+      el("p", "", tr("检查了 {0} 项，匹配 {1} 项。", coverage.entriesChecked, coverage.matchingCandidates)),
+    )
+    if (
+      !coverage.enumerationComplete ||
+      coverage.gaps.length ||
+      coverage.entryLimitReached ||
+      coverage.candidateLimitReached
+    )
+      view.append(el("p", "muted", tr("部分文件未能检查，结果可能不完整。")))
+    for (const match of result.matches) {
+      const item = card(maskSecrets(match.relativePath), formatTime(match.modifiedAtMs))
+      if (capabilities.sourceRead && match.openable)
+        item.append(action(tr("查看原文"), () => run(() => openFile(task, match))))
+      else item.append(el("small", "muted", tr("无法查看原文。")))
+      view.append(item)
+    }
+  }
+
+  async function openFile(task: Task, file: Match | Task["artifacts"][number]) {
+    const { taskId, hostExecutionId } = task
+    const doc =
+      "sourceRef" in file
+        ? await request("taskSource", { taskId, hostExecutionId, sourceRef: file.sourceRef })
+        : await request("taskArtifact", { taskId, hostExecutionId, artifactId: file.artifactId })
+    if (!dialog.open) return
+    const available = doc.status === "available" && (!("sourceRef" in file) || doc.version === file.version)
+    view.replaceChildren(
+      action(tr("返回"), () => detail(task)),
+      el("h3", "", maskSecrets(file.relativePath)),
+      available
+        ? el("pre", "companion-source", maskSecrets(doc.content))
+        : el("p", "muted", tr("文件已更改或不可读。请重新核对。")),
+    )
+  }
+
+  void run(start)
+  return dialog
+}
