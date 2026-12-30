@@ -2,6 +2,8 @@
 #import <UserNotifications/UserNotifications.h>
 
 extern void dsh_chat_alert_install(void);
+extern void dsh_chat_live_open(const char *);
+extern void dsh_chat_live_active(void);
 extern void dsh_chat_alert_launch(const char *, double);
 
 extern void dsh_replay_open(UIScene *, NSSet<UIOpenURLContext *> *);
@@ -20,6 +22,8 @@ static void openContext(UIScene *scene, NSSet<UIOpenURLContext *> *contexts) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             dsh_widget_open();
         });
+    } else {
+        dsh_chat_live_open(url.absoluteString.UTF8String);
     }
 }
 
@@ -46,6 +50,11 @@ static void openContext(UIScene *scene, NSSet<UIOpenURLContext *> *contexts) {
 
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
     openContext(scene, contexts);
+}
+
+- (void)sceneDidBecomeActive:(UIScene *)scene {
+    [super sceneDidBecomeActive:scene];
+    dsh_chat_live_active();
 }
 
 - (void)sceneWillEnterForeground:(UIScene *)scene {

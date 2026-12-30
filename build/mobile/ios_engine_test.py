@@ -82,6 +82,8 @@ class IOSEngineTest(unittest.TestCase):
         self.assertIn("if (url.isFileURL)", entry)
         self.assertIn('url.absoluteString isEqualToString:[NSBundle.mainBundle objectForInfoDictionaryKey:@"DSHCompanionURL"]', entry)
         self.assertIn("dsh_widget_open();", entry)
+        self.assertIn("dsh_chat_live_open(url.absoluteString.UTF8String);", entry)
+        self.assertIn("dsh_chat_live_active();", entry)
         self.assertIn("dsh_replay_open(scene, contexts)", entry)
         self.assertIn("dsh_replay_disconnect(scene)", entry)
         self.assertIn("dsh_share_scene(YES)", entry)
@@ -128,6 +130,9 @@ class IOSEngineTest(unittest.TestCase):
             self.assertIn(HERE / "iosWidget.swift", args)
             self.assertIn(("-framework", "UserNotifications"), zip(args, args[1:]))
             self.assertIn(HERE / "iosChatAlerts.swift", args)
+            self.assertIn(HERE / "iosLive.swift", args)
+            self.assertIn(HERE / "iosLiveHost.swift", args)
+            self.assertIn(("-framework", "ActivityKit"), zip(args, args[1:]))
             self.assertEqual("DSH_WAILS_ENGINE" in args, embedded)
             self.assertEqual(embed.called, embedded)
             product = "dsh-go-engine" if embedded else "dsh-go"
@@ -136,6 +141,7 @@ class IOSEngineTest(unittest.TestCase):
             self.assertTrue((bundle / "zh-Hans.lproj/ChatAlerts.strings").is_file())
             group = "group.io.example.dsh"
             self.assertEqual(host["DSHShareGroup"], group)
+            self.assertTrue(host["NSSupportsLiveActivities"])
             self.assertEqual(plistlib.loads(bundle.with_suffix(".entitlements").read_bytes()),
                              {"com.apple.security.application-groups": [group]})
             self.assertTrue((bundle / "PlugIns/CompanionWidget.appex/Info.plist").is_file())
@@ -145,6 +151,7 @@ class IOSEngineTest(unittest.TestCase):
             for key in ("DSHShareGroup", "MinimumOSVersion", "CFBundleVersion", "CFBundleShortVersionString"):
                 self.assertEqual(props[key], host[key])
             self.assertEqual(props["CFBundleIdentifier"], "io.example.dsh.share")
+            self.assertNotIn("DSHLiveURL", props)
             config = props["NSExtension"]
             self.assertEqual(config["NSExtensionPrincipalClass"], "ShareViewController")
             self.assertEqual(config["NSExtensionPointIdentifier"], "com.apple.share-services")

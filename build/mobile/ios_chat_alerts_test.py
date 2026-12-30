@@ -52,12 +52,18 @@ class ChatAlertTest(unittest.TestCase):
             self.assertNotIn("content.userInfo", code)
             self.assertNotIn("UNNotificationAction(", code)
             self.assertNotIn("removeAll", code)
+            self.assertIn('case "live.status":', code)
+            self.assertIn("ChatLiveHost.lookup(String(cString: url))", code)
+            self.assertIn("ChatLiveState.Phase(rawValue: action)", code)
+            self.assertLess(code.index("await ChatLiveHost.display(nil)"), code.index('guard action == "clear"'))
+            self.assertLess(code.index('guard action == "clear"'), code.index("center.pendingNotificationRequests()"))
 
     @unittest.skipUnless(shutil.which("swiftc"), "requires Swift")
     def test_route_policy(self):
         source = HERE / "iosChatAlerts.swift"
         flags = ["swiftc", "-swift-version", "5"]
-        subprocess.run([*flags, "-parse", "-target", "arm64-apple-ios16.4", source], check=True)
+        subprocess.run([*flags, "-parse", "-target", "arm64-apple-ios16.4", source, HERE / "iosLive.swift",
+                        HERE / "iosLiveHost.swift"], check=True)
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "alerts"
             subprocess.run([*flags, "-parse-as-library", "-module-cache-path", Path(tmp) / "modules",

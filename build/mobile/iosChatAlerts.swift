@@ -55,6 +55,10 @@ private final class ChatAlertDelegate: NSObject, UNUserNotificationCenterDelegat
   private let queue = DispatchQueue(label: "dsh.chat-alerts")
   private var routes = ChatAlertRoutes()
 
+  func openLive(_ key: String) {
+    queue.async { key.withCString { dsh_chat_alert_click($0) } }
+  }
+
   func open(_ identifier: String, delivered: TimeInterval) {
     // UIKit must finish launching even if the Go runtime is not ready yet.
     queue.async {
@@ -108,6 +112,22 @@ public func launchChatAlert(_ identifier: UnsafePointer<CChar>, _ delivered: Dou
   ChatAlertDelegate.shared.open(String(cString: identifier), delivered: delivered)
 }
 
+// Both callbacks come directly from UIKit's scene delegate. Resolve the
+// launch URL now, before the first queued Go cleanup retires old cards.
+@_cdecl("dsh_chat_live_open")
+@MainActor
+public func openChatLive(_ url: UnsafePointer<CChar>) {
+  if #available(iOS 16.2, *), let key = ChatLiveHost.lookup(String(cString: url)) {
+    ChatAlertDelegate.shared.openLive(key)
+  }
+}
+
+@_cdecl("dsh_chat_live_active")
+@MainActor
+public func activateChatLive() {
+  if #available(iOS 16.2, *) { ChatLiveHost.activate() }
+}
+
 @MainActor
 private enum ChatAlerts {
   static let center = UNUserNotificationCenter.current()
@@ -142,7 +162,12 @@ private enum ChatAlerts {
       center.removePendingNotificationRequests(withIdentifiers: [identifier])
       center.removeDeliveredNotifications(withIdentifiers: [identifier])
       return "ok"
-    case "clear":
+    case "live.status":
+      if #available(iOS 16.2, *) { return ChatLiveHost.enabled ? "granted" : "disabled" }
+      return "unsupported"
+    case "live.clear", "clear":
+      if #available(iOS 16.2, *) { await ChatLiveHost.display(nil) }
+      guard action == "clear" else { return "ok" }
       let pending = await center.pendingNotificationRequests()
       center.removePendingNotificationRequests(withIdentifiers:
         pending.map(\.identifier).filter { ChatAlertRoutes.key($0) != nil })
@@ -151,6 +176,11 @@ private enum ChatAlerts {
         delivered.map(\.request.identifier).filter { ChatAlertRoutes.key($0) != nil })
       return "ok"
     default:
+      if let phase = ChatLiveState.Phase(rawValue: action) {
+        guard let key = ChatAlertRoutes.key(identifier) else { return "error" }
+        if #available(iOS 16.2, *) { await ChatLiveHost.display(ChatLiveState(phase: phase, key: key)) }
+        return "ok"
+      }
       guard let kind = ChatAlertKind(rawValue: action) else { return "error" }
       let status = await permission(request: false)
       guard status == "granted" else { return status }
