@@ -593,8 +593,13 @@ func runWindow(base, secret, workspace string, login map[string]string, picker d
 	var step atomic.Int32
 	var idle *time.Timer
 	service := desktop.NewWithPlatform(func(name string, data any) { application.Get().Event.Emit(name, data) }, nil, desktop.Platform{
-		Drafts: vault.Record("chat-drafts-v1"), Computers: vault.Record("computers-v1"), SSH: vault.Record("ssh-profiles-v1"), TavernPicker: picker,
+		Drafts:         vault.Record("chat-drafts-v1"),
+		Computers:      vault.Record("computers-v1"),
+		SSH:            vault.Record("ssh-profiles-v1"),
+		Compactions:    vault.Record("chat-compactions-v1"),
+		BackupKey:      vault.Record("remote.session_backup.v1.key"),
 		CompanionLight: vault.Record("companion-light-v1"),
+		TavernPicker:   picker,
 	})
 	service.UpdateTray = func(desktop.NativeLabels) {}
 	app := application.New(application.Options{
