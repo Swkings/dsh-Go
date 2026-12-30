@@ -1399,6 +1399,7 @@
   "正在本机识别配对码…": "Leyendo el código de emparejamiento en este dispositivo…",
   "当前已有新链接，请选择配对并连接。": "Hay un enlace nuevo. Elige «Emparejar y conectar».",
   "从图片识别": "Leer de una imagen",
+  "拍照识别": "Escanear con la cámara",
   "配对并连接": "Emparejar y conectar",
   "重新连接": "Reconectar",
   "未勾选时，退出应用后需重新配对。一次性链接不会保存。": "Si no marcas la casilla, tendrás que repetir el emparejamiento tras cerrar la aplicación. El enlace de un solo uso no se guarda.",

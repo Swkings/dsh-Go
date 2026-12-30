@@ -3,7 +3,7 @@ import { locale, translatedLabels, tr } from "../i18n"
 import { maskSecrets } from "../privacy"
 import { el, errorText, modal, notify } from "../ui"
 import { action, field, row } from "./common"
-import { readPairImage } from "./pairImage"
+import { pairScanner, readPairImage } from "./pairImage"
 import "./cloudPairing.css"
 
 const errors = translatedLabels({
@@ -37,6 +37,8 @@ export function startCloudPairing(
   image.accept = "image/png,image/jpeg,image/webp"
   image.hidden = true
   const state = el("p", "muted")
+  state.setAttribute("role", "status")
+  const scanner = pairScanner(input, state)
   const code = el("strong", "cloud-pair-code")
   const hint = el("p")
   const waiting = tr("等待授权")
@@ -63,6 +65,8 @@ export function startCloudPairing(
   function finish(success = false) {
     if (closed) return
     closed = true
+    scanner.cancel()
+    image.onchange = null
     void resolving?.cancel()
     window.clearTimeout(timer)
     window.clearTimeout(expires)
@@ -138,6 +142,7 @@ export function startCloudPairing(
   async function resolve(file?: File) {
     const pasted = input.value.trim()
     if (!file && !pasted) return input.focus()
+    scanner.cancel()
     image.value = input.value = ""
     panel.replaceChildren(el("p", "muted", file ? tr("正在本机识别配对码…") : tr("正在处理…")))
     try {
@@ -174,8 +179,10 @@ export function startCloudPairing(
     image,
     row(
       action(tr("从图片识别"), () => image.click()),
+      ...scanner.actions,
       action(tr("核对主机身份"), () => resolve(), "primary"),
     ),
+    state,
   )
   document.addEventListener("visibilitychange", visibility)
   dialog.onclose = () => finish()

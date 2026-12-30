@@ -1,6 +1,6 @@
 import { translatedLabels, tr } from "../i18n"
 import { MonitorSmartphone } from "lucide"
-import { readPairImage, readQRCode } from "./pairImage"
+import { pairScanner, readQRCode } from "./pairImage"
 import { api } from "../api"
 import { maskSecrets } from "../privacy"
 import type { Tool } from "../shell"
@@ -164,13 +164,13 @@ export const pair: Tool = {
         status.textContent = pairProblem(e)
       }
     })
-    let imageRequest = 0
+    const scanner = pairScanner(link, status, readPairCode)
+    token.oninput = scanner.cancel
     previous.onchange = () => {
       link.value = ""
       link.dispatchEvent(new Event("input"))
     }
     link.oninput = () => {
-      imageRequest++
       token.value = ""
       target.textContent = ""
       status.textContent = ""
@@ -185,21 +185,10 @@ export const pair: Tool = {
         status.textContent = errors["gateway/invalid-link"]
       }
     }
-    image.onchange = async () => {
+    image.onchange = () => {
       const file = image.files?.[0]
-      if (!file) return
-      const request = ++imageRequest
-      image.value = link.value = token.value = ""
-      target.textContent = ""
-      status.textContent = tr("正在本机识别配对码…")
-      try {
-        const value = await readPairImage(file, readPairCode)
-        if (request !== imageRequest) return
-        link.value = value
-        link.dispatchEvent(new Event("input"))
-      } catch (e) {
-        if (request === imageRequest) status.textContent = errorText(e)
-      }
+      image.value = ""
+      if (file) void scanner.read(file)
     }
     const connect = async (reuse: boolean) => {
       if (!active || (reuse && previous.value)) return
@@ -213,7 +202,7 @@ export const pair: Tool = {
         return
       }
       const relayToken = token.value
-      imageRequest++
+      scanner.cancel()
       link.value = token.value = ""
       status.textContent = tr("正在验证电脑身份…")
       try {
@@ -233,6 +222,7 @@ export const pair: Tool = {
         link,
         image,
         action(tr("从图片识别"), () => image.click()),
+        ...scanner.actions,
       ),
       target,
       row(token),
@@ -248,7 +238,8 @@ export const pair: Tool = {
     void refresh()
     return () => {
       active = false
-      imageRequest++
+      scanner.cancel()
+      image.onchange = null
       link.value = token.value = ""
       popup?.close()
     }

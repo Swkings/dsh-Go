@@ -1399,6 +1399,7 @@
   "正在本机识别配对码…": "Reading pairing code locally…",
   "当前已有新链接，请选择配对并连接。": "A new link is available. Choose Pair and connect.",
   "从图片识别": "Read from image",
+  "拍照识别": "Scan with camera",
   "配对并连接": "Pair and connect",
   "重新连接": "Reconnect",
   "未勾选时，退出应用后需重新配对。一次性链接不会保存。": "If unchecked, pair again after quitting the app. One-time links are never saved.",
