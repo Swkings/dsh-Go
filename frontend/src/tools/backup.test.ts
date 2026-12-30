@@ -232,3 +232,13 @@ it("恢复前绑定已确认的主机和工作区，未知结果只能查询原�
   expect(backup).toHaveBeenLastCalledWith({ action: "check", requestId: "original", target: "target" })
   expect(backup).toHaveBeenCalledTimes(3)
 })
+
+it("主机明确拒绝无效历史时显示原原因并且不重放", async () => {
+  const root = await mount(saved)
+  await click("恢复")
+  backup.mockResolvedValueOnce({ ...saved, error: "IMPORT_INVALID_HISTORY" })
+  await click("确定")
+  expect(root.textContent).toContain("主机拒绝了这份备份")
+  expect(root.textContent).not.toContain("结果未知")
+  expect(backup).toHaveBeenCalledTimes(2)
+})

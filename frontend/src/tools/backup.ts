@@ -53,6 +53,7 @@ const issues = translatedLabels({
   "backup/unknown": "恢复结果未知。请在原设备上连接原目标主机查询，或直接在目标端核对。请勿重复导入。",
   "backup/record": "本机未能保存恢复结果，请记下对话 ID 并在目标端核对。",
   "backup/review": "这份备份已有恢复记录，请先刷新并核对。",
+  IMPORT_INVALID_HISTORY: "主机拒绝了这份备份。对话历史无效，请重新备份后再恢复。",
   "backup/integrity": "备份完整性校验失败，操作已停止。",
   "backup/key-missing": "无法读取原加密密钥，已保留原备份。",
   "backup/storage": "无法读写本机备份，请检查剩余空间与目录权限。",

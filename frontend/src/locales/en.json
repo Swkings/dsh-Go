@@ -464,6 +464,7 @@
   "恢复结果未知。请在原设备上连接原目标主机查询，或直接在目标端核对。请勿重复导入。": "Restore status unknown. Check the original request on the original device and host, or check the destination directly. Avoid importing again.",
   "本机未能保存恢复结果，请记下对话 ID 并在目标端核对。": "Could not save the restore result locally. Note the chat ID and check the destination.",
   "这份备份已有恢复记录，请先刷新并核对。": "This backup has a restore record. Refresh and check it first.",
+  "主机拒绝了这份备份。对话历史无效，请重新备份后再恢复。": "The host rejected this backup because the conversation history is invalid. Create a new backup before restoring.",
   "备份完整性校验失败，操作已停止。": "Backup integrity check failed. Operation stopped.",
   "无法读取原加密密钥，已保留原备份。": "Cannot read the original encryption key. The backup was preserved.",
   "无法读写本机备份，请检查剩余空间与目录权限。": "Cannot access local backups. Check available space and directory permissions.",

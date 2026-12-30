@@ -464,6 +464,7 @@
   "恢复结果未知。请在原设备上连接原目标主机查询，或直接在目标端核对。请勿重复导入。": "Se desconoce el resultado de la restauración. Consulta el host de destino desde el dispositivo original o compruébalo directamente en el destino. No repitas la importación.",
   "本机未能保存恢复结果，请记下对话 ID 并在目标端核对。": "No se pudo guardar el resultado de la restauración en este dispositivo. Anota el ID del chat y compruébalo en el destino.",
   "这份备份已有恢复记录，请先刷新并核对。": "Ya hay un registro de restauración de esta copia. Actualiza la vista y revísalo antes de continuar.",
+  "主机拒绝了这份备份。对话历史无效，请重新备份后再恢复。": "El servidor rechazó la copia porque el historial de la conversación no es válido. Crea otra copia antes de restaurar.",
   "备份完整性校验失败，操作已停止。": "Falló la verificación de integridad de la copia. Se detuvo la operación.",
   "无法读取原加密密钥，已保留原备份。": "No se pudo leer la clave de cifrado original. Se ha conservado la copia.",
   "无法读写本机备份，请检查剩余空间与目录权限。": "No se puede leer o escribir la copia local. Comprueba el espacio disponible y los permisos del directorio.",
