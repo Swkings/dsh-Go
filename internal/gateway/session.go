@@ -12,11 +12,11 @@ import (
 	"io"
 	"net"
 	"net/url"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Swkings/dsh-Go/internal/version"
 	"github.com/flynn/noise"
 )
 
@@ -117,7 +117,7 @@ func (id *Identity) handshake(socket net.Conn, name, pair string) (*Session, err
 	if err != nil {
 		return nil, err
 	}
-	hello := map[string]any{"v": 1, "name": name, "platform": runtime.GOOS}
+	hello := map[string]any{"v": 1, "name": name, "platform": version.Platform}
 	if pair != "" {
 		hello["pair"] = pair
 	}

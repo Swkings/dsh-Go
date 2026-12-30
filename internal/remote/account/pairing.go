@@ -8,8 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"runtime"
 	"time"
+
+	"github.com/Swkings/dsh-Go/internal/version"
 )
 
 // Only this projection crosses the WebView boundary. The QR ticket, proof
@@ -206,7 +207,7 @@ func (a *Account) prepareClaim(p *pairing) error {
 	if id == p.offer.Host.DeviceID || public == p.offer.Host.IdentityKey {
 		return errIdentity
 	}
-	p.mobile = pairDevice{id, p.deviceName, "client", runtime.GOOS, public}
+	p.mobile = pairDevice{id, p.deviceName, "client", version.Platform, public}
 	p.private = key.Bytes()
 	p.proof, err = proofKey(key, p.offer.ServerPublicKey, p.offer.SessionID)
 	return err

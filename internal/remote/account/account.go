@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -210,7 +209,7 @@ func (a *Account) register(ctx context.Context, server, name, user, token, provi
 		if err != nil {
 			return err
 		}
-		device := map[string]string{"deviceId": id, "identityKey": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), "platform": runtime.GOOS, "role": "client", "clientVersion": version.Version, "name": name}
+		device := map[string]string{"deviceId": id, "identityKey": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), "platform": version.Platform, "role": "client", "clientVersion": version.Version, "name": name}
 		var pair tokens
 		err = a.request(ctx, server, "POST", "/api/v1/devices/register", token, map[string]any{"v": 1, "device": device}, &pair)
 		if err != nil {
