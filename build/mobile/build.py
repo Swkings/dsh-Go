@@ -15,6 +15,7 @@ from pathlib import Path
 import camera
 import chat_alerts
 import engine
+import ios_chat_alerts
 import ios_dictation
 import ios_replay
 import ios_share
@@ -253,6 +254,7 @@ def ios(stage, target, embedded):
     ios_share.package(run, sdk, sysroot, triple, bundle, info, entitlements)
     ios_widget.package(run, sdk, sysroot, triple, bundle, info, entitlements)
     ios_dictation.package(bundle, ios_shortcuts.TITLES)
+    ios_chat_alerts.package(bundle)
     (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
     run(*xcrun, "ibtool", "--minimum-deployment-target", version, "--target-device", "iphone",
         "--target-device", "ipad", "--compile", bundle / "LaunchScreen.storyboardc", source / "LaunchScreen.storyboard")
