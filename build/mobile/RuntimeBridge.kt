@@ -29,6 +29,7 @@ object RuntimeBridge : DshProcess.Listener {
     private var canDirect = false
     private var canSafe = false
     private var requested = ""
+    @Volatile private var directStartup: DirectStartup? = null
     private val restart = EngineRestart()
     @Volatile private var phone: ForegroundPhone? = null
     private var token = ""
@@ -133,10 +134,17 @@ object RuntimeBridge : DshProcess.Listener {
 
     private fun launch() {
         phase = "starting"
-        val source = DshProcess(app, manifest, installer.rootfs, this)
+        val mode = requested
+        val attempt = if (mode == "direct") DirectStartup() else null
+        directStartup = attempt
+        val listener = if (attempt == null) this else object : DshProcess.Listener by this {
+            override fun onLog(line: String, stream: String, storageLine: String) {
+                if (stream != "system" && attempt === directStartup) attempt.observe(storageLine)
+            }
+        }
+        val source = DshProcess(app, manifest, installer.rootfs, listener)
         process = source
         restart.launched()
-        val mode = requested
         worker.execute { start(source, mode) }
     }
 
@@ -187,6 +195,7 @@ object RuntimeBridge : DshProcess.Listener {
     }
 
     private fun releaseGuest() {
+        directStartup = null
         phone?.close()
         phone = null
         token = ""
@@ -208,6 +217,7 @@ object RuntimeBridge : DshProcess.Listener {
 
     @Synchronized override fun onReady(source: DshProcess, baseUrl: String, token: String) {
         if (source !== process || phase != "starting") return
+        directStartup = null
         this.token = token
         phase = "ready"
     }
@@ -234,6 +244,14 @@ object RuntimeBridge : DshProcess.Listener {
             // The waiter has reaped the guest. Keep the foreground service and
             // launch mode, never the old phone grant.
             releaseGuest()
+            launch()
+            return
+        }
+        if (source.startupError == null && directStartup?.retryWithProot(code, source.direct, expected, phase) == true) {
+            // The old waiter has finished its UID sweep. Retry only this
+            // incompatible Direct boot, with a fresh phone bridge and no grant.
+            releaseGuest()
+            requested = "start"
             launch()
             return
         }
